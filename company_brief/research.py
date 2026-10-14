@@ -1,0 +1,530 @@
+"""The research graph: company name + website in, cited brief out.
+
+See docs/DESIGN.md for the diagram. Each node reads what it needs from the
+shared state and returns only the fields it changes.
+"""
+
+import json
+import re
+from datetime import date
+from typing import TypedDict
+from urllib.parse import urlsplit
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+from langgraph.types import Send
+from pydantic import BaseModel
+
+from company_brief.checks import check_brief, check_contacts
+from company_brief.models import (
+    RESEARCH_GROUPS,
+    REVIEW_CRITERIA,
+    AnalystFindings,
+    Brief,
+    ExpertReview,
+    Recommendation,
+    ResearchGroup,
+    ResearchState,
+    SearchQuery,
+    SearchResult,
+    Source,
+)
+from company_brief.pages import MAX_SOURCE_CHARS, readable_text
+from company_brief.prompts import REVIEWER_SYSTEM, WRITER_SYSTEM, analyst_system
+from company_brief.react import AgentTool
+from company_brief.render import render_markdown
+from company_brief.services import Services, StepRecord, preview
+from company_brief.tools import source_tools, web_tools
+from company_brief.urls import domain_of, is_official
+
+MAX_WEB_SOURCES = 10
+MIN_SOURCES_PER_GROUP = 2
+OFFICIAL_BONUS = 0.3
+MIN_SECONDS_FOR_LLM = 20
+MAX_ANALYST_TOOL_CALLS = 3
+MAX_REVIEWER_TOOL_CALLS = 4
+MIN_REVIEWER_CHECKS = 2
+# Pages read from the company's own site in step 1 (up to 5 cost 1 credit). Contact
+# pages only go to the People analyst; the rest go to every analyst.
+PROFILE_PATHS = ("", "about", "company", "partners", "contact")
+PEOPLE_ONLY_PATHS = ("/partners", "/contact")
+
+
+# ----- Input validation -----
+
+
+class InvalidInput(ValueError):
+    pass
+
+
+def clean_company_name(raw: str) -> str:
+    name = " ".join(raw.split())
+    if not name:
+        raise InvalidInput("Enter a company name.")
+    if len(name) > 100:
+        raise InvalidInput("Company names must be 100 characters or fewer.")
+    return name
+
+
+def clean_website(raw: str) -> str:
+    """Accept 'datadoghq.com' or a full URL; return 'https://datadoghq.com'."""
+    text = raw.strip()
+    if not re.match(r"^https?://", text):
+        text = "https://" + text
+    host = (urlsplit(text).hostname or "").lower()
+    if not re.fullmatch(r"([a-z0-9-]+\.)+[a-z]{2,}", host):
+        raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
+    return f"https://{host}"
+
+
+# ----- Nodes -----
+
+
+def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[1] Read the company's own pages (home, about, company, partners, contact), so we
+    research the right company and can find its official contact channels."""
+    services = runtime.context
+    urls = [f"{state['website']}/{path}".rstrip("/") for path in PROFILE_PATHS]
+    with services.log.step("1 fetch_profile", urls) as step:
+        try:
+            pages = services.search.extract(urls, step)
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return {"profile_pages": {}, "errors": [f"Couldn't read the company website: {error}"]}
+        pages = {url: readable_text(text, MAX_SOURCE_CHARS) for url, text in pages.items()}
+        pages = {url: text for url, text in pages.items() if text}
+        step.output = f"{len(pages)} pages read: {list(pages)}"
+    return {"profile_pages": pages}
+
+
+def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[2] Build search queries from templates. No LLM needed."""
+    name = state["company"]
+    queries = [
+        SearchQuery(group="overview", query=f"{name} company products customers business model"),
+        SearchQuery(
+            group="financials", query=f"{name} annual revenue net income fiscal year results"
+        ),
+        SearchQuery(group="financials", query=f"{name} funding round valuation market cap"),
+        SearchQuery(group="news_deals", query=f"{name} news", topic="news", time_range="year"),
+        SearchQuery(group="news_deals", query=f"{name} acquisition partnership deal"),
+        SearchQuery(group="people", query=f"{name} leadership team CEO CFO executives"),
+        SearchQuery(group="people", query=f"{name} partner program integrations contact sales"),
+    ]
+    with runtime.context.log.step("2 plan_queries", name) as step:
+        step.output = "; ".join(q.query for q in queries)
+    return {"queries": queries}
+
+
+def send_searches(state: ResearchState) -> list[Send]:
+    """Start one copy of the search node per query; they run in parallel."""
+    return [Send("search", {"query": query}) for query in state["queries"]]
+
+
+class SearchTask(TypedDict):
+    query: SearchQuery
+
+
+def search(task: SearchTask, runtime: Runtime[Services]) -> dict:
+    """[3] One Tavily search. A failure is recorded and the brief continues without it."""
+    services = runtime.context
+    query = task["query"]
+    with services.log.step(f"3 search ({query.group})", query.query) as step:
+        try:
+            results = services.search.search(query, step)
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return {"errors": [f"Search “{query.query}” failed: {error}"]}
+        step.output = preview_urls(results)
+    return {"search_results": results}
+
+
+def preview_urls(results: list[SearchResult]) -> str:
+    return f"{len(results)} results: " + ", ".join(r.url for r in results[:6])
+
+
+def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[4] Merge duplicate URLs, rank them, and keep the best ones.
+
+    Every query gets its best result first, then every group gets at least
+    MIN_SOURCES_PER_GROUP, then the remaining places go to the highest scores.
+    """
+    official_domain = domain_of(state["website"])
+    profile_urls = set(state.get("profile_pages", {}))
+
+    merged: dict[str, dict] = {}
+    for result in state.get("search_results", []):
+        if result.url in profile_urls:
+            continue
+        entry = merged.setdefault(
+            result.url, {"result": result, "groups": set(), "queries": set(), "score": 0.0}
+        )
+        entry["groups"].add(result.group)
+        entry["queries"].add(result.query)
+        bonus = OFFICIAL_BONUS if is_official(result.url, official_domain) else 0
+        entry["score"] = max(entry["score"], result.score + bonus)
+
+    ranked = sorted(merged.values(), key=lambda entry: entry["score"], reverse=True)
+    chosen: list[dict] = []
+    for query in state.get("queries", []):
+        best = next((e for e in ranked if query.query in e["queries"] and e not in chosen), None)
+        if best:
+            chosen.append(best)
+    for group in RESEARCH_GROUPS:
+        for entry in [e for e in ranked if group in e["groups"]][:MIN_SOURCES_PER_GROUP]:
+            if entry not in chosen:
+                chosen.append(entry)
+    for entry in ranked:
+        if len(chosen) >= MAX_WEB_SOURCES:
+            break
+        if entry not in chosen:
+            chosen.append(entry)
+    chosen = chosen[:MAX_WEB_SOURCES]
+
+    sources = [
+        Source(
+            id=n,
+            url=url,
+            title="Company website",
+            groups=["people"] if url.endswith(PEOPLE_ONLY_PATHS) else list(RESEARCH_GROUPS),
+            official=True,
+            content=text,
+        )
+        for n, (url, text) in enumerate(state.get("profile_pages", {}).items(), start=1)
+    ]
+    for entry in chosen:
+        result: SearchResult = entry["result"]
+        sources.append(
+            Source(
+                id=len(sources) + 1,
+                url=result.url,
+                title=result.title,
+                groups=sorted(entry["groups"]),
+                published_date=result.published_date,
+                official=is_official(result.url, official_domain),
+                content=result.snippet,
+            )
+        )
+    with runtime.context.log.step("4 select_sources", f"{len(merged)} unique URLs") as step:
+        step.output = "; ".join(f"[{s.id}] {s.url} {s.groups}" for s in sources)
+    return {"sources": sources}
+
+
+def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[5] Fetch full text of the chosen web pages. Failed pages keep their search snippet."""
+    services = runtime.context
+    sources = [source.model_copy() for source in state["sources"]]
+    services.sources.seed(sources)  # agents' new sources are numbered after these
+    to_fetch = [s.url for s in sources if s.url not in state.get("profile_pages", {})]
+    with services.log.step("5 extract_sources", to_fetch) as step:
+        try:
+            texts = services.search.extract(to_fetch, step) if to_fetch else {}
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return {"errors": [f"Couldn't read full pages, using search snippets: {error}"]}
+        for source in sources:
+            if text := readable_text(texts.get(source.url, ""), MAX_SOURCE_CHARS):
+                source.content = text
+        step.output = f"{sum(1 for url in to_fetch if texts.get(url))}/{len(to_fetch)} pages read"
+    return {"sources": sources}
+
+
+def send_analysts(state: ResearchState) -> list[Send]:
+    """Start one analyst per group that has sources; they run in parallel."""
+    tasks = []
+    for group in RESEARCH_GROUPS:
+        group_sources = [s for s in state["sources"] if group in s.groups]
+        if group_sources:
+            tasks.append(
+                Send(
+                    "analyst",
+                    {
+                        "group": group,
+                        "company": state["company"],
+                        "website": state["website"],
+                        "sources": group_sources,
+                    },
+                )
+            )
+    return tasks or [Send("write_brief", state)]
+
+
+class AnalystTask(TypedDict):
+    group: ResearchGroup
+    company: str
+    website: str
+    sources: list[Source]
+
+
+def format_sources(sources: list[Source]) -> str:
+    blocks = []
+    for source in sources:
+        header = f"[{source.id}] {source.title} ({source.url})"
+        if source.published_date:
+            header += f" published {source.published_date}"
+        blocks.append(f"{header}\n{source.content}")
+    return "\n\n---\n\n".join(blocks)
+
+
+def all_sources(state: ResearchState) -> list[Source]:
+    """Selected sources plus those the analysts found, one per id."""
+    by_id = {source.id: source for source in state.get("sources", [])}
+    by_id |= {source.id: source for source in state.get("extra_sources", [])}
+    return sorted(by_id.values(), key=lambda source: source.id)
+
+
+def run_expert[T: BaseModel](
+    services: Services,
+    step: StepRecord,
+    system: str,
+    user: str,
+    tools: list[AgentTool],
+    finish: type[T],
+    max_tool_calls: int,
+    min_tool_calls: int = 0,
+    fallback_user: str | None = None,
+) -> T:
+    """Run a ReAct expert; if its loop fails, fall back to one structured call.
+
+    Raises only if the fallback fails too. `fallback_user` lets the fallback see more
+    context than the agent, which could fetch it with tools.
+    """
+    try:
+        return services.llm.run_agent(
+            system, user, tools, finish, step, max_tool_calls, min_tool_calls
+        )
+    except Exception as error:
+        step.stop_reason = f"agent failed ({type(error).__name__}), used one-shot fallback"
+        step.trace.append(
+            {"turn": len(step.trace) + 1, "action": "fallback", "observation": preview(str(error))}
+        )
+        return services.llm.structured(finish, system, fallback_user or user, step)
+
+
+def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
+    """[6] Analyst expert (ReAct): turn one group's sources into structured, cited facts.
+
+    It may search the web and read pages to fill gaps, within MAX_ANALYST_TOOL_CALLS
+    and the analysts' shared credit pool. If the loop fails, a one-shot call runs instead.
+    """
+    services = runtime.context
+    group = task["group"]
+    touched: list[Source] = []
+    with services.log.step(f"6 analyst ({group})", [s.id for s in task["sources"]]) as step:
+        if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
+            step.error = "skipped: time limit"
+            return {"errors": [f"Skipped {group} research to stay within the time limit."]}
+        system = analyst_system(group, date.today().isoformat(), MAX_ANALYST_TOOL_CALLS)
+        user = (
+            f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"
+            f"{format_sources(task['sources'])}"
+        )
+        tools = web_tools(services, pool="analysts", group=group, touched=touched)
+        try:
+            findings = run_expert(
+                services, step, system, user, tools, AnalystFindings, MAX_ANALYST_TOOL_CALLS
+            )
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return {"errors": [f"Couldn't research the {group} section: {error}"]}
+        valid_ids = {s.id for s in task["sources"]} | {s.id for s in touched}
+        for fact in findings.facts:
+            fact.source_ids = [i for i in fact.source_ids if i in valid_ids]
+        findings.facts = [fact for fact in findings.facts if fact.source_ids]
+        step.output = findings.model_dump_json()
+    return {"findings": [findings], "extra_sources": touched}
+
+
+def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[7] Writer expert: turn all facts into the seven-section brief."""
+    services = runtime.context
+    findings = state.get("findings", [])
+    payload = {
+        "facts": [fact.model_dump() for f in findings for fact in f.facts],
+        "conflicts": [c for f in findings for c in f.conflicts],
+        "unavailable": [u for f in findings for u in f.unavailable],
+    }
+    with services.log.step("7 write_brief", f"{len(payload['facts'])} facts") as step:
+        system = WRITER_SYSTEM.format(today=date.today().isoformat())
+        user = (
+            f"Company: {state['company']} ({state['website']})\n\n{json.dumps(payload, indent=1)}"
+        )
+        try:
+            brief = services.llm.structured(Brief, system, user, step)
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            empty = Brief(
+                tldr=[],
+                financials=[],
+                developments=[],
+                deals=[],
+                growth=[],
+                people=[],
+                questions=[],
+            )
+            return {"brief": empty, "errors": [f"Couldn't write the brief: {error}"]}
+        step.output = brief.model_dump_json()
+    return {"brief": brief}
+
+
+def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[8] Code checks: drop uncited claims, financial numbers not found in facts, and
+    contact details that their sources don't show exactly."""
+    findings = state.get("findings", [])
+    facts = [fact for f in findings for fact in f.facts]
+    sources = all_sources(state)
+    with runtime.context.log.step("8 check_brief", f"{len(facts)} facts") as step:
+        brief, removed = check_brief(state["brief"], facts, sources)
+        contacts, channels, removed_contacts = check_contacts(
+            [c for f in findings for c in f.contacts],
+            [c for f in findings for c in f.channels],
+            sources,
+            domain_of(state["website"]),
+        )
+        removed += removed_contacts
+        step.output = (
+            f"removed {len(removed)}: {removed}; kept {len(contacts)} people's contacts, "
+            f"{len(channels)} channels"
+        )
+    return {"brief": brief, "removed_claims": removed, "contacts": contacts, "channels": channels}
+
+
+def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[10] Render the brief with its source list and freshness warnings."""
+    with runtime.context.log.step("10 finalize", "") as step:
+        markdown = render_markdown(
+            state["company"],
+            state["website"],
+            state["brief"],
+            all_sources(state),
+            state.get("removed_claims", []),
+            state.get("errors", []),
+            contacts=state.get("contacts", []),
+            channels=state.get("channels", []),
+        )
+        step.output = f"{len(markdown)} characters"
+    return {"markdown": markdown}
+
+
+def source_index(sources: list[Source]) -> str:
+    lines = []
+    for source in sources:
+        details = [source.url]
+        if source.published_date:
+            details.append(f"published {source.published_date}")
+        if source.official:
+            details.append("official")
+        lines.append(f"[{source.id}] {source.title} ({', '.join(details)})")
+    return "\n".join(lines)
+
+
+LOW_SCORE = 3
+
+
+def settle_verdict(review: ExpertReview) -> None:
+    """Make the verdict agree with the findings, whatever the model said.
+
+    If the model listed no recommendations, they are built from its own findings:
+    scores of 3 or below, and gaps we could fix (missed in sources, or never
+    searched). Information that is likely not public becomes a question, not a fix.
+    """
+    if not review.recommendations:
+        for criterion in REVIEW_CRITERIA:
+            score = getattr(review, criterion)
+            if score.score <= LOW_SCORE:
+                review.recommendations.append(
+                    Recommendation(
+                        section=criterion,
+                        issue=f"Scored {score.score}/5: {score.reason}",
+                        suggestion=f"Fix what the {criterion} reason describes.",
+                        priority="high" if score.score <= 2 else "medium",
+                    )
+                )
+        for gap in review.missing_information:
+            if gap.kind != "likely_not_public":
+                review.recommendations.append(
+                    Recommendation(
+                        section="Missing information",
+                        issue=gap.item,
+                        suggestion=gap.suggestion,
+                        priority="high" if gap.kind == "missed_in_sources" else "medium",
+                    )
+                )
+    review.verdict = "improvements_recommended" if review.recommendations else "no_changes_needed"
+
+
+def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[11] Expert reviewer (ReAct): a small startup owner's critique of the finished brief.
+
+    Runs after finalize, so it can never change what users see. Its scores and
+    recommendations are recorded only in the run log. It reads sources with free tools
+    and may run one web search from the reviewer's credit pool.
+    """
+    services = runtime.context
+    sources = all_sources(state)
+    with services.log.step("11 expert_review", f"{len(state['markdown'])} characters") as step:
+        if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
+            step.error = "skipped: time limit"
+            return {"review": None}
+        system = REVIEWER_SYSTEM.format(
+            today=date.today().isoformat(), max_tool_calls=MAX_REVIEWER_TOOL_CALLS
+        )
+        user = f"Brief:\n\n{state['markdown']}\n\nSources:\n{source_index(sources)}"
+        search_only = web_tools(services, pool="reviewer", group="overview", touched=[])[:1]
+        try:
+            review = run_expert(
+                services,
+                step,
+                system,
+                user,
+                source_tools(sources) + search_only,
+                ExpertReview,
+                MAX_REVIEWER_TOOL_CALLS,
+                min_tool_calls=MIN_REVIEWER_CHECKS,
+                fallback_user=f"{user}\n\nSource texts:\n\n{format_sources(sources)}",
+            )
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return {"review": None}
+        settle_verdict(review)
+        step.output = review.model_dump_json()
+    return {"review": review}
+
+
+# ----- Graph -----
+
+
+def build_research_graph():
+    graph = StateGraph(ResearchState, context_schema=Services)
+    graph.add_node("fetch_profile", fetch_profile)
+    graph.add_node("plan_queries", plan_queries)
+    graph.add_node("search", search)
+    graph.add_node("select_sources", select_sources)
+    graph.add_node("extract_sources", extract_sources)
+    graph.add_node("analyst", analyst)
+    graph.add_node("write_brief", write_brief)
+    graph.add_node("check_brief", check)
+    graph.add_node("finalize", finalize)
+    graph.add_node("expert_review", expert_review)
+
+    graph.add_edge(START, "fetch_profile")
+    graph.add_edge("fetch_profile", "plan_queries")
+    graph.add_conditional_edges("plan_queries", send_searches, ["search"])
+    graph.add_edge("search", "select_sources")
+    graph.add_edge("select_sources", "extract_sources")
+    graph.add_conditional_edges("extract_sources", send_analysts, ["analyst", "write_brief"])
+    graph.add_edge("analyst", "write_brief")
+    graph.add_edge("write_brief", "check_brief")
+    graph.add_edge("check_brief", "finalize")
+    graph.add_edge("finalize", "expert_review")
+    graph.add_edge("expert_review", END)
+    return graph.compile()
+
+
+def run_research(company: str, website: str, services: Services) -> ResearchState:
+    """Validate inputs, run the graph, and return the final state."""
+    state: ResearchState = {
+        "company": clean_company_name(company),
+        "website": clean_website(website),
+    }
+    return build_research_graph().invoke(state, context=services)

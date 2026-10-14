@@ -1,0 +1,206 @@
+"""Data shapes shared by the research workflow: inputs, sources, facts, and the brief."""
+
+import operator
+from typing import Annotated, Literal, TypedDict
+
+from pydantic import BaseModel, Field
+
+# The analysts split the research into these groups. Each search query and
+# each source is tagged with the group(s) it serves.
+ResearchGroup = Literal["overview", "financials", "news_deals", "people"]
+RESEARCH_GROUPS: tuple[ResearchGroup, ...] = ("overview", "financials", "news_deals", "people")
+
+
+class SearchQuery(BaseModel):
+    group: ResearchGroup
+    query: str
+    topic: Literal["general", "news", "finance"] = "general"
+    time_range: Literal["day", "week", "month", "year"] | None = None
+
+
+class SearchResult(BaseModel):
+    group: ResearchGroup
+    query: str
+    url: str
+    title: str
+    snippet: str
+    score: float
+    published_date: str | None = None
+
+
+class Source(BaseModel):
+    """A web page the analysts may cite, numbered [id] in the brief."""
+
+    id: int
+    url: str
+    title: str
+    groups: list[ResearchGroup]
+    published_date: str | None = None
+    official: bool = False
+    content: str = ""
+
+
+# ----- What the Analyst returns (structured LLM output) -----
+
+
+class Fact(BaseModel):
+    section: Literal["tldr", "financials", "developments", "deals", "people"]
+    claim: str = Field(description="One self-contained factual statement.")
+    source_ids: list[int] = Field(description="Ids of the sources that state this claim.")
+    date: str | None = Field(
+        default=None, description="Date the event happened or the figure applies to, if known."
+    )
+    kind: Literal["reported", "estimate", "fact"] = Field(
+        default="fact",
+        description="'reported' for officially reported figures, 'estimate' for third-party "
+        "estimates, 'fact' for everything else.",
+    )
+
+
+ContactChannel = Literal["partnerships", "integrations", "sales"]
+CONTACT_CHANNELS: tuple[ContactChannel, ...] = ("partnerships", "integrations", "sales")
+
+
+class PersonContact(BaseModel):
+    """Public professional contact details for one leader, copied exactly from sources."""
+
+    name: str = Field(description="The person's full name, as in the people facts.")
+    profile_url: str | None = Field(
+        default=None,
+        description="A public professional profile URL (e.g. LinkedIn) that a source IS or "
+        "links to, for this exact person at this company. Never construct one.",
+    )
+    email: str | None = Field(
+        default=None,
+        description="This person's work email, only if a source prints it. Never guess.",
+    )
+    source_ids: list[int] = Field(description="Sources that contain the URL or email.")
+
+
+class CompanyChannel(BaseModel):
+    """An official way to reach the company: a page URL or a role email like partners@."""
+
+    channel: ContactChannel
+    label: str = Field(description="Short name, e.g. 'Datadog Partner Network'.")
+    value: str = Field(description="The page URL or role email, copied exactly.")
+    source_ids: list[int]
+
+
+class AnalystFindings(BaseModel):
+    facts: list[Fact]
+    contacts: list[PersonContact] = Field(
+        default_factory=list, description="People analyst only: leaders' public contacts."
+    )
+    channels: list[CompanyChannel] = Field(
+        default_factory=list, description="People analyst only: official company channels."
+    )
+    conflicts: list[str] = Field(
+        default_factory=list, description="Places where sources disagree, naming the source ids."
+    )
+    unavailable: list[str] = Field(
+        default_factory=list,
+        description="Information that was looked for but is not in the sources.",
+    )
+
+
+# ----- What the Writer returns (structured LLM output) -----
+
+BulletTag = Literal[
+    "", "reported", "estimate", "unavailable", "conflicting", "outdated", "analysis"
+]
+
+
+class Bullet(BaseModel):
+    text: str
+    source_ids: list[int] = Field(default_factory=list)
+    tag: BulletTag = ""
+
+
+class Brief(BaseModel):
+    tldr: list[Bullet]
+    financials: list[Bullet]
+    developments: list[Bullet]
+    deals: list[Bullet]
+    growth: list[Bullet]
+    people: list[Bullet]
+    questions: list[str]
+    caveats: list[str] = Field(
+        default_factory=list, description="Conflicting sources and other uncertainty to flag."
+    )
+
+
+# Sections whose bullets must cite at least one source.
+CITED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
+
+
+# ----- What the Expert reviewer returns (log only, never shown to users) -----
+
+
+class CriterionScore(BaseModel):
+    score: int = Field(ge=1, le=5, description="1 = poor, 5 = excellent.")
+    reason: str = Field(description="One or two sentences naming specific bullets or sources.")
+
+
+class Recommendation(BaseModel):
+    section: str = Field(description="Brief section the change applies to.")
+    issue: str
+    suggestion: str = Field(description="A specific, actionable change, e.g. a search to run.")
+    priority: Literal["high", "medium", "low"]
+
+
+class Gap(BaseModel):
+    item: str = Field(description="The missing information, e.g. 'Head of engineering'.")
+    kind: Literal["missed_in_sources", "not_searched", "likely_not_public"] = Field(
+        description="'missed_in_sources': a source has it but the brief does not; "
+        "'not_searched': we never looked for it; 'likely_not_public': companies rarely "
+        "publish it, so turn it into a question to ask."
+    )
+    suggestion: str = Field(description="How to fill it, or the question to ask instead.")
+
+
+REVIEW_CRITERIA = (
+    "accuracy",
+    "source_support",
+    "completeness",
+    "relevance",
+    "clarity",
+    "decision_usefulness",
+)
+
+
+class ExpertReview(BaseModel):
+    accuracy: CriterionScore
+    source_support: CriterionScore
+    completeness: CriterionScore
+    relevance: CriterionScore
+    clarity: CriterionScore
+    decision_usefulness: CriterionScore
+    missing_information: list[Gap] = Field(
+        default_factory=list, description="Important information a startup owner would want."
+    )
+    verdict: Literal["no_changes_needed", "improvements_recommended"]
+    recommendations: list[Recommendation] = Field(default_factory=list)
+
+
+# ----- Shared graph state -----
+
+
+class ResearchState(TypedDict, total=False):
+    company: str
+    website: str
+    profile_pages: dict[str, str]
+    queries: list[SearchQuery]
+    # Parallel steps append to these lists instead of overwriting each other.
+    search_results: Annotated[list[SearchResult], operator.add]
+    findings: Annotated[list[AnalystFindings], operator.add]
+    # Sources the ReAct analysts found or read in full with their own tools.
+    extra_sources: Annotated[list[Source], operator.add]
+    errors: Annotated[list[str], operator.add]
+    sources: list[Source]
+    brief: Brief
+    removed_claims: list[str]
+    # Contact details that passed the source check in step 8.
+    contacts: list[PersonContact]
+    channels: list[CompanyChannel]
+    markdown: str
+    review: ExpertReview | None
