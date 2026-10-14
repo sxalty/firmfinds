@@ -14,3 +14,7 @@ xcuserdata/
 DerivedData/
 __pycache__/
 .venv/
+
+# App data
+runs/
+.cache/

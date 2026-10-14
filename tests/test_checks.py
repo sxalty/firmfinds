@@ -1,0 +1,153 @@
+from company_brief.checks import check_brief, check_contacts
+from company_brief.models import Brief, Bullet, CompanyChannel, Fact, PersonContact, Source
+
+SOURCE = Source(id=1, url="https://acme.example", title="Acme", groups=["overview"])
+FACT = Fact(section="financials", claim="Revenue was $10 million in 2025.", source_ids=[1])
+
+
+def brief_with(**sections) -> Brief:
+    empty = {
+        name: []
+        for name in ("tldr", "financials", "developments", "deals", "growth", "people", "questions")
+    }
+    return Brief(**(empty | sections))
+
+
+def test_reported_label_is_removed_outside_financials():
+    # Regression: the writer labeled Recent developments bullets "Reported".
+    brief = brief_with(
+        developments=[Bullet(text="Launched Acme AI.", source_ids=[1], tag="reported")],
+        financials=[Bullet(text="Revenue: $10 million (2025).", source_ids=[1], tag="reported")],
+    )
+
+    cleaned, removed = check_brief(brief, [FACT], [SOURCE])
+
+    assert cleaned.developments[0].tag == ""
+    assert cleaned.financials[0].tag == "reported"
+    assert removed == []
+
+
+def test_outdated_and_conflicting_labels_are_kept_anywhere():
+    brief = brief_with(deals=[Bullet(text="Bought Beta.", source_ids=[1], tag="outdated")])
+
+    cleaned, _ = check_brief(brief, [FACT], [SOURCE])
+
+    assert cleaned.deals[0].tag == "outdated"
+
+
+# ----- Contact details -----
+
+CONTACT_PAGE = Source(
+    id=5,
+    url="https://acme.example/contact",
+    title="Contact",
+    groups=["people"],
+    content="Jane Doe, CEO: jane.doe@acme.example. Partnerships: partners@acme.example. "
+    + "x" * 400
+    + " Press: media@acme.example",
+)
+PROFILE = Source(
+    id=9,
+    url="https://www.linkedin.com/in/janedoe",
+    title="Jane Doe - CEO - Acme | LinkedIn",
+    groups=["people"],
+    content="Jane Doe. CEO at Acme.",
+)
+
+
+def contacts_after_check(contacts=(), channels=()):
+    return check_contacts(list(contacts), list(channels), [CONTACT_PAGE, PROFILE], "acme.example")
+
+
+def test_email_printed_next_to_the_persons_name_is_kept():
+    kept, _, removed = contacts_after_check(
+        [PersonContact(name="Jane Doe", email="jane.doe@acme.example", source_ids=[5])]
+    )
+
+    assert kept[0].email == "jane.doe@acme.example"
+    assert removed == []
+
+
+def test_guessed_email_is_removed_without_repeating_it():
+    kept, _, removed = contacts_after_check(
+        [PersonContact(name="Sam Roe", email="sam.roe@acme.example", source_ids=[5])]
+    )
+
+    assert kept == []
+    assert removed == ["contacts: an email for Sam Roe not shown in its sources"]
+
+
+def test_someone_elses_email_is_not_attributed_to_a_person():
+    # media@ appears in the source, but far from "Roe", so it isn't Sam Roe's email.
+    kept, _, _ = contacts_after_check(
+        [PersonContact(name="Sam Roe", email="media@acme.example", source_ids=[5])]
+    )
+
+    assert kept == []
+
+
+def test_profile_must_be_a_cited_page_naming_the_person():
+    kept, _, removed = contacts_after_check(
+        [
+            PersonContact(
+                name="Jane Doe", profile_url="https://linkedin.com/in/janedoe/", source_ids=[9]
+            ),
+            PersonContact(
+                name="Sam Roe", profile_url="https://www.linkedin.com/in/samroe", source_ids=[9]
+            ),
+        ]
+    )
+
+    assert [c.name for c in kept] == ["Jane Doe"]
+    assert removed == ["contacts: a profile link for Sam Roe not shown in its sources"]
+
+
+def test_channels_must_be_on_the_company_domain_and_in_their_sources():
+    _, kept, removed = contacts_after_check(
+        channels=[
+            CompanyChannel(
+                channel="partnerships", label="Email", value="partners@acme.example", source_ids=[5]
+            ),
+            CompanyChannel(
+                channel="sales", label="Sales", value="https://acme.example/contact", source_ids=[5]
+            ),
+            CompanyChannel(
+                channel="integrations",
+                label="Fake",
+                value="https://evil.example/apps",
+                source_ids=[5],
+            ),
+        ]
+    )
+
+    assert [c.channel for c in kept] == ["partnerships", "sales"]
+    assert removed == ["channels: the integrations contact, not shown on the company's site"]
+
+
+def test_writer_text_with_an_email_or_phone_is_removed_but_figures_and_dates_are_not():
+    brief = brief_with(
+        people=[
+            Bullet(text="Jane Doe, CEO, jane@acme.example", source_ids=[1]),
+            Bullet(text="Sam Roe, CTO, +1 (212) 555-0147", source_ids=[1]),
+        ],
+        developments=[
+            Bullet(text="Launched on 2026-06-09 with $1,050 million in cash flow.", source_ids=[1])
+        ],
+    )
+
+    cleaned, removed = check_brief(brief, [FACT], [SOURCE])
+
+    assert cleaned.people == []
+    assert len(cleaned.developments) == 1
+    assert removed == ["people: a bullet containing an email or phone number"] * 2
+
+
+def test_contact_without_a_name_is_removed():
+    # Regression: an empty name gave an empty surname, which matched any text, so the
+    # email was kept and then shown on the first People line.
+    kept, _, removed = contacts_after_check(
+        [PersonContact(name=" ", email="jane.doe@acme.example", source_ids=[5])]
+    )
+
+    assert kept == []
+    assert removed == ["contacts: a contact detail with no person's name"]

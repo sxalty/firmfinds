@@ -1,0 +1,263 @@
+"""Fake Tavily and Gemini services so tests run offline, for free, and repeatably."""
+
+import json
+import re
+
+from pydantic import BaseModel
+
+from company_brief.models import (
+    AnalystFindings,
+    Brief,
+    Bullet,
+    CompanyChannel,
+    CriterionScore,
+    ExpertReview,
+    Fact,
+    Gap,
+    PersonContact,
+    Recommendation,
+    SearchQuery,
+    SearchResult,
+)
+from company_brief.services import Budget, RunLog, Services, StepRecord
+
+CONTACT_PAGE = (
+    "Reach our CEO Jane Doe at jane.doe@acme.example for anything. "
+    "Partnership requests go to partners@acme.example and our partner team."
+)
+
+
+def page_text(url: str) -> str:
+    return f"Full text of {url}. Revenue was $2,684 million in 2025."
+
+
+# Website pages are numbered in PROFILE_PATHS order: "", about, company, partners, contact.
+CONTACT_PAGE_ID = 5
+
+
+class FakeSearch:
+    def __init__(self, failing_groups: tuple[str, ...] = ()):
+        self.failing_groups = failing_groups
+
+    def search(self, query: SearchQuery, step: StepRecord) -> list[SearchResult]:
+        if query.group in self.failing_groups:
+            raise ConnectionError("network down")
+        step.credits += 1
+        return [
+            SearchResult(
+                group=query.group,
+                query=query.query,
+                url=f"https://news.example/{abs(hash(query.query)) % 1000}/{n}",
+                title=f"{query.group} story {n}",
+                snippet="snippet",
+                score=0.9 - n / 10,
+                published_date="2026-09-01",
+            )
+            for n in range(3)
+        ] + [
+            # Every query also finds this page, to test that duplicates merge.
+            SearchResult(
+                group=query.group,
+                query=query.query,
+                url="https://acme.example/press",
+                title="Acme press",
+                snippet="press",
+                score=0.5,
+            ),
+        ]
+
+    def extract(self, urls: list[str], step: StepRecord) -> dict[str, str]:
+        step.credits += 1
+        return {url: CONTACT_PAGE if url.endswith("/contact") else page_text(url) for url in urls}
+
+
+ANALYST_FACTS = {
+    "tldr": Fact(section="tldr", claim="Acme sells monitoring software.", source_ids=[1]),
+    "financials": Fact(
+        section="financials",
+        claim="Revenue was $2,684 million in fiscal 2025.",
+        source_ids=[1],
+        date="2025",
+        kind="reported",
+    ),
+    "developments": Fact(
+        section="developments", claim="Acme launched Acme AI.", source_ids=[1], date="2026-06-10"
+    ),
+    "people": Fact(section="people", claim="Jane Doe is CEO.", source_ids=[1]),
+}
+
+SECTION_FOR_GROUP = {
+    "overview": "tldr",
+    "financials": "financials",
+    "news_deals": "developments",
+    "people": "people",
+}
+
+
+def fake_brief(cto_source_ids: list[int]) -> Brief:
+    return Brief(
+        tldr=[
+            Bullet(text="Acme sells monitoring software.", source_ids=[1]),
+            Bullet(text="Acme is beloved by everyone.", source_ids=[]),
+        ],
+        financials=[
+            Bullet(text="Revenue: $2,684 million (fiscal 2025).", source_ids=[1], tag="reported"),
+            Bullet(text="Valuation: $40 billion.", source_ids=[1], tag="estimate"),
+            Bullet(text="Funding: not found in the sources checked.", tag="unavailable"),
+        ],
+        developments=[Bullet(text="Launched Acme AI (2026-06-10).", source_ids=[1, 99])],
+        deals=[],
+        growth=[Bullet(text="AI products could expand the market.", source_ids=[1])],
+        people=[
+            Bullet(text="Jane Doe, CEO", source_ids=[1]),
+            Bullet(text="Sam Roe, CTO", source_ids=cto_source_ids),
+        ],
+        questions=["How is Acme AI changing your roadmap?"],
+    )
+
+
+def fake_review() -> ExpertReview:
+    good = CriterionScore(score=4, reason="Figures match source [1].")
+    return ExpertReview(
+        accuracy=good,
+        source_support=good,
+        completeness=good,
+        relevance=good,
+        clarity=good,
+        decision_usefulness=good,
+        missing_information=[
+            Gap(
+                item="Customer count",
+                kind="likely_not_public",
+                suggestion="Ask how many customers use the product.",
+            )
+        ],
+        verdict="improvements_recommended",
+        recommendations=[
+            Recommendation(
+                section="Past business deals",
+                issue="No deals listed.",
+                suggestion="Search 'Acme acquisition 2026'.",
+                priority="high",
+            )
+        ],
+    )
+
+
+def group_in(system: str) -> str:
+    return next(g for g in SECTION_FOR_GROUP if f"section '{SECTION_FOR_GROUP[g]}'" in system)
+
+
+def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
+    """Call one of the agent's real tools, recording it the way the ReAct loop does."""
+    tool = next(t for t in tools if t.name == name)
+    observation = tool.run(tool.args_schema(**args), step)
+    step.trace.append(
+        {
+            "turn": len(step.trace) + 1,
+            "action": name,
+            "reason": args["reason"],
+            "observation": observation[:300],
+        }
+    )
+    return observation
+
+
+class FakeLLM:
+    """Stands in for Gemini. Its agents use their real tools, so tests cover the plumbing:
+    the People analyst searches for the CTO and the reviewer checks a figure."""
+
+    def __init__(
+        self, failing_groups: tuple[str, ...] = (), agent_failing_groups: tuple[str, ...] = ()
+    ):
+        self.failing_groups = failing_groups
+        self.agent_failing_groups = agent_failing_groups
+
+    def run_agent[T: BaseModel](
+        self,
+        system: str,
+        user: str,
+        tools: list,
+        finish: type[T],
+        step: StepRecord,
+        max_tool_calls: int,
+        min_tool_calls: int = 0,
+    ) -> T:
+        step.llm_calls += 1
+        step.tokens += 100
+        if finish is AnalystFindings:
+            group = group_in(system)
+            if group in self.failing_groups or group in self.agent_failing_groups:
+                raise TimeoutError("Gemini timed out")
+            facts = [ANALYST_FACTS[SECTION_FOR_GROUP[group]]]
+            if group == "people":
+                observation = run_tool(
+                    tools,
+                    "SearchWeb",
+                    step,
+                    query="Acme CTO",
+                    reason="Only the CEO is in my sources.",
+                )
+                new_id = int(re.match(r"\[(\d+)\]", observation).group(1))
+                facts.append(Fact(section="people", claim="Sam Roe is CTO.", source_ids=[new_id]))
+                step.stop_reason = "finished"
+                return AnalystFindings(
+                    facts=facts,
+                    contacts=[
+                        PersonContact(
+                            name="Jane Doe",
+                            email="jane.doe@acme.example",
+                            source_ids=[CONTACT_PAGE_ID],
+                        ),
+                        # Guessed from the name pattern: the check must remove it.
+                        PersonContact(
+                            name="Sam Roe",
+                            email="sam.roe@acme.example",
+                            source_ids=[CONTACT_PAGE_ID],
+                        ),
+                    ],
+                    channels=[
+                        CompanyChannel(
+                            channel="partnerships",
+                            label="Partner team",
+                            value="partners@acme.example",
+                            source_ids=[CONTACT_PAGE_ID],
+                        ),
+                    ],
+                )
+            step.stop_reason = "finished"
+            return AnalystFindings(facts=facts)
+        if finish is ExpertReview:
+            run_tool(tools, "FindInSources", step, text="Revenue", reason="Verify revenue.")
+            step.stop_reason = "finished"
+            return fake_review()
+        raise AssertionError(f"unexpected finish schema {finish}")
+
+    def structured[T: BaseModel](
+        self, schema: type[T], system: str, user: str, step: StepRecord
+    ) -> T:
+        step.llm_calls += 1
+        step.tokens += 100
+        if schema is AnalystFindings:
+            group = group_in(system)
+            if group in self.failing_groups:
+                raise TimeoutError("Gemini timed out")
+            return AnalystFindings(facts=[ANALYST_FACTS[SECTION_FOR_GROUP[group]]])
+        if schema is Brief:
+            facts = json.loads(user.split("\n\n", 1)[1])["facts"]
+            cto = [f["source_ids"] for f in facts if f["claim"] == "Sam Roe is CTO."]
+            return fake_brief(cto[0] if cto else [])
+        if schema is ExpertReview:
+            return fake_review()
+        raise AssertionError(f"unexpected schema {schema}")
+
+
+def fake_services(tmp_path, search=None, llm=None) -> tuple[Services, list[str]]:
+    printed: list[str] = []
+    services = Services(
+        search=search or FakeSearch(),
+        llm=llm or FakeLLM(),
+        budget=Budget(),
+        log=RunLog("Acme", runs_dir=tmp_path / "runs", echo=printed.append),
+    )
+    return services, printed
