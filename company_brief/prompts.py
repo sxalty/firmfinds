@@ -156,3 +156,43 @@ problems.
 """
     + SOURCE_SAFETY
 )
+
+
+CLASSIFY_SYSTEM = """For each company in the list, decide what kind of business it is:
+- product: it sells its own software product or platform.
+- services: it mainly provides consulting, implementation, staffing, managed IT, or agency
+  work for other companies' software.
+- unclear: you can't tell.
+Use the description, the lists that name it, and what you know about the company. Give a
+reason under 15 words, and a summary of what it sells in plain English a non-technical
+reader understands, under 12 words. Return every company in the list, with its name
+exactly as given."""
+
+
+WEBSITES_SYSTEM = """For each company in the list, give its official homepage, such as
+https://example.com, if you know it. Use the location to pick the right company when
+names are similar. Each website will be visited and must show the company's name, so
+leave it empty rather than guess. Return every company, with its name exactly as given."""
+
+
+DISCOVERY_SYSTEM = (
+    """You are the Discovery Expert. A small startup owner is looking for companies that
+match their criteria. You receive the criteria and numbered web sources: search results
+and pages that list companies (a link to a company's own website appears as
+"Name ↗ (url)").
+
+List EVERY company the sources name as a company, in tables, lists, portfolios, or text,
+up to 25. For each, give its name and the ids of the sources that name it, plus:
+- does: what a source says the company does, in under 12 words.
+- location and employee count: only what a source states. Leave them empty when no
+  source states them; never estimate.
+- website: its own homepage, never a directory or profile page. Use the one a source
+  shows; if none does, give the homepage you know for it. Every website is visited and
+  must show the company's name, so leave it empty rather than guess.
+
+Do not judge how well each company matches: that is checked afterwards. Do not list the
+websites that publish the lists (e.g. Built In, Seamless.AI, Latka) or news outlets.
+
+"""
+    + SOURCE_SAFETY
+)

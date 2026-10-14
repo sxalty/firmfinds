@@ -115,25 +115,38 @@ credits_used, errors        every step
 
 Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, Gemini tokens, and errors with retry counts. Full source text goes in a separate file next to it, and the expert review is also saved as readable `_review.md` (scores, gaps, recommendations, what it checked). After each run the terminal prints one line pointing to it. The review is internal: never in the brief or the web page. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
 
-## Discovery graph (basic, prototype)
+## Discovery graph (prototype)
 
 ```
-criteria {industry, location, size, notes}
-  → build 2–3 queries          code
-  → Tavily Search × 2–3        parallel
-  → Discovery Expert           LLM: companies + websites + why each matches; size marked "estimated"/"unknown" when unconfirmed
-  → clean list                 code: dedupe, check website domains look valid, keep 5–8
-  → short list
+criteria {industry, location, size (optional)}
+  → [D1] plan queries          code: plain, size bracket ("51-200 employees"), "top startups"
+  → [D2] search × 3            parallel Tavily Search (reuses the research search node)
+  → [D3] read list pages       Tavily Extract of the top 4 results, keeping links to other sites
+  → [D4] Discovery Expert      LLM: list EVERY company the sources name (up to 25) with only
+                               what sources state (does, location, employees, website)
+  → [D5] shortlist             code: dedupe, drop uncited and obvious service firms
+                               ("consult", "agency"…), rank by size fit, location, website
+  → [D6] classify              LLM: product company, services firm, or unclear; services dropped
+  → [D7] find websites         LLM: homepages for top companies without one
+  → [D8] check sites           code: visit each homepage (public https only, as a browser) and
+                               require the company name on the page; a redirect to another
+                               company's domain is labeled "may have been acquired", a refusal
+                               "blocked"; rank by size fit, product, site result
+  → [D9] short list of up to 8, each with "Named in" sources and a research command
 ```
 
-Separate from the research graph, because the user chooses which company to research. Milestone 2 adds a "Research this" button that passes `{company, website}` into the research graph. Cost: about 3 Tavily credits and 1 Gemini call per search.
+**The model extracts, code judges.** Asked to find *and* judge (size, industry, exclusions) in one call, Gemini Flash-Lite returned 0–5 companies; asked only to list what the sources name, it returned 19–25 consistently. So the expert never sees the size range, and each judgment is a separate step: code for size, location, duplicates, and websites; one focused model call each for "product or services" and "homepage". Reasons shown to the user are the sources that name the company, not model-written text. A website that fails the name check is not shown. When no source says what a company does, the classify step's plain-English summary is shown, labeled "AI summary, not from a source", so non-technical users can judge.
+
+**Size is a preference, not a filter.** Sources state size in brackets and often omit it, so companies outside the range are ranked lower and labeled, never hidden. Searches use the standard bracket that overlaps the range most.
+
+Separate from the research graph, because the user chooses which company to research; each confirmed company shows the command to research it. Milestone 2 adds a "Research this" button. Cost: about 4 Tavily credits (3 searches + 1 page read) and 3 Gemini calls per search; website visits are free.
 
 ## Phases
 
 | Phase | Scope | Estimate |
 |---|---|---|
 | Prototype step 1 ✅ | Research graph (nodes 1–8, 10, code checks), terminal command, cache, run log, tests with fake APIs; added: expert reviewer, ReAct agents | ~2.5 h planned, ~5 h actual |
-| Prototype step 2 | Discovery graph (basic), terminal command | ~1.5 h |
+| Prototype step 2 | Discovery graph, terminal command | ~1.5 h planned, ~3 h actual |
 | Prototype step 3 | Local web page: research form with live progress and cited brief; discovery form with results list | ~1.5 h |
 | Milestone 2 | LLM Fact-checker, fix loop acting on the expert review, "Research this" button (gap filling is already done by the ReAct analysts) | ~3 h |
 | Milestone 3 | Saved briefs, history, Markdown/PDF export | ~3–4 h |

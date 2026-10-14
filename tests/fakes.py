@@ -9,15 +9,22 @@ from company_brief.models import (
     AnalystFindings,
     Brief,
     Bullet,
+    Candidate,
     CompanyChannel,
+    CompanyKind,
+    CompanyKinds,
     CriterionScore,
+    DiscoveryFindings,
     ExpertReview,
     Fact,
     Gap,
+    Homepage,
+    Homepages,
     PersonContact,
     Recommendation,
     SearchQuery,
     SearchResult,
+    SiteResult,
 )
 from company_brief.services import Budget, RunLog, Services, StepRecord
 
@@ -168,10 +175,18 @@ class FakeLLM:
     the People analyst searches for the CTO and the reviewer checks a figure."""
 
     def __init__(
-        self, failing_groups: tuple[str, ...] = (), agent_failing_groups: tuple[str, ...] = ()
+        self,
+        failing_groups: tuple[str, ...] = (),
+        agent_failing_groups: tuple[str, ...] = (),
+        discovery_candidates: list[Candidate] | None = None,
+        kinds: dict[str, str] | None = None,
+        homepages: dict[str, str] | None = None,
     ):
         self.failing_groups = failing_groups
         self.agent_failing_groups = agent_failing_groups
+        self.discovery_candidates = discovery_candidates or []
+        self.kinds = kinds or {}  # name -> product/services/unclear (default product)
+        self.homepages = homepages or {}  # name -> suggested homepage
 
     def run_agent[T: BaseModel](
         self,
@@ -249,15 +264,45 @@ class FakeLLM:
             return fake_brief(cto[0] if cto else [])
         if schema is ExpertReview:
             return fake_review()
+        if schema is DiscoveryFindings:
+            return DiscoveryFindings(candidates=self.discovery_candidates)
+        names = [line[2:].split(" | ")[0] for line in user.splitlines() if line.startswith("- ")]
+        if schema is CompanyKinds:
+            return CompanyKinds(
+                companies=[
+                    CompanyKind(
+                        name=n,
+                        kind=self.kinds.get(n, "product"),
+                        why="fake",
+                        summary=f"{n} software",
+                    )
+                    for n in names
+                ]
+            )
+        if schema is Homepages:
+            return Homepages(
+                companies=[Homepage(name=n, website=self.homepages.get(n)) for n in names]
+            )
         raise AssertionError(f"unexpected schema {schema}")
 
 
-def fake_services(tmp_path, search=None, llm=None) -> tuple[Services, list[str]]:
+def site_result(url: str | None, answer: str | SiteResult) -> SiteResult:
+    """What a fake website visit finds: 'missing' without a URL, else the given answer."""
+    if not url:
+        return SiteResult(status="missing")
+    return answer if isinstance(answer, SiteResult) else SiteResult(status=answer)
+
+
+def fake_services(tmp_path, search=None, llm=None, sites=None) -> tuple[Services, list[str]]:
+    """`sites` maps a company name to what visiting its website finds: a status such as
+    "blocked", or a full SiteResult (default: confirmed)."""
     printed: list[str] = []
+    sites = sites or {}
     services = Services(
         search=search or FakeSearch(),
         llm=llm or FakeLLM(),
         budget=Budget(),
         log=RunLog("Acme", runs_dir=tmp_path / "runs", echo=printed.append),
+        check_site=lambda url, name: site_result(url, sites.get(name, "confirmed")),
     )
     return services, printed
