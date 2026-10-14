@@ -35,3 +35,13 @@ def test_contact_links_are_kept_even_on_short_lines():
     assert "Pricing" not in text
     assert "LinkedIn (https://www.linkedin.com/in/adamblitzer)" in text
     assert "partners@acme.example (partners@acme.example)" in text
+
+
+def test_company_lists_keep_links_to_other_websites_but_not_menus():
+    page = "* [Jobs](https://builtin.com/jobs)\n[Calabrio](https://www.calabrio.com)\n"
+
+    text = readable_text(page, limit=6000, page_url="https://builtin.com/minneapolis/saas")
+
+    assert "Jobs" not in text
+    assert "Calabrio ↗ (https://www.calabrio.com)" in text
+    assert "calabrio.com" not in readable_text(page, limit=6000)  # off unless asked

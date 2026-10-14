@@ -204,3 +204,95 @@ class ResearchState(TypedDict, total=False):
     channels: list[CompanyChannel]
     markdown: str
     review: ExpertReview | None
+
+
+# ----- Discovery (find companies to research) -----
+
+
+class DiscoveryCriteria(BaseModel):
+    industry: str
+    location: str
+    size: str | None = None
+    min_employees: int | None = None
+    max_employees: int | None = None
+
+
+class Candidate(BaseModel):
+    """One company a source names, with only what the sources state about it."""
+
+    name: str
+    does: str | None = None
+    website: str | None = None
+    location: str | None = None
+    employees: str | None = None
+    source_ids: list[int]
+
+
+class DiscoveryFindings(BaseModel):
+    candidates: list[Candidate]
+
+
+class CompanyKind(BaseModel):
+    name: str
+    kind: Literal["product", "services", "unclear"] = Field(
+        description="'product': sells its own software; 'services': mainly consulting, "
+        "implementation, staffing, managed IT, or agency work; 'unclear': can't tell."
+    )
+    why: str = Field(description="Under 15 words.")
+    summary: str = Field(
+        description="What it sells, in plain English a non-technical reader understands, "
+        "under 12 words."
+    )
+
+
+class CompanyKinds(BaseModel):
+    companies: list[CompanyKind]
+
+
+class Homepage(BaseModel):
+    name: str
+    website: str | None = Field(
+        default=None, description="Official homepage, e.g. https://example.com, or empty."
+    )
+
+
+class Homepages(BaseModel):
+    companies: list[Homepage]
+
+
+SiteCheck = Literal[
+    "confirmed", "redirected", "blocked", "unreachable", "name_not_on_page", "missing"
+]
+
+
+class SiteResult(BaseModel):
+    status: SiteCheck
+    redirected_to: str | None = None  # the other company's domain, when "redirected"
+
+
+KindCheck = Literal["product", "unclear", "unknown"]
+SizeFit = Literal["in_range", "outside_range", "unknown"]
+
+
+class Match(BaseModel):
+    """A checked candidate, ready to show. The reason is built by code from the evidence."""
+
+    candidate: Candidate
+    site: SiteResult
+    size_fit: SizeFit
+    kind: KindCheck
+    summary: str | None = None  # the model's plain-English summary, labeled when shown
+    reason: str
+
+
+class DiscoveryState(TypedDict, total=False):
+    criteria: DiscoveryCriteria
+    queries: list[SearchQuery]
+    search_results: Annotated[list[SearchResult], operator.add]
+    errors: Annotated[list[str], operator.add]
+    sources: list[Source]
+    candidates: list[Candidate]
+    shortlist: list[Candidate]
+    kinds: dict[str, CompanyKind]
+    matches: list[Match]
+    markdown: str

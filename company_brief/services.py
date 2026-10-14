@@ -21,7 +21,8 @@ from typing import Any, Protocol
 from dotenv import load_dotenv
 from pydantic import BaseModel
 
-from company_brief.models import ResearchGroup, SearchQuery, SearchResult, Source
+from company_brief.models import ResearchGroup, SearchQuery, SearchResult, SiteResult, Source
+from company_brief.websites import verify_website
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 
@@ -438,6 +439,8 @@ class Services:
     budget: Budget
     log: RunLog
     sources: SourceRegistry = field(default_factory=SourceRegistry)
+    # Visits a company website and checks the name is on it (discovery only).
+    check_site: Callable[[str | None, str], SiteResult] = verify_website
 
 
 def read_api_key(name: str) -> str:
@@ -450,8 +453,13 @@ def read_api_key(name: str) -> str:
     return value
 
 
-def real_services(label: str) -> Services:
-    budget = Budget()
+def discovery_budget() -> Budget:
+    """3 searches + 1 page read, and 3 Gemini calls: extract, classify, find websites."""
+    return Budget(max_credits=6, max_llm_calls=3, max_seconds=90, pool_credits={})
+
+
+def real_services(label: str, budget: Budget | None = None) -> Services:
+    budget = budget or Budget()
     return Services(
         search=TavilyService(read_api_key("TAVILY_API_KEY"), budget),
         llm=GeminiLLM(read_api_key("GOOGLE_API_KEY"), budget),
