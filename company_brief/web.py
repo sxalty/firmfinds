@@ -33,6 +33,7 @@ from company_brief.discovery import (
     save_discovery_run,
     sources_by_id,
 )
+from company_brief.evidence import supporting_quote
 from company_brief.lookup import find_company_websites, lookup_budget
 from company_brief.research import (
     InvalidInput,
@@ -71,7 +72,8 @@ STAGES = {
     "6 analyst (news_deals)": "Looking for news and deals",
     "6 analyst (people)": "Finding the right people",
     "7 write_brief": "Writing the brief",
-    "8 check_brief": "Fact-checking every claim",
+    "8 check_brief": "Checking every claim has a source",
+    "9 fact_check": "Fact-checking claims against their sources",
     "10 finalize": "Formatting",
     "D1 plan_queries": "Planning the searches",
     "D3 read_list_pages": "Reading company lists",
@@ -100,9 +102,6 @@ SOURCE_LINE = re.compile(r"^\[(\d+)\] (.*?) — (https://\S+)(.*?)\s*$")
 HREF = re.compile(r'href="([^"]*)"')
 BLOCK = re.compile(r"<(li|p)>(.*?)</\1>", re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
-WORD = re.compile(r"[a-z]{4,}|\d[\d.,]*\d|\d")
-SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
-MAX_QUOTE_CHARS = 240
 
 # What each label in the brief means, shown on hover.
 TAG_TIPS = {
@@ -113,6 +112,8 @@ TAG_TIPS = {
     "⚠ Sources conflict": "The sources disagree. Compare the cited sources before relying on it.",
     "⚠ May be outdated": "This information is more than 12 months old.",
     "Analysis": "The AI's interpretation of the cited facts, not an established fact.",
+    "⚠ Not fully confirmed by its source": "The fact-checker found the main point in the "
+    "cited source, but not every detail (such as a date or figure). Check the source.",
 }
 
 
@@ -127,19 +128,6 @@ def safe_links(fragment: str) -> str:
     return HREF.sub(
         lambda m: m.group(0) if m.group(1).startswith("https://") else 'href="#"', fragment
     )
-
-
-def supporting_quote(claim: str, content: str) -> str | None:
-    """The sentence in a source that shares the most words and numbers with a claim."""
-    claim_words = set(WORD.findall(claim.lower()))
-    best, best_score = None, 1
-    for sentence in SENTENCE_END.split(content):
-        score = len(claim_words & set(WORD.findall(sentence.lower())))
-        if score > best_score:
-            best, best_score = sentence.strip(), score
-    if best and len(best) > MAX_QUOTE_CHARS:
-        best = best[:MAX_QUOTE_CHARS].rsplit(" ", 1)[0] + "…"
-    return best
 
 
 def parse_sources(sources_text: str) -> dict[str, dict[str, str]]:

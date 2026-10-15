@@ -10,6 +10,8 @@ from company_brief.models import (
     Brief,
     Bullet,
     Candidate,
+    ClaimCheck,
+    ClaimChecks,
     CompanyChannel,
     CompanyEstimate,
     CompanyEstimates,
@@ -199,6 +201,7 @@ class FakeLLM:
         homepages: dict[str, str] | None = None,
         website_options: dict[str, list[tuple[str, str]]] | None = None,
         estimates: dict[str, tuple[str | None, str | None, str]] | None = None,
+        verdicts: dict[str, str] | None = None,
     ):
         self.failing_groups = failing_groups
         self.agent_failing_groups = agent_failing_groups
@@ -209,6 +212,8 @@ class FakeLLM:
         # name -> (headquarters, employees, where): where is "in_area", "same_country",
         # "other_country", or "unclear" (default), as the code should conclude it
         self.estimates = estimates or {}
+        # claim text (or part of it) -> fact-check verdict; default "supported"
+        self.verdicts = verdicts or {}
 
     def run_agent[T: BaseModel](
         self,
@@ -291,6 +296,20 @@ class FakeLLM:
                 options=[
                     HomepageOption(company=company, website=url)
                     for company, url in self.website_options.get(user, [])
+                ]
+            )
+        if schema is ClaimChecks:
+            claims = re.findall(r"^Claim (\d+): (.*)$", user, re.MULTILINE)
+            return ClaimChecks(
+                checks=[
+                    ClaimCheck(
+                        claim_id=int(claim_id),
+                        verdict=next(
+                            (v for part, v in self.verdicts.items() if part in text), "supported"
+                        ),
+                        reason="fake reason",
+                    )
+                    for claim_id, text in claims
                 ]
             )
         if schema is DiscoveryFindings:

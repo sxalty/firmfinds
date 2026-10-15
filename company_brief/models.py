@@ -106,7 +106,7 @@ class AnalystFindings(BaseModel):
 # ----- What the Writer returns (structured LLM output) -----
 
 BulletTag = Literal[
-    "", "reported", "estimate", "unavailable", "conflicting", "outdated", "analysis"
+    "", "reported", "estimate", "unavailable", "conflicting", "outdated", "analysis", "unconfirmed"
 ]
 
 
@@ -127,6 +127,23 @@ class Brief(BaseModel):
     caveats: list[str] = Field(
         default_factory=list, description="Conflicting sources and other uncertainty to flag."
     )
+
+
+# ----- What the Fact-checker returns -----
+
+Verdict = Literal["supported", "partly", "not_supported", "contradicted"]
+
+
+class ClaimCheck(BaseModel):
+    claim_id: int
+    verdict: Verdict
+    reason: str = Field(
+        description="Under 25 words. If contradicted, say what the source says instead."
+    )
+
+
+class ClaimChecks(BaseModel):
+    checks: list[ClaimCheck]
 
 
 # Sections whose bullets must cite at least one source.

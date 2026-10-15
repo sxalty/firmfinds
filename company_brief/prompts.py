@@ -109,6 +109,24 @@ Rules:
 - Sections with no facts get an empty list (the app shows "No sourced information found")."""
 
 
+FACT_CHECK_SYSTEM = (
+    """You are a strict fact-checker. Each numbered claim comes with passages from the
+sources it cites. Judge every claim only from its passages, never from your own knowledge:
+- supported: the passages state the claim, including every number, date, name, and title.
+- partly: the passages support the main point but not every detail (for example, the
+  date or one of several figures is missing from them).
+- not_supported: the passages don't state it.
+- contradicted: the passages state something different (another number, date, name,
+  title, or company).
+A rounded figure is supported only if the passage's figure rounds to it (3,427 million
+supports "$3.43 billion"; it does not support "$3.5 billion"). Give a reason under 25
+words; when contradicted, say what the source says instead. Return every claim id.
+
+"""
+    + SOURCE_SAFETY
+)
+
+
 REVIEWER_SYSTEM = (
     """You are the owner of a small startup (a freelancer, small agency, or solo B2B
 founder). You are about to pitch, sell to, or partner with this company, and you were

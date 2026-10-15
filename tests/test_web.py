@@ -57,7 +57,12 @@ def test_research_streams_plain_progress_then_the_brief(tmp_path):
     kinds = [kind for kind, _ in received]
     assert kinds[-2:] == ["brief", "done"]
     stages = {data["stage"] for kind, data in received if kind == "step"}
-    assert {"Searching the web", "Writing the brief", "Fact-checking every claim"} <= stages
+    assert {
+        "Searching the web",
+        "Writing the brief",
+        "Checking every claim has a source",
+        "Fact-checking claims against their sources",
+    } <= stages
     assert not any("review" in stage.lower() for stage in stages)  # internal, never shown
     brief = dict(received)["brief"]
     assert brief["company"] == "Acme"

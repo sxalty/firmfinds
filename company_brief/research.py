@@ -17,11 +17,13 @@ from langgraph.types import Send
 from pydantic import BaseModel
 
 from company_brief.checks import check_brief, check_contacts
+from company_brief.fact_check import apply_checks, claims_to_check, evidence_text
 from company_brief.models import (
     RESEARCH_GROUPS,
     REVIEW_CRITERIA,
     AnalystFindings,
     Brief,
+    ClaimChecks,
     ExpertReview,
     Recommendation,
     ResearchGroup,
@@ -31,7 +33,12 @@ from company_brief.models import (
     Source,
 )
 from company_brief.pages import MAX_SOURCE_CHARS, readable_text
-from company_brief.prompts import REVIEWER_SYSTEM, WRITER_SYSTEM, analyst_system
+from company_brief.prompts import (
+    FACT_CHECK_SYSTEM,
+    REVIEWER_SYSTEM,
+    WRITER_SYSTEM,
+    analyst_system,
+)
 from company_brief.react import AgentTool
 from company_brief.render import Citer, render_markdown, render_review
 from company_brief.services import Services, StepRecord, preview
@@ -414,6 +421,30 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     return {"brief": brief, "removed_claims": removed, "contacts": contacts, "channels": channels}
 
 
+def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
+    """[9] Fact-checker: one model call judges whether each claim's cited sources say it.
+    Unsupported and contradicted claims are removed; partly supported ones are labeled.
+    If the call fails, the brief is kept and the problem is noted."""
+    services = runtime.context
+    brief = state["brief"].model_copy(deep=True)
+    claims = claims_to_check(brief)
+    with services.log.step("9 fact_check", f"{len(claims)} claims") as step:
+        if not claims:
+            step.output = "skipped: no claims"
+            return {}
+        sources = {source.id: source for source in all_sources(state)}
+        try:
+            answer = services.llm.structured(
+                ClaimChecks, FACT_CHECK_SYSTEM, evidence_text(claims, sources), step
+            )
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return {"errors": [f"The fact check couldn't run: {error}"]}
+        brief, removed = apply_checks(brief, claims, answer.checks)
+        step.output = answer.model_dump_json()
+    return {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}
+
+
 def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[10] Render the brief with its source list and freshness warnings."""
     with runtime.context.log.step("10 finalize", "") as step:
@@ -536,6 +567,7 @@ def build_research_graph():
     graph.add_node("analyst", analyst)
     graph.add_node("write_brief", write_brief)
     graph.add_node("check_brief", check)
+    graph.add_node("fact_check", fact_check)
     graph.add_node("finalize", finalize)
     graph.add_node("expert_review", expert_review)
 
@@ -547,7 +579,8 @@ def build_research_graph():
     graph.add_conditional_edges("extract_sources", send_analysts, ["analyst", "write_brief"])
     graph.add_edge("analyst", "write_brief")
     graph.add_edge("write_brief", "check_brief")
-    graph.add_edge("check_brief", "finalize")
+    graph.add_edge("check_brief", "fact_check")
+    graph.add_edge("fact_check", "finalize")
     graph.add_edge("finalize", "expert_review")
     graph.add_edge("expert_review", END)
     return graph.compile()

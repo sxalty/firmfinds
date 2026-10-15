@@ -42,8 +42,8 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
     assert "[1] Company website — https://acme.example" in markdown
     # Deals had no facts, so the section says so instead of being blank.
     assert "_No sourced information found._" in markdown
-    # One line per step was printed: 10 nodes, with 7 searches and 4 analysts.
-    assert len(printed) == 1 + 1 + 7 + 1 + 1 + 4 + 1 + 1 + 1 + 1
+    # One line per step was printed: 11 nodes, with 7 searches and 4 analysts.
+    assert len(printed) == 1 + 1 + 7 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
 
 
 def test_invented_and_uncited_claims_are_removed_and_reported(tmp_path):

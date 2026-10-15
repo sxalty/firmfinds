@@ -30,6 +30,7 @@ TAG_LABELS = {
     "conflicting": "⚠ Sources conflict",
     "outdated": "⚠ May be outdated",
     "analysis": "Analysis",
+    "unconfirmed": "⚠ Not fully confirmed by its source",
 }
 
 STALE_AFTER = timedelta(days=365)

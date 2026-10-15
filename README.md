@@ -42,3 +42,9 @@ uv run ruff check . && uv run ruff format --check .
 ```
 
 Tests use fake Tavily and Gemini services, so they need no API keys.
+
+To measure the fact-checker on real sources with 11 planted hallucinations (uses about one free Gemini call per round, no Tavily credits):
+
+```
+uv run python -m evals.fact_check 3
+```
