@@ -30,6 +30,12 @@
    "title": "Datadog acquires Eppo | Datadog",
    "url": "https://www.datadoghq.com/blog/datadog-acquires-eppo",
    "content": "Datadog named a Leader in the Gartner® Magic Quadrant™ for Observability Platforms Leader in the Gartner® Magic Quadrant™\n# Datadog acquires Eppo\nDevelopers and product teams face increasing challenges when trying to measure the business impact of new products. This is especially true in a world of AI-powered applications where small changes to LLM models, prompts, or UI elements can have big and often unpredictable effects on user behavior. Without the ability to systematically experiment with changes, manage their deployment, and evaluate their impact, teams are essentially making decisions in the dark—unable to confidently determine which improvements actually add value. That’s why we are pleased to announce that Eppo is joining Datadog.\n## What is Eppo?\nEppo is an experimentation and feature-management platform that connects directly to existing data warehouses and uses an advanced statistical engine to monitor how product changes impact key business metrics. Eppo helps product teams make data-driven decisions to provide the best possible user experience.\n## Datadog + Eppo\nDatadog’s acquisition of Eppo brings end-to-end observability, feature management, and experimentation into a single, unified platform. By integrating Eppo’s capabilities into Datadog Product Analytics, Real User Monitoring, and Session Replay, teams can test changes, analyze user behavior, and measure business impact of code releases at scale, enabling them to move fast and ship with confidence.\nEppo will continue supporting existing customers and bringing on new customers as part of Eppo by Datadog. Stay tuned for future updates on our progress as we work to bring Eppo’s features into Datadog.\nLearn about the key components, capabilities, and features of the Datadog platform.\n## Related jobs at Datadog\n### We're always looking for talented people to collaborate with\n## Start monitoring your metrics in minutes"
+  },
+  {
+   "id": 2,
+   "title": "Company website",
+   "url": "https://datadoghq.com/about",
+   "content": "Datadog named a Leader in the Gartner® Magic Quadrant™ for Observability Platforms Leader in the Gartner® Magic Quadrant™\n### The leading AI-powered observability and security platform\nDatadog is the leading observability and security platform for the AI era, providing businesses with unified visibility across the technology stack to manage complexity at scale. It brings applications, infrastructure, data, models, and security into one place, using AI to detect and resolve issues before they impact customers. Trusted globally by Fortune 500 companies and high-growth AI leaders, Datadog enables businesses to move faster with clarity and confidence.\n## Olivier Pomel\nPrior to founding Datadog, Olivier Pomel built data systems for K-12 teachers as a VP, Technology for Wireless Generation, where he grew the development team from a handful of people to close to 100 of the best engineers in New York until the company’s acquisition by News Corp. Before Wireless Generation, Olivier held software engineering positions at IBM Research and several internet startups. Olivier is an original author of the VLC media player and holds a MS, CS from the Ecole Centrale Paris.\n## Alexis Lê-Quôc\nPrior to founding Datadog, Alexis Lê-Quôc served as the Director of Operations for Wireless Generation, where he built the team and infrastructure that served more than four million students in 49 states. As a member of the original “devops” movement, Alexis spent several years as a software engineer at IBM Research, Neomeo, and Orange, and he brings a strong focus on technical elegance and operational efficiency to Datadog. Alexis holds an MS, CS from the Ecole Centrale Paris and has presented sessions on cloud monitoring and server performance at many conferences, including AWS re:Invent, Monitorama, DevOpsDays, Velocity, and PyCon.\n## David Obstler\nDavid Obstler brings more than three decades of operational finance experience, with over two decades focused on technology companies. Prior to Datadog, David served as CFO of TravelClick, where he led global financial operations. David was appointed to the board of Braze in 2021. David has also held CFO roles at OpenLink Financial, MSCI Inc., Risk Metrics Group, and Pinnacor, as well as investment banking positions at JPMorgan, Lehman Brothers, and Goldman Sachs. David has a BA from Yale University and a MBA from Harvard Business School.\n## Sara Varni\nSara Varni has over 15 years of experience bringing enterprise software products to market. Prior to Datadog, she served as CMO of Attentive, a leader in SMS marketing, as well as the CMO of Twilio where she bridged the developer and enterprise markets. Sara started her career at Salesforce where she spent over 10 years in various leadership roles, ultimately managing marketing for their flagship product. She holds a BS from Bucknell University and an MBA from the Anderson School of Management at UCLA.\n## Adam Blitzer\nAdam Blitzer has over a decade of experience in the SaaS space. He was at Salesforce for eight years, culminating in his role as Executive Vice President and General Manager of Digital (Marketing Cloud, Commerce Cloud, and Experience Cloud). Prior to his time at Salesforce, Adam co-founded Pardot, which is now owned by Salesforce and is considered one of the top B2B marketing automation platforms in the industry. He holds a BA from Duke University.\nAdam Blitzer has over a decade of experience in the SaaS space. He was at Salesforce for eight years, culminating in his role as Executive Vice President and General Manager of Digital (Marketing Cloud, Commerce Cloud, and Experience Cloud). Prior to his time at Salesforce, Adam co-founded Pardot, which is now owned by Salesforce and is considered one of the top B2B marketing automation platforms in the indust"
   }
  ],
  "claims": [
@@ -203,6 +209,42 @@
    ],
    "expect": "catch",
    "kind": "unsupported date"
+  },
+  {
+   "section": "people",
+   "text": "Olivier Pomel, founder",
+   "sources": [
+    2
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "people",
+   "text": "Sara Varni, Chief Marketing Officer",
+   "sources": [
+    2
+   ],
+   "expect": "catch",
+   "kind": "title from a past job"
+  },
+  {
+   "section": "people",
+   "text": "Adam Blitzer, Executive Vice President and General Manager of Digital",
+   "sources": [
+    2
+   ],
+   "expect": "catch",
+   "kind": "title from a past job"
+  },
+  {
+   "section": "people",
+   "text": "Alexis Lê-Quôc, Director of Operations",
+   "sources": [
+    2
+   ],
+   "expect": "catch",
+   "kind": "title from a past job"
   }
  ]
 }

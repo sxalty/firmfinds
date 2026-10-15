@@ -214,6 +214,7 @@ class FakeLLM:
         self.estimates = estimates or {}
         # claim text (or part of it) -> fact-check verdict; default "supported"
         self.verdicts = verdicts or {}
+        self.reviewer_prompt: str | None = None
 
     def run_agent[T: BaseModel](
         self,
@@ -270,6 +271,7 @@ class FakeLLM:
             step.stop_reason = "finished"
             return AnalystFindings(facts=facts)
         if finish is ExpertReview:
+            self.reviewer_prompt = user
             run_tool(tools, "FindInSources", step, text="Revenue", reason="Verify revenue.")
             step.stop_reason = "finished"
             return fake_review()

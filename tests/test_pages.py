@@ -53,3 +53,48 @@ def test_links_with_parentheses_in_the_url_leave_no_stray_bracket():
     page = f"Read [Mercury]({url}) to learn much more about that small planet."
 
     assert readable_text(page, 6000) == "Read Mercury to learn much more about that small planet."
+
+
+def test_repeated_paragraphs_are_kept_once_so_later_ones_fit():
+    # Regression (Datadog's About page): every bio was printed twice, using half of the
+    # reading limit and cutting off later leaders.
+    bio = "Sara Varni has over 15 years of experience bringing enterprise software to market."
+    later = "Adam Blitzer has over a decade of experience in the SaaS space."
+    page = f"## Sara Varni\n{bio}\n{bio}\n## Adam Blitzer\n{later}"
+
+    text = readable_text(page, limit=6000)
+
+    assert text.count(bio) == 1
+    assert later in text
+
+
+def test_a_title_under_a_persons_name_is_kept_but_menus_under_headings_are_not():
+    # Regression (Datadog's About page): titles are short lines under each name, and the
+    # menu filter dropped them, so every leader's title was hidden.
+    page = (
+        "## Sara Varni\nChief Marketing Officer\n"
+        "Sara Varni has over 15 years of experience bringing software products to market.\n"
+        "## Adam Blitzer\nCHIEF OPERATING OFFICER\n"
+        "## Get the latest news\nSign up for email alerts!\n"
+    )
+
+    text = readable_text(page, limit=6000)
+
+    assert "## Sara Varni\nChief Marketing Officer" in text
+    assert "## Adam Blitzer\nCHIEF OPERATING OFFICER" in text
+    assert "Sign up for email alerts!" not in text
+
+
+def test_two_people_with_the_same_title_both_keep_it():
+    page = "## Ami Vora\nIndependent Board Member\n## Titilope Cole\nIndependent Board Member"
+
+    assert readable_text(page, limit=6000).count("Independent Board Member") == 2
+
+
+def test_a_press_release_date_on_its_own_line_is_kept():
+    # Regression: 39 of 118 saved pages lost a short date line, e.g. Datadog's CoScreen
+    # press release, so deals had no dates.
+    article = "Datadog has completed the acquisition of CoScreen, a tool."
+    page = f"* [Home](/)\nFebruary 10, 2022\n{article}"
+
+    assert readable_text(page, limit=6000).startswith("February 10, 2022\n")

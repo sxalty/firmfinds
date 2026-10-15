@@ -79,7 +79,7 @@ Added 2026-10-13. Each agent alternates reasoning, acting (a tool call), and obs
 | Tools | `SearchWeb`, `ReadPage` (1 credit each) | `ReadSource`, `FindInSources` (free), `SearchWeb` |
 | Max tool calls | 3 | 4 |
 | Min checks before finish is offered | 0 | 2 |
-| Credit pool per brief | 3, shared by all four | 1 |
+| Credit pool per brief | 3: 1 for the People analyst, then 2 shared by all four | 1 |
 
 Stopping conditions: the model calls finish; or the tool-call limit is reached, or less than 25 seconds remain, after which only finish is offered for one last turn; or that forced turn fails, after which a one-shot call runs as a fallback. Exact repeat actions and replies with no tool call are refused and still count. A tool that runs out of credits returns that as its observation. Credits are reserved atomically before each call and refunded for cache hits and failures, so parallel agents cannot overspend. `FindInSources` shows at most 2 matches per source (10 total) so later sources are not hidden. New pages get unique source numbers from a shared registry, because the analysts run in parallel.
 

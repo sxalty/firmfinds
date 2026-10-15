@@ -16,7 +16,7 @@ def brief_with(**sections) -> Brief:
 def test_reported_label_is_removed_outside_financials():
     # Regression: the writer labeled Recent developments bullets "Reported".
     brief = brief_with(
-        developments=[Bullet(text="Launched Acme AI.", source_ids=[1], tag="reported")],
+        developments=[Bullet(text="May 2025: Launched Acme AI.", source_ids=[1], tag="reported")],
         financials=[Bullet(text="Revenue: $10 million (2025).", source_ids=[1], tag="reported")],
     )
 
@@ -28,7 +28,9 @@ def test_reported_label_is_removed_outside_financials():
 
 
 def test_outdated_and_conflicting_labels_are_kept_anywhere():
-    brief = brief_with(deals=[Bullet(text="Bought Beta.", source_ids=[1], tag="outdated")])
+    brief = brief_with(
+        deals=[Bullet(text="March 2019: Bought Beta.", source_ids=[1], tag="outdated")]
+    )
 
     cleaned, _ = check_brief(brief, [FACT], [SOURCE])
 
@@ -171,5 +173,39 @@ def test_the_same_person_is_listed_once_with_all_titles_and_sources():
     assert [(b.text, b.source_ids) for b in cleaned.people] == [
         ("Vương Quang Khải, executive Vice President of VNG", [1, 7]),
         ("Jane Doe, CEO; Co-founder", [1]),
-        ("Sam Roe, title not found in sources", [1]),
     ]
+
+
+def test_people_without_a_real_title_are_left_out():
+    # Regression (Datadog brief): the brief called Adam Blitzer "leadership". No
+    # blank lines in People to know; show a title or leave the person out.
+    brief = brief_with(
+        people=[
+            Bullet(text="Adam Blitzer, leadership", source_ids=[1]),
+            Bullet(text="Jane Doe, Head of Leadership Development", source_ids=[1]),
+        ]
+    )
+
+    cleaned, _ = check_brief(brief, [FACT], [SOURCE])
+
+    assert [b.text for b in cleaned.people] == ["Jane Doe, Head of Leadership Development"]
+
+
+def test_developments_and_deals_without_a_year_are_left_out():
+    # Undated deals read as generated rather than informative.
+    brief = brief_with(
+        developments=[
+            Bullet(text="Launched Acme AI.", source_ids=[1]),
+            Bullet(text="June 9, 2026: Launched Acme Agents.", source_ids=[1]),
+        ],
+        deals=[
+            Bullet(text="Acquired Beta, a data tool.", source_ids=[1]),
+            Bullet(text="April 2025: Acquired Gamma for $20 million.", source_ids=[1]),
+        ],
+    )
+
+    cleaned, removed = check_brief(brief, [FACT], [SOURCE])
+
+    assert [b.text for b in cleaned.developments] == ["June 9, 2026: Launched Acme Agents."]
+    assert [b.text for b in cleaned.deals] == ["April 2025: Acquired Gamma for $20 million."]
+    assert removed == []

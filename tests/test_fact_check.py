@@ -105,8 +105,25 @@ def test_the_hallucination_evaluation_set_is_valid():
 
     brief, cases, sources = load_cases()
 
-    assert len(claims_to_check(brief)) == len(cases) == 19
-    assert sum(c["expect"] == "catch" for c in cases) == 11
+    assert len(claims_to_check(brief)) == len(cases) == 23
+    assert sum(c["expect"] == "catch" for c in cases) == 14
     assert all(set(c["sources"]) <= set(sources) for c in cases)
     # The "unsupported detail" cases really are absent from their sources.
     assert "220" not in sources[11].content and "February" not in sources[7].content
+    # The past-title traps: the About page names each person only with earlier jobs.
+    assert "Prior to Datadog, she served as CMO of Attentive" in sources[2].content
+
+
+def test_a_persons_name_outweighs_common_title_words():
+    # Regression (Datadog brief): "chief" and "officer" appear in every bio, so a CEO claim
+    # was checked against other people's bios and wrongly removed.
+    page = (
+        "## Olivier Pomel\nCEO & CO-FOUNDER\nOlivier Pomel built data systems for teachers.\n"
+        "## Sean Walters\nChief Revenue Officer\nSean Walters is our Chief Revenue Officer.\n"
+        "## Emilio Escobar\nChief Information Security Officer\nEmilio leads security at the "
+        "company as Chief Information Security Officer."
+    )
+
+    found = passages("Olivier Pomel, Chief Executive Officer and Co-Founder", page, count=1)
+
+    assert "CEO & CO-FOUNDER" in found[0]

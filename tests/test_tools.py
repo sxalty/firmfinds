@@ -48,9 +48,20 @@ def test_two_agents_cannot_both_take_the_last_pool_credit():
     budget = Budget()
     budget.pool_credits["analysts"] = 1
 
-    budget.reserve_pool("analysts", 1)
+    budget.reserve_pool(("analysts",), 1)
     with pytest.raises(BudgetExceeded):
-        budget.reserve_pool("analysts", 1)
+        budget.reserve_pool(("analysts",), 1)
+
+
+def test_people_analyst_uses_its_own_credit_before_the_shared_pool():
+    # Regression: the other analysts used up the shared pool before the People analyst
+    # could look up leaders' titles.
+    budget = Budget()
+    budget.pool_credits["analysts"] = 0
+
+    assert budget.reserve_pool(("people", "analysts"), 1) == "people"
+    with pytest.raises(BudgetExceeded):
+        budget.reserve_pool(("people", "analysts"), 1)
 
 
 def test_credit_reservations_respect_the_cap_and_settle_to_the_real_cost():

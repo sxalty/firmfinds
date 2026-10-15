@@ -96,8 +96,12 @@ class Budget:
     max_seconds: float = 150
     # Runs before each Gemini call, e.g. to wait for the per-minute limit (real runs only).
     before_llm_call: Callable[[], None] | None = field(default=None, repr=False)
-    # Extra credits the ReAct agents may spend on their own searches and page reads.
-    pool_credits: dict[str, float] = field(default_factory=lambda: {"analysts": 3, "reviewer": 1})
+    # Extra credits the ReAct agents may spend on their own searches and page reads. The
+    # People analyst has one of its own, because the others once used up the shared pool
+    # before it could look up leaders' titles.
+    pool_credits: dict[str, float] = field(
+        default_factory=lambda: {"people": 1, "analysts": 2, "reviewer": 1}
+    )
     credits_used: float = 0
     llm_calls: int = 0
     tokens: int = 0
@@ -120,11 +124,14 @@ class Budget:
         with self._lock:
             self.credits_used += actual - reserved
 
-    def reserve_pool(self, pool: str, credits: float) -> None:
+    def reserve_pool(self, pools: tuple[str, ...], credits: float) -> str:
+        """Take credits from the first of `pools` that has enough; return its name."""
         with self._lock:
-            if self.pool_credits.get(pool, 0) < credits:
-                raise BudgetExceeded(f"extra search credits for the {pool} are used up")
-            self.pool_credits[pool] -= credits
+            for pool in pools:
+                if self.pool_credits.get(pool, 0) >= credits:
+                    self.pool_credits[pool] -= credits
+                    return pool
+            raise BudgetExceeded(f"extra search credits for the {pools[-1]} are used up")
 
     def refund_pool(self, pool: str, credits: float) -> None:
         with self._lock:
