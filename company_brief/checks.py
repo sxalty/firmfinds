@@ -5,6 +5,7 @@
   so the writer cannot invent or round figures.
 - Growth bullets are always labeled as analysis.
 - "Reported" and "Estimate" labels appear only on financial bullets.
+- Each person appears once in People to know: lines naming the same person are merged.
 - No email address or phone number appears in the writer's text; contact details
   come only from check_contacts, which keeps a URL or email only if a cited
   source shows it exactly.
@@ -77,7 +78,29 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
         bullet.tag = "analysis"
         bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
 
+    cleaned.people = merge_people(cleaned.people)
     return cleaned, removed
+
+
+NO_TITLE = "title not found in sources"
+
+
+def merge_people(people: list[Bullet]) -> list[Bullet]:
+    """One line per person: 'Name, Title' lines with the same name become one line with
+    every title (dropping 'title not found' when a real title exists) and every source."""
+    merged: dict[str, tuple[str, list[str], set[int]]] = {}
+    for bullet in people:
+        name, _, title = (part.strip() for part in bullet.text.partition(","))
+        _, titles, ids = merged.setdefault(name.lower(), (name, [], set()))
+        if title and title.lower() not in (t.lower() for t in titles):
+            titles.append(title)
+        ids.update(bullet.source_ids)
+    result = []
+    for name, titles, ids in merged.values():
+        real = [t for t in titles if t.lower() != NO_TITLE]
+        text = f"{name}, {'; '.join(real or titles)}" if titles else name
+        result.append(Bullet(text=text, source_ids=sorted(ids)))
+    return result
 
 
 def contact_detail_in(text: str) -> str | None:

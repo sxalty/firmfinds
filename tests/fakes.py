@@ -11,6 +11,8 @@ from company_brief.models import (
     Bullet,
     Candidate,
     CompanyChannel,
+    CompanyEstimate,
+    CompanyEstimates,
     CompanyKind,
     CompanyKinds,
     CriterionScore,
@@ -19,6 +21,8 @@ from company_brief.models import (
     Fact,
     Gap,
     Homepage,
+    HomepageOption,
+    HomepageOptions,
     Homepages,
     PersonContact,
     Recommendation,
@@ -45,8 +49,10 @@ CONTACT_PAGE_ID = 5
 class FakeSearch:
     def __init__(self, failing_groups: tuple[str, ...] = ()):
         self.failing_groups = failing_groups
+        self.queries: list[str] = []
 
     def search(self, query: SearchQuery, step: StepRecord) -> list[SearchResult]:
+        self.queries.append(query.query)
         if query.group in self.failing_groups:
             raise ConnectionError("network down")
         step.credits += 1
@@ -170,6 +176,16 @@ def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
     return observation
 
 
+def fake_estimate(name: str, headquarters, employees, where: str) -> CompanyEstimate:
+    """The model's answer that should lead the code to conclude `where` (the area is in
+    the United States)."""
+    country = {"same_country": "USA", "other_country": "Hungary"}.get(where)
+    in_area = {"in_area": "yes", "unclear": "unclear"}.get(where, "no")
+    return CompanyEstimate(
+        name=name, headquarters=headquarters, employees=employees, country=country, in_area=in_area
+    )
+
+
 class FakeLLM:
     """Stands in for Gemini. Its agents use their real tools, so tests cover the plumbing:
     the People analyst searches for the CTO and the reviewer checks a figure."""
@@ -181,12 +197,18 @@ class FakeLLM:
         discovery_candidates: list[Candidate] | None = None,
         kinds: dict[str, str] | None = None,
         homepages: dict[str, str] | None = None,
+        website_options: dict[str, list[tuple[str, str]]] | None = None,
+        estimates: dict[str, tuple[str | None, str | None, str]] | None = None,
     ):
         self.failing_groups = failing_groups
         self.agent_failing_groups = agent_failing_groups
         self.discovery_candidates = discovery_candidates or []
         self.kinds = kinds or {}  # name -> product/services/unclear (default product)
         self.homepages = homepages or {}  # name -> suggested homepage
+        self.website_options = website_options or {}  # typed name -> [(company, url)]
+        # name -> (headquarters, employees, where): where is "in_area", "same_country",
+        # "other_country", or "unclear" (default), as the code should conclude it
+        self.estimates = estimates or {}
 
     def run_agent[T: BaseModel](
         self,
@@ -264,6 +286,13 @@ class FakeLLM:
             return fake_brief(cto[0] if cto else [])
         if schema is ExpertReview:
             return fake_review()
+        if schema is HomepageOptions:
+            return HomepageOptions(
+                options=[
+                    HomepageOption(company=company, website=url)
+                    for company, url in self.website_options.get(user, [])
+                ]
+            )
         if schema is DiscoveryFindings:
             return DiscoveryFindings(candidates=self.discovery_candidates)
         names = [line[2:].split(" | ")[0] for line in user.splitlines() if line.startswith("- ")]
@@ -278,6 +307,13 @@ class FakeLLM:
                     )
                     for n in names
                 ]
+            )
+        if schema is CompanyEstimates:
+            return CompanyEstimates(
+                area_country="United States",
+                companies=[
+                    fake_estimate(n, *self.estimates.get(n, (None, None, "unclear"))) for n in names
+                ],
             )
         if schema is Homepages:
             return Homepages(

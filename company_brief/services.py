@@ -11,6 +11,7 @@ import os
 import re
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
@@ -35,6 +36,54 @@ class MissingKeyError(Exception):
     """Raised when an API key is not set in .env."""
 
 
+# ----- Rate limit -----
+
+# Gemini's free tier allows 15 calls a minute (the owner's quota). One brief can use 14 in a
+# minute, so back-to-back runs could go over; extra calls wait instead of failing.
+GEMINI_CALLS_PER_MINUTE = 14
+RATE_WINDOW_SECONDS = 60
+WAIT_STEP_NAME = "0 waiting for the AI limit"
+
+
+class RateLimiter:
+    """Allows at most `max_calls` in any rolling window; acquire() waits for a free slot.
+    Shared by every run in the app, because the quota is per API key, not per run."""
+
+    def __init__(
+        self, max_calls: int, window_seconds: float, clock=time.monotonic, sleep=time.sleep
+    ):
+        self.max_calls = max_calls
+        self.window = window_seconds
+        self.clock = clock
+        self.sleep = sleep
+        self._calls: deque[float] = deque()
+        self._lock = threading.Lock()
+
+    def seconds_until_free(self) -> float:
+        with self._lock:
+            return self._wait_locked(self.clock())
+
+    def _wait_locked(self, now: float) -> float:
+        while self._calls and now - self._calls[0] >= self.window:
+            self._calls.popleft()
+        if len(self._calls) < self.max_calls:
+            return 0
+        return self._calls[0] + self.window - now
+
+    def acquire(self) -> None:
+        while True:
+            with self._lock:
+                now = self.clock()
+                wait = self._wait_locked(now)
+                if wait == 0:
+                    self._calls.append(now)
+                    return
+            self.sleep(wait)
+
+
+gemini_rate = RateLimiter(GEMINI_CALLS_PER_MINUTE, RATE_WINDOW_SECONDS)
+
+
 # ----- Budget -----
 
 
@@ -45,6 +94,8 @@ class Budget:
     max_credits: int = 14
     max_llm_calls: int = 25
     max_seconds: float = 150
+    # Runs before each Gemini call, e.g. to wait for the per-minute limit (real runs only).
+    before_llm_call: Callable[[], None] | None = field(default=None, repr=False)
     # Extra credits the ReAct agents may spend on their own searches and page reads.
     pool_credits: dict[str, float] = field(default_factory=lambda: {"analysts": 3, "reviewer": 1})
     credits_used: float = 0
@@ -84,6 +135,8 @@ class Budget:
             if self.llm_calls >= self.max_llm_calls:
                 raise BudgetExceeded(f"Gemini limit reached ({self.max_llm_calls} calls)")
             self.llm_calls += 1
+        if self.before_llm_call:
+            self.before_llm_call()  # outside the lock, so parallel steps wait independently
 
     def add_tokens(self, tokens: int) -> None:
         with self._lock:
@@ -130,10 +183,19 @@ def preview(value: Any, limit: int = 600) -> str:
 class RunLog:
     """Records every step of a run and saves it to runs/ for debugging."""
 
-    def __init__(self, label: str, runs_dir: Path = Path("runs"), echo: Callable = print):
+    def __init__(
+        self,
+        label: str,
+        runs_dir: Path = Path("runs"),
+        echo: Callable = print,
+        watch: Callable[[str, StepRecord], None] | None = None,
+    ):
+        """`watch`, if given, is told ("start" | "finish", step) as steps run (the web page
+        uses it to show progress)."""
         self.label = label
         self.runs_dir = runs_dir
         self.echo = echo
+        self.watch = watch
         self.started = datetime.now()
         self.steps: list[StepRecord] = []
         self._lock = threading.Lock()
@@ -146,6 +208,8 @@ class RunLog:
             input=preview(step_input),
         )
         start = time.monotonic()
+        if self.watch:
+            self.watch("start", record)
         try:
             yield record
         except Exception as error:
@@ -156,6 +220,8 @@ class RunLog:
             with self._lock:
                 self.steps.append(record)
             self.echo(self._summary_line(record))
+            if self.watch:
+                self.watch("finish", record)
 
     @staticmethod
     def _summary_line(record: StepRecord) -> str:
@@ -177,7 +243,7 @@ class RunLog:
     def save(self, budget: Budget, extra_files: dict[str, str]) -> Path:
         """Write the log as JSON, plus extra files (sources, brief) next to it."""
         self.runs_dir.mkdir(parents=True, exist_ok=True)
-        slug = re.sub(r"[^a-z0-9]+", "-", self.label.lower()).strip("-")[:40]
+        slug = re.sub(r"[^a-z0-9]+", "-", self.label.lower()).strip("-")[:40] or "run"
         stem = f"{self.started:%Y-%m-%d_%H-%M-%S}_{slug}"
         log_path = self.runs_dir / f"{stem}.json"
         log = {
@@ -454,15 +520,28 @@ def read_api_key(name: str) -> str:
 
 
 def discovery_budget() -> Budget:
-    """3 searches + 1 page read, and 3 Gemini calls: extract, classify, find websites."""
-    return Budget(max_credits=6, max_llm_calls=3, max_seconds=90, pool_credits={})
+    """3 searches + 1 page read, and 4 Gemini calls: extract, classify, estimate, websites."""
+    return Budget(max_credits=6, max_llm_calls=4, max_seconds=90, pool_credits={})
 
 
-def real_services(label: str, budget: Budget | None = None) -> Services:
+def wait_for_gemini(log: RunLog, limiter: RateLimiter = gemini_rate) -> None:
+    """Take a slot under the per-minute limit; a noticeable wait is logged as a step, so the
+    web page can show "Waiting for the AI's per-minute limit"."""
+    if limiter.seconds_until_free() < 1:
+        limiter.acquire()
+        return
+    with log.step(WAIT_STEP_NAME, f"{limiter.seconds_until_free():.0f}s") as step:
+        limiter.acquire()
+        step.output = "slot free"
+
+
+def real_services(label: str, budget: Budget | None = None, log: RunLog | None = None) -> Services:
     budget = budget or Budget()
+    log = log or RunLog(label)
+    budget.before_llm_call = lambda: wait_for_gemini(log)
     return Services(
         search=TavilyService(read_api_key("TAVILY_API_KEY"), budget),
         llm=GeminiLLM(read_api_key("GOOGLE_API_KEY"), budget),
         budget=budget,
-        log=RunLog(label),
+        log=log,
     )

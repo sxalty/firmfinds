@@ -45,3 +45,11 @@ def test_company_lists_keep_links_to_other_websites_but_not_menus():
     assert "Jobs" not in text
     assert "Calabrio ↗ (https://www.calabrio.com)" in text
     assert "calabrio.com" not in readable_text(page, limit=6000)  # off unless asked
+
+
+def test_links_with_parentheses_in_the_url_leave_no_stray_bracket():
+    # Found in a stress test: Wikipedia-style URLs left "Mercury)" behind.
+    url = "https://en.wikipedia.org/wiki/Mercury_(planet)"
+    page = f"Read [Mercury]({url}) to learn much more about that small planet."
+
+    assert readable_text(page, 6000) == "Read Mercury to learn much more about that small planet."

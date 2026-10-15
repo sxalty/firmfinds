@@ -7,6 +7,7 @@ shared state and returns only the fields it changes.
 import json
 import re
 from datetime import date
+from pathlib import Path
 from typing import TypedDict
 from urllib.parse import urlsplit
 
@@ -32,7 +33,7 @@ from company_brief.models import (
 from company_brief.pages import MAX_SOURCE_CHARS, readable_text
 from company_brief.prompts import REVIEWER_SYSTEM, WRITER_SYSTEM, analyst_system
 from company_brief.react import AgentTool
-from company_brief.render import render_markdown
+from company_brief.render import Citer, render_markdown, render_review
 from company_brief.services import Services, StepRecord, preview
 from company_brief.tools import source_tools, web_tools
 from company_brief.urls import domain_of, is_official
@@ -335,6 +336,35 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
     return {"findings": [findings], "extra_sources": touched}
 
 
+WRITER_FAILED_PREFIX = "Couldn't write the brief"
+NO_SOURCES = (
+    "We couldn't reach the web search, so there was nothing to research. "
+    "Check your internet connection and try again."
+)
+NOTHING_WRITTEN = (
+    "The AI couldn't write this brief (it may be busy or over its free limit). "
+    "Please try again in a minute."
+)
+
+
+def empty_brief() -> Brief:
+    return Brief(
+        tldr=[], financials=[], developments=[], deals=[], growth=[], people=[], questions=[]
+    )
+
+
+def brief_problem(state: ResearchState) -> str | None:
+    """Why a finished run has no usable brief, in plain words; None if it is fine.
+    Instead of an empty brief full of "not found", users get this message."""
+    if not all_sources(state):
+        return NO_SOURCES
+    findings = state.get("findings", [])
+    writer_failed = any(e.startswith(WRITER_FAILED_PREFIX) for e in state.get("errors", []))
+    if writer_failed or not any(f.facts for f in findings):
+        return NOTHING_WRITTEN
+    return None
+
+
 def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[7] Writer expert: turn all facts into the seven-section brief."""
     services = runtime.context
@@ -345,6 +375,10 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
         "unavailable": [u for f in findings for u in f.unavailable],
     }
     with services.log.step("7 write_brief", f"{len(payload['facts'])} facts") as step:
+        if not payload["facts"]:
+            # Nothing to write from: skip the Gemini call; brief_problem explains it.
+            step.output = "skipped: no facts"
+            return {"brief": empty_brief()}
         system = WRITER_SYSTEM.format(today=date.today().isoformat())
         user = (
             f"Company: {state['company']} ({state['website']})\n\n{json.dumps(payload, indent=1)}"
@@ -353,16 +387,7 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
             brief = services.llm.structured(Brief, system, user, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            empty = Brief(
-                tldr=[],
-                financials=[],
-                developments=[],
-                deals=[],
-                growth=[],
-                people=[],
-                questions=[],
-            )
-            return {"brief": empty, "errors": [f"Couldn't write the brief: {error}"]}
+            return {"brief": empty_brief(), "errors": [f"{WRITER_FAILED_PREFIX}: {error}"]}
         step.output = brief.model_dump_json()
     return {"brief": brief}
 
@@ -392,6 +417,7 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
 def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[10] Render the brief with its source list and freshness warnings."""
     with runtime.context.log.step("10 finalize", "") as step:
+        cite = Citer()
         markdown = render_markdown(
             state["company"],
             state["website"],
@@ -401,8 +427,11 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
             state.get("errors", []),
             contacts=state.get("contacts", []),
             channels=state.get("channels", []),
+            cite=cite,
         )
-        step.output = f"{len(markdown)} characters"
+        # The brief shows display numbers; this records which source each one is.
+        numbers = {number: source_id for source_id, number in cite.numbers.items()}
+        step.output = f"{len(markdown)} characters; display number -> source id: {numbers}"
     return {"markdown": markdown}
 
 
@@ -463,6 +492,9 @@ def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
     services = runtime.context
     sources = all_sources(state)
     with services.log.step("11 expert_review", f"{len(state['markdown'])} characters") as step:
+        if brief_problem(state):
+            step.output = "skipped: no brief to review"
+            return {"review": None}
         if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
             step.error = "skipped: time limit"
             return {"review": None}
@@ -521,10 +553,22 @@ def build_research_graph():
     return graph.compile()
 
 
+def research_input(company: str, website: str) -> ResearchState:
+    """The graph's starting state, from validated inputs (raises InvalidInput)."""
+    return {"company": clean_company_name(company), "website": clean_website(website)}
+
+
 def run_research(company: str, website: str, services: Services) -> ResearchState:
     """Validate inputs, run the graph, and return the final state."""
-    state: ResearchState = {
-        "company": clean_company_name(company),
-        "website": clean_website(website),
-    }
-    return build_research_graph().invoke(state, context=services)
+    return build_research_graph().invoke(research_input(company, website), context=services)
+
+
+def save_research_run(state: ResearchState, services: Services) -> Path:
+    """Save the run log, brief, sources, and internal review to runs/; returns the log path."""
+    sources = [source.model_dump() for source in all_sources(state)]
+    files = {"brief.md": state["markdown"], "sources.json": json.dumps(sources, indent=2)}
+    if review := state.get("review"):
+        review_step = next(s for s in services.log.steps if s.name == "11 expert_review")
+        checks = [turn for turn in review_step.trace if "observation" in turn]
+        files["review.md"] = render_review(state["company"], review, checks)
+    return services.log.save(services.budget, files)

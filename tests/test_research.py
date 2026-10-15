@@ -6,8 +6,10 @@ import pytest
 from company_brief.models import Brief, Gap
 from company_brief.render import render_review
 from company_brief.research import (
+    NO_SOURCES,
     PROFILE_PATHS,
     InvalidInput,
+    brief_problem,
     clean_website,
     is_official,
     run_research,
@@ -207,7 +209,8 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
 
     cto = next(b for b in state["brief"].people if "Sam Roe" in b.text)
     new_source = next(s for s in state["extra_sources"] if s.id == cto.source_ids[0])
-    assert f"[{new_source.id}] {new_source.title} — {new_source.url}" in state["markdown"]
+    shown = re.search(r"^- Sam Roe, CTO \[(\d+)\]", state["markdown"], re.MULTILINE).group(1)
+    assert f"[{shown}] {new_source.title} — {new_source.url}" in state["markdown"]
     assert services.budget.pool_credits["analysts"] == 2  # one search from a pool of 3
     people_step = next(
         s for s in json.loads(log_path.read_text())["steps"] if s["name"] == "6 analyst (people)"
@@ -295,20 +298,19 @@ def test_people_show_only_verified_contacts_and_channels_say_when_missing(tmp_pa
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
-    assert (
-        "- Jane Doe, CEO [1] · Profile link: not found in sources · "
-        "Email: jane.doe@acme.example [5]" in markdown
+    email_cite = re.search(
+        r"- Jane Doe, CEO \[1\] · Email: jane\.doe@acme\.example \[(\d+)\]", markdown
     )
-    # Sam Roe's email was guessed, so it is dropped and never printed.
-    assert re.search(
-        r"Sam Roe, CTO \[\d+\] · Profile link and email: not found in sources", markdown
-    )
+    assert email_cite
+    # Sam Roe's email was guessed, so it is dropped: his line has no contact details.
+    assert re.search(r"^- Sam Roe, CTO \[\d+\]$", markdown, re.MULTILINE)
     assert "sam.roe@" not in markdown
     assert "Removed by fact check: contacts: an email for Sam Roe" in markdown
     assert "## How to reach them" in markdown
-    assert "- **Partnerships:** Partner team: partners@acme.example [5]" in markdown
+    contact_page = email_cite.group(1)  # the contact page is cited for both
+    assert f"- **Partnerships:** Partner team: partners@acme.example [{contact_page}]" in markdown
     assert "- **Integrations / marketplace:** Not found in sources" in markdown
-    assert "[5] Company website — https://acme.example/contact" in markdown
+    assert f"[{contact_page}] Company website — https://acme.example/contact" in markdown
     # Contact sections come before the questions.
     assert markdown.index("## People to know") < markdown.index("## How to reach them")
     assert markdown.index("## How to reach them") < markdown.index("## Questions to ask")
@@ -326,3 +328,31 @@ def test_internal_review_renders_as_readable_markdown(tmp_path):
     assert "- **[high] Past business deals:** No deals listed." in text
     assert "- **likely not public:** Customer count" in text
     assert "1. FindInSources {'text': 'Revenue'} (verify)" in text
+
+
+class OfflineSearch(FakeSearch):
+    def search(self, query, step):
+        raise ConnectionError("offline")
+
+    def extract(self, urls, step):
+        raise ConnectionError("offline")
+
+
+def test_no_internet_gives_a_plain_message_and_skips_the_writer(tmp_path):
+    # Found in a stress test: an offline run produced an empty brief full of
+    # "not found" and still spent a Gemini call writing it.
+    services, _ = fake_services(tmp_path, search=OfflineSearch())
+
+    state = run_research("Acme", "acme.example", services)
+
+    assert brief_problem(state) == NO_SOURCES
+    writer = next(s for s in services.log.steps if s.name == "7 write_brief")
+    assert writer.output == "skipped: no facts" and writer.llm_calls == 0
+    reviewer = next(s for s in services.log.steps if s.name == "11 expert_review")
+    assert reviewer.llm_calls == 0
+
+
+def test_a_normal_run_has_no_problem(tmp_path):
+    services, _ = fake_services(tmp_path)
+
+    assert brief_problem(run_research("Acme", "acme.example", services)) is None

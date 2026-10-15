@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Company Brief</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Company Brief</h1>
+    <p class="tagline">Prepare for a sales call or an interview in a minute. Every fact links to its source.</p>
+  </header>
+
+  <main>
+    <div class="tabs" role="tablist" aria-label="What do you want to do?">
+      <button class="tab" role="tab" id="tab-research" aria-controls="panel-research" aria-selected="true">
+        Research a company
+      </button>
+      <button class="tab" role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" tabindex="-1">
+        Find companies
+      </button>
+    </div>
+
+    <section class="panel" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
+      <p class="panel-intro">Enter a company you're about to talk to. You'll get a one-page brief: what they do, their finances, recent news, deals, people to know, how to reach them, and questions to ask.</p>
+      <form id="research-form" novalidate>
+        <div class="field">
+          <label for="company">Company name</label>
+          <input id="company" name="company" required maxlength="100" placeholder="e.g. Datadog" autocomplete="organization">
+        </div>
+        <div class="field">
+          <label for="website">Company website <span class="optional">(optional)</span></label>
+          <input id="website" name="website" placeholder="Leave blank and we'll find it" inputmode="url" autocomplete="url">
+          <div class="lookup" id="website-lookup" aria-live="polite"></div>
+          <p class="field-hint">Makes sure we research the right company when names are similar.</p>
+        </div>
+        <p class="form-error" id="research-form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" class="primary" id="research-button">Research</button>
+          <button type="button" class="link-button" id="research-example">Try an example: Datadog</button>
+        </div>
+        <p class="hint">Takes about a minute.</p>
+      </form>
+    </section>
+
+    <section class="panel" id="panel-discover" role="tabpanel" aria-labelledby="tab-discover" hidden>
+      <p class="panel-intro">Not sure who to approach? Describe the companies you're looking for and pick one to research.</p>
+      <form id="discover-form" novalidate>
+        <div class="field">
+          <label for="industry">Industry</label>
+          <input id="industry" name="industry" required maxlength="80" placeholder="e.g. B2B SaaS">
+        </div>
+        <div class="field">
+          <label for="location">Location</label>
+          <input id="location" name="location" required maxlength="80" placeholder="e.g. Minnesota Twin Cities">
+        </div>
+        <div class="field">
+          <label for="size">Company size</label>
+          <select id="size" name="size">
+            <option value="">Any size</option>
+            <option value="1-10">1–10 employees</option>
+            <option value="11-50">11–50 employees</option>
+            <option value="51-200">51–200 employees</option>
+            <option value="201-500">201–500 employees</option>
+            <option value="501-1000">501–1,000 employees</option>
+            <option value="1001-5000">1,001–5,000 employees</option>
+            <option value="5001-1000000">More than 5,000 employees</option>
+          </select>
+          <p class="field-hint">Used to rank the list, not to hide companies, since many don't publish their size.</p>
+        </div>
+        <p class="form-error" id="discover-form-error" role="alert" hidden></p>
+        <div class="actions">
+          <button type="submit" class="primary" id="discover-button">Find companies</button>
+          <button type="button" class="link-button" id="discover-example">Try an example: B2B SaaS in the Twin Cities</button>
+        </div>
+        <p class="hint">Takes under a minute and finds up to 12 companies.</p>
+      </form>
+    </section>
+
+    <section class="status" id="status" aria-live="polite" hidden>
+      <h2 class="status-title" id="status-title">Working…</h2>
+      <ol class="progress" id="progress"></ol>
+    </section>
+
+    <section class="error-box" id="error" role="alert" hidden></section>
+
+    <section class="result" id="result" hidden></section>
+  </main>
+
+  <footer class="page-footer">
+    Briefs are written by AI from public web pages. Check anything important using the linked sources.
+  </footer>
+</body>
+</html>

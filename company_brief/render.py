@@ -60,13 +60,35 @@ def is_stale(source: Source, now: datetime) -> bool:
     return published is not None and now - published > STALE_AFTER
 
 
-def render_bullet(bullet: Bullet) -> str:
+class Citer:
+    """Numbers sources in the order the reader first meets them: [1], [2], [3]…
+
+    Sources get internal ids as they are collected (Datadog's run collected 21 pages and
+    cited 14), so printing those ids made citations look random. A brief is
+    rendered top to bottom with one Citer, and its Sources list follows the same order."""
+
+    def __init__(self) -> None:
+        self.numbers: dict[int, int] = {}  # internal source id -> display number
+
+    def number(self, source_id: int) -> int:
+        return self.numbers.setdefault(source_id, len(self.numbers) + 1)
+
+    def __call__(self, source_ids: list[int]) -> str:
+        shown = sorted({self.number(i) for i in source_ids})
+        return "".join(f"[{n}]" for n in shown)
+
+
+def render_bullet(bullet: Bullet, cite: Citer) -> str:
     label = f"**{TAG_LABELS[bullet.tag]}:** " if bullet.tag else ""
     return f"- {label}{bullet.text} {cite(bullet.source_ids)}".rstrip()
 
 
-def cite(source_ids: list[int]) -> str:
-    return "".join(f"[{source_id}]" for source_id in source_ids)
+def shared_sources(bullets: list[Bullet]) -> list[int] | None:
+    """The source ids, if two or more bullets all cite exactly the same ones."""
+    cited = {tuple(b.source_ids) for b in bullets}
+    if len(bullets) >= 2 and len(cited) == 1 and (only := cited.pop()):
+        return list(only)
+    return None
 
 
 def names(contact: PersonContact, bullet: Bullet) -> bool:
@@ -75,22 +97,21 @@ def names(contact: PersonContact, bullet: Bullet) -> bool:
     return bool(name) and name in bullet.text.lower()
 
 
-def render_person(bullet: Bullet, contacts: list[PersonContact]) -> str:
-    """A People line with its verified profile link and email, or 'not found in sources'."""
+def render_person(bullet: Bullet, contacts: list[PersonContact], cite: Citer) -> str:
+    """A People line, plus a profile link or email only if a source published one.
+
+    Nothing is added when none was found: across real briefs that was nearly everyone,
+    and a "not found" on every line was clutter (the owner's feedback)."""
     contact = next((c for c in contacts if names(c, bullet)), None)
-    profile = email = None
+    parts = [render_bullet(bullet, cite)]  # first, so its sources are numbered first
     if contact and contact.profile_url:
-        profile = f"{contact.profile_url} {cite(contact.source_ids)}"
+        parts.append(f"Profile link: {contact.profile_url} {cite(contact.source_ids)}")
     if contact and contact.email:
-        email = f"{contact.email} {cite(contact.source_ids)}"
-    if profile or email:
-        details = [f"Profile link: {profile or NOT_FOUND}", f"Email: {email or NOT_FOUND}"]
-    else:
-        details = [f"Profile link and email: {NOT_FOUND}"]
-    return " · ".join([render_bullet(bullet), *details])
+        parts.append(f"Email: {contact.email} {cite(contact.source_ids)}")
+    return " · ".join(parts)
 
 
-def render_channels(channels: list[CompanyChannel]) -> list[str]:
+def render_channels(channels: list[CompanyChannel], cite: Citer) -> list[str]:
     lines = []
     for channel in CONTACT_CHANNELS:
         found = [c for c in channels if c.channel == channel][:MAX_LINKS_PER_CHANNEL]
@@ -109,22 +130,36 @@ def render_markdown(
     now: datetime | None = None,
     contacts: list[PersonContact] | None = None,
     channels: list[CompanyChannel] | None = None,
+    cite: Citer | None = None,
 ) -> str:
+    """Pass a Citer to learn which display number each source got (for the run log)."""
     contacts, channels = contacts or [], channels or []
+    cite = cite or Citer()
     now = now or datetime.now().astimezone()
     lines = [f"# {company}", "", f"{website} · Brief generated {now:%Y-%m-%d}", ""]
 
     for section, title in SECTION_TITLES.items():
         lines += [f"## {title}", ""]
         bullets = getattr(brief, section)
-        render = (lambda b: render_person(b, contacts)) if section == "people" else render_bullet
-        lines += [render(b) for b in bullets] or ["_No sourced information found._"]
+        if shared := shared_sources(bullets):
+            # Every item has the same source: cite it once instead of on every line.
+            lines += [f"_All from {cite(shared)}_", ""]
+            bullets = [b.model_copy(update={"source_ids": []}) for b in bullets]
+        for bullet in bullets:
+            if section == "people":
+                lines.append(render_person(bullet, contacts, cite))
+            else:
+                lines.append(render_bullet(bullet, cite))
+        if not bullets:
+            lines.append("_No sourced information found._")
         lines.append("")
 
-    lines += ["## How to reach them", ""] + render_channels(channels) + [""]
+    lines += ["## How to reach them", ""] + render_channels(channels, cite) + [""]
 
     lines += ["## Questions to ask", ""]
-    lines += [f"{n}. {question}" for n, question in enumerate(brief.questions, start=1)]
+    lines += [f"{n}. {question}" for n, question in enumerate(brief.questions, start=1)] or [
+        "_No questions could be written from the sources._"
+    ]
     lines.append("")
 
     notes = brief.caveats + [f"Removed by fact check: {claim}" for claim in removed_claims]
@@ -132,19 +167,10 @@ def render_markdown(
     if notes:
         lines += ["## Reliability notes", ""] + [f"- {note}" for note in notes] + [""]
 
-    cited_ids = {
-        source_id
-        for section in SECTION_TITLES
-        for bullet in getattr(brief, section)
-        for source_id in bullet.source_ids
-    }
-    shown = [c for c in contacts if any(names(c, bullet) for bullet in brief.people)]
-    cited_ids |= {i for c in shown for i in c.source_ids}
-    cited_ids |= {i for c in channels for i in c.source_ids}
+    by_id = {source.id: source for source in sources}
     lines += ["## Sources", ""]
-    for source in sources:
-        if source.id not in cited_ids:
-            continue
+    for source_id, number in sorted(cite.numbers.items(), key=lambda item: item[1]):
+        source = by_id[source_id]
         details = [source.url]
         if source.published_date:
             details.append(f"published {source.published_date}")
@@ -152,7 +178,7 @@ def render_markdown(
             details.append("official company site")
         if is_stale(source, now):
             details.append("⚠ older than 12 months")
-        lines.append(f"[{source.id}] {source.title} — {' · '.join(details)}  ")
+        lines.append(f"[{number}] {source.title} — {' · '.join(details)}  ")
     return "\n".join(lines).rstrip() + "\n"
 
 

@@ -95,10 +95,13 @@ Rules:
   more than 12 months old.
 - growth: 3-5 bullets on opportunities, competitive advantages, and risks. This is your
   analysis, so tag every growth bullet 'analysis' and cite the facts it builds on.
-- people: "Name, Title" and nothing else, using the title exactly as the fact states it.
-  If the fact gives no title, write "Name, title not found in sources"; never write a
-  vague title like "Leadership Role". Contact details are added separately, so never
-  write email addresses, phone numbers, or profile links.
+- people: exactly one bullet per person, "Name, Title" and nothing else. Combine every
+  fact about the same person into that one bullet and cite all their sources; join
+  several roles with "; " (e.g. "Founder of Zalo; Executive Vice President of VNG").
+  Roles such as founder or co-founder count as titles. Use titles exactly as the facts
+  state them; only if no fact gives any title or role, write "Name, title not found in
+  sources". Never write a vague title like "Leadership Role". Contact details are added
+  separately, so never write email addresses, phone numbers, or profile links.
 - questions: 5-7 specific, open questions that show the asker did their homework, useful
   for a sales call or an internship conversation. Base them on the facts.
 - caveats: conflicting sources and other uncertainty. Do not repeat anything already
@@ -169,10 +172,31 @@ reader understands, under 12 words. Return every company in the list, with its n
 exactly as given."""
 
 
+ESTIMATE_SYSTEM = """For each company in the list, give what you know about it:
+- headquarters: its city and state or country.
+- employees: its approximate number of employees as a range, e.g. "11-50", "51-200",
+  "201-500", or "10,000+".
+- country: the country of its headquarters.
+- in_area: "yes" if the company itself is based in or near the requested area, "no" if
+  not, "unclear" if you don't know. Having an office, customers, or a partnership in the
+  area is not enough.
+- latitude and longitude: of its headquarters city.
+Also give area_country, area_latitude, and area_longitude: the country and the center of
+the requested area.
+Leave headquarters or employees empty if you don't know; never guess wildly. Return every
+company in the list, with its name exactly as given."""
+
+
 WEBSITES_SYSTEM = """For each company in the list, give its official homepage, such as
 https://example.com, if you know it. Use the location to pick the right company when
 names are similar. Each website will be visited and must show the company's name, so
 leave it empty rather than guess. Return every company, with its name exactly as given."""
+
+
+FIND_WEBSITE_SYSTEM = """Give the official homepages of the companies called the name the
+user types: up to 3 different companies, best known first. Include a company only if you
+are confident about its homepage; each one will be visited and must mention the name.
+Never give directory, social media, or news pages. If you know none, return an empty list."""
 
 
 DISCOVERY_SYSTEM = (

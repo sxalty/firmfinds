@@ -1,0 +1,634 @@
+// Company Brief: tabs, forms, live progress, and results.
+// The server streams events (step, brief, companies, error, done); see web.py.
+
+const $ = (selector) => document.querySelector(selector);
+
+// ----- Tabs -----
+
+const tabs = { research: $("#tab-research"), discover: $("#tab-discover") };
+const panels = { research: $("#panel-research"), discover: $("#panel-discover") };
+
+function showTab(name) {
+  for (const [key, tab] of Object.entries(tabs)) {
+    const selected = key === name;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    panels[key].hidden = !selected;
+  }
+}
+
+for (const [name, tab] of Object.entries(tabs)) {
+  tab.addEventListener("click", () => showTab(name));
+  tab.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const other = name === "research" ? "discover" : "research";
+      showTab(other);
+      tabs[other].focus();
+    }
+  });
+}
+
+// ----- Streaming a run -----
+
+async function streamRun(url, handlers) {
+  const response = await fetch(url);
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || "The server didn't respond. Is it still running?");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    let end;
+    while ((end = buffer.indexOf("\n\n")) >= 0) {
+      const chunk = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      const kind = /^event: (.*)$/m.exec(chunk)?.[1];
+      const data = JSON.parse(/^data: (.*)$/m.exec(chunk)?.[1] || "{}");
+      handlers[kind]?.(data);
+    }
+  }
+}
+
+// ----- Progress -----
+
+const stages = new Map(); // stage label -> { started, finished, failed, element }
+let timer = null;
+
+function startProgress(title) {
+  stages.clear();
+  $("#progress").replaceChildren();
+  $("#status").hidden = false;
+  $("#error").hidden = true;
+  $("#result").hidden = true;
+  const started = Date.now();
+  const tick = () => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    $("#status-title").textContent = `${title} (${seconds}s)`;
+  };
+  tick();
+  timer = setInterval(tick, 1000);
+}
+
+function stopProgress(title) {
+  clearInterval(timer);
+  $("#status-title").textContent = title;
+  for (const stage of stages.values()) stage.finished = stage.started;
+  renderStages();
+}
+
+function onStep({ phase, stage, failed }) {
+  if (!stages.has(stage)) {
+    const item = document.createElement("li");
+    if (STAGE_TIPS[stage]) withTip(item, STAGE_TIPS[stage]);
+    $("#progress").append(item);
+    stages.set(stage, { started: 0, finished: 0, failed: false, element: item });
+  }
+  const entry = stages.get(stage);
+  if (phase === "start") entry.started += 1;
+  else entry.finished += 1;
+  entry.failed ||= failed;
+  renderStages();
+}
+
+function renderStages() {
+  for (const [label, entry] of stages) {
+    const done = entry.finished >= entry.started;
+    const count = entry.started > 1 ? ` (${entry.finished} of ${entry.started})` : "";
+    entry.element.className = done ? (entry.failed ? "warn" : "done") : "active";
+    const icon = done ? (entry.failed ? "⚠" : "✓") : "";
+    const note = entry.failed && done ? " — some results unavailable" : "";
+    entry.element.innerHTML = "";
+    const iconSpan = document.createElement("span");
+    iconSpan.className = "icon";
+    iconSpan.setAttribute("aria-hidden", "true");
+    iconSpan.textContent = icon;
+    entry.element.append(iconSpan, `${label}${count}${note}`);
+  }
+}
+
+function showError(message) {
+  const box = $("#error");
+  box.textContent = message;
+  box.hidden = false;
+}
+
+// ----- Forms -----
+
+function formError(form, message) {
+  const box = form.querySelector(".form-error");
+  box.textContent = message;
+  box.hidden = !message;
+}
+
+function setBusy(busy) {
+  for (const button of document.querySelectorAll("form button[type=submit]")) {
+    button.disabled = busy;
+  }
+  $("#research-button").textContent = busy ? "Working…" : "Research";
+  $("#discover-button").textContent = busy ? "Working…" : "Find companies";
+}
+
+async function run(form, url, title, doneTitle, handlers) {
+  const missing = [...form.querySelectorAll("[required]")].find((input) => !input.value.trim());
+  if (missing) {
+    formError(form, `Please fill in “${form.querySelector(`label[for=${missing.id}]`).textContent}”.`);
+    missing.focus();
+    return;
+  }
+  formError(form, "");
+  setBusy(true);
+  startProgress(title);
+  let finished = false;
+  let failed = false;
+  try {
+    await streamRun(url, {
+      step: onStep,
+      error: ({ message }) => {
+        failed = true;
+        showError(message);
+      },
+      ...handlers,
+      done: () => (finished = true),
+    });
+    stopProgress(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped");
+  } catch (error) {
+    stopProgress("Stopped");
+    $("#status").hidden = stages.size === 0;
+    // Bad input comes back before the run starts, so show it next to the form.
+    if (stages.size === 0) formError(form, error.message);
+    else showError(error.message);
+  } finally {
+    setBusy(false);
+  }
+}
+
+$("#research-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (form.company.value.trim() && !form.website.value.trim()) {
+    // Find the website first and let the user confirm it before credits are spent.
+    formError(form, "");
+    await lookUpWebsite(" Then press Research again.");
+    return;
+  }
+  const params = new URLSearchParams({ company: form.company.value, website: form.website.value });
+  const company = form.company.value.trim();
+  run(form, `/api/research?${params}`, `Researching ${company}`, `Brief for ${company} is ready`, {
+    brief: showBrief,
+  });
+});
+
+$("#discover-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const params = new URLSearchParams({
+    industry: form.industry.value,
+    location: form.location.value,
+    size: form.size.value,
+  });
+  run(form, `/api/discover?${params}`, "Finding companies", "Companies found", {
+    companies: showCompanies,
+  });
+});
+
+// ----- Finding the website from the name -----
+
+let lookupRequest = 0;
+let autoFilledFor = null; // the company name the website was filled in for
+
+function setLookup(text, tone = "", choices = []) {
+  const box = $("#website-lookup");
+  box.replaceChildren();
+  box.className = `lookup ${tone}`;
+  if (text) box.append(element("span", "", text));
+  for (const match of choices) {
+    const choice = element("button", "choice", `${match.company} · ${match.website}`);
+    choice.type = "button";
+    choice.addEventListener("click", () => useWebsite(match, choices));
+    box.append(choice);
+  }
+}
+
+function useWebsite(match, matches, next = "") {
+  $("#website").value = match.website;
+  autoFilledFor = $("#company").value.trim();
+  const others = matches.length > 1 ? " Pick another below if that's the wrong company." : " Change it if that's the wrong company.";
+  const note = `✓ Found ${match.website}: we opened it and it mentions “${autoFilledFor}”.${others}${next}`;
+  setLookup(note, "ok", matches.length > 1 ? matches : []);
+}
+
+// Looks up the website for the typed name. `next` is added to the message when a site
+// is filled in (e.g. what to do now). Returns once the field is filled or a choice shown.
+async function lookUpWebsite(next = "") {
+  const name = $("#company").value.trim();
+  if (!name || $("#website").value.trim()) return;
+  const request = ++lookupRequest;
+  setLookup("Finding the website…", "busy");
+  let matches = [];
+  try {
+    const response = await fetch(`/api/website?${new URLSearchParams({ company: name })}`);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    matches = body.matches;
+  } catch (error) {
+    if (request === lookupRequest) setLookup(error.message || "Couldn't look up the website. Please enter it.", "warn");
+    return;
+  }
+  if (request !== lookupRequest || $("#company").value.trim() !== name) return; // outdated
+  if (matches.length === 0) {
+    setLookup(`Couldn't find a website for “${name}”. Please enter it.`, "warn");
+    $("#website").focus();
+  } else if (matches.length === 1) {
+    useWebsite(matches[0], matches, next);
+  } else {
+    setLookup(`Several companies are called “${name}”. Which one?`, "ask", matches);
+  }
+}
+
+$("#company").addEventListener("change", () => {
+  // A website we filled in belongs to the old name; look again for the new one.
+  if (autoFilledFor && $("#company").value.trim() !== autoFilledFor) {
+    $("#website").value = "";
+    autoFilledFor = null;
+  }
+  lookUpWebsite();
+});
+
+$("#website").addEventListener("input", () => {
+  autoFilledFor = null;
+  setLookup("");
+});
+
+$("#research-example").addEventListener("click", () => {
+  $("#company").value = "Datadog";
+  $("#website").value = "";
+  lookUpWebsite();
+  $("#research-button").focus();
+});
+
+$("#discover-example").addEventListener("click", () => {
+  $("#industry").value = "B2B SaaS";
+  $("#location").value = "Minnesota Twin Cities";
+  $("#size").value = "51-200";
+  $("#discover-button").focus();
+});
+
+// ----- Results -----
+
+function showBrief({ company, html, markdown, sources }) {
+  briefSources = sources;
+  const result = $("#result");
+  result.replaceChildren();
+  const toolbar = document.createElement("div");
+  toolbar.className = "toolbar";
+  const download = document.createElement("a");
+  download.className = "button";
+  download.textContent = "Download brief";
+  download.download = `${company.replace(/[^a-z0-9]+/gi, "-")}-brief.md`;
+  download.href = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.textContent = "Copy text";
+  copy.addEventListener("click", async () => {
+    await navigator.clipboard.writeText(markdown);
+    copy.textContent = "Copied ✓";
+    setTimeout(() => (copy.textContent = "Copy text"), 2000);
+  });
+  toolbar.append(download, copy);
+  const brief = document.createElement("div");
+  brief.className = "brief";
+  brief.innerHTML = html; // sanitized on the server: escaped text, https links only
+  result.append(toolbar, brief);
+  result.hidden = false;
+  result.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function externalLink(url, text) {
+  const anchor = element("a", "", text);
+  anchor.href = url;
+  anchor.target = "_blank";
+  anchor.rel = "noopener noreferrer";
+  return anchor;
+}
+
+// How each "Sort by" option orders companies. Unknown values go last; ties keep the
+// best-match order. Local companies always come first (see renderCompanies).
+const SORTS = {
+  best: { label: "Best match", key: () => 0 },
+  closest: { label: "Closest first", key: (c) => c.distance_miles },
+  smallest: { label: "Smallest first", key: (c) => c.size_value },
+  largest: { label: "Largest first", key: (c) => (c.size_value == null ? null : -c.size_value) },
+  mentions: { label: "Most mentioned", key: (c) => -c.named_in.length },
+};
+
+function sortedCompanies(companies, sortName) {
+  const key = SORTS[sortName].key;
+  const rank = (company) => key(company) ?? Infinity;
+  return companies
+    .map((company, index) => ({ company, index }))
+    .sort((a, b) =>
+      a.company.group - b.company.group ||
+      rank(a.company) - rank(b.company) ||
+      a.index - b.index)
+    .map(({ company }) => company);
+}
+
+function renderCompanies(list, companies, sortName, headings) {
+  list.replaceChildren();
+  const sorted = sortedCompanies(companies, sortName);
+  // Sources are numbered in the order the cards show them, so [1], [2]… run top to
+  // bottom whatever the sort (internal ids looked random).
+  const numbers = new Map();
+  const numberFor = (source) => {
+    if (!numbers.has(source.url)) numbers.set(source.url, numbers.size + 1);
+    return numbers.get(source.url);
+  };
+  sorted.forEach((company, index) => {
+    if (index > 0 && company.group !== sorted[index - 1].group) {
+      list.append(element("li", "group-heading", headings[company.group]));
+    }
+    list.append(companyCard(company, numberFor));
+  });
+}
+
+function showCompanies({ criteria, headings, companies, note }) {
+  const result = $("#result");
+  result.replaceChildren();
+  if (companies.length === 0) {
+    result.append(
+      element("h2", "", "No companies found"),
+      element("p", "", "The web sources didn't name companies matching this. Try a broader industry (e.g. “software”) or a larger area (e.g. “Minnesota”)."),
+    );
+    result.hidden = false;
+    return;
+  }
+  result.append(
+    element("h2", "", `${companies.length} companies: ${criteria}`),
+    element("p", "muted", "Pick one to research. [Numbers] link to sources; ≈ marks an AI estimate where the sources didn't say."),
+  );
+  if (note) result.append(element("p", "notice", note));
+
+  const controls = element("div", "sort-controls");
+  const label = element("label", "", "Sort by");
+  label.htmlFor = "sort";
+  const select = element("select");
+  select.id = "sort";
+  for (const [name, sort] of Object.entries(SORTS)) {
+    const option = element("option", "", sort.label);
+    option.value = name;
+    select.append(option);
+  }
+  controls.append(label, select);
+  result.append(controls);
+
+  const list = element("ol", "companies");
+  select.addEventListener("change", () => renderCompanies(list, companies, select.value, headings));
+  renderCompanies(list, companies, "best", headings);
+  result.append(list);
+  result.hidden = false;
+}
+
+function companyCard(company, numberFor) {
+  const card = element("li", "company");
+  const heading = element("div", "company-heading");
+  heading.append(element("h3", "", company.name));
+  const ok = company.site_status === "confirmed";
+  const badge = element("span", `badge ${ok ? "ok" : "warn"}`, company.site_label.replace(/^[✓⚠] /, ""));
+  heading.append(withTip(badge, SITE_TIPS[company.site_status]));
+  card.append(heading);
+  if (company.website) card.append(externalLink(company.website, company.website.replace("https://", "")));
+
+  const facts = element("dl", "facts");
+  // A fact is either sourced (shown with its source numbers) or an AI estimate (≈).
+  const fact = (value, isEstimate) => {
+    const detail = element("dd");
+    if (!value) {
+      detail.append("Not found");
+    } else if (isEstimate) {
+      detail.append(withTip(element("span", "estimate", "≈"), AI_ESTIMATE_TIP), ` ${value}`);
+    } else {
+      detail.append(value, " ");
+      for (const source of company.named_in) {
+        const cite = externalLink(source.url, `[${numberFor(source)}]`);
+        cite.className = "citation";
+        cite.dataset.tip = `${source.title} (${new URL(source.url).hostname.replace("www.", "")}). Click to open.`;
+        detail.append(cite);
+      }
+    }
+    return detail;
+  };
+  const add = (term, detail, notes = []) => {
+    for (const [text, tipText] of notes) detail.append(" · ", withTip(element("span", "note", text), tipText));
+    facts.append(element("dt", "", term), detail);
+  };
+  const doesNotes = company.maybe_services ? [["may be a services firm", MAYBE_SERVICES_TIP]] : [];
+  add("What it does", fact(company.does, company.does_is_ai), doesNotes);
+  const locationNotes = [];
+  if (company.distance_miles != null) {
+    const miles = company.distance_miles;
+    locationNotes.push([miles < 5 ? "under 5 mi away" : `${miles.toLocaleString()} mi away`, DISTANCE_TIP]);
+  }
+  if (company.area_label) locationNotes.push([company.area_label, OUTSIDE_AREA_TIP]);
+  add("Based in", fact(company.location, company.location_is_ai), locationNotes);
+  const sizeNotes = company.size_label ? [[company.size_label, SIZE_TIPS[company.size_fit]]] : [];
+  add("Employees", fact(company.employees, company.employees_is_ai), sizeNotes);
+  card.append(facts);
+
+  const sources = element("p", "named-in", "Named in: ");
+  company.named_in.forEach((source, index) => {
+    if (index) sources.append("; ");
+    const sourceLink = externalLink(source.url, source.title);
+    sourceLink.dataset.tip = `${source.title} (${new URL(source.url).hostname.replace("www.", "")})`;
+    sources.append(sourceLink);
+  });
+  card.append(sources);
+
+  if (company.research_website) {
+    const button = element("button", "primary small", `Research ${company.name} →`);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      showTab("research");
+      $("#company").value = company.name;
+      $("#website").value = company.research_website;
+      setLookup("");
+      $("#research-form").requestSubmit();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    card.append(button);
+  } else {
+    card.append(element("p", "muted small", "Research needs a confirmed website, so it isn't offered here."));
+  }
+  return card;
+}
+
+// ----- Hover previews -----
+// Hover (or keyboard focus) shows a preview; clicking acts. On touch screens, which
+// can't hover, the first tap on a citation shows the preview and the second opens it.
+
+const canHover = window.matchMedia("(hover: hover)").matches;
+const tip = element("div", "tip");
+tip.id = "tip";
+tip.setAttribute("role", "tooltip");
+tip.hidden = true;
+document.body.append(tip);
+let tipTarget = null;
+let briefSources = {};
+
+const STAGE_TIPS = {
+  "Reading the company's website": "Reading its homepage, about, partners, and contact pages, so we research the right company.",
+  "Planning the searches": "Choosing what to search for: products, finances, news, deals, and people.",
+  "Searching the web": "Running several web searches at the same time.",
+  "Choosing the best sources": "Keeping the most relevant pages, preferring the company's own and recent ones.",
+  "Reading the sources": "Reading the full text of the chosen pages.",
+  "Understanding the business": "An AI analyst finds what the company does and how it makes money, with sources.",
+  "Checking the finances": "An AI analyst collects reported figures and keeps them apart from estimates.",
+  "Looking for news and deals": "An AI analyst finds recent news, acquisitions, and partnerships, with dates.",
+  "Finding the right people": "An AI analyst finds leaders and official ways to reach the company.",
+  "Writing the brief": "An AI writer turns the sourced facts into the brief.",
+  "Fact-checking every claim": "Removes anything without a source and any number not found in a source.",
+  "Formatting": "Adding the source list and freshness warnings.",
+  "Reading company lists": "Reading the top pages that list companies.",
+  "Collecting companies": "An AI lists every company the sources name.",
+  "Shortlisting": "Removing duplicates and obvious consultancies, keeping the most promising.",
+  "Estimating location and size": "An AI estimates where each company is based and how big it is, where the sources didn't say.",
+  "Waiting for the AI's per-minute limit": "The free AI plan allows a limited number of requests per minute, so this waits a few seconds instead of failing.",
+  "Checking what each company does": "An AI checks whether each one sells its own software or provides services.",
+  "Finding websites": "An AI suggests homepages for companies that have none.",
+  "Visiting websites": "Opening each website to confirm it's the right company.",
+};
+
+const SITE_TIPS = {
+  confirmed: "We opened this website and found the company's name on it.",
+  blocked: "The site refused our automatic visit. It may still be right: open it to check.",
+  unreachable: "The site didn't open when we tried. It may be down or have moved.",
+  redirected: "This website now sends visitors to another company's site, which often means it was acquired.",
+  name_not_on_page: "We found a website, but it didn't mention this company, so it isn't shown.",
+  missing: "No source listed a website, and we couldn't confirm one.",
+};
+
+const SIZE_TIPS = {
+  in_range: "The company's size overlaps the range you picked.",
+  outside_range: "The company's size is outside the range you picked. It's still listed in case it's useful.",
+};
+
+const AI_ESTIMATE_TIP =
+  "Estimated by AI from general knowledge; no source stated this. It may be out of date, so check the company's website if it matters.";
+const DISTANCE_TIP =
+  "Straight-line distance from the center of your location to the company's headquarters city, from the AI's estimate of where it is based.";
+const OUTSIDE_AREA_TIP =
+  "The AI estimates this company is based elsewhere (it may only have an office or partners here), so it's ranked lower. Companies in another country are ranked lowest.";
+const MAYBE_SERVICES_TIP =
+  "The AI couldn't tell whether this company sells its own software or mainly provides services.";
+
+function withTip(node, text) {
+  node.dataset.tip = text;
+  node.tabIndex = 0;
+  return node;
+}
+
+function citationPreview(target) {
+  const source = briefSources[target.dataset.source];
+  const nodes = [element("strong", "tip-title", source.title)];
+  const meta = [source.site, source.details].filter(Boolean).join(" · ");
+  nodes.push(element("div", "tip-meta", meta));
+  if (target.dataset.quote) {
+    nodes.push(element("div", "tip-label", "From this source:"));
+    nodes.push(element("blockquote", "tip-quote", target.dataset.quote));
+  }
+  if (canHover) {
+    nodes.push(element("div", "tip-hint", "Click to open the source ↗"));
+  } else {
+    nodes.push(externalLink(source.url, "Open the source ↗"));
+  }
+  return nodes;
+}
+
+function showTip(target) {
+  if (target.classList.contains("citation") && briefSources[target.dataset.source]) {
+    tip.replaceChildren(...citationPreview(target));
+  } else if (target.dataset.tip) {
+    tip.replaceChildren(target.dataset.tip);
+  } else {
+    return;
+  }
+  tipTarget = target;
+  target.setAttribute("aria-describedby", "tip");
+  tip.classList.toggle("interactive", !canHover);
+  tip.hidden = false;
+  const box = target.getBoundingClientRect();
+  const width = Math.min(360, window.innerWidth - 16);
+  tip.style.width = `${width}px`;
+  const left = Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
+  tip.style.left = `${left}px`;
+  const below = box.bottom + 8;
+  const fitsBelow = below + tip.offsetHeight < window.innerHeight - 8;
+  tip.style.top = `${fitsBelow ? below : Math.max(8, box.top - tip.offsetHeight - 8)}px`;
+}
+
+function hideTip() {
+  tipTarget?.removeAttribute("aria-describedby");
+  tipTarget = null;
+  pinned = false;
+  tip.hidden = true;
+}
+
+const tipTargetOf = (event) => event.target.closest?.(".citation, [data-tip]");
+
+// How previews open and close:
+// - hover: opens after 1 second, closes when the mouse leaves;
+// - click: opens at once and stays open ("pinned") until a click elsewhere, Escape, or
+//   scrolling. A click never closes a preview, so clicking again always shows it;
+// - keyboard focus (Tab): opens at once, closes when focus moves on.
+const HOVER_DELAY_MS = 1000;
+let hoverTimer = null;
+let pinned = false;
+
+document.addEventListener("mouseover", (event) => {
+  const target = tipTargetOf(event);
+  if (!canHover || !target || target === tipTarget || pinned) return;
+  clearTimeout(hoverTimer);
+  hoverTimer = setTimeout(() => showTip(target), HOVER_DELAY_MS);
+});
+document.addEventListener("mouseout", (event) => {
+  const target = tipTargetOf(event);
+  if (!canHover || !target || target.contains(event.relatedTarget)) return;
+  clearTimeout(hoverTimer);
+  if (!pinned && target === tipTarget) hideTip();
+});
+document.addEventListener("focusin", (event) => {
+  const target = tipTargetOf(event);
+  // Only keyboard focus: a mouse click also focuses, and is handled by "click" below.
+  if (target && target.matches(":focus-visible")) showTip(target);
+});
+document.addEventListener("focusout", (event) => {
+  if (!pinned && tipTargetOf(event) && !tip.contains(event.relatedTarget)) hideTip();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") hideTip();
+});
+window.addEventListener("scroll", hideTip, { passive: true });
+document.addEventListener("click", (event) => {
+  const target = tipTargetOf(event);
+  if (target && (!canHover || !target.closest("a"))) {
+    // Touch screens: the first tap on a citation previews it; the next tap follows the link.
+    if (!canHover && target === tipTarget && target.closest("a")) return;
+    if (!canHover || !target.closest("a")) event.preventDefault();
+    clearTimeout(hoverTimer);
+    showTip(target);
+    pinned = true;
+  } else if (!tip.contains(event.target)) {
+    hideTip();
+  }
+});

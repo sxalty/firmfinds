@@ -151,3 +151,25 @@ def test_contact_without_a_name_is_removed():
 
     assert kept == []
     assert removed == ["contacts: a contact detail with no person's name"]
+
+
+def test_the_same_person_is_listed_once_with_all_titles_and_sources():
+    # Regression (the Zalo brief): two facts about one founder became two People lines.
+    brief = brief_with(
+        people=[
+            Bullet(text="Vương Quang Khải, executive Vice President of VNG", source_ids=[7]),
+            Bullet(text="Vương Quang Khải, title not found in sources", source_ids=[1, 7]),
+            Bullet(text="Jane Doe, CEO", source_ids=[1]),
+            Bullet(text="Jane Doe, Co-founder", source_ids=[1]),
+            Bullet(text="Sam Roe, title not found in sources", source_ids=[1]),
+        ]
+    )
+    sources = [SOURCE, Source(id=7, url="https://vng.example", title="VNG", groups=["people"])]
+
+    cleaned, _ = check_brief(brief, [FACT], sources)
+
+    assert [(b.text, b.source_ids) for b in cleaned.people] == [
+        ("Vương Quang Khải, executive Vice President of VNG", [1, 7]),
+        ("Jane Doe, CEO; Co-founder", [1]),
+        ("Sam Roe, title not found in sources", [1]),
+    ]
