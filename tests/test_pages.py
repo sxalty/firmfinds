@@ -98,3 +98,24 @@ def test_a_press_release_date_on_its_own_line_is_kept():
     page = f"* [Home](/)\nFebruary 10, 2022\n{article}"
 
     assert readable_text(page, limit=6000).startswith("February 10, 2022\n")
+
+
+def test_a_contact_page_keeps_its_phone_numbers_and_their_labels():
+    # Regression (Datadog's contact page): "Sales" and "866 329-4466 ext. 1" are short
+    # lines, and the menu filter dropped both, so the brief found no phone number.
+    page = "* [Pricing](/pricing)\nInquiries\ninfo@datadoghq.com\nSales\n866 329-4466 ext. 1"
+
+    assert readable_text(page, limit=6000) == (
+        "Inquiries\ninfo@datadoghq.com\nSales\n866 329-4466 ext. 1"
+    )
+
+
+def test_an_email_at_the_end_of_a_long_page_is_kept():
+    # Regression (Datadog's partner guide): partners@ was past the reading limit.
+    filler = "This guide explains how solution providers grow with the program. " * 20
+    page = f"{filler}\nQuestions? Reach out to us at partners@acme.example any time."
+
+    text = readable_text(page, limit=500)
+
+    assert text.startswith(filler[:500])
+    assert text.endswith("Questions? Reach out to us at partners@acme.example any time.")

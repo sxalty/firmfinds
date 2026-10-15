@@ -91,7 +91,7 @@ gemini_rate = RateLimiter(GEMINI_CALLS_PER_MINUTE, RATE_WINDOW_SECONDS)
 class Budget:
     """Per-run limits that keep one brief from using too many free credits."""
 
-    max_credits: int = 14
+    max_credits: int = 15
     max_llm_calls: int = 25
     max_seconds: float = 150
     # Runs before each Gemini call, e.g. to wait for the per-minute limit (real runs only).

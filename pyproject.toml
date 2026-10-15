@@ -7,6 +7,7 @@ dependencies = [
     "langchain-google-genai>=4.4.2",
     "langgraph>=1.2.15",
     "markdown>=3.11.1",
+    "phonenumbers>=9.0.41",
     "pydantic>=2.14.1",
     "python-dotenv>=1.2.4",
     "tavily-python>=0.8.5",

@@ -40,6 +40,7 @@ from company_brief.research import (
     all_sources,
     brief_problem,
     build_research_graph,
+    check_website_belongs,
     clean_company_name,
     research_input,
     save_research_run,
@@ -100,6 +101,10 @@ URL = re.compile(r"https://[^\s<>\"')\]]+")
 CITATION = re.compile(r"\[(\d+)\]")
 SOURCE_LINE = re.compile(r"^\[(\d+)\] (.*?) — (https://\S+)(.*?)\s*$")
 HREF = re.compile(r'href="([^"]*)"')
+# Contact details as the brief prints them: an email, or a phone number such as
+# "+1 866 329 4466 (press 1 when it answers)".
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+PHONE = re.compile(r"(\+\d{1,3}(?: \d+)+)( \(press (\d+) when it answers\))?")
 BLOCK = re.compile(r"<(li|p)>(.*?)</\1>", re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
 
@@ -128,6 +133,28 @@ def safe_links(fragment: str) -> str:
     return HREF.sub(
         lambda m: m.group(0) if m.group(1).startswith("https://") else 'href="#"', fragment
     )
+
+
+def copyable_contacts(fragment: str) -> str:
+    """Emails and phone numbers copy themselves when clicked ("click to copy", not a
+    separate button). Only text between tags is changed, never a tag's attributes."""
+
+    def copyable(value: str) -> str:
+        return (
+            f'<button type="button" class="copy" data-copy="{value}" '
+            f'data-tip="Click to copy">{value}</button>'
+        )
+
+    def phone(match: re.Match) -> str:
+        number, instruction, _ = match.groups()
+        extension = f'<span class="phone-extension">{instruction}</span>' if instruction else ""
+        return copyable(number) + extension
+
+    parts = re.split(r"(<[^>]+>)", fragment)
+    for index, part in enumerate(parts):
+        if part and not part.startswith("<"):
+            parts[index] = PHONE.sub(phone, EMAIL.sub(lambda m: copyable(m.group()), part))
+    return "".join(parts)
 
 
 def parse_sources(sources_text: str) -> dict[str, dict[str, str]]:
@@ -174,6 +201,7 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
 
     body_html = markdown.markdown(html.escape(body, quote=False))
     body_html = URL.sub(lambda m: link(m.group(0)), body_html)
+    body_html = copyable_contacts(body_html)
     body_html = BLOCK.sub(cite_block, body_html)
     for label, tip in TAG_TIPS.items():
         body_html = body_html.replace(
@@ -209,6 +237,8 @@ def friendly_error(error: Exception) -> str:
         return f"The app isn't set up yet: {error}"
     if isinstance(error, BudgetExceeded):
         return f"This search hit its free-tier limit ({error}). Try again later."
+    if isinstance(error, InvalidInput):
+        return str(error)
     return "Something went wrong while searching. Please try again in a minute."
 
 
@@ -255,6 +285,7 @@ def stream_run(
 
 def research_work(start: dict) -> Callable:
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
+        check_website_belongs(start, services)
         state: dict = {}
         sent = False
         for state in build_research_graph().stream(start, context=services, stream_mode="values"):

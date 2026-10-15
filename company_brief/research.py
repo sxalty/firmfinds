@@ -16,7 +16,12 @@ from langgraph.runtime import Runtime
 from langgraph.types import Send
 from pydantic import BaseModel
 
-from company_brief.checks import check_brief, check_contacts
+from company_brief.checks import (
+    check_brief,
+    check_contacts,
+    published_phones,
+    published_team_emails,
+)
 from company_brief.fact_check import apply_checks, claims_to_check, evidence_text
 from company_brief.models import (
     RESEARCH_GROUPS,
@@ -53,9 +58,11 @@ MAX_ANALYST_TOOL_CALLS = 3
 MAX_REVIEWER_TOOL_CALLS = 4
 MIN_REVIEWER_CHECKS = 2
 # Pages read from the company's own site in step 1 (up to 5 cost 1 credit). Contact
-# pages only go to the People analyst; the rest go to every analyst.
-PROFILE_PATHS = ("", "about", "company", "partners", "contact")
-PEOPLE_ONLY_PATHS = ("/partners", "/contact")
+# pages only go to the People analyst; the rest go to every analyst. "contact-us"
+# replaced "company", which only ever repeated the About page, because it is where
+# companies print their emails and phone numbers.
+PROFILE_PATHS = ("", "about", "partners", "contact", "contact-us")
+PEOPLE_ONLY_PATHS = ("/partners", "/contact", "/contact-us")
 # A page found for one group also goes to another group's analyst when its text mentions
 # that group's topics: Datadog's market cap was on a page found by the overview search,
 # so the financials analyst never saw it.
@@ -131,7 +138,9 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         SearchQuery(group="news_deals", query=f"{name} news", topic="news", time_range="year"),
         SearchQuery(group="news_deals", query=f"{name} acquisition partnership deal"),
         SearchQuery(group="people", query=f"{name} leadership team CEO CFO executives"),
-        SearchQuery(group="people", query=f"{name} partner program integrations contact sales"),
+        SearchQuery(group="people", query=f"{name} partnerships sales contact email phone"),
+        # Partner emails are often on a partner portal rather than the contact page.
+        SearchQuery(group="people", query=f"{name} partners email partner program contact"),
     ]
     with runtime.context.log.step("2 plan_queries", name) as step:
         step.output = "; ".join(q.query for q in queries)
@@ -440,10 +449,14 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
             sources,
             domain_of(state["website"]),
         )
-        removed += removed_contacts
+        official_domain = domain_of(state["website"])
+        channels += published_team_emails(sources, official_domain, channels)
+        channels += published_phones(sources, official_domain, channels)
+        # Contact details that fail are only logged: a note about a missing email is
+        # clutter to readers, unlike a removed claim (no blank or noisy lines).
         step.output = (
-            f"removed {len(removed)}: {removed}; kept {len(contacts)} people's contacts, "
-            f"{len(channels)} channels"
+            f"removed {len(removed)}: {removed}; contacts not shown: {removed_contacts}; "
+            f"kept {len(contacts)} people's contacts, {len(channels)} channels"
         )
     return {"brief": brief, "removed_claims": removed, "contacts": contacts, "channels": channels}
 
@@ -460,10 +473,13 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
             step.output = "skipped: no claims"
             return {}
         sources = {source.id: source for source in all_sources(state)}
+        about = brief.tldr[0].text if brief.tldr else ""
+        user = (
+            f"The brief is about {state['company']} ({state['website']}): {about}\n\n"
+            f"{evidence_text(claims, sources)}"
+        )
         try:
-            answer = services.llm.structured(
-                ClaimChecks, FACT_CHECK_SYSTEM, evidence_text(claims, sources), step
-            )
+            answer = services.llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, user, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
             return {"errors": [f"The fact check couldn't run: {error}"]}
@@ -632,9 +648,27 @@ def research_input(company: str, website: str) -> ResearchState:
     return {"company": clean_company_name(company), "website": clean_website(website)}
 
 
+def check_website_belongs(start: ResearchState, services: Services) -> None:
+    """Before any credits are spent, open the website and make sure it mentions the
+    company. Raises InvalidInput if the page opens and the name isn't on it.
+
+    Regression: after one brief, a new name was researched with the previous
+    company's website, giving correct-looking facts about the wrong company. Sites that
+    block visits or don't open are let through, since they can't be checked."""
+    company, website = start["company"], start["website"]
+    if services.check_site(website, company).status == "name_not_on_page":
+        raise InvalidInput(
+            f"{domain_of(website)} doesn't mention “{company}”, so it may be another "
+            "company's website. Check the website, or clear it and we'll find it."
+        )
+
+
 def run_research(company: str, website: str, services: Services) -> ResearchState:
-    """Validate inputs, run the graph, and return the final state."""
-    return build_research_graph().invoke(research_input(company, website), context=services)
+    """Validate inputs, check the website belongs to the company, run the graph, and
+    return the final state."""
+    start = research_input(company, website)
+    check_website_belongs(start, services)
+    return build_research_graph().invoke(start, context=services)
 
 
 def save_research_run(state: ResearchState, services: Services) -> Path:

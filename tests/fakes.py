@@ -36,16 +36,20 @@ from company_brief.services import Budget, RunLog, Services, StepRecord
 
 CONTACT_PAGE = (
     "Reach our CEO Jane Doe at jane.doe@acme.example for anything. "
-    "Partnership requests go to partners@acme.example and our partner team."
+    "Partnership requests go to partners@acme.example and our partner team. "
+    "Call our sales team at +1 612.517.2100 on weekdays. Press: press@acme.example."
 )
 
 
 def page_text(url: str) -> str:
-    return f"Full text of {url}. Revenue was $2,684 million in 2025."
+    return (
+        f"Full text of {url}. Revenue was $2,684 million in 2025. "
+        "Acme launched Acme AI on 2026-06-10."
+    )
 
 
-# Website pages are numbered in PROFILE_PATHS order: "", about, company, partners, contact.
-CONTACT_PAGE_ID = 5
+# Website pages are numbered in PROFILE_PATHS order: "", about, partners, contact, contact-us.
+CONTACT_PAGE_ID = 4
 
 
 class FakeSearch:
@@ -264,6 +268,19 @@ class FakeLLM:
                             channel="partnerships",
                             label="Partner team",
                             value="partners@acme.example",
+                            source_ids=[CONTACT_PAGE_ID],
+                        ),
+                        CompanyChannel(
+                            channel="sales",
+                            label="Sales line",
+                            value="+1 612.517.2100",
+                            source_ids=[CONTACT_PAGE_ID],
+                        ),
+                        # Reaches journalists, not buyers: left out.
+                        CompanyChannel(
+                            channel="sales",
+                            label="Press",
+                            value="press@acme.example",
                             source_ids=[CONTACT_PAGE_ID],
                         ),
                     ],

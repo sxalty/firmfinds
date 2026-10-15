@@ -57,32 +57,24 @@ class Fact(BaseModel):
     )
 
 
-ContactChannel = Literal["partnerships", "integrations", "sales"]
-CONTACT_CHANNELS: tuple[ContactChannel, ...] = ("partnerships", "integrations", "sales")
+ContactChannel = Literal["partnerships", "sales", "general"]
+CONTACT_CHANNELS: tuple[ContactChannel, ...] = ("partnerships", "sales", "general")
 
 
 class PersonContact(BaseModel):
-    """Public professional contact details for one leader, copied exactly from sources."""
+    """A leader's work email, copied exactly from a source."""
 
     name: str = Field(description="The person's full name, as in the people facts.")
-    profile_url: str | None = Field(
-        default=None,
-        description="A public professional profile URL (e.g. LinkedIn) that a source IS or "
-        "links to, for this exact person at this company. Never construct one.",
-    )
-    email: str | None = Field(
-        default=None,
-        description="This person's work email, only if a source prints it. Never guess.",
-    )
-    source_ids: list[int] = Field(description="Sources that contain the URL or email.")
+    email: str = Field(description="This person's work email, only if a source prints it.")
+    source_ids: list[int] = Field(description="Sources that print the email.")
 
 
 class CompanyChannel(BaseModel):
-    """An official way to reach the company: a page URL or a role email like partners@."""
+    """An official way to reach a team: an email like partners@ or a phone number."""
 
     channel: ContactChannel
-    label: str = Field(description="Short name, e.g. 'Datadog Partner Network'.")
-    value: str = Field(description="The page URL or role email, copied exactly.")
+    label: str = Field(description="Short name, e.g. 'Partner team' or 'Sales line'.")
+    value: str = Field(description="The email address or phone number, copied exactly.")
     source_ids: list[int]
 
 

@@ -43,8 +43,8 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
     assert "[1] Company website — https://acme.example" in markdown
     # Deals had no facts, so the section says so instead of being blank.
     assert "_No sourced information found._" in markdown
-    # One line per step was printed: 11 nodes, with 7 searches and 4 analysts.
-    assert len(printed) == 1 + 1 + 7 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
+    # One line per step was printed: 11 nodes, with 8 searches and 4 analysts.
+    assert len(printed) == 1 + 1 + 8 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
 
 
 def test_invented_and_uncited_claims_are_removed_and_reported(tmp_path):
@@ -295,7 +295,7 @@ def test_only_the_company_domain_and_subdomains_are_official(url, official):
     assert is_official(url, "datadoghq.com") == official
 
 
-def test_people_show_only_verified_contacts_and_channels_say_when_missing(tmp_path):
+def test_people_and_channels_show_only_published_emails_and_phones(tmp_path):
     services, _ = fake_services(tmp_path)
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
@@ -307,11 +307,14 @@ def test_people_show_only_verified_contacts_and_channels_say_when_missing(tmp_pa
     # Sam Roe's email was guessed, so it is dropped: his line has no contact details.
     assert re.search(r"^- Sam Roe, CTO \[\d+\]$", markdown, re.MULTILINE)
     assert "sam.roe@" not in markdown
-    assert "Removed by fact check: contacts: an email for Sam Roe" in markdown
+    # A dropped contact detail is logged, not shown: the note was clutter (Lightspeed).
+    assert "an email for Sam Roe" not in markdown
     assert "## How to reach them" in markdown
     contact_page = email_cite.group(1)  # the contact page is cited for both
     assert f"- **Partnerships:** Partner team: partners@acme.example [{contact_page}]" in markdown
-    assert "- **Integrations / marketplace:** Not found in sources" in markdown
+    assert f"- **Sales:** Sales line: +1 612 517 2100 [{contact_page}]" in markdown
+    # No press email and no line for a team with nothing found.
+    assert "press@" not in markdown and "Main contact" not in markdown
     assert f"[{contact_page}] Company website — https://acme.example/contact" in markdown
     # Contact sections come before the questions.
     assert markdown.index("## People to know") < markdown.index("## How to reach them")
@@ -386,3 +389,11 @@ def test_a_page_goes_to_every_analyst_whose_topics_it_mentions():
 
     assert groups_for(profile) == ["overview", "financials", "people"]
     assert groups_for(plain) == ["overview"]
+
+
+def test_research_refuses_a_website_that_doesnt_mention_the_company(tmp_path):
+    services, _ = fake_services(tmp_path, sites={"Acme": "name_not_on_page"})
+
+    with pytest.raises(InvalidInput, match="doesn't mention “Acme”"):
+        run_research("Acme", "acme.example", services)
+    assert services.budget.credits_used == 0

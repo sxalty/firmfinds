@@ -37,10 +37,11 @@ STALE_AFTER = timedelta(days=365)
 NOT_FOUND = "not found in sources"
 CHANNEL_TITLES = {
     "partnerships": "Partnerships",
-    "integrations": "Integrations / marketplace",
     "sales": "Sales",
+    "general": "Main contact",
 }
-MAX_LINKS_PER_CHANNEL = 2
+MAX_DETAILS_PER_CHANNEL = 2
+NO_CHANNELS = "No published email or phone number found in the sources checked."
 
 
 def parse_date(text: str | None) -> datetime | None:
@@ -99,26 +100,31 @@ def names(contact: PersonContact, bullet: Bullet) -> bool:
 
 
 def render_person(bullet: Bullet, contacts: list[PersonContact], cite: Citer) -> str:
-    """A People line, plus a profile link or email only if a source published one.
+    """A People line, plus an email only if a source published one.
 
     Nothing is added when none was found: across real briefs that was nearly everyone,
     and a "not found" on every line was clutter (the owner's feedback)."""
     contact = next((c for c in contacts if names(c, bullet)), None)
     parts = [render_bullet(bullet, cite)]  # first, so its sources are numbered first
-    if contact and contact.profile_url:
-        parts.append(f"Profile link: {contact.profile_url} {cite(contact.source_ids)}")
-    if contact and contact.email:
+    if contact:
         parts.append(f"Email: {contact.email} {cite(contact.source_ids)}")
     return " · ".join(parts)
 
 
 def render_channels(channels: list[CompanyChannel], cite: Citer) -> list[str]:
+    """Emails and phone numbers by team: one on the team's line, several as a sublist
+   . Teams with none are left out (no blank lines), and one line says so if
+    nothing was found at all."""
     lines = []
     for channel in CONTACT_CHANNELS:
-        found = [c for c in channels if c.channel == channel][:MAX_LINKS_PER_CHANNEL]
-        details = "; ".join(f"{c.label}: {c.value} {cite(c.source_ids)}" for c in found)
-        lines.append(f"- **{CHANNEL_TITLES[channel]}:** {details or NOT_FOUND.capitalize()}")
-    return lines
+        found = [c for c in channels if c.channel == channel][:MAX_DETAILS_PER_CHANNEL]
+        details = [f"{c.label}: {c.value} {cite(c.source_ids)}" for c in found]
+        title = f"- **{CHANNEL_TITLES[channel]}:**"
+        if len(details) == 1:
+            lines.append(f"{title} {details[0]}")
+        elif details:
+            lines += [title] + [f"    - {detail}" for detail in details]
+    return lines or [NO_CHANNELS]
 
 
 def render_markdown(

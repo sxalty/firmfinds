@@ -28,7 +28,9 @@ ANALYST_FOCUS = {
         "its own fact.\n\nDates: every fact needs the date it happened, at least the month "
         "and year. If the source doesn't say when, a press release's or article's own date "
         "(on a line near its top, or 'published' in its header) dates the announcement: "
-        "write 'announced' with that date. Items without a date are left out of the brief, "
+        "write 'announced' with that date. Never add a year the source doesn't give: "
+        "'on May 15' alone is not 'May 15, 2026'; leave such a date empty. Items without "
+        "a date are left out of the brief, "
         "so spend your searches on the dates of the most important undated items, e.g. "
         "'Acme acquires Beta announced'."
     ),
@@ -43,15 +45,15 @@ ANALYST_FOCUS = {
         "Being listed on a leadership page is not a title: if no source states one, write "
         "'title not found in sources'. Spend your first search on leaders without a stated "
         'title, naming up to two of them with the company, e.g. \'"Jane Doe" "Sam Roe" '
-        "Acme Chief'.\n\nAlso fill 'contacts' and 'channels', copying every URL and email "
-        "exactly as a source shows it; never construct, complete, or guess one:\n"
-        "- contacts: for each leader, a public professional profile URL (e.g. LinkedIn) only "
-        "if a source is that profile or links to it and names this person at this company, "
-        "and a work email only if a source prints this person's email.\n"
-        "- channels: the official partnerships or partner-program page, the integrations or "
-        "marketplace page, and the sales contact page, or role emails such as partners@ or "
-        "sales@ published on the company's own site.\n"
-        "Never record phone numbers. If nothing is found, leave the field empty."
+        "Acme Chief'.\n\nAlso fill 'contacts' and 'channels' with emails and phone numbers, "
+        "copied exactly as a source prints them; never construct, complete, or guess one, "
+        "and never record web page links:\n"
+        "- contacts: a leader's work email, only if a source prints it with their name.\n"
+        "- channels: emails such as partners@, alliances@, sales@, info@, or contact@, and "
+        "the company's phone lines, on its own site. 'partnerships' for partner and "
+        "alliance teams, 'sales' for sales, 'general' for the main email or phone. Not "
+        "press, investor relations, careers, or support contacts: they reach other teams. "
+        "Never record a person's own phone number. If nothing is found, leave them empty."
     ),
 }
 
@@ -64,6 +66,9 @@ Extract facts for {ANALYST_FOCUS[group]}
 
 Rules:
 - Use only the numbered sources provided. Every fact must list the ids of the sources that state it.
+- Some sources may be about a different organization with the same or a similar name
+  (e.g. "VNG AG", a German energy company, is not VNG Corporation of Vietnam). Use only
+  facts about the company at the given website; leave out the rest.
 - Never infer, round, convert, or guess numbers. Copy figures exactly as the source states them.
 - Include the date or period for every figure and event when the source gives one.
 - If a source is more than 12 months old, include its date so readers can judge freshness.
@@ -94,7 +99,9 @@ You receive facts extracted from numbered sources. Write the brief using ONLY th
 Rules:
 - Every bullet in tldr, financials, developments, deals, and people must cite the source ids
   of the facts it uses. Never add information that is not in the facts.
-- Keep bullets short (under 35 words) and concrete.
+- Keep bullets short (under 35 words) and concrete. Never type source numbers like "[3]"
+  into the text: cite them only in source_ids.
+- Write dates in words, e.g. "June 6, 2026" or "June 2026", never as numbers only.
 - developments and deals: start every bullet with the date from its fact, e.g.
   "April 2025: Acme acquired Beta, a data tool." Leave out any item whose fact has no
   date; never guess one. Newest first.
@@ -139,11 +146,16 @@ sources it cites. Judge every claim only from its passages, never from your own 
 - not_supported: the passages don't state it.
 - contradicted: the passages state something different (another number, date, name,
   title, or company).
+The first line says which company the brief is about. A claim about a different
+organization that shares its name (another country or industry) is not_supported, even
+if its passage states it.
 Check each detail separately:
 - Numbers: each one must be stated for the same measure and period as in the claim.
   "$316 million in operating cash flow" does not support "$316 million free cash flow".
   A rounded figure is supported only if the passage's figure rounds to it (3,427 million
   supports "$3.43 billion"; it does not support "$3.5 billion").
+- Dates: a date is supported only if the passages give its year. "On May 15" does not
+  support "May 15, 2026": that year is a guess, so the claim is not_supported.
 - Titles: standard abbreviations are the same title (CEO = Chief Executive Officer). A
   title is supported only if the passages say the person holds it now at this company. A
   title from a past job or another company ("Prior to Acme, she was CMO of Beta") does
