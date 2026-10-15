@@ -16,7 +16,8 @@ from functools import partial
 from company_brief.urls import domain_of
 
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
-LINK = re.compile(r"\[([^\]]*)\]\(([^)]*)\)")
+# A link's URL may contain one level of parentheses, e.g. Wikipedia's ".../Mercury_(planet)".
+LINK = re.compile(r"\[([^\]]*)\]\(((?:[^()]+|\([^()]*\))*)\)")
 MIN_WORDS_PER_LINE = 8
 # How much of each page the analysts and reviewer read.
 MAX_SOURCE_CHARS = 6000

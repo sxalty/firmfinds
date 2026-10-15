@@ -1,0 +1,260 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from company_brief.models import Candidate
+from company_brief.research import NOTHING_WRITTEN
+from company_brief.services import Budget, MissingKeyError, Services
+from company_brief.web import brief_html, create_app, stage_label
+from tests.fakes import FakeLLM, FakeSearch, site_result
+
+
+def make_client(tmp_path, llm=None, fail_with=None):
+    def make_services(label, budget, log):
+        if fail_with:
+            raise fail_with
+        log.runs_dir = tmp_path / "runs"
+        return Services(
+            search=FakeSearch(),
+            llm=llm or FakeLLM(),
+            budget=budget or Budget(),
+            log=log,
+            check_site=lambda url, name: site_result(url, "confirmed"),
+        )
+
+    app = create_app(make_services)
+    return app, TestClient(app)
+
+
+def events(response) -> list[tuple[str, dict]]:
+    parsed = []
+    for chunk in response.text.strip().split("\n\n"):
+        kind = chunk.split("\n")[0].removeprefix("event: ")
+        parsed.append((kind, json.loads(chunk.split("\n")[1].removeprefix("data: "))))
+    return parsed
+
+
+def research(client):
+    return client.get("/api/research", params={"company": "Acme", "website": "acme.example"})
+
+
+def test_home_page_explains_both_tasks(tmp_path):
+    _, client = make_client(tmp_path)
+
+    page = client.get("/").text
+
+    for text in ("Research a company", "Find companies", "Company website", "Try an example"):
+        assert text in page
+    assert client.get("/static/app.js").status_code == 200
+
+
+def test_research_streams_plain_progress_then_the_brief(tmp_path):
+    _, client = make_client(tmp_path)
+
+    received = events(research(client))
+
+    kinds = [kind for kind, _ in received]
+    assert kinds[-2:] == ["brief", "done"]
+    stages = {data["stage"] for kind, data in received if kind == "step"}
+    assert {"Searching the web", "Writing the brief", "Fact-checking every claim"} <= stages
+    assert not any("review" in stage.lower() for stage in stages)  # internal, never shown
+    brief = dict(received)["brief"]
+    assert brief["company"] == "Acme"
+    # Citations open the source itself, and every cited source has hover data.
+    assert 'class="citation" href="https://acme.example" target="_blank"' in brief["html"]
+    assert brief["sources"]["1"]["site"] == "acme.example"
+    assert '<li id="src-1">' in brief["html"]
+    assert brief["markdown"].startswith("# Acme")
+
+
+def test_discovery_streams_company_cards(tmp_path):
+    llm = FakeLLM(
+        discovery_candidates=[
+            Candidate(name="Northwind", website="nw.example", employees="150", source_ids=[1]),
+        ]
+    )
+    _, client = make_client(tmp_path, llm=llm)
+
+    received = events(
+        client.get(
+            "/api/discover",
+            params={
+                "industry": "B2B SaaS",
+                "location": "Minneapolis",
+                "size": "51-200",
+            },
+        )
+    )
+
+    companies = dict(received)["companies"]
+    assert companies["criteria"] == "B2B SaaS · Minneapolis · 51-200 employees"
+    card = companies["companies"][0]
+    assert card["name"] == "Northwind"
+    assert card["research_website"] == "nw.example"
+    assert card["size_label"] == "in your range"
+    assert any(data.get("stage") == "Visiting websites" for _, data in received)
+
+
+@pytest.mark.parametrize(
+    "url, params, message",
+    [
+        ("/api/research", {"company": "", "website": "acme.example"}, "Enter a company name."),
+        ("/api/research", {"company": "Acme", "website": "acme"}, "doesn't look like a website"),
+        ("/api/discover", {"industry": "SaaS", "location": ""}, "Enter a location."),
+    ],
+)
+def test_bad_input_is_explained_before_anything_runs(tmp_path, url, params, message):
+    _, client = make_client(tmp_path)
+
+    response = client.get(url, params=params)
+
+    assert response.status_code == 400
+    assert message in response.json()["error"]
+
+
+def test_a_second_search_waits_for_the_first(tmp_path):
+    app, client = make_client(tmp_path)
+    app.state.run_lock.acquire()
+
+    response = research(client)
+
+    assert response.status_code == 429
+    assert "Another search is still running" in response.json()["error"]
+    app.state.run_lock.release()
+
+
+def test_missing_api_keys_are_reported_in_plain_words(tmp_path):
+    _, client = make_client(tmp_path, fail_with=MissingKeyError("TAVILY_API_KEY is not set."))
+
+    received = events(research(client))
+
+    assert received[0] == (
+        "error",
+        {"message": "The app isn't set up yet: TAVILY_API_KEY is not set."},
+    )
+    assert received[-1][0] == "done"
+
+
+def test_brief_html_cannot_carry_scripts_bad_links_or_images():
+    markdown = (
+        "# Evil <script>alert(1)</script>\n\n"
+        "- Click [here](javascript:alert(1)) or ![x](https://tracker.example/p.png) [1] [9]\n"
+        "- See https://acme.example/about.\n\n"
+        "## Sources\n\n"
+        "[1] Acme <b>home</b> — https://acme.example · official company site  \n"
+    )
+
+    html = brief_html(markdown)["html"]
+
+    assert "<script>" not in html and "&lt;script&gt;" in html
+    assert "javascript:" not in html
+    assert "<img" not in html
+    assert (
+        'href="https://acme.example" target="_blank" rel="noopener noreferrer" data-source="1"'
+        in html
+    )
+    assert ">[9]<" not in html and "[9]" in html  # no such source, so not a link
+    assert '<a href="https://acme.example/about" target="_blank"' in html
+    assert "Acme &lt;b&gt;home&lt;/b&gt;" in html
+
+
+@pytest.mark.parametrize(
+    "step, label",
+    [
+        ("3 search (people)", "Searching the web"),
+        ("6 analyst (financials)", "Checking the finances"),
+        ("D9 check_sites", "Visiting websites"),
+        ("11 expert_review", None),
+    ],
+)
+def test_steps_are_described_in_plain_english(step, label):
+    assert stage_label(step) == label
+
+
+BRIEF = (
+    "# Acme\n\n## Financial transparency\n\n"
+    "- **Reported:** Revenue was $1.12 billion in Q2 2026. [1]\n\n"
+    "## Sources\n\n[1] Acme results — https://acme.example/q2 · official company site  \n"
+)
+PAGE = (
+    "Acme is a software company. Second quarter revenue grew 36% to $1.12 billion in Q2 2026. "
+    "We thank our customers."
+)
+
+
+def test_citation_carries_the_source_sentence_that_supports_the_claim():
+    result = brief_html(BRIEF, {"https://acme.example/q2": PAGE})
+
+    assert (
+        'data-quote="Second quarter revenue grew 36% to $1.12 billion in Q2 2026."'
+        in (result["html"])
+    )
+    assert result["sources"]["1"] == {
+        "title": "Acme results",
+        "url": "https://acme.example/q2",
+        "site": "acme.example",
+        "details": "official company site",
+    }
+
+
+def test_quotes_from_sources_cannot_inject_html():
+    page = 'Revenue was $1.12 billion in Q2 2026 "><script>alert(1)</script>.'
+
+    html = brief_html(BRIEF, {"https://acme.example/q2": page})["html"]
+
+    assert "<script>" not in html
+    assert "&quot;&gt;&lt;script&gt;" in html
+
+
+def test_labels_explain_themselves_on_hover():
+    html = brief_html(BRIEF)["html"]
+
+    assert '<strong class="tag" tabindex="0" data-tip="Officially reported by the company' in html
+
+
+def test_website_lookup_suggests_a_checked_site_and_ignores_the_run_lock(tmp_path):
+    llm = FakeLLM(website_options={"Acme": [("Acme Corp", "https://www.acme.example/home")]})
+    app, client = make_client(tmp_path, llm=llm)
+    app.state.run_lock.acquire()  # a brief is running
+
+    response = client.get("/api/website", params={"company": "Acme"})
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "matches": [{"company": "Acme Corp", "website": "acme.example", "checked": True}]
+    }
+    app.state.run_lock.release()
+
+
+def test_website_lookup_needs_a_name(tmp_path):
+    _, client = make_client(tmp_path)
+
+    response = client.get("/api/website", params={"company": "  "})
+
+    assert response.status_code == 400
+    assert response.json()["error"] == "Enter a company name."
+
+
+def test_page_and_script_are_never_served_from_an_old_cached_copy(tmp_path):
+    _, client = make_client(tmp_path)
+
+    for path in ("/", "/static/app.js", "/static/style.css"):
+        assert client.get(path).headers["cache-control"] == "no-cache"
+
+
+def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
+    class BrokenAI(FakeLLM):
+        def run_agent(self, *args, **kwargs):
+            raise RuntimeError("over the limit")
+
+        def structured(self, *args, **kwargs):
+            raise RuntimeError("over the limit")
+
+    _, client = make_client(tmp_path, llm=BrokenAI())
+
+    received = events(research(client))
+
+    kinds = [kind for kind, _ in received]
+    assert "brief" not in kinds
+    assert ("error", {"message": NOTHING_WRITTEN}) in received

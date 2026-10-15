@@ -2,16 +2,20 @@
 
 uv run python -m company_brief research "Datadog" datadoghq.com
 uv run python -m company_brief discover --industry "B2B SaaS" --location Minneapolis --size 100-200
+uv run python -m company_brief serve      (the web page, at http://127.0.0.1:8000)
 """
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
-from company_brief.discovery import clean_criteria, describe_criteria, run_discovery
-from company_brief.render import render_review
-from company_brief.research import InvalidInput, all_sources, run_research
+from company_brief.discovery import (
+    clean_criteria,
+    describe_criteria,
+    run_discovery,
+    save_discovery_run,
+)
+from company_brief.research import InvalidInput, brief_problem, run_research, save_research_run
 from company_brief.services import MissingKeyError, Services, discovery_budget, real_services
 
 
@@ -36,17 +40,12 @@ def research_command(args: argparse.Namespace) -> int:
     except InvalidInput as error:
         print(error, file=sys.stderr)
         return 1
-
-    sources = [source.model_dump() for source in all_sources(state)]
-    files = {"brief.md": state["markdown"], "sources.json": json.dumps(sources, indent=2)}
-    review = state.get("review")
-    if review:
-        review_step = next(s for s in services.log.steps if s.name == "11 expert_review")
-        checks = [turn for turn in review_step.trace if "observation" in turn]
-        files["review.md"] = render_review(state["company"], review, checks)
-    log_path = services.log.save(services.budget, files)
+    log_path = save_research_run(state, services)
+    if problem := brief_problem(state):
+        print(problem, file=sys.stderr)
+        return 1
     print_result(state["markdown"], services, log_path)
-    if review:
+    if review := state.get("review"):
         review_path = log_path.with_name(f"{log_path.stem}_review.md")
         print(f"Internal review: {len(review.recommendations)} recommendations → {review_path}")
     return 0
@@ -61,8 +60,15 @@ def discover_command(args: argparse.Namespace) -> int:
         return 1
     print(f"Finding companies: {describe_criteria(criteria)}…")
     state = run_discovery(criteria, services)
-    log_path = services.log.save(services.budget, {"discovery.md": state["markdown"]})
-    print_result(state["markdown"], services, log_path)
+    print_result(state["markdown"], services, save_discovery_run(state, services))
+    return 0
+
+
+def serve_command(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C to stop.")
+    uvicorn.run("company_brief.web:app", host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
 
@@ -78,6 +84,9 @@ def main() -> int:
     discover.add_argument("--location", required=True, help='e.g. "Minnesota Twin Cities"')
     discover.add_argument("--size", help="Employee range, e.g. 100-200")
     discover.set_defaults(handler=discover_command)
+    serve = commands.add_parser("serve", help="Run the web page on this computer.")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.set_defaults(handler=serve_command)
     args = parser.parse_args()
     return args.handler(args)
 

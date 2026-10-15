@@ -1,23 +1,21 @@
-from company_brief.models import Bullet, PersonContact
-from company_brief.render import render_person
+from company_brief.models import Brief, Bullet, PersonContact, Source
+from company_brief.render import Citer, render_markdown, render_person
 
 CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
 
 
-def test_person_with_nothing_found_says_so_once():
-    assert render_person(CEO, []) == (
-        "- Jane Doe, CEO [1] · Profile link and email: not found in sources"
-    )
+def test_person_without_published_contact_details_gets_nothing_extra():
+    assert render_person(CEO, [], Citer()) == "- Jane Doe, CEO [1]"
 
 
-def test_person_with_one_detail_labels_the_other_as_not_found():
+def test_person_shows_only_the_details_that_were_published():
     contact = PersonContact(
         name="Jane Doe", profile_url="https://www.linkedin.com/in/jd", source_ids=[9]
     )
 
-    assert render_person(CEO, [contact]) == (
-        "- Jane Doe, CEO [1] · Profile link: https://www.linkedin.com/in/jd [9] · "
-        "Email: not found in sources"
+    # Source 9 is the second source this reader meets, so it shows as [2].
+    assert render_person(CEO, [contact], Citer()) == (
+        "- Jane Doe, CEO [1] · Profile link: https://www.linkedin.com/in/jd [2]"
     )
 
 
@@ -26,6 +24,76 @@ def test_contact_is_only_matched_to_its_own_person():
     other = PersonContact(name="Sam Roe", email="sam@acme.example", source_ids=[5])
     nameless = PersonContact(name="", email="x@acme.example", source_ids=[5])
 
-    assert render_person(CEO, [other, nameless]) == (
-        "- Jane Doe, CEO [1] · Profile link and email: not found in sources"
+    assert render_person(CEO, [other, nameless], Citer()) == "- Jane Doe, CEO [1]"
+
+
+def test_a_source_shared_by_every_item_is_cited_once_by_the_heading():
+    brief = Brief(
+        tldr=[
+            Bullet(text="Sells software.", source_ids=[1]),
+            Bullet(text="Since 2010.", source_ids=[2]),
+        ],
+        financials=[],
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[
+            Bullet(text="Jane Doe, CEO", source_ids=[10]),
+            Bullet(text="Sam Roe, CTO", source_ids=[10]),
+        ],
+        questions=[],
     )
+    sources = [
+        Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["people"])
+        for n in (1, 2, 10)
+    ]
+
+    markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [])
+
+    people = markdown.split("## People to know")[1].split("##")[0]
+    assert "_All from [3]_" in people  # source 10, numbered by reading order
+    assert "- Jane Doe, CEO\n" in people  # no [10] on the line
+    assert "[3] S10 — https://s10.example" in markdown  # still in Sources
+    tldr = markdown.split("## TL;DR")[1].split("##")[0]
+    assert "All from" not in tldr and "- Sells software. [1]" in tldr
+
+
+def test_empty_questions_say_so_like_other_sections():
+    empty = Brief(
+        tldr=[], financials=[], developments=[], deals=[], growth=[], people=[], questions=[]
+    )
+
+    markdown = render_markdown("Acme", "https://acme.example", empty, [], [], [])
+
+    assert "## Questions to ask\n\n_No questions could be written from the sources._" in markdown
+
+
+def test_sources_are_numbered_in_reading_order_with_no_gaps():
+    # Numbers like [2] [3] [1] [5] [10] … with gaps in the Sources list looked random.
+    brief = Brief(
+        tldr=[
+            Bullet(text="Sells software.", source_ids=[12]),
+            Bullet(text="Since 2010.", source_ids=[3, 12]),
+        ],
+        financials=[Bullet(text="Revenue grew.", source_ids=[7])],
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[],
+        questions=[],
+    )
+    sources = [
+        Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["overview"])
+        for n in (3, 7, 12, 20)
+    ]
+    cite = Citer()
+
+    markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [], cite=cite)
+
+    assert "- Sells software. [1]" in markdown
+    assert "- Since 2010. [1][2]" in markdown
+    assert "- Revenue grew. [3]" in markdown
+    listed = markdown.split("## Sources")[1].strip().splitlines()
+    assert [line.split("]")[0] + "]" for line in listed] == ["[1]", "[2]", "[3]"]
+    assert listed[0].startswith("[1] S12") and "S20" not in markdown  # uncited: not listed
+    assert cite.numbers == {12: 1, 3: 2, 7: 3}

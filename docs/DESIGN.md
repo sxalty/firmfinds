@@ -66,7 +66,7 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 
 TL;DR · Financial transparency · Recent developments · Past business deals · Growth potential (analysis) · People to know · How to reach them · Questions to ask.
 
-**People to know** shows one line per leader: name, the title exactly as a source states it (or "title not found in sources"), and source, then `Profile link:` and `Email:`, each a value with its source or "not found in sources" (collapsed to one "Profile link and email: not found in sources" when both are missing). The writer's caveats don't repeat items already shown as "not found" bullets. **How to reach them** lists the company's partnerships, integrations/marketplace, and sales channels (official pages or role emails like partners@), each with its source or "Not found in sources". Press and investor relations are left out: they reach communications and shareholder teams, not buyers or partners (they remain useful as sources).
+**People to know** shows one line per leader: name, the title exactly as a source states it (or "title not found in sources"), and source. A `Profile link:` or `Email:` is added only when a source published it; otherwise nothing is added (across 11 real briefs none was found, so a "not found" on every line was clutter, per the owner). The writer's caveats don't repeat items already shown as "not found" bullets. **How to reach them** lists the company's partnerships, integrations/marketplace, and sales channels (official pages or role emails like partners@), each with its source or "Not found in sources". Press and investor relations are left out: they reach communications and shareholder teams, not buyers or partners (they remain useful as sources).
 
 Contact details never come from the writer. The People analyst records them as structured `contacts` and `channels`, and `check_contacts` keeps one only if it names a person and a cited source shows it exactly: a profile URL must be a cited page (or appear in one) that names the person; a person's email must appear in a cited source within 300 characters of their surname; a channel must be on the company's own domain. Nothing is guessed or built from name patterns, and phone numbers are never shown. Any email or phone number in the writer's text is removed, and removal notes never repeat the removed value. Page cleanup keeps `mailto:` and LinkedIn links so they can be cited.
 
@@ -127,27 +127,61 @@ criteria {industry, location, size (optional)}
   → [D5] shortlist             code: dedupe, drop uncited and obvious service firms
                                ("consult", "agency"…), rank by size fit, location, website
   → [D6] classify              LLM: product company, services firm, or unclear; services dropped
-  → [D7] find websites         LLM: homepages for top companies without one
-  → [D8] check sites           code: visit each homepage (public https only, as a browser) and
+  → [D7] estimate              LLM: headquarters, approximate size, and whether it is in the
+                               area; then re-rank by area, size fit, product company
+  → [D8] find websites         LLM: homepages for top companies without one
+  → [D9] check sites           code: visit each homepage (public https only, as a browser) and
                                require the company name on the page; a redirect to another
                                company's domain is labeled "may have been acquired", a refusal
                                "blocked"; rank by size fit, product, site result
-  → [D9] short list of up to 8, each with "Named in" sources and a research command
+  → [D10] short list of up to 12 in three groups, each with "Named in" sources
 ```
 
-**The model extracts, code judges.** Asked to find *and* judge (size, industry, exclusions) in one call, Gemini Flash-Lite returned 0–5 companies; asked only to list what the sources name, it returned 19–25 consistently. So the expert never sees the size range, and each judgment is a separate step: code for size, location, duplicates, and websites; one focused model call each for "product or services" and "homepage". Reasons shown to the user are the sources that name the company, not model-written text. A website that fails the name check is not shown. When no source says what a company does, the classify step's plain-English summary is shown, labeled "AI summary, not from a source", so non-technical users can judge.
+**The model extracts, code judges.** Asked to find *and* judge (size, industry, exclusions) in one call, Gemini Flash-Lite returned 0–5 companies; asked only to list what the sources name, it returned 19–25 consistently. So the expert never sees the size range, and each judgment is a separate step: code for size, location, duplicates, and websites; one focused model call each for "product or services" and "homepage". Reasons shown to the user are the sources that name the company, not model-written text. A website that fails the name check is not shown. When no source says what a company does, the classify step's plain-English summary is shown, marked ≈ (see "How estimates are shown"), so non-technical users can judge.
+
+**AI estimates fill what sources don't say.** For niche, local searches the sources are articles and event pages that mention companies without saying where they are or how big; with no data, giants that only partner locally (Microsoft, John Deere) topped the list. The estimate step gives each company's headquarters, approximate size, coordinates, and whether it is in the area, marked ≈ wherever shown; a stated location or size always wins. The model reports only whether a company is in the area and its country; code decides same vs other country. Companies elsewhere in the same country rank after local ones and other countries last ("⚠ in another country"); see "Sorting discovery results" for the groups. If none are local, the list says so first.
 
 **Size is a preference, not a filter.** Sources state size in brackets and often omit it, so companies outside the range are ranked lower and labeled, never hidden. Searches use the standard bracket that overlaps the range most.
 
-Separate from the research graph, because the user chooses which company to research; each confirmed company shows the command to research it. Milestone 2 adds a "Research this" button. Cost: about 4 Tavily credits (3 searches + 1 page read) and 3 Gemini calls per search; website visits are free.
+Separate from the research graph, because the user chooses which company to research: each confirmed company has a "Research this" button on the web page (and a command in the terminal). Cost: about 4 Tavily credits (3 searches + 1 page read) and 4 Gemini calls per search; website visits are free.
+
+## Web page (prototype step 3)
+
+`company_brief/web.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with two tabs, Research and Find companies. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
+
+- **One run at a time** (a lock): a second search gets "Another search is still running", so free credits can't be spent twice.
+- **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Discovery cards are built with text-only DOM calls.
+- **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab. Labels (Reported, Estimate, Analysis…), progress steps, and discovery badges, size labels, and AI-summary notes explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
+- **Website from the name** (`lookup.py`, users shouldn't have to go find the link): the website field is optional. Leaving the name field, or pressing Research with no website, calls `/api/website`: the model suggests up to 3 homepages (1 Gemini call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. The user confirms before research spends ~10 credits. Lookups don't wait for the one-run lock. A fixed sequence, not an agent: the steps never change.
+- **One citation per shared source:** when every item in a section cites the same source, the brief says "All from [n]" once under the heading instead of repeating it on each line.
+- **Shared logic:** what each discovery card shows comes from `match_view`, also used by the terminal output, and saving a run is `save_research_run` / `save_discovery_run` for both.
+- **States:** empty-field and bad-input messages next to the form, a live checklist with counts ("Searching the web (3 of 7)") and elapsed time, friendly errors (keys not set, free-tier limit, other failures), an empty-result suggestion, and results with Download / Copy for the brief and "Research this →" on confirmed discovery cards.
+
+## Sorting discovery results
+
+Up to 12 companies are sent to the page, local ones first. A **Sort by** menu reorders them instantly in the browser (no new search): Best match (the server's ranking), Closest first, Smallest first, Largest first, Most mentioned (named by the most sources). Unknown values sort last, ties keep the best-match order, and results are always in three groups, each sorted by the chosen option: verified companies in the area; "Based outside {location}" (verified, elsewhere); and "Couldn't confirm the website" (blocked, didn't open, redirected, not confirmed, or not found, wherever based), so the top of the list is what we could check (the owner chose groups with headlines over an "only my area" checkbox).
+
+**Distance:** the estimate step gives latitude and longitude for each headquarters city and for the requested area, and code computes the straight-line distance (haversine). Checked against reference coordinates for 13 cities from Champaign to Budapest: no measurable error, well within the owner's 10–50 mile requirement. Remaining error comes from city-center-to-city-center distance and from the AI naming the wrong headquarters city, so it is labeled an AI estimate.
+
+## How estimates are shown
+
+Sourced facts show their source numbers ("201-500 [2]"); AI estimates start with a quiet "≈" ("≈ 11-50") that explains itself on hover, and one line above the results says what ≈ means. This replaced an "AI estimate, not from a source" label on every value, which the owner found demotivating for an AI product while keeping every estimate marked. Mouse hovers wait 1 second and close when the mouse leaves; clicking shows a preview at once and pins it open until a click elsewhere, Escape, or scrolling, and never closes it; keyboard focus shows it at once. Previews use the normal pointer cursor, not a "?". Citations on discovery cards preview the source's title and site.
+
+## Gemini rate limit
+
+The free tier allows 15 Gemini calls a minute; one brief used up to 14 in a minute (measured across all runs), so back-to-back runs could exceed it and lose a section. Every Gemini call passes through `Budget.start_llm_call`, which now waits on one app-wide `RateLimiter` (14 calls per rolling 60 s, shared by research, discovery, and website lookups, because the quota is per API key). A noticeable wait appears as a progress step, "Waiting for the AI's per-minute limit". Tokens are not limited: the largest brief used 83k of the 250k-per-minute allowance. A long wait counts against a run's 150-second limit.
+
+## Source numbers
+
+Sources get internal ids as they are collected, and only some are cited, so showing those ids made citations look random (Datadog: [2] [3] [1] [5] [10]…, and a Sources list with gaps). Briefs and discovery output now renumber for display with a `Citer`: the first source the reader meets is [1], the next new one [2], and the Sources list follows that order with no gaps. Discovery cards on the web page renumber whenever the sort changes. The run log records which display number is which source, and hover quotes are looked up by source URL, not number.
 
 ## Phases
 
 | Phase | Scope | Estimate |
 |---|---|---|
 | Prototype step 1 ✅ | Research graph (nodes 1–8, 10, code checks), terminal command, cache, run log, tests with fake APIs; added: expert reviewer, ReAct agents | ~2.5 h planned, ~5 h actual |
-| Prototype step 2 | Discovery graph, terminal command | ~1.5 h planned, ~3 h actual |
-| Prototype step 3 | Local web page: research form with live progress and cited brief; discovery form with results list | ~1.5 h |
+| Prototype step 2 ✅ | Discovery graph, terminal command | ~1.5 h planned, ~3 h actual |
+| Prototype step 3 ✅ | Local web page: research and discovery with live progress; added: website lookup, hover previews, sorting, location and size estimates | ~1.5 h planned, ~5 h actual |
 | Milestone 2 | LLM Fact-checker, fix loop acting on the expert review, "Research this" button (gap filling is already done by the ReAct analysts) | ~3 h |
 | Milestone 3 | Saved briefs, history, Markdown/PDF export | ~3–4 h |
 | Milestone 4 | Free hosting, sign-in (Supabase free), per-user monthly limit | ~4–5 h |

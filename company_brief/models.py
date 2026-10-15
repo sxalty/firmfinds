@@ -217,8 +217,13 @@ class DiscoveryCriteria(BaseModel):
     max_employees: int | None = None
 
 
+# Where a company is based compared with the requested area, closest first.
+Area = Literal["in_area", "same_country", "other_country", "unclear"]
+
+
 class Candidate(BaseModel):
-    """One company a source names, with only what the sources state about it."""
+    """One company a source names, with only what the sources state about it, plus the
+    AI's estimates (filled in later, always labeled when shown)."""
 
     name: str
     does: str | None = None
@@ -226,6 +231,10 @@ class Candidate(BaseModel):
     location: str | None = None
     employees: str | None = None
     source_ids: list[int]
+    location_estimate: str | None = None
+    employees_estimate: str | None = None
+    area: Area | None = None
+    distance_miles: float | None = None  # from the requested area, computed by code
 
 
 class DiscoveryFindings(BaseModel):
@@ -249,6 +258,32 @@ class CompanyKinds(BaseModel):
     companies: list[CompanyKind]
 
 
+class CompanyEstimate(BaseModel):
+    name: str
+    headquarters: str | None = Field(
+        default=None, description="City and state or country, e.g. 'Champaign, Illinois'."
+    )
+    employees: str | None = Field(
+        default=None, description="Approximate range, e.g. '11-50', '51-200', or '10,000+'."
+    )
+    country: str | None = Field(default=None, description="Country of the headquarters.")
+    latitude: float | None = Field(default=None, description="Of the headquarters city.")
+    longitude: float | None = Field(default=None, description="Of the headquarters city.")
+    in_area: Literal["yes", "no", "unclear"] = Field(
+        description="'yes' if the company itself is based in or near the requested area "
+        "(an office or partnership there is not enough)."
+    )
+
+
+class CompanyEstimates(BaseModel):
+    area_country: str | None = Field(
+        default=None, description="The country the requested area is in."
+    )
+    area_latitude: float | None = Field(default=None, description="Of the requested area.")
+    area_longitude: float | None = Field(default=None, description="Of the requested area.")
+    companies: list[CompanyEstimate]
+
+
 class Homepage(BaseModel):
     name: str
     website: str | None = Field(
@@ -258,6 +293,23 @@ class Homepage(BaseModel):
 
 class Homepages(BaseModel):
     companies: list[Homepage]
+
+
+class HomepageOption(BaseModel):
+    company: str = Field(description="The company's full name, e.g. 'Mercury (banking)'.")
+    website: str = Field(description="Its official homepage, e.g. https://mercury.com.")
+
+
+class HomepageOptions(BaseModel):
+    options: list[HomepageOption]
+
+
+class WebsiteMatch(BaseModel):
+    """A homepage found for a company name, ready to offer the user."""
+
+    company: str
+    website: str  # the domain to fill in, e.g. "datadoghq.com"
+    checked: bool  # True if we opened the site and saw the name on it
 
 
 SiteCheck = Literal[
@@ -275,14 +327,13 @@ SizeFit = Literal["in_range", "outside_range", "unknown"]
 
 
 class Match(BaseModel):
-    """A checked candidate, ready to show. The reason is built by code from the evidence."""
+    """A checked candidate, ready to show."""
 
     candidate: Candidate
     site: SiteResult
     size_fit: SizeFit
     kind: KindCheck
     summary: str | None = None  # the model's plain-English summary, labeled when shown
-    reason: str
 
 
 class DiscoveryState(TypedDict, total=False):

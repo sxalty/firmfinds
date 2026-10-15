@@ -1,7 +1,8 @@
 """The discovery graph: criteria in, a short list of matching companies out.
 
     plan queries → search × 3 (parallel) → read list pages → Discovery Expert (LLM)
-    → shortlist (code) → classify (LLM) → find websites (LLM) → check sites (code)
+    → shortlist (code) → classify (LLM) → estimate location and size (LLM)
+    → find websites (LLM) → check sites (code)
 
 The Discovery Expert only extracts: it lists every company the sources name and what
 they state about each. Code does the judging, because a model asked to both find and
@@ -11,8 +12,10 @@ It reuses the research graph's search node. The user picks a company from the li
 to research; see docs/DESIGN.md.
 """
 
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
 
 from langgraph.graph import END, START, StateGraph
@@ -20,7 +23,10 @@ from langgraph.runtime import Runtime
 from pydantic import BaseModel
 
 from company_brief.models import (
+    Area,
     Candidate,
+    CompanyEstimate,
+    CompanyEstimates,
     CompanyKinds,
     DiscoveryCriteria,
     DiscoveryFindings,
@@ -32,7 +38,13 @@ from company_brief.models import (
     Source,
 )
 from company_brief.pages import readable_text
-from company_brief.prompts import CLASSIFY_SYSTEM, DISCOVERY_SYSTEM, WEBSITES_SYSTEM
+from company_brief.prompts import (
+    CLASSIFY_SYSTEM,
+    DISCOVERY_SYSTEM,
+    ESTIMATE_SYSTEM,
+    WEBSITES_SYSTEM,
+)
+from company_brief.render import Citer
 from company_brief.research import InvalidInput, format_sources, search, send_searches
 from company_brief.services import Services, StepRecord
 from company_brief.urls import domain_of
@@ -41,13 +53,13 @@ from company_brief.websites import homepage, normalized
 MAX_LIST_PAGES = 4  # up to 5 pages cost 1 credit to read
 MAX_SOURCES = 15
 MAX_LIST_PAGE_CHARS = 8000
-MAX_MATCHES = 8
+MAX_MATCHES = 12
 # Website visits per search; the rest of a long list is not shown anyway.
 MAX_SITE_CHECKS = 12
 # Companies passed on to the classify and website steps.
 MAX_SHORTLIST = 16
 MAX_FIELD_CHARS = 80
-# How each website check is shown, best first; the order is also the ranking.
+# How each website check is shown.
 SITE_LABELS = {
     "confirmed": "✓ site checked",
     "blocked": "⚠ site blocked automatic checks",
@@ -60,9 +72,10 @@ SITE_LABELS = {
 SHOW_WEBSITE = ("confirmed", "blocked", "unreachable", "redirected")
 SIZE_LABELS = {"in_range": "in your range", "outside_range": "⚠ outside your range"}
 UNCLEAR_NOTE = " (⚠ may be a services firm)"
-SITE_RANK = {status: rank for rank, status in enumerate(SITE_LABELS)}
 SIZE_RANK = {"in_range": 0, "unknown": 1, "outside_range": 2}
 KIND_RANK = {"product": 0, "unknown": 1, "unclear": 2}
+AREA_RANK = {"in_area": 0, None: 1, "unclear": 1, "same_country": 2, "other_country": 3}
+AREA_LABELS = {"same_country": "⚠ outside your area", "other_country": "⚠ in another country"}
 
 
 # ----- Input validation -----
@@ -199,9 +212,11 @@ def discovery_expert(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
 
 
 def size_fit(candidate: Candidate, criteria: DiscoveryCriteria) -> SizeFit:
-    if criteria.min_employees is None or not candidate.employees:
+    """Compare the stated size (or, failing that, the AI's estimate) with the range."""
+    employees = candidate.employees or candidate.employees_estimate
+    if criteria.min_employees is None or not employees:
         return "unknown"
-    stated = employee_range(candidate.employees)
+    stated = employee_range(employees)
     if stated is None:
         return "unknown"
     low, high = stated
@@ -222,11 +237,6 @@ def is_service_firm(candidate: Candidate, criteria: DiscoveryCriteria) -> bool:
 
 def sources_by_id(state: DiscoveryState) -> dict[int, Source]:
     return {source.id: source for source in state.get("sources", [])}
-
-
-def evidence_reason(candidate: Candidate, sources: dict[int, Source]) -> str:
-    """Why it's on the list, in the sources' own words: the lists that name it."""
-    return "Named in: " + "; ".join(f"{sources[i].title} [{i}]" for i in candidate.source_ids)
 
 
 def shortlist(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
@@ -277,16 +287,21 @@ def company_list(candidates: list[Candidate], sources: dict[int, Source]) -> str
 
 def ask_about[T: BaseModel](
     services: Services, step: StepRecord, schema: type[T], system: str, user: str
-) -> dict[str, Any]:
-    """Ask one question about a list of companies; answers keyed by normalized name.
-    A failed call is logged and returns no answers, so the companies carry on unjudged."""
+) -> T | None:
+    """Ask one question about a list of companies. A failed call is logged and returns
+    None, so the companies carry on unjudged."""
     try:
         answer = services.llm.structured(schema, system, user, step)
     except Exception as error:
         step.error = f"{type(error).__name__}: {error}"
-        return {}
+        return None
     step.output = answer.model_dump_json()
-    return {normalized(item.name): item for item in answer.companies}
+    return answer
+
+
+def by_name(answer: BaseModel | None) -> dict[str, Any]:
+    """An answer's per-company items, keyed by normalized company name."""
+    return {normalized(item.name): item for item in answer.companies} if answer else {}
 
 
 def classify(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
@@ -301,7 +316,7 @@ def classify(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
             f"Industry: {state['criteria'].industry}\n\n"
             f"{company_list(candidates, sources_by_id(state))}"
         )
-        kinds = ask_about(services, step, CompanyKinds, CLASSIFY_SYSTEM, user)
+        kinds = by_name(ask_about(services, step, CompanyKinds, CLASSIFY_SYSTEM, user))
     kept = [
         c
         for c in candidates
@@ -310,31 +325,128 @@ def classify(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
     return {"kinds": kinds, "shortlist": kept}
 
 
+def rank(candidate: Candidate, criteria: DiscoveryCriteria, kinds: dict) -> tuple:
+    """Best first: in the area, then size fit, then a product company."""
+    kind = kinds.get(normalized(candidate.name))
+    return (
+        AREA_RANK[candidate.area],
+        SIZE_RANK[size_fit(candidate, criteria)],
+        KIND_RANK[kind.kind if kind else "unknown"],
+    )
+
+
+COUNTRY_NAMES = {
+    "usa": "united states",
+    "us": "united states",
+    "u s": "united states",
+    "united states of america": "united states",
+    "uk": "united kingdom",
+}
+
+
+def same_country(first: str | None, second: str | None) -> bool | None:
+    """Compare country names in code ('USA' == 'United States'); None if either is unknown."""
+    if not first or not second:
+        return None
+    first, second = (COUNTRY_NAMES.get(normalized(c), normalized(c)) for c in (first, second))
+    return first == second
+
+
+EARTH_RADIUS_MILES = 3958.8
+
+
+def miles_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Great-circle distance (haversine). The model gives coordinates; code does the math."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_MILES * math.asin(math.sqrt(h))
+
+
+def distance_from_area(found: CompanyEstimate, answer: CompanyEstimates) -> float | None:
+    coordinates = (found.latitude, found.longitude, answer.area_latitude, answer.area_longitude)
+    if any(value is None for value in coordinates):
+        return None
+    return miles_between(*coordinates)
+
+
+def compare_area(found: CompanyEstimate, area_country: str | None) -> Area:
+    """The model says only whether a company is in the area and which country it is in;
+    code decides same vs other country (the model called New Jersey another country when
+    the area was 'Urbana-Champaign')."""
+    if found.in_area == "yes":
+        return "in_area"
+    if found.in_area == "unclear":
+        return "unclear"
+    match same_country(found.country, area_country):
+        case True:
+            return "same_country"
+        case False:
+            return "other_country"
+    return "same_country"  # based elsewhere, country unknown: don't call it foreign
+
+
+def estimate(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
+    """[D7] One model call: where each company is based, roughly how big it is, and
+    whether it is in the requested area. Sources usually don't say (articles mention
+    companies without describing them), and without this the ranking was blind: giants
+    that only partner locally rose to the top. Estimates are labeled wherever shown."""
+    services = runtime.context
+    criteria = state["criteria"]
+    candidates = [c.model_copy() for c in state.get("shortlist", [])]
+    with services.log.step("D7 estimate", [c.name for c in candidates]) as step:
+        if candidates:
+            user = (
+                f"Requested area: {criteria.location}\n\n"
+                f"{company_list(candidates, sources_by_id(state))}"
+            )
+            answer = ask_about(services, step, CompanyEstimates, ESTIMATE_SYSTEM, user)
+            estimates = by_name(answer)
+            area_country = answer.area_country if answer else None
+            for c in candidates:
+                if found := estimates.get(normalized(c.name)):
+                    c.location_estimate = found.headquarters
+                    c.employees_estimate = found.employees
+                    c.area = compare_area(found, area_country)
+                    c.distance_miles = distance_from_area(found, answer)
+    candidates.sort(key=lambda c: rank(c, criteria, state.get("kinds", {})))
+    return {"shortlist": candidates}
+
+
 def find_websites(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
-    """[D7] One model call: suggest homepages for top companies that have none. Every
+    """[D8] One model call: suggest homepages for top companies that have none. Every
     suggestion is visited in the next step, so only real, matching sites get a check."""
     services = runtime.context
     candidates = [c.model_copy() for c in state.get("shortlist", [])]
     missing = [c for c in candidates[:MAX_SITE_CHECKS] if not c.website]
-    with services.log.step("D7 find_websites", [c.name for c in missing]) as step:
+    with services.log.step("D8 find_websites", [c.name for c in missing]) as step:
         if missing:
             user = company_list(missing, sources_by_id(state))
-            pages = ask_about(services, step, Homepages, WEBSITES_SYSTEM, user)
+            pages = by_name(ask_about(services, step, Homepages, WEBSITES_SYSTEM, user))
             for c in missing:
                 if (page := pages.get(normalized(c.name))) and page.website:
                     c.website = homepage(page.website)
     return {"shortlist": candidates}
 
 
+def result_group(match: Match) -> int:
+    """0: verified and local, 1: verified elsewhere, 2: website couldn't be confirmed.
+    Problem websites go last so the top of the list is what we could check."""
+    if match.site.status != "confirmed":
+        return 2
+    return 0 if match.candidate.area == "in_area" else 1
+
+
 def check_sites(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
-    """[D8] Code: visit the top websites, then rank by size fit, product company, and
-    website result, and keep the best 8."""
+    """[D9] Code: visit the top websites, rank by area, size fit, product company, and
+    website result, and keep the best 12 (local companies first)."""
     services = runtime.context
     criteria = state["criteria"]
-    sources = sources_by_id(state)
     kinds = state.get("kinds", {})
     to_check = state.get("shortlist", [])[:MAX_SITE_CHECKS]
-    with services.log.step("D8 check_sites", [c.website for c in to_check]) as step:
+    with services.log.step("D9 check_sites", [c.website for c in to_check]) as step:
         with ThreadPoolExecutor(max_workers=MAX_MATCHES) as pool:
             results = list(pool.map(lambda c: services.check_site(c.website, c.name), to_check))
         matches = []
@@ -347,46 +459,124 @@ def check_sites(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
                     size_fit=size_fit(candidate, criteria),
                     kind=kind.kind if kind else "unknown",
                     summary=kind.summary if kind else None,
-                    reason=evidence_reason(candidate, sources),
                 )
             )
-        matches.sort(
-            key=lambda m: (SIZE_RANK[m.size_fit], KIND_RANK[m.kind], SITE_RANK[m.site.status])
-        )
+        matches.sort(key=lambda m: (result_group(m), *rank(m.candidate, criteria, kinds)))
+        shown = matches[:MAX_MATCHES]  # grouped (see result_group); the page sorts within
         step.output = "; ".join(
-            f"{m.candidate.name}: {m.site.status}, {m.size_fit}, {m.kind}" for m in matches
+            f"{m.candidate.name}: {m.candidate.area}, {m.site.status}, {m.size_fit}, {m.kind}"
+            for m in matches
         )
-    return {"matches": matches[:MAX_MATCHES]}
+    return {"matches": shown}
 
 
-def render_match(n: int, match: Match) -> list[str]:
+def size_value(employees: str | None) -> float | None:
+    """A number to sort by: the middle of the range ('51-200' -> 125.5)."""
+    bounds = employee_range(employees) if employees else None
+    return (bounds[0] + bounds[1]) / 2 if bounds else None
+
+
+def match_view(match: Match, sources: dict[int, Source]) -> dict[str, Any]:
+    """Everything shown about one company, decided once for the terminal and the web page."""
     c = match.candidate
     status = match.site.status
-    label = SITE_LABELS[status].format(domain=match.site.redirected_to)
-    website = f"{c.website} " if c.website and status in SHOW_WEBSITE else ""
     if c.does:
-        does = f"What it does: {c.does}"
+        does, does_is_ai = c.does, False
     elif match.summary:
-        does = f"What it does (AI summary, not from a source): {match.summary}"
+        does, does_is_ai = match.summary, True
     else:
-        does = "What it does: not found"
-    if match.kind == "unclear":
+        does, does_is_ai = None, False
+    return {
+        "name": c.name,
+        "website": c.website if c.website and status in SHOW_WEBSITE else None,
+        "site_status": status,
+        "site_label": SITE_LABELS[status].format(domain=match.site.redirected_to),
+        "does": does,
+        "does_is_ai": does_is_ai,
+        "maybe_services": match.kind == "unclear",
+        "location": c.location or c.location_estimate,
+        "location_is_ai": not c.location and bool(c.location_estimate),
+        "area_label": AREA_LABELS.get(c.area),
+        "employees": c.employees or c.employees_estimate,
+        "employees_is_ai": not c.employees and bool(c.employees_estimate),
+        # For sorting and grouping on the page.
+        "is_local": c.area == "in_area",
+        "group": result_group(match),
+        "distance_miles": round(c.distance_miles) if c.distance_miles is not None else None,
+        "size_value": size_value(c.employees or c.employees_estimate),
+        "mentions": len(c.source_ids),
+        "size_fit": match.size_fit,
+        "size_label": SIZE_LABELS.get(match.size_fit),
+        "named_in": [
+            {"id": i, "title": sources[i].title, "url": sources[i].url} for i in c.source_ids
+        ],
+        # Research needs the company's own, checked website.
+        "research_website": domain_of(c.website) if status == "confirmed" else None,
+    }
+
+
+NEARBY_MILES = 5
+ESTIMATE_MARK = "≈"
+ESTIMATE_LEGEND = f"{ESTIMATE_MARK} marks an AI estimate where the sources didn't say."
+
+
+def distance_text(miles: int) -> str:
+    return f"under {NEARBY_MILES} mi away" if miles < NEARBY_MILES else f"{miles:,} mi away"
+
+
+def fact_text(value: str | None, is_estimate: bool, sources: str) -> str:
+    """'≈ Moline, Illinois' for an estimate, 'Urbana, IL [2]' for a sourced fact."""
+    if not value:
+        return "not found"
+    if is_estimate:
+        return f"{ESTIMATE_MARK} {value}"
+    return f"{value} {sources}"
+
+
+def render_match(n: int, view: dict[str, Any], cite: Citer) -> list[str]:
+    website = f"{view['website']} " if view["website"] else ""
+    ids = [source["id"] for source in view["named_in"]]
+    named_in = "; ".join(f"{s['title']} {cite([s['id']])}" for s in view["named_in"])
+    cited = cite(ids)
+    does = fact_text(view["does"], view["does_is_ai"], cited)
+    if view["maybe_services"]:
         does += UNCLEAR_NOTE
-    size = c.employees or "not found"
-    if match.size_fit in SIZE_LABELS:
-        size += f" ({SIZE_LABELS[match.size_fit]})"
+    location = [fact_text(view["location"], view["location_is_ai"], cited)]
+    if view["distance_miles"] is not None:
+        location.append(distance_text(view["distance_miles"]))
+    if view["area_label"]:
+        location.append(view["area_label"])
+    size = [fact_text(view["employees"], view["employees_is_ai"], cited)]
+    if view["size_label"]:
+        size.append(view["size_label"])
     lines = [
-        f"{n}. **{c.name}** — {website}({label})",
-        f"   - {does}",
-        f"   - {match.reason}",
-        f"   - Based in: {c.location or 'not found'} · Employees: {size}",
+        f"{n}. **{view['name']}** — {website}({view['site_label']})",
+        f"   - What it does: {does}",
+        f"   - Named in: {named_in}",
+        f"   - Based in: {' · '.join(location)}",
+        f"   - Employees: {' · '.join(size)}",
     ]
-    if status == "confirmed":
+    if view["research_website"]:
         lines.append(
-            f'   - Research it: `uv run python -m company_brief research "{c.name}" '
-            f"{domain_of(c.website)}`"
+            f'   - Research it: `uv run python -m company_brief research "{view["name"]}" '
+            f"{view['research_website']}`"
         )
     return lines + [""]
+
+
+def nothing_local_note(criteria: DiscoveryCriteria, matches: list[Match]) -> str | None:
+    """Said plainly when every result is based outside the requested area."""
+    if matches and all(m.candidate.area in AREA_LABELS for m in matches):
+        return (
+            f"No {criteria.industry} companies based in {criteria.location} were found in "
+            "the sources. These are the closest matches from elsewhere."
+        )
+    return None
+
+
+def group_headings(location: str) -> dict[int, str]:
+    """Headlines shown where the list moves into a later result_group."""
+    return {1: f"Based outside {location}", 2: "Couldn't confirm the website"}
 
 
 def render_discovery(state: DiscoveryState) -> str:
@@ -394,26 +584,35 @@ def render_discovery(state: DiscoveryState) -> str:
     lines = [f"# Discovery: {describe_criteria(state['criteria'])}", ""]
     if matches:
         lines.append(
-            f"{len(matches)} companies. Locations and sizes come only from the sources; "
-            '"not found" means no source stated it.'
+            f"{len(matches)} companies. Numbers in [brackets] are sources. {ESTIMATE_LEGEND}"
         )
+        if note := nothing_local_note(state["criteria"], matches):
+            lines += ["", f"**{note}**"]
     else:
         lines.append(
             "No matching companies found in the sources. Try a broader industry or a larger area."
         )
     lines.append("")
-    for n, match in enumerate(matches, start=1):
-        lines += render_match(n, match)
+    sources = sources_by_id(state)
+    views = [match_view(match, sources) for match in matches]
+    cite = Citer()  # sources are numbered in the order the cards cite them
+    headings = group_headings(state["criteria"].location)
+    for n, view in enumerate(views, start=1):
+        if n > 1 and view["group"] != views[n - 2]["group"]:
+            lines += [f"## {headings[view['group']]}", ""]
+        lines += render_match(n, view, cite)
     if errors := state.get("errors"):
         lines += ["## Problems", ""] + [f"- {e}" for e in errors] + [""]
-    cited = {i for m in matches for i in m.candidate.source_ids}
     lines += ["## Sources", ""]
-    lines += [f"[{s.id}] {s.title} — {s.url}  " for s in state.get("sources", []) if s.id in cited]
+    lines += [
+        f"[{number}] {sources[source_id].title} — {sources[source_id].url}  "
+        for source_id, number in sorted(cite.numbers.items(), key=lambda item: item[1])
+    ]
     return "\n".join(lines).rstrip() + "\n"
 
 
 def finalize_discovery(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
-    with runtime.context.log.step("D9 finalize", "") as step:
+    with runtime.context.log.step("D10 finalize", "") as step:
         markdown = render_discovery(state)
         step.output = f"{len(markdown)} characters"
     return {"markdown": markdown}
@@ -430,6 +629,7 @@ def build_discovery_graph():
     graph.add_node("discovery_expert", discovery_expert)
     graph.add_node("shortlist", shortlist)
     graph.add_node("classify", classify)
+    graph.add_node("estimate", estimate)
     graph.add_node("find_websites", find_websites)
     graph.add_node("check_sites", check_sites)
     graph.add_node("finalize", finalize_discovery)
@@ -440,7 +640,8 @@ def build_discovery_graph():
     graph.add_edge("read_list_pages", "discovery_expert")
     graph.add_edge("discovery_expert", "shortlist")
     graph.add_edge("shortlist", "classify")
-    graph.add_edge("classify", "find_websites")
+    graph.add_edge("classify", "estimate")
+    graph.add_edge("estimate", "find_websites")
     graph.add_edge("find_websites", "check_sites")
     graph.add_edge("check_sites", "finalize")
     graph.add_edge("finalize", END)
@@ -449,3 +650,8 @@ def build_discovery_graph():
 
 def run_discovery(criteria: DiscoveryCriteria, services: Services) -> DiscoveryState:
     return build_discovery_graph().invoke({"criteria": criteria}, context=services)
+
+
+def save_discovery_run(state: DiscoveryState, services: Services) -> Path:
+    """Save the run log and short list to runs/; returns the log path."""
+    return services.log.save(services.budget, {"discovery.md": state["markdown"]})

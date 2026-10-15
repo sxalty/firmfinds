@@ -1,0 +1,372 @@
+"""The web page: research a company or find companies, with live progress.
+
+    uv run python -m company_brief serve      then open http://127.0.0.1:8000
+
+Each run streams Server-Sent Events to the page: "step" (progress in plain English),
+then "brief" or "companies" (the result), "error", and finally "done". The research
+stream ends as soon as the brief is sent; the internal review finishes in the
+background. Only one run happens at a time, so a second click can't spend the free
+credits twice.
+"""
+
+import html
+import json
+import queue
+import re
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import markdown
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+from company_brief.discovery import (
+    clean_criteria,
+    describe_criteria,
+    group_headings,
+    match_view,
+    nothing_local_note,
+    run_discovery,
+    save_discovery_run,
+    sources_by_id,
+)
+from company_brief.lookup import find_company_websites, lookup_budget
+from company_brief.research import (
+    InvalidInput,
+    all_sources,
+    brief_problem,
+    build_research_graph,
+    clean_company_name,
+    research_input,
+    save_research_run,
+)
+from company_brief.services import (
+    Budget,
+    BudgetExceeded,
+    MissingKeyError,
+    RunLog,
+    Services,
+    StepRecord,
+    discovery_budget,
+    real_services,
+)
+
+STATIC_DIR = Path(__file__).parent / "static"
+BUSY = "Another search is still running. Please wait for it to finish, then try again."
+
+# Plain-English progress, by run-log step name. Steps not listed (the internal expert
+# review) are never shown.
+STAGES = {
+    "0 waiting for the AI limit": "Waiting for the AI's per-minute limit",
+    "1 fetch_profile": "Reading the company's website",
+    "2 plan_queries": "Planning the searches",
+    "3 search": "Searching the web",
+    "4 select_sources": "Choosing the best sources",
+    "5 extract_sources": "Reading the sources",
+    "6 analyst (overview)": "Understanding the business",
+    "6 analyst (financials)": "Checking the finances",
+    "6 analyst (news_deals)": "Looking for news and deals",
+    "6 analyst (people)": "Finding the right people",
+    "7 write_brief": "Writing the brief",
+    "8 check_brief": "Fact-checking every claim",
+    "10 finalize": "Formatting",
+    "D1 plan_queries": "Planning the searches",
+    "D3 read_list_pages": "Reading company lists",
+    "D4 discovery_expert": "Collecting companies",
+    "D5 shortlist": "Shortlisting",
+    "D6 classify": "Checking what each company does",
+    "D7 estimate": "Estimating location and size",
+    "D8 find_websites": "Finding websites",
+    "D9 check_sites": "Visiting websites",
+    "D10 finalize": "Formatting",
+}
+
+
+def stage_label(step_name: str) -> str | None:
+    """'3 search (people)' -> 'Searching the web'; None for steps users don't see."""
+    if step_name in STAGES:
+        return STAGES[step_name]
+    return next((label for name, label in STAGES.items() if step_name.startswith(name)), None)
+
+
+# ----- Brief to HTML (the brief's text comes from web pages, so it is untrusted) -----
+
+URL = re.compile(r"https://[^\s<>\"')\]]+")
+CITATION = re.compile(r"\[(\d+)\]")
+SOURCE_LINE = re.compile(r"^\[(\d+)\] (.*?) — (https://\S+)(.*?)\s*$")
+HREF = re.compile(r'href="([^"]*)"')
+BLOCK = re.compile(r"<(li|p)>(.*?)</\1>", re.DOTALL)
+TAG = re.compile(r"<[^>]+>")
+WORD = re.compile(r"[a-z]{4,}|\d[\d.,]*\d|\d")
+SENTENCE_END = re.compile(r"(?<=[.!?])\s+|\n+")
+MAX_QUOTE_CHARS = 240
+
+# What each label in the brief means, shown on hover.
+TAG_TIPS = {
+    "Reported": "Officially reported by the company, e.g. in an earnings release or filing.",
+    "Estimate": "A third-party estimate, not a figure the company reported.",
+    "Not found in sources": "We looked for this but didn't find it in the sources we read. "
+    "It may still exist elsewhere.",
+    "⚠ Sources conflict": "The sources disagree. Compare the cited sources before relying on it.",
+    "⚠ May be outdated": "This information is more than 12 months old.",
+    "Analysis": "The AI's interpretation of the cited facts, not an established fact.",
+}
+
+
+def link(url: str, text: str | None = None) -> str:
+    url = url.rstrip(".,;:")
+    return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text or url}</a>'
+
+
+def safe_links(fragment: str) -> str:
+    """Keep only https links, and drop images, whatever the text contained."""
+    fragment = re.sub(r"<img[^>]*>", "", fragment)
+    return HREF.sub(
+        lambda m: m.group(0) if m.group(1).startswith("https://") else 'href="#"', fragment
+    )
+
+
+def supporting_quote(claim: str, content: str) -> str | None:
+    """The sentence in a source that shares the most words and numbers with a claim."""
+    claim_words = set(WORD.findall(claim.lower()))
+    best, best_score = None, 1
+    for sentence in SENTENCE_END.split(content):
+        score = len(claim_words & set(WORD.findall(sentence.lower())))
+        if score > best_score:
+            best, best_score = sentence.strip(), score
+    if best and len(best) > MAX_QUOTE_CHARS:
+        best = best[:MAX_QUOTE_CHARS].rsplit(" ", 1)[0] + "…"
+    return best
+
+
+def parse_sources(sources_text: str) -> dict[str, dict[str, str]]:
+    """The '[n] Title — url · details' lines at the end of a brief."""
+    sources = {}
+    for line in sources_text.splitlines():
+        if match := SOURCE_LINE.match(line.strip()):
+            number, title, url, details = match.groups()
+            sources[number] = {
+                "title": title,
+                "url": url,
+                "site": url.split("/")[2].removeprefix("www."),
+                "details": details.strip(" ·"),
+            }
+    return sources
+
+
+def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> dict[str, Any]:
+    """The brief as safe HTML, plus each source's preview data for hovering.
+
+    Each citation links straight to its source and carries the sentence from that source
+    that best supports the claim it follows. `contents` maps source URLs to their text:
+    URLs, because the numbers in the brief are display numbers, not internal source ids.
+    """
+    contents = contents or {}
+    body, _, sources_text = markdown_text.partition("\n## Sources\n")
+    sources = parse_sources(sources_text)
+
+    def citation(number: str, claim: str) -> str:
+        if number not in sources:
+            return f"[{number}]"
+        quote = supporting_quote(claim, contents.get(sources[number]["url"], ""))
+        quote_attribute = f' data-quote="{html.escape(quote, quote=True)}"' if quote else ""
+        return (
+            f'<a class="citation" href="{html.escape(sources[number]["url"], quote=True)}" '
+            f'target="_blank" rel="noopener noreferrer" data-source="{number}"'
+            f"{quote_attribute}>[{number}]</a>"
+        )
+
+    def cite_block(match: re.Match) -> str:
+        claim = html.unescape(TAG.sub("", match.group(2)))
+        inner = CITATION.sub(lambda m: citation(m.group(1), claim), match.group(2))
+        return f"<{match.group(1)}>{inner}</{match.group(1)}>"
+
+    body_html = markdown.markdown(html.escape(body, quote=False))
+    body_html = URL.sub(lambda m: link(m.group(0)), body_html)
+    body_html = BLOCK.sub(cite_block, body_html)
+    for label, tip in TAG_TIPS.items():
+        body_html = body_html.replace(
+            f"<strong>{label}:</strong>",
+            f'<strong class="tag" tabindex="0" data-tip="{html.escape(tip, quote=True)}">'
+            f"{label}:</strong>",
+        )
+    items = "".join(
+        f'<li id="src-{number}"><span class="source-number">[{number}]</span> '
+        f"{link(html.escape(source['url'], quote=True), html.escape(source['title']))} "
+        f'<span class="source-details">{html.escape(source["details"])}</span></li>'
+        for number, source in sources.items()
+    )
+    sources_html = f'<h2>Sources</h2><ol class="sources">{items}</ol>' if items else ""
+    return {"html": safe_links(body_html + sources_html), "sources": sources}
+
+
+# ----- Running a graph and streaming its progress -----
+
+MakeServices = Callable[[str, Budget | None, RunLog], Services]
+
+
+def default_services(label: str, budget: Budget | None, log: RunLog) -> Services:
+    return real_services(label, budget, log)
+
+
+def sse(kind: str, data: dict[str, Any]) -> str:
+    return f"event: {kind}\ndata: {json.dumps(data)}\n\n"
+
+
+def friendly_error(error: Exception) -> str:
+    if isinstance(error, MissingKeyError):
+        return f"The app isn't set up yet: {error}"
+    if isinstance(error, BudgetExceeded):
+        return f"This search hit its free-tier limit ({error}). Try again later."
+    return "Something went wrong while searching. Please try again in a minute."
+
+
+def stream_run(
+    lock: threading.Lock,
+    make_services: MakeServices,
+    label: str,
+    budget: Budget | None,
+    work: Callable[[Services, Callable[[str, dict], None]], None],
+) -> Response:
+    """Run `work` in the background and stream its events; one run at a time."""
+    if not lock.acquire(blocking=False):
+        return JSONResponse({"error": BUSY}, status_code=429)
+    events: queue.Queue[tuple[str, dict]] = queue.Queue()
+
+    def emit(kind: str, data: dict) -> None:
+        events.put((kind, data))
+
+    def watch(phase: str, step: StepRecord) -> None:
+        if stage := stage_label(step.name):
+            emit("step", {"phase": phase, "stage": stage, "failed": bool(step.error)})
+
+    def worker() -> None:
+        try:
+            log = RunLog(label, echo=lambda _: None, watch=watch)
+            work(make_services(label, budget, log), emit)
+        except Exception as error:
+            emit("error", {"message": friendly_error(error)})
+        finally:
+            lock.release()
+            emit("done", {})
+
+    threading.Thread(target=worker, daemon=True).start()
+
+    def stream() -> Iterator[str]:
+        while True:
+            kind, data = events.get()
+            yield sse("done" if kind == "finished" else kind, data)
+            if kind in ("done", "finished"):
+                return
+
+    return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+def research_work(start: dict) -> Callable:
+    def work(services: Services, emit: Callable[[str, dict], None]) -> None:
+        state: dict = {}
+        sent = False
+        for state in build_research_graph().stream(start, context=services, stream_mode="values"):
+            # Show the brief as soon as it exists; the internal review runs after it.
+            if not sent and state.get("markdown") and (problem := brief_problem(state)):
+                emit("error", {"message": problem})
+                emit("finished", {})
+                sent = True
+            elif not sent and state.get("markdown"):
+                contents = {source.url: source.content for source in all_sources(state)}
+                emit(
+                    "brief",
+                    {
+                        "company": state["company"],
+                        "markdown": state["markdown"],
+                        **brief_html(state["markdown"], contents),
+                    },
+                )
+                emit("finished", {})  # the page is done; the review continues here
+                sent = True
+        if not sent:
+            emit("error", {"message": "The brief couldn't be written. Please try again."})
+        save_research_run(state, services)
+
+    return work
+
+
+def discovery_work(criteria) -> Callable:
+    def work(services: Services, emit: Callable[[str, dict], None]) -> None:
+        state = run_discovery(criteria, services)
+        sources = sources_by_id(state)
+        emit(
+            "companies",
+            {
+                "criteria": describe_criteria(criteria),
+                "location": criteria.location,
+                "headings": group_headings(criteria.location),
+                "companies": [match_view(m, sources) for m in state.get("matches", [])],
+                "note": nothing_local_note(criteria, state.get("matches", [])),
+            },
+        )
+        save_discovery_run(state, services)
+
+    return work
+
+
+# ----- The app -----
+
+
+def create_app(make_services: MakeServices = default_services) -> FastAPI:
+    app = FastAPI(title="Company Brief")
+    lock = app.state.run_lock = threading.Lock()
+
+    @app.middleware("http")
+    async def always_fresh(request, call_next):
+        """Browsers must re-check the page and its script on every load, so nobody keeps
+        using an old copy after the app changes (an old copy is what scrolled to the
+        bottom on a citation click after that had been fixed)."""
+        response = await call_next(request)
+        if not request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/api/research")
+    def research(company: str = "", website: str = "") -> Response:
+        try:
+            start = research_input(company, website)
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        return stream_run(lock, make_services, start["company"], None, research_work(start))
+
+    @app.get("/api/website")
+    def website(company: str = "") -> Response:
+        """Find the website for a company name. Quick, so it isn't held by the run lock."""
+        try:
+            name = clean_company_name(company)
+            services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
+            matches = find_company_websites(name, services)
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        except Exception as error:
+            return JSONResponse({"error": friendly_error(error)}, status_code=503)
+        return JSONResponse({"matches": [match.model_dump() for match in matches]})
+
+    @app.get("/api/discover")
+    def discover(industry: str = "", location: str = "", size: str = "") -> Response:
+        try:
+            criteria = clean_criteria(industry, location, size or None)
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        label = f"discover {criteria.industry} {criteria.location}"
+        return stream_run(lock, make_services, label, discovery_budget(), discovery_work(criteria))
+
+    return app
+
+
+app = create_app()

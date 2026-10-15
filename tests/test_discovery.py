@@ -2,12 +2,15 @@ import pytest
 
 from company_brief.discovery import (
     clean_criteria,
+    compare_area,
+    distance_text,
     employee_range,
     is_service_firm,
+    miles_between,
     run_discovery,
     size_bracket,
 )
-from company_brief.models import Candidate, SiteResult
+from company_brief.models import Candidate, CompanyEstimate, SiteResult
 from company_brief.research import InvalidInput
 from company_brief.websites import homepage, lands_elsewhere, name_on_page, verify_website
 from tests.fakes import FakeLLM, fake_services, site_result
@@ -48,13 +51,13 @@ def test_candidates_are_deduplicated_checked_and_ranked(tmp_path):
 
     ranked = [(m.candidate.name, m.site.status, m.size_fit) for m in state["matches"]]
 
-    # Size fit first, then whether the website checked out.
+    # Confirmed websites first, then size fit within each group.
     assert ranked == [
         ("Northwind Software", "confirmed", "in_range"),
-        ("Lakes Labs", "name_not_on_page", "in_range"),
         ("Fifth Co", "confirmed", "unknown"),
-        ("Quiet Co", "missing", "unknown"),
         ("Big Corp", "confirmed", "outside_range"),
+        ("Lakes Labs", "name_not_on_page", "in_range"),
+        ("Quiet Co", "missing", "unknown"),
     ]
 
 
@@ -74,9 +77,10 @@ def test_short_list_shows_evidence_labels_and_how_to_research(tmp_path):
     assert "1. **Northwind Software** — https://www.northwind.example (✓ site checked)" in markdown
     assert "   - What it does: Workflow software for retailers" in markdown
     # No source says what Quiet Co does, so the model's summary is shown, labeled.
-    assert "   - What it does (AI summary, not from a source): Quiet Co software" in markdown
-    assert "Employees: 150 (in your range)" in markdown
-    assert "Employees: 5,000 (⚠ outside your range)" in markdown
+    assert "   - What it does: ≈ Quiet Co software" in markdown
+    # Sourced facts show their source instead of an estimate mark.
+    assert "Employees: 150 [1] · in your range" in markdown
+    assert "Employees: 5,000 [2] · ⚠ outside your range" in markdown
     assert "**Quiet Co** — (website not found)" in markdown
     # The reason comes from the sources, not the model: the lists that name the company.
     assert "   - Named in: overview story 0 [1]" in markdown
@@ -169,7 +173,7 @@ def test_only_the_top_candidates_have_their_websites_visited(tmp_path):
     state = run_discovery(CRITERIA, services)
 
     assert len(visited) == 12
-    assert len(state["matches"]) == 8
+    assert len(state["matches"]) == 12
 
 
 @pytest.mark.parametrize(
@@ -322,3 +326,187 @@ def test_sourced_description_is_preferred_over_the_ai_summary(tmp_path):
 )
 def test_redirects_to_another_company_are_detected(site, final, moved):
     assert lands_elsewhere(site, final) == moved
+
+
+def bare(name, website):
+    """A company a source only mentions: no location or size stated."""
+    return Candidate(name=name, website=website, source_ids=[1])
+
+
+def test_giants_based_elsewhere_drop_below_local_companies(tmp_path):
+    # An Urbana-Champaign AgTech search: Microsoft and John Deere topped the list
+    # because no source said where anyone was based or how big they were.
+    state = discover(
+        tmp_path,
+        [
+            bare("Microsoft", "microsoft.example"),
+            bare("EarthSense", "earthsense.example"),
+            bare("Local Two", "two.example"),
+        ],
+        estimates={
+            "Microsoft": ("Redmond, Washington", "10,000+", "same_country"),
+            "EarthSense": ("Champaign, Illinois", "11-50", "in_area"),
+            "Local Two": ("Urbana, Illinois", "51-200", "in_area"),
+        },
+    )
+
+    # Fewer than 5 local companies, so Microsoft is still shown, last and labeled.
+    assert [m.candidate.name for m in state["matches"]] == ["Local Two", "EarthSense", "Microsoft"]
+    assert "Based in: ≈ Redmond, Washington · ⚠ outside your area" in state["markdown"]
+    assert "Employees: ≈ 51-200 · in your range" in state["markdown"]
+
+
+def test_companies_based_elsewhere_come_after_all_local_ones(tmp_path):
+    locals_ = [bare(f"Local {n}", f"l{n}.example") for n in range(5)]
+    estimates = {c.name: ("Champaign, Illinois", None, "in_area") for c in locals_}
+    estimates["Microsoft"] = ("Redmond, Washington", "10,000+", "same_country")
+
+    state = discover(
+        tmp_path, [bare("Microsoft", "microsoft.example"), *locals_], estimates=estimates
+    )
+
+    # Show local companies first, then a headline where the list moves elsewhere.
+    names = [m.candidate.name for m in state["matches"]]
+    assert names[-1] == "Microsoft" and len(names) == 6
+    assert "## Based outside Minnesota Twin Cities" in state["markdown"]
+    assert state["markdown"].index("Local 0") < state["markdown"].index("## Based outside")
+
+
+def test_a_stated_location_and_size_beat_the_estimates(tmp_path):
+    sourced = Candidate(
+        name="Northwind",
+        website="nw.example",
+        location="Urbana, IL",
+        employees="150",
+        source_ids=[1],
+    )
+
+    markdown = discover(
+        tmp_path, [sourced], estimates={"Northwind": ("Chicago, Illinois", "1,000+", "in_area")}
+    )["markdown"]
+
+    assert "Based in: Urbana, IL [1]\n   - Employees: 150 [1] · in your range" in markdown
+    assert "Chicago" not in markdown
+
+
+def test_other_countries_rank_last_and_nothing_local_is_said_plainly(tmp_path):
+    # The owner's "Digital Books · Urbana-Champaign" search: no local companies, and a
+    # Budapest company sat between two US ones.
+    state = discover(
+        tmp_path,
+        [
+            bare("PublishDrive", "pd.example"),
+            bare("Draft2Digital", "d2d.example"),
+            bare("Smashwords", "sw.example"),
+        ],
+        estimates={
+            "PublishDrive": ("Budapest, Hungary", "11-50", "other_country"),
+            "Draft2Digital": ("Oklahoma City, Oklahoma", "51-200", "same_country"),
+            "Smashwords": ("Los Gatos, California", "11-50", "same_country"),
+        },
+    )
+
+    assert [m.candidate.name for m in state["matches"]] == [
+        "Draft2Digital",
+        "Smashwords",
+        "PublishDrive",
+    ]
+    assert "Based in: ≈ Budapest, Hungary · ⚠ in another country" in (state["markdown"])
+    assert (
+        "**No B2B SaaS companies based in Minnesota Twin Cities were found in the sources. "
+        "These are the closest matches from elsewhere.**" in state["markdown"]
+    )
+
+
+def test_no_notice_when_some_companies_are_local(tmp_path):
+    state = discover(
+        tmp_path,
+        [bare("Local", "l.example"), bare("Far", "f.example")],
+        estimates={"Local": (None, None, "in_area"), "Far": (None, None, "other_country")},
+    )
+
+    assert "closest matches from elsewhere" not in state["markdown"]
+
+
+@pytest.mark.parametrize(
+    "in_area, country, area_country, expected",
+    [
+        ("yes", "USA", "United States", "in_area"),
+        ("no", "USA", "United States", "same_country"),  # 'USA' and 'United States' match
+        ("no", "Hungary", "United States", "other_country"),
+        ("no", None, "United States", "same_country"),  # unknown country: not called foreign
+        ("unclear", "Hungary", "United States", "unclear"),
+    ],
+)
+def test_code_decides_same_or_other_country(in_area, country, area_country, expected):
+    # Regression: asked to judge this itself, the model called New Jersey "another
+    # country" for an Urbana-Champaign search.
+    found = CompanyEstimate(name="X", country=country, in_area=in_area)
+
+    assert compare_area(found, area_country) == expected
+
+
+def test_distance_is_computed_from_coordinates_and_shown(tmp_path):
+    # Champaign to Chicago is about 126 miles.
+    assert round(miles_between(40.1164, -88.2434, 41.8781, -87.6298)) == 126
+
+    class WithCoordinates(FakeLLM):
+        def structured(self, schema, system, user, step):
+            answer = super().structured(schema, system, user, step)
+            if schema.__name__ == "CompanyEstimates":
+                answer.area_latitude, answer.area_longitude = 40.1164, -88.2434
+                for company in answer.companies:
+                    company.latitude, company.longitude = 41.8781, -87.6298
+            return answer
+
+    services, _ = fake_services(
+        tmp_path,
+        llm=WithCoordinates(
+            discovery_candidates=[bare("Chi Co", "chi.example")],
+            estimates={"Chi Co": ("Chicago, Illinois", "51-200", "same_country")},
+        ),
+    )
+    state = run_discovery(CRITERIA, services)
+
+    assert round(state["matches"][0].candidate.distance_miles) == 126
+    assert "Based in: ≈ Chicago, Illinois · 126 mi away · ⚠ outside your area" in state["markdown"]
+    assert distance_text(2) == "under 5 mi away"
+
+
+def test_results_are_grouped_local_then_elsewhere_then_unconfirmed_websites(tmp_path):
+    # Move companies whose website was blocked or didn't open to the bottom.
+    state = discover(
+        tmp_path,
+        [
+            bare("Blocked Local", "bl.example"),
+            bare("Far", "far.example"),
+            bare("Near", "n.example"),
+        ],
+        sites={"Blocked Local": "blocked"},
+        estimates={
+            "Blocked Local": (None, None, "in_area"),
+            "Far": (None, None, "same_country"),
+            "Near": (None, None, "in_area"),
+        },
+    )
+
+    assert [m.candidate.name for m in state["matches"]] == ["Near", "Far", "Blocked Local"]
+    markdown = state["markdown"]
+    assert markdown.index("**Near**") < markdown.index("## Based outside Minnesota Twin Cities")
+    assert markdown.index("**Far**") < markdown.index("## Couldn't confirm the website")
+    assert markdown.index("## Couldn't confirm the website") < markdown.index("**Blocked Local**")
+
+
+def test_discovery_sources_are_numbered_in_card_order(tmp_path):
+    # Source numbers looked random; they now run [1], [2]… down the list.
+    northwind = Candidate(name="Northwind", website="nw.example", employees="150", source_ids=[2])
+    acme = Candidate(name="Acme", website="acme.example", employees="5,000", source_ids=[1, 2])
+
+    markdown = discover(tmp_path, [acme, northwind])["markdown"]
+
+    first, second = markdown.index("**Northwind**"), markdown.index("**Acme**")
+    assert first < second  # Northwind is in range, so it comes first
+    assert "Employees: 150 [1] · in your range" in markdown
+    assert "Employees: 5,000 [1][2] · ⚠ outside your range" in markdown
+    listed = markdown.split("## Sources")[1].strip().splitlines()
+    assert [line[:3] for line in listed] == ["[1]", "[2]"]
