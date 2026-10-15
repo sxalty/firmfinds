@@ -170,6 +170,7 @@ async function run(form, url, title, doneTitle, handlers) {
 $("#research-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
+  forgetStaleWebsite(); // pressing Enter right after typing a new name skips "change"
   if (form.company.value.trim() && !form.website.value.trim()) {
     // Find the website first and let the user confirm it before credits are spent.
     formError(form, "");
@@ -199,7 +200,22 @@ $("#discover-form").addEventListener("submit", (event) => {
 // ----- Finding the website from the name -----
 
 let lookupRequest = 0;
-let autoFilledFor = null; // the company name the website was filled in for
+// The company name the website box belongs to, whether we filled it in or the user typed
+// it. After one brief, a new name was researched with the old company's website.
+let websiteFor = null;
+
+// Clears the website if it was entered for a different company name.
+function forgetStaleWebsite() {
+  const name = $("#company").value.trim();
+  if (!$("#website").value.trim()) return;
+  if (!websiteFor) {
+    websiteFor = name; // typed (or autofilled by the browser) before any name
+  } else if (websiteFor !== name) {
+    $("#website").value = "";
+    websiteFor = null;
+    setLookup("");
+  }
+}
 
 function setLookup(text, tone = "", choices = []) {
   const box = $("#website-lookup");
@@ -216,9 +232,9 @@ function setLookup(text, tone = "", choices = []) {
 
 function useWebsite(match, matches, next = "") {
   $("#website").value = match.website;
-  autoFilledFor = $("#company").value.trim();
+  websiteFor = $("#company").value.trim();
   const others = matches.length > 1 ? " Pick another below if that's the wrong company." : " Change it if that's the wrong company.";
-  const note = `✓ Found ${match.website}: we opened it and it mentions “${autoFilledFor}”.${others}${next}`;
+  const note = `✓ Found ${match.website}: we opened it and it mentions “${websiteFor}”.${others}${next}`;
   setLookup(note, "ok", matches.length > 1 ? matches : []);
 }
 
@@ -251,16 +267,12 @@ async function lookUpWebsite(next = "") {
 }
 
 $("#company").addEventListener("change", () => {
-  // A website we filled in belongs to the old name; look again for the new one.
-  if (autoFilledFor && $("#company").value.trim() !== autoFilledFor) {
-    $("#website").value = "";
-    autoFilledFor = null;
-  }
+  forgetStaleWebsite();
   lookUpWebsite();
 });
 
 $("#website").addEventListener("input", () => {
-  autoFilledFor = null;
+  websiteFor = $("#website").value.trim() ? $("#company").value.trim() : null;
   setLookup("");
 });
 
@@ -620,6 +632,30 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") hideTip();
 });
 window.addEventListener("scroll", hideTip, { passive: true });
+// Emails and phone numbers in a brief copy themselves when clicked. Runs before the
+// preview handler below (capture), so the preview then shows "Copied ✓".
+const COPY_TIP = "Click to copy";
+document.addEventListener(
+  "click",
+  async (event) => {
+    const button = event.target.closest?.("button.copy");
+    if (!button) return;
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+    } catch {
+      copied = false; // e.g. a browser that blocks clipboard access
+    }
+    button.dataset.tip = copied ? "Copied ✓" : "Couldn't copy. Select the text and copy it instead.";
+    showTip(button);
+    setTimeout(() => {
+      button.dataset.tip = COPY_TIP;
+      if (tipTarget === button) hideTip();
+    }, 1500);
+  },
+  { capture: true },
+);
+
 document.addEventListener("click", (event) => {
   const target = tipTargetOf(event);
   if (target && (!canHover || !target.closest("a"))) {

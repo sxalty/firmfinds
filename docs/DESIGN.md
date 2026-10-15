@@ -51,7 +51,7 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 
 | # | Node | LLM? | Input → Output | Tools |
 |---|---|---|---|---|
-| 1 | fetch_profile | No | company, website → homepage, about, company, partners, and contact pages (up to 5 pages cost 1 credit); partners and contact go to the People analyst only | Tavily Extract |
+| 1 | fetch_profile | No | company, website → homepage, about, partners, contact, and contact-us pages (up to 5 pages cost 1 credit); partners and contact pages go to the People analyst only | Tavily Extract |
 | 2 | plan_queries | No | company → 7 queries (one finds partner, integration, and sales pages); news limited to the past year | — |
 | 3 | search | No | one query → results (url, title, snippet, score, date) | Tavily Search |
 | 4 | select_sources | No | all results → ≤10 URLs, preferring official, recent, and varied sources | — |
@@ -66,9 +66,9 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 
 TL;DR · Financial transparency · Recent developments · Past business deals · Growth potential (analysis) · People to know · How to reach them · Questions to ask.
 
-**People to know** shows one line per leader: name, the title exactly as a source states it (or "title not found in sources"), and source. A `Profile link:` or `Email:` is added only when a source published it; otherwise nothing is added (across 11 real briefs none was found, so a "not found" on every line was clutter, per the owner). The writer's caveats don't repeat items already shown as "not found" bullets. **How to reach them** lists the company's partnerships, integrations/marketplace, and sales channels (official pages or role emails like partners@), each with its source or "Not found in sources". Press and investor relations are left out: they reach communications and shareholder teams, not buyers or partners (they remain useful as sources).
+**People to know** shows one line per leader with the title exactly as a source states it; people without a stated title, or with a vague one like "leadership", are left out (show it or remove it). All-capital titles are shown in normal case. An `Email:` is added only when a source prints the person's own work email. **How to reach them** lists emails and phone numbers for partnerships, sales, and the main contact; several for one team form a sublist, and teams with none are left out (one line says so if nothing was found). Page links are not shown (the owner wanted contact details, not websites). Emails open a new Gmail message to that address; phone numbers are shown as `+1 866 329 4466 (press 1 when it answers)` (local numbers read in the website's country, e.g. .vn or .co.uk) and open the phone app, which dials the extension. Before any credits are spent, research opens the website and stops if it doesn't mention the company.
 
-Contact details never come from the writer. The People analyst records them as structured `contacts` and `channels`, and `check_contacts` keeps one only if it names a person and a cited source shows it exactly: a profile URL must be a cited page (or appear in one) that names the person; a person's email must appear in a cited source within 300 characters of their surname; a channel must be on the company's own domain. Nothing is guessed or built from name patterns, and phone numbers are never shown. Any email or phone number in the writer's text is removed, and removal notes never repeat the removed value. Page cleanup keeps `mailto:` and LinkedIn links so they can be cited.
+Contact details never come from the writer. The People analyst records them as structured `contacts` and `channels`; code also adds team emails (partners@, sales@, info@…) printed on the company's own pages that the analyst missed. `check_contacts` keeps a person's email only if a cited source prints it within 300 characters of their surname and it isn't a team mailbox; a channel email only if it uses the company's domain and isn't for another team (press@, ir@, careers@, support@…); a phone number only if it is valid and printed on the company's own site, never a person's own phone. Nothing is guessed or built from name patterns (option B, showing a company's email format from sites like LeadIQ, was declined). Any email or phone number in the writer's text is removed. Page cleanup keeps short lines with phone numbers and the label above them ("Sales"), and lines with emails or phone numbers from past the reading limit.
 
 ## ReAct agents (Yao et al., 2022)
 
@@ -108,7 +108,7 @@ credits_used, errors        every step
 ## Reliability and limits
 
 - **Retries:** each API call is retried twice with growing waits on rate limits and server errors. A failed query is logged and skipped. A failed analyst leaves its section as "Couldn't research this section" instead of stopping the brief.
-- **Per-brief limits:** at most 14 Tavily credits, 25 Gemini calls, and 150 seconds. If a limit is hit, the brief is written from what is available and says so.
+- **Per-brief limits:** at most 15 Tavily credits, 25 Gemini calls, and 150 seconds. If a limit is hit, the brief is written from what is available and says so.
 - **Development cache:** Tavily responses are cached locally, so re-running the same company costs 0 credits. Tests use recorded fake responses and need no API keys.
 
 ## Logging (instead of LangSmith)

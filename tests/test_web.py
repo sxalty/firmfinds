@@ -10,7 +10,7 @@ from company_brief.web import brief_html, create_app, stage_label
 from tests.fakes import FakeLLM, FakeSearch, site_result
 
 
-def make_client(tmp_path, llm=None, fail_with=None):
+def make_client(tmp_path, llm=None, fail_with=None, site="confirmed"):
     def make_services(label, budget, log):
         if fail_with:
             raise fail_with
@@ -20,7 +20,7 @@ def make_client(tmp_path, llm=None, fail_with=None):
             llm=llm or FakeLLM(),
             budget=budget or Budget(),
             log=log,
-            check_site=lambda url, name: site_result(url, "confirmed"),
+            check_site=lambda url, name: site_result(url, site),
         )
 
     app = create_app(make_services)
@@ -263,3 +263,49 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
     kinds = [kind for kind, _ in received]
     assert "brief" not in kinds
     assert ("error", {"message": NOTHING_WRITTEN}) in received
+
+
+def test_emails_and_phone_numbers_copy_themselves_when_clicked():
+    # "click to copy" on the email or number itself, not a separate button.
+    markdown = (
+        "## How to reach them\n\n"
+        "- **Partnerships:** Partner team: partners@acme.example [1]\n"
+        "- **Main contact:**\n"
+        "    - Main phone: +84 28 3962 3888 [1]\n"
+        "    - Sales line: +1 866 329 4466 (press 1 when it answers) [1]\n\n"
+        "## Sources\n\n"
+        "[1] Contact — https://acme.example/contact · official company site  \n"
+    )
+
+    html = brief_html(markdown)["html"]
+
+    copy = (
+        '<button type="button" class="copy" data-copy="{0}" data-tip="Click to copy">{0}</button>'
+    )
+    assert copy.format("partners@acme.example") in html
+    assert copy.format("+84 28 3962 3888") in html
+    # Only the number is copied; the extension stays as an instruction after it.
+    assert (
+        copy.format("+1 866 329 4466")
+        + '<span class="phone-extension"> (press 1 when it answers)</span>'
+    ) in html
+    # Several contacts for one team are a sublist.
+    assert "<li><strong>Main contact:</strong><ul>" in html
+
+
+def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):
+    # Regression: after one brief, a new company name was researched with the old
+    # company's website, giving correct-looking facts about the wrong company.
+    _, client = make_client(tmp_path, site="name_not_on_page")
+
+    received = events(research(client))
+
+    assert [kind for kind, _ in received] == ["error", "done"]
+    assert received[0][1]["message"].startswith("acme.example doesn't mention “Acme”")
+    assert not (tmp_path / "runs").exists()  # nothing ran, so no credits were spent
+
+
+def test_a_website_that_blocks_visits_is_still_researched(tmp_path):
+    _, client = make_client(tmp_path, site="blocked")
+
+    assert [kind for kind, _ in events(research(client))][-2:] == ["brief", "done"]

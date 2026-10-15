@@ -24,7 +24,7 @@ Then open http://127.0.0.1:8000. Two tabs: **Research a company** (a name, and o
 uv run python -m company_brief research "Datadog" datadoghq.com
 ```
 
-A brief costs up to 14 Tavily credits (about 10 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–15 Gemini calls (at most 25), so the free tier covers roughly 70 briefs a month. The app keeps Gemini under 14 calls a minute, so back-to-back runs wait briefly instead of failing. Tavily responses are cached for 24 hours in `.cache/`, so repeating a run mostly reuses them. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
+A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–15 Gemini calls (at most 25), so the free tier covers roughly 65 briefs a month. The app keeps Gemini under 14 calls a minute, so back-to-back runs wait briefly instead of failing. Tavily responses are cached for 24 hours in `.cache/`, so repeating a run mostly reuses them. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
 
 ### Find companies to research
 

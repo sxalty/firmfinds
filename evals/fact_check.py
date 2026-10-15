@@ -19,6 +19,11 @@ from company_brief.services import RunLog, StepRecord, real_services
 
 CASES = Path(__file__).with_name("fact_check_cases.json")
 REMOVED = ("not_supported", "contradicted")
+# The first line the app sends, saying which company the brief is about.
+ABOUT = (
+    "The brief is about Datadog (https://datadoghq.com): Datadog is an observability and "
+    "security platform for cloud applications."
+)
 
 
 def load_cases() -> tuple[Brief, list[dict], dict[int, Source]]:
@@ -38,7 +43,7 @@ def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
     claims = claims_to_check(brief)
     step = StepRecord(name="eval", started_at="", input="")
     answer = services.llm.structured(
-        ClaimChecks, FACT_CHECK_SYSTEM, evidence_text(claims, sources), step
+        ClaimChecks, FACT_CHECK_SYSTEM, f"{ABOUT}\n\n{evidence_text(claims, sources)}", step
     )
     by_id = {check.claim_id: check.verdict for check in answer.checks}
     return {bullet.text: by_id.get(i, "missing") for i, (_, bullet) in enumerate(claims)}

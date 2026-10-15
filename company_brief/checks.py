@@ -11,25 +11,39 @@
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
 - No email address or phone number appears in the writer's text; contact details
-  come only from check_contacts, which keeps a URL or email only if a cited
-  source shows it exactly.
+  come only from check_contacts, which keeps an email or phone number only if a
+  cited source prints it.
 """
 
 import re
+from datetime import date, datetime, timedelta
+from urllib.parse import urlsplit
 
+import phonenumbers
+from phonenumbers import geocoder
+
+from company_brief.evidence import passages
 from company_brief.models import (
     CITED_SECTIONS,
     Brief,
     Bullet,
     CompanyChannel,
+    ContactChannel,
     Fact,
     PersonContact,
     Source,
 )
+from company_brief.render import parse_date
 from company_brief.urls import is_official, same_page
 
 NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+TYPED_CITATION = re.compile(r"\s*\[(\d+(?:\s*,\s*\d+)*)\]")
+NUMERIC_DATE = re.compile(r"^(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4})\b")
+# How long before an article's publication date the event it reports may be. The VNG
+# Nvidia item was 24 days before its article: a "related articles" link to old news.
+NEWS_LAG = timedelta(days=7)
+DATE_PATTERNS = ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%Y")
 DATED_SECTIONS = ("developments", "deals")
 # "Reported" and "Estimate" describe figures, so they only belong in Financial transparency.
 FINANCIAL_ONLY_TAGS = ("reported", "estimate")
@@ -38,6 +52,56 @@ PHONE_PATTERN = re.compile(r"\+?\(?\d{1,4}\)?(?:[\s.-]\(?\d{2,4}\)?){2,4}")
 MIN_PHONE_DIGITS = 9
 # How close a person's surname must be to an email for it to count as theirs.
 NAME_WINDOW = 300
+# "866 329-4466 ext. 1" -> "+1 866 329 4466 (press 1 when it answers)" ("ext."
+# looked odd, and the extension reads better as an instruction after the number).
+PRESS = " (press {} when it answers)"
+# Country endings that companies anywhere use like .com (.io is officially the British
+# Indian Ocean Territory, .ai Anguilla), so they say nothing about the phone country.
+GENERIC_ENDINGS = {"io", "ai", "co", "me", "tv", "ly", "gg", "so", "to", "fm", "cc", "sh"}
+# Team mailboxes found on the company's own pages, by the channel they belong to.
+TEAM_MAILBOXES = {
+    "partnerships": {"partners", "partner", "partnerships", "alliances", "channels", "bd"},
+    "sales": {"sales"},
+    "general": {"info", "contact", "hello", "inquiries", "enquiries"},
+}
+SMALL_WORDS = {"and", "of", "the", "at", "for", "in", "&"}
+# Words next to a phone number that mean it reaches the wrong team, or isn't a phone.
+OTHER_PHONE_LINES = (
+    "fax",
+    "press",
+    "media",
+    "investor",
+    "career",
+    "job",
+    "recruit",
+    "support",
+    "help desk",
+)
+# Real company mailboxes that reach the wrong team for a sales or partnership pitch.
+OTHER_TEAMS = {
+    "press",
+    "media",
+    "pr",
+    "news",
+    "ir",
+    "investor",
+    "investors",
+    "investorrelations",
+    "careers",
+    "jobs",
+    "recruiting",
+    "hr",
+    "talent",
+    "support",
+    "help",
+    "privacy",
+    "legal",
+    "security",
+    "abuse",
+    "noreply",
+    "no-reply",
+    "unsubscribe",
+}
 
 
 def numbers_in(text: str) -> set[str]:
@@ -48,17 +112,25 @@ def numbers_in(text: str) -> set[str]:
 def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple[Brief, list[str]]:
     """Return a cleaned copy of the brief and a description of each removed claim."""
     valid_ids = {source.id for source in sources}
+    by_id = {source.id: source for source in sources}
     fact_numbers: set[str] = set()
     for fact in facts:
         fact_numbers |= numbers_in(f"{fact.claim} {fact.date or ''}")
 
     removed: list[str] = []
     cleaned = brief.model_copy(deep=True)
+    for section in (*CITED_SECTIONS, "growth"):
+        for bullet in getattr(cleaned, section):
+            move_typed_citations(bullet)
+    cleaned.questions = [TYPED_CITATION.sub("", q).strip() for q in cleaned.questions]
+    cleaned.caveats = [TYPED_CITATION.sub("", c).strip() for c in cleaned.caveats]
 
     for section in CITED_SECTIONS:
         kept: list[Bullet] = []
         for bullet in getattr(cleaned, section):
             bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
+            if section in DATED_SECTIONS:
+                bullet.text = readable_date(bullet.text)
             if section != "financials" and bullet.tag in FINANCIAL_ONLY_TAGS:
                 bullet.tag = ""
             if contact_detail_in(bullet.text):
@@ -71,6 +143,8 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
                 removed.append(f"{section}: no valid source for “{bullet.text}”")
             elif section in DATED_SECTIONS and not YEAR.search(bullet.text):
                 continue  # undated: left out quietly, like people without a title
+            elif section in DATED_SECTIONS and not year_in_sources(bullet, by_id):
+                continue  # a guessed year is no better than no date
             elif section == "financials" and (
                 unsupported := numbers_in(bullet.text) - fact_numbers
             ):
@@ -90,6 +164,94 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     return cleaned, removed
 
 
+def year_in_sources(bullet: Bullet, by_id: dict[int, Source]) -> bool:
+    """Whether a cited source backs the bullet's year: the year is in the sentence the
+    bullet comes from (or one next to it), the bullet's date is printed in the source in
+    any format, or it is the article's own publication date or month (or a few days
+    before it).
+
+    Regression (VNG brief): the source said "reported by Nikkei Asia on May 15" with no
+    year, and the brief said "May 15, 2026"; another run said 2025 (the real year was
+    2024). Instructions alone didn't stop it, so code checks it."""
+    year = YEAR.search(bullet.text).group()
+    stated = bullet_date(bullet.text)
+    for source_id in bullet.source_ids:
+        source = by_id.get(source_id)
+        if source is None:
+            continue
+        if year in " ".join(passages(bullet.text, source.content, count=1)):
+            return True
+        if stated and any(form in source.content for form in date_forms(stated)):
+            return True
+        published = parse_date(source.published_date)
+        if published and any(form in bullet.text for form in date_forms(published, month=True)):
+            return True
+        if published and stated and timedelta(0) <= published.date() - stated.date() <= NEWS_LAG:
+            return True  # news reports an event within days ("12-12-2025", published Dec 15)
+    return False
+
+
+def bullet_date(text: str) -> datetime | None:
+    """The full date a bullet starts with ("April 23, 2025: …", "12-12-2025: …")."""
+    prefix = text.split(":", 1)[0].split(" (")[0].strip()
+    for pattern in DATE_PATTERNS:
+        try:
+            return datetime.strptime(prefix, pattern)
+        except ValueError:
+            continue
+    return None
+
+
+def date_forms(day: datetime, month: bool = False) -> list[str]:
+    """Ways a page or a brief may write a date: 'June 8, 2026', '2026-06-08', '8 June
+    2026', '08/06/2026'…, and with month=True also 'June 2026'."""
+    forms = [
+        f"{day:%B} {day.day}, {day.year}",
+        f"{day:%b} {day.day}, {day.year}",
+        f"{day.day} {day:%B} {day.year}",
+        f"{day.day} {day:%b} {day.year}",
+        f"{day:%Y-%m-%d}",
+        f"{day:%d-%m-%Y}",
+        f"{day:%d/%m/%Y}",
+        f"{day:%m/%d/%Y}",
+        f"{day:%a}, {day:%d} {day:%b} {day.year}",
+    ]
+    return forms + [f"{day:%B} {day.year}"] if month else forms
+
+
+def readable_date(text: str) -> str:
+    """'2025-08-01: VNG…' or '15/09/2026: VNG…' -> 'August 1, 2025: …', 'September 15,
+    2026: …', like the other briefs' dates. A date that reads both ways (05/06/2026) is
+    left as written rather than guessed."""
+    match = NUMERIC_DATE.match(text)
+    if not match:
+        return text
+    first, second, third = (int(part) for part in match.groups())
+    if first > 31:
+        options = [(first, second, third)]  # 2025-08-01: year first
+    else:
+        options = [(third, second, first), (third, first, second)]  # day/month or month/day
+    days = set()
+    for year, month, day in options:
+        try:
+            days.add(date(year, month, day))
+        except ValueError:
+            continue
+    if len(days) != 1:
+        return text
+    day = days.pop()
+    return f"{day:%B} {day.day}, {day.year}" + text[match.end() :]
+
+
+def move_typed_citations(bullet: Bullet) -> None:
+    """Move source numbers the writer typed into the text ("…Rp149,967 billion [10]",
+    "[2, 5]") into the bullet's citations. Left in the text, "10" looked like a figure
+    no fact supports, and four true results were removed (Telkom Indonesia brief)."""
+    for match in TYPED_CITATION.finditer(bullet.text):
+        bullet.source_ids += [int(number) for number in re.findall(r"\d+", match.group(1))]
+    bullet.text = TYPED_CITATION.sub("", bullet.text).strip()
+
+
 NO_TITLE = "title not found in sources"
 # Not titles: a leadership page that lists someone without a title produced "Adam
 # Blitzer, leadership".
@@ -104,6 +266,11 @@ VAGUE_TITLES = {
     "management",
     "management team",
     "team member",
+    "key person",
+    "key people",
+    "key executive",
+    "staff",
+    "employee",
 }
 
 
@@ -113,8 +280,10 @@ def merge_people(people: list[Bullet]) -> list[Bullet]:
     merged: dict[str, tuple[str, list[str], set[int]]] = {}
     for bullet in people:
         name, _, title = (part.strip() for part in bullet.text.partition(","))
-        if title.lower().rstrip(".") in VAGUE_TITLES:
+        # "key person at VNG Corporation" -> "key person", which is not a title.
+        if re.split(r"\s+(?:at|of|in)\s+", title.lower())[0].strip(" .") in VAGUE_TITLES:
             title = NO_TITLE
+        title = tidy_title(title)
         _, titles, ids = merged.setdefault(name.lower(), (name, [], set()))
         if title and title.lower() not in (t.lower() for t in titles):
             titles.append(title)
@@ -125,6 +294,25 @@ def merge_people(people: list[Bullet]) -> list[Bullet]:
         if real:
             result.append(Bullet(text=f"{name}, {'; '.join(real)}", source_ids=sorted(ids)))
     return result
+
+
+def tidy_title(title: str) -> str:
+    """Titles written all in capitals or all in lowercase, in normal case:
+    'CHIEF FINANCIAL OFFICER' -> 'Chief Financial Officer', 'CEO & CO-FOUNDER' ->
+    'CEO & Co-Founder', 'chairman and chief executive officer' -> 'Chairman and Chief
+    Executive Officer'. Mixed-case titles are left alone, so 'Executive Vice
+    President, EMEA' keeps its acronym."""
+    if title.isupper():
+
+        def normal_case(word: re.Match) -> str:
+            return "-".join(part.capitalize() for part in word.group().split("-"))
+
+        return re.sub(r"[A-Z]+(?:-[A-Z]+)+|[A-Z]{4,}", normal_case, title)
+    if title.islower():
+        return " ".join(
+            word if word in SMALL_WORDS else word.capitalize() for word in title.split()
+        )
+    return title
 
 
 def contact_detail_in(text: str) -> str | None:
@@ -159,56 +347,67 @@ def check_contacts(
     sources: list[Source],
     official_domain: str,
 ) -> tuple[list[PersonContact], list[CompanyChannel], list[str]]:
-    """Keep only contact details a cited source shows exactly; nothing is guessed.
+    """Keep only emails and phone numbers a cited source prints; nothing is guessed.
 
-    - A profile URL must be a cited page or appear in one, with the person's surname.
     - A person's email must appear in a cited source near the person's surname.
-    - A channel must be on the company's own domain (a page) or use it (an email).
+    - A channel email must use the company's domain and not reach the wrong team
+      (press@, ir@, careers@…).
+    - A channel phone number must be printed on the company's own site, and is shown
+      as +1 866 329 4466 (the owner's format).
     """
     by_id = {source.id: source for source in sources}
+    region = phone_region(official_domain)
     removed: list[str] = []
     kept_contacts: list[PersonContact] = []
     for contact in contacts:
         if not contact.name.split():
-            # Without a name, nothing ties the detail to a person (and an empty surname
+            # Without a name, nothing ties the email to a person (and an empty surname
             # would match every text).
-            removed.append("contacts: a contact detail with no person's name")
+            removed.append("contacts: an email with no person's name")
             continue
         cited = [by_id[i] for i in contact.source_ids if i in by_id]
         surname = contact.name.split()[-1].lower()
-        checked = contact.model_copy()
-        if checked.profile_url and not (
-            checked.profile_url.startswith("https://")
-            and any(
-                shown_in(checked.profile_url, s) and surname in f"{s.title} {s.content}".lower()
-                for s in cited
+        email = contact.email.strip()
+        if is_team_mailbox(email):
+            continue  # press@ or info@ belongs to a team, not to this person
+        if (
+            EMAIL_PATTERN.fullmatch(email)
+            and any(shown_in(email, s) for s in cited)
+            and near_name(email, surname, cited)
+        ):
+            kept_contacts.append(
+                contact.model_copy(
+                    update={"email": email, "source_ids": sorted({s.id for s in cited})}
+                )
             )
-        ):
-            removed.append(f"contacts: a profile link for {contact.name} not shown in its sources")
-            checked.profile_url = None
-        if checked.email and not (
-            EMAIL_PATTERN.fullmatch(checked.email)
-            and any(shown_in(checked.email, s) for s in cited)
-            and near_name(checked.email, surname, cited)
-        ):
+        else:
             removed.append(f"contacts: an email for {contact.name} not shown in its sources")
-            checked.email = None
-        checked.source_ids = sorted({s.id for s in cited})
-        if checked.profile_url or checked.email:
-            kept_contacts.append(checked)
 
+    official = [s for s in sources if is_official(s.url, official_domain)]
     kept_channels: list[CompanyChannel] = []
     for channel in channels:
-        cited = [by_id[i] for i in channel.source_ids if i in by_id]
         value = channel.value.strip()
         if EMAIL_PATTERN.fullmatch(value):
-            on_domain = is_official("https://" + value.split("@")[1], official_domain)
+            if is_other_team(value):
+                continue  # a real address, but for journalists, investors, HR, or job seekers
+            on_domain = is_official("https://" + value.partition("@")[2], official_domain)
+            # Any page printing it counts, not only the cited ones: the analyst sometimes
+            # cites the wrong page (Lightspeed's partners@ was dropped that way).
+            showing = [s for s in sources if shown_in(value, s)] if on_domain else []
+        elif phone := formatted_phone(value, region):
+            number = phone.split(" (press")[0]  # the extension is often printed apart
+            showing = [s for s in official if number in phones_in(s.content, region)]
+            value = phone
         else:
-            on_domain = value.startswith("https://") and is_official(value, official_domain)
-        if on_domain and any(shown_in(value, s) for s in cited):
+            continue  # a web page link: the owner wants emails and phone numbers instead
+        if showing:
             kept_channels.append(
                 channel.model_copy(
-                    update={"value": value, "source_ids": sorted({s.id for s in cited})}
+                    update={
+                        "channel": channel_for_label(channel.label, channel.channel),
+                        "value": value,
+                        "source_ids": sorted({s.id for s in showing}),
+                    }
                 )
             )
         else:
@@ -216,3 +415,156 @@ def check_contacts(
                 f"channels: the {channel.channel} contact, not shown on the company's site"
             )
     return kept_contacts, kept_channels, removed
+
+
+def phone_region(official_domain: str) -> str:
+    """The country to read local numbers (no +country code) in, from the website's
+    ending: vng.com.vn -> VN, example.co.uk -> GB. US for .com and other endings."""
+    ending = official_domain.lower().rsplit(".", 1)[-1]
+    if ending in GENERIC_ENDINGS:
+        return "US"
+    region = "GB" if ending == "uk" else ending.upper()
+    return region if region in phonenumbers.SUPPORTED_REGIONS else "US"
+
+
+def display_phone(number: phonenumbers.PhoneNumber) -> str:
+    """The owner's format: the country code, then the number's usual groups, separated by
+    spaces and without parentheses: '+1 866 329 4466', '+84 28 3962 3888'."""
+    plain = phonenumbers.PhoneNumber(country_code=number.country_code)
+    plain.national_number = number.national_number
+    plain.italian_leading_zero = number.italian_leading_zero
+    plain.number_of_leading_zeros = number.number_of_leading_zeros
+    international = phonenumbers.format_number(plain, phonenumbers.PhoneNumberFormat.INTERNATIONAL)
+    formatted = " ".join(international.replace("-", " ").split())
+    return formatted + PRESS.format(number.extension) if number.extension else formatted
+
+
+def formatted_phone(text: str, region: str = "US") -> str | None:
+    """'+1 612.517.2100' -> '+1 612 517 2100' and '866 329-4466 ext. 1' ->
+    '+1 866 329 4466 (press 1 when it answers)'. None if it isn't a valid phone
+    number. Numbers without a country code are read as numbers in `region`."""
+    try:
+        number = phonenumbers.parse(text, region)
+    except phonenumbers.NumberParseException:
+        return None
+    return display_phone(number) if phonenumbers.is_valid_number(number) else None
+
+
+def phone_matches(text: str, region: str = "US") -> list[phonenumbers.PhoneNumberMatch]:
+    """Every valid phone number printed in a text, found by the phone library's own
+    scanner: matching by hand read "+44 (0)20 7946 0958" as a US number and cut
+    "+49 30 12345678" short."""
+    return [
+        match
+        for match in phonenumbers.PhoneNumberMatcher(text, region)
+        if phonenumbers.is_valid_number(match.number)
+    ]
+
+
+def phones_in(text: str, region: str = "US") -> set[str]:
+    """Every phone number printed in a text, without extensions, formatted like
+    formatted_phone."""
+    found = set()
+    for match in phone_matches(text, region):
+        match.number.extension = None
+        found.add(display_phone(match.number))
+    return found
+
+
+def is_other_team(email: str) -> bool:
+    """press@, ir@, but also hr-support@ or media.relations@ (Sinch brief)."""
+    mailbox = email.lower().partition("@")[0]
+    return mailbox in OTHER_TEAMS or any(
+        part in OTHER_TEAMS for part in re.split(r"[.\-_+]", mailbox)
+    )
+
+
+def is_team_mailbox(email: str) -> bool:
+    mailbox = email.lower().partition("@")[0]
+    return is_other_team(email) or any(mailbox in names for names in TEAM_MAILBOXES.values())
+
+
+def published_team_emails(
+    sources: list[Source], official_domain: str, channels: list[CompanyChannel]
+) -> list[CompanyChannel]:
+    """Team emails such as partners@ or info@ printed on the company's own pages that
+    the analyst missed. Code finds them, so they don't depend on the model noticing."""
+    known = {channel.value.lower() for channel in channels}
+    found: list[CompanyChannel] = []
+    for source in sources:
+        if not is_official(source.url, official_domain):
+            continue
+        for email in dict.fromkeys(EMAIL_PATTERN.findall(source.content)):
+            mailbox, _, domain = email.lower().partition("@")
+            if email.lower() in known or not is_official("https://" + domain, official_domain):
+                continue
+            for channel, names in TEAM_MAILBOXES.items():
+                if mailbox in names:
+                    found.append(
+                        CompanyChannel(
+                            channel=channel, label="Email", value=email, source_ids=[source.id]
+                        )
+                    )
+                    known.add(email.lower())
+    return found
+
+
+def published_phones(
+    sources: list[Source], official_domain: str, channels: list[CompanyChannel]
+) -> list[CompanyChannel]:
+    """Phone lines printed on the company's own pages that the analyst missed, sorted by
+    the words next to them: "Sales" -> sales, "Partners" -> partnerships, fax, press,
+    investor, careers, and support lines are left out, anything else is the main line.
+    Phone numbers matter as much as emails, so they don't depend on the model."""
+    region = phone_region(official_domain)
+    known = {channel.value for channel in channels}
+    found: list[CompanyChannel] = []
+    for source in sources:
+        if not (is_official(source.url, official_domain) and is_contact_page(source.url)):
+            continue
+        previous = ""
+        for line in source.content.splitlines():
+            for match in phone_matches(line, region):
+                label = (line.replace(match.raw_string, " ") + " " + previous).lower()
+                phone = display_phone(match.number)
+                if phone in known or any(word in label for word in OTHER_PHONE_LINES):
+                    continue
+                channel, name = phone_channel(label, match.number)
+                found.append(
+                    CompanyChannel(channel=channel, label=name, value=phone, source_ids=[source.id])
+                )
+                known.add(phone)
+            previous = line
+    return found
+
+
+def channel_for_label(label: str, channel: ContactChannel) -> ContactChannel:
+    """A contact named "Partner WhatsApp" belongs under Partnerships, whatever the
+    analyst filed it under (Telkom Indonesia brief)."""
+    words = label.lower()
+    if any(word in words for word in ("partner", "alliance")):
+        return "partnerships"
+    if "sales" in words:
+        return "sales"
+    return channel
+
+
+def is_contact_page(url: str) -> bool:
+    """The homepage or a contact page. Other pages on the company's site can list other
+    companies' numbers: Lightspeed's "Find a Lightspeed Expert" page lists resellers'."""
+    path = urlsplit(url).path.strip("/").lower()
+    return path == "" or "contact" in path
+
+
+def phone_channel(label: str, number: phonenumbers.PhoneNumber) -> tuple[ContactChannel, str]:
+    """The team a phone line reaches, from the words next to it, and a name saying where
+    it rings: companies often list one office per country (Lightspeed listed 11)."""
+    if any(word in label for word in ("partner", "alliance")):
+        return "partnerships", "Partner line"
+    if any(word in label for word in ("sales", "demo", "buy")):
+        return "sales", "Sales line"
+    if country := geocoder.country_name_for_number(number, "en"):
+        return "general", f"Phone ({country})"
+    if phonenumbers.number_type(number) == phonenumbers.PhoneNumberType.TOLL_FREE:
+        return "general", "Toll-free line"
+    return "general", "Main phone"

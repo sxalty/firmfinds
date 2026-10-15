@@ -8,14 +8,12 @@ def test_person_without_published_contact_details_gets_nothing_extra():
     assert render_person(CEO, [], Citer()) == "- Jane Doe, CEO [1]"
 
 
-def test_person_shows_only_the_details_that_were_published():
-    contact = PersonContact(
-        name="Jane Doe", profile_url="https://www.linkedin.com/in/jd", source_ids=[9]
-    )
+def test_person_shows_a_published_email():
+    contact = PersonContact(name="Jane Doe", email="jane@acme.example", source_ids=[9])
 
     # Source 9 is the second source this reader meets, so it shows as [2].
     assert render_person(CEO, [contact], Citer()) == (
-        "- Jane Doe, CEO [1] · Profile link: https://www.linkedin.com/in/jd [2]"
+        "- Jane Doe, CEO [1] · Email: jane@acme.example [2]"
     )
 
 

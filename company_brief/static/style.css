@@ -149,6 +149,7 @@ button.small { padding: 8px 14px; font-size: 0.95rem; }
 .sources li:target { background: var(--warn-bg); border-radius: 6px; }
 .source-number { color: var(--muted); margin-right: 4px; }
 .source-details { color: var(--muted); }
+.phone-extension { color: var(--muted); }
 
 /* Companies */
 .muted { color: var(--muted); }
@@ -256,3 +257,15 @@ button.small { padding: 8px 14px; font-size: 0.95rem; }
   text-underline-offset: 3px;
 }
 .facts .citation { font-size: 0.85em; vertical-align: super; text-decoration: none; color: var(--accent); }
+/* Emails and phone numbers: plain text that copies itself when clicked. */
+button.copy {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: copy;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+button.copy:hover { color: var(--accent, inherit); }
