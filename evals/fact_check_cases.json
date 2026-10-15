@@ -1,0 +1,208 @@
+{
+ "about": "Real Datadog sources with true claims and planted hallucinations, for measuring the fact-checker. expect: keep = the source supports it; catch = must be removed or flagged.",
+ "sources": [
+  {
+   "id": 4,
+   "title": "Datadog Announces Fourth Quarter and Fiscal Year 2025 Financial Results | Datadog",
+   "url": "https://investors.datadoghq.com/news-releases/news-release-details/datadog-announces-fourth-quarter-and-fiscal-year-2025-financial",
+   "content": "* Quarterly Results Annual Reports & Proxy Statements SEC Filings\nExecutive Management Board of Directors Corporate Governance Committee Composition ESG\n* Stock Quote & Chart Analyst Coverage Contact Investor Relations Email Alerts Form 8937 FAQ\nNews & Events News Events & Presentations   Financials Quarterly Results Annual Reports & Proxy Statements SEC Filings   Corporate & ESG Executive Management Board of Directors Corporate Governance Committee Composition ESG   Resources Stock Quote & Chart Analyst Coverage Contact Investor Relations Email Alerts Form 8937 FAQ\n# Datadog Announces Fourth Quarter and Fiscal Year 2025 Financial Results\n*Fourth quarter revenue grew 29% year-over-year to $953 million*\n*Strong growth of larger customers, with 603 $1 million+ ARR customers, up from 462 a year ago*\n*Launched Bits AI SRE Agent, Storage Management, Feature Flags, and Data Observability for general availability*\nNEW YORK, Feb. 10, 2026 (GLOBE NEWSWIRE) -- Datadog, Inc. (NASDAQ:DDOG), the AI-powered observability and security platform for cloud applications, today announced financial results for its fourth quarter and fiscal year ended December 31, 2025.\n\"We are pleased with our strong execution in fiscal year 2025, with 28% year-over-year revenue growth, $1,050 million in operating cash flow, and $915 million in free cash flow,\" said Olivier Pomel, co-founder and CEO of Datadog. \"During 2025, we delivered over 400 new features and capabilities to help our customers as they migrate to the cloud and begin to deploy to production with next-gen AI.\"\nPomel added, “Looking forward to 2026, we are excited about our plans to deliver more AI-powered innovation and help our customers with their complex challenges in modern Observability, Security, Software Delivery, Service Management, and Product Analytics.\"\n* Revenue was $953 million, an increase of 29% year-over-year.\n* GAAP operating income was $9 million; GAAP operating margin was 1%.\n* Non-GAAP operating income was $230 million; non-GAAP operating margin was 24%.\n* GAAP net income per diluted share was $0.13; non-GAAP net income per diluted share was $0.59.\n* Operating cash flow was $327 million, with free cash flow of $291 million.\n* Cash, cash equivalents and marketable securities were $4.47 billion as of December 31, 2025.\n* Revenue was $3.43 billion, an increase of 28% year-over-year.\n* GAAP operating loss was $(44) million; GAAP operating margin was (1)%.\n* Non-GAAP operating income was $768 million; non-GAAP operating margin was 22%.\n* GAAP net income per diluted share was $0.31; non-GAAP net income per diluted share was $2.05.\n* Operating cash flow was $1,050 million, with free cash flow of $915 million.\n* As of December 31, 2025, we had 603 customers with ARR of $1 million or more, an increase of 31% from 462 as of December 31, 2024. As of December 31, 2025, we had about 4,310 customers with ARR of $100,000 or more, an increase of 19% from 3,610 as of December 31, 2024.\n* Expanded Datadog's strategic collaboration with AWS and showcased new capabilities across AI, observability, and security—including LLM Observability, AI Security for AWS Resources, Cloud SIEM Risk Insights, and Bits AI remediation—to help organizations monitor, optimize, and secure AWS and multi-cloud environments at scale.\n* Launched Bits AI SRE, an AI on-call agent that autonomously investigates alerts using telemetry and organizational context to surface actionable root cause in minutes and help engineers resolve incidents faster.\n* Introduced Storage Management to help teams reduce cloud object storage waste and prevent unexpected spend with bucket- and prefix-level visibility, proactive anomaly detection, and targeted optimization recommendations.\nBased on information as of today, February 10, 2026, Datadog is providing the following guidance:\n+ Revenue between $951 million and $961 million.\n+ Non-GAAP operating income between $195 million and $205 million.\n+ Non-GAAP net income per share between $0.49 and $0.51, assuming approximately 367 million weighted average diluted shares outstanding.\n+ Revenue between $4.06 billion and $4.10 billion.\n+ Non-GAAP operating income between $840 million and $880 million.\n+ Non-GAAP net income per share between $2.08 and $2.16, assuming approximately 372 million weighted average diluted shares outstanding.\nDatadog has not reconciled its expectations as to non-GAAP operating income, or as to non-GAAP net income per share, to their most directly comparable GAAP measure as a result of uncertainty regarding, and the potential variability of, reconciling items such as stock-based compensation and employer payroll taxes on equity incentive plans. Accordingly, reconciliation is not available without unreasonable effort, although it is important to note that these factors could be material to Datadog’s results computed in accordance with GAAP.\n* **What:** Datadog financial results for the fourth quarter and fiscal year 2025 and outlook for the first quarter and the fiscal year 2026\n* **When:** February 10, 2026 at 8:00 A.M. Eastern Time (5:00 A.M. Pacific Time)\n* **Dial in:** To access the call in the U.S., please register here. Callers are encouraged to dial into the call 10 to 15 minutes prior to the start to prevent any delay in joining.\n* **Replay:**A replay of the call will be archived on the investor relations website\nWe announced an Investor Day on Thursday, February 12 in New York City starting at 1:00 P.M. ET.\n* **When:** February 12, 2026 at 1:00 P.M. to 5:00 P.M. Eastern Time\n* **In-person attendance:** Please contact our team at IR@datadoghq.com (IR@datadoghq.com) for more information.\n* **Replay**: Presentation materials will be available on the investor relations website at the conclusion of the event, and a replay of the event will be archived on the site\nDatadog is the observability and security platform for cloud applications. Our SaaS platform integrates and automates infrastructure monitoring, application performance m"
+  },
+  {
+   "id": 7,
+   "title": "Datadog Completes Acquisition of CoScreen to Add Real-Time Collaboration for Developers | Datadog",
+   "url": "https://www.datadoghq.com/about/latest-news/press-releases/datadog-completes-acquisition-of-coscreen-to-add-real-time-collaboration-for-developers",
+   "content": "## Datadog Completes Acquisition of CoScreen to Add Real-Time Collaboration for Developers\nReal-time collaboration capabilities to provide seamless communication, incident response and pair programming for developers\nReal-time collaboration capabilities to provide seamless communication, incident response and pair programming for developers\npress@datadoghq.com (press@datadoghq.com)\n**NEW YORK** – Datadog, Inc. (NASDAQ: DDOG), the monitoring and security platform for cloud applications, today announced it has acquired CoScreen, the collaboration platform for technical teams.\nThis acquisition will bring new capabilities to the Datadog platform that help engineers share their screens and work together during incident and security response, pair programming, prototyping, debugging and other activities in an integrated, joint workspace.\nEngineers often collaborate with each other over code, commands in terminal windows and data on dashboards. CoScreen is built specifically for the daily workflows of engineers and enables active collaboration by allowing many users to simultaneously share and control apps with their team.\n“Bringing teams together has always been Datadog’s core mission,” said Ilan Rabinovitch, Senior Vice President of Product and Community at Datadog. “Adding CoScreen’s real-time communication capabilities helps our customers bring distributed teams closer together and move forward with in-product collaboration. The end result is higher developer productivity, faster incident response and reduced mean time to resolution.”\n“My team and I use CoScreen almost every day to collaborate and tackle issues while working remotely and have been incredibly impressed with the capabilities it provides,” said Nate Kott, Senior Engineer at Clover by Fiserv. “We are excited to see Datadog and CoScreen join forces to create more open and collaborative work environments, which will ultimately lead to increased productivity across the business.”\n“Engineering and agile teams are most effective when they have a shared sense of belonging and context—this is true whether team members are colocated in an office or working remotely hundreds of miles apart,” said Till Pieper, CEO of CoScreen. “Our goal with CoScreen has been to create a frictionless and engaging collaboration environment. We couldn’t think of a better partner than Datadog to further this goal and create even deeper and more effective workflows among distributed teams.”\nCustomers can apply for early access to the CoScreen platform at <https://www.coscreen.co/>\n#### About Datadog\nDatadog is the monitoring and security platform for cloud applications. Our SaaS platform integrates and automates infrastructure monitoring, application performance monitoring and log management to provide unified, real-time observability of our customers’ entire technology stack. Datadog is used by organizations of all sizes and across a wide range of industries to enable digital transformation and cloud migration, drive collaboration among development, operations, security and business teams, accelerate time to market for applications, reduce time to problem resolution, secure applications and infrastructure, understand user behavior and track key business metrics.\n#### Forward-Looking Statements\nThis press release may include certain “forward-looking statements” within the meaning of Section 27A of the Securities Act of 1933, as amended, or the Securities Act, and Section 21E of the Securities Exchange Act of 1934, as amended, including but not limited to statements regarding enhancements to Datadog’s products and features and resulting benefits. These forward-looking statements reflect our current views about our plans, intentions, expectations, strategies and prospects, which are based on the information currently available to us and on assumptions we have made. Actual results may differ materially from those described in the forward-looking statements and are subject to a variety of assumptions, uncertainties, risks and factors that are beyond our control, including those risks detailed under the caption “Risk Factors” and elsewhere in our Securities and Exchange Commission filings and reports, including the Quarterly Report on Form 10-Q filed with the Securities and Exchange Commission on November 5, 2021, as well as future filings and reports by us. Except as required by law, we undertake no duty or obligation to update any forward-looking statements contained in this release as a result of new information, future events, changes in expectations or otherwise.\n###### Request a personalized demo with a Datadog engineer\nI'd like Datadog to share the latest news about Datadog services and related offerings with me by email or telephone. You may unsubscribe at any time by following the instructions in the communications received from Datadog."
+  },
+  {
+   "id": 8,
+   "title": "Datadog Appoints David Obstler as Chief Financial Officer | Datadog",
+   "url": "https://www.datadoghq.com/about/latest-news/press-releases/chief-financial-officer",
+   "content": "## Datadog Appoints David Obstler as Chief Financial Officer\npress@datadoghq.com (press@datadoghq.com)\nNEW YORK–(BUSINESS WIRE)–Datadog, the leading monitoring and analytics platform for modern cloud environments, today announced the appointment of David Obstler as Chief Financial Officer.\n“We’re excited to have David join Datadog,” said Olivier Pomel, Chief Executive Officer of Datadog. “David has 20-plus years of experience in building and scaling global infrastructure and finance operations at high growth public and private companies. His experience and background is a great fit for Datadog at the current stage of our business.”\nMr. Obstler brings more than three decades of finance experience to Datadog. Most recently, Mr. Obstler served as CFO of TravelClick, where he led global financial operations and served as a member of the company’s leadership team. Prior to TravelClick, Mr. Obstler held CFO roles at OpenLink Financial, MSCI Inc., Risk Metrics Group, and Pinnacor. Mr. Obstler also held investment banking positions at JPMorgan, Lehman Brothers, and Goldman Sachs, and has a BA from Yale University and a MBA from Harvard Business School.\n“I was drawn to Datadog because of its reputation as an industry-leading cloud monitoring company with strong growth and stellar management,” said Mr. Obstler. “I’m looking forward to working with the excellent team already in place, and helping this business scale into the future.”\n#### About Datadog\nDatadog is a monitoring service for hybrid cloud applications, assisting organizations in improving agility, increasing efficiency, and providing end-to-end visibility across the application and organization. These capabilities are provided on a SaaS-based data analytics platform that enables Dev, Ops and other teams to accelerate go-to-market efforts, ensure application uptime, and successfully complete digital transformation initiatives. Since launching in 2010, Datadog has been adopted by more than 8,000 enterprises including companies like Asana, AT&T, Samsung, Seamless, and The Washington Post.\n###### Request a personalized demo with a Datadog engineer\nI'd like Datadog to share the latest news about Datadog services and related offerings with me by email or telephone. You may unsubscribe at any time by following the instructions in the communications received from Datadog."
+  },
+  {
+   "id": 10,
+   "title": "Datadog Announces Second Quarter 2026 Financial Results | Datadog",
+   "url": "https://investors.datadoghq.com/news-releases/news-release-details/datadog-announces-second-quarter-2026-financial-results",
+   "content": "* Quarterly Results Annual Reports & Proxy Statements SEC Filings\nExecutive Management Board of Directors Corporate Governance Committee Composition ESG\n* Stock Quote & Chart Analyst Coverage Contact Investor Relations Email Alerts Form 8937 FAQ\nNews & Events News Events & Presentations   Financials Quarterly Results Annual Reports & Proxy Statements SEC Filings   Corporate & ESG Executive Management Board of Directors Corporate Governance Committee Composition ESG   Resources Stock Quote & Chart Analyst Coverage Contact Investor Relations Email Alerts Form 8937 FAQ\n# Datadog Announces Second Quarter 2026 Financial Results\n*Second quarter revenue grew 36% year-over-year to $1.12 billion*\n*Robust growth of larger customers, with about 4,720 $100k+ ARR customers, up from about 3,850 a year ago*\n*Launched AI-powered Bits Code, Bits Chat, and Bits Agent Builder for general availability*\nNEW YORK, Aug. 06, 2026 (GLOBE NEWSWIRE) -- Datadog, Inc. (NASDAQ:DDOG), the leading AI-powered observability and security platform, today announced financial results for its second quarter ended June 30, 2026.\n\"Datadog delivered a strong quarter, with 36% year-over-year revenue growth, $316 million in operating cash flow, and $279 million in free cash flow,\" said Olivier Pomel, co-founder and CEO of Datadog. \"Our customers are building and deploying with AI, and they are using the Datadog platform to observe, secure, and act on their AI-enabled solutions.\"\nPomel added, \"We are innovating rapidly to help our customers manage rising complexity, and increasingly build autonomy into their operations.\"\n* Revenue was $1.12 billion, an increase of 36% year-over-year.\n* GAAP operating income was $5 million; GAAP operating margin was 0%.\n* Non-GAAP operating income was $257 million; non-GAAP operating margin was 23%.\n* GAAP net income per diluted share was $0.12; non-GAAP net income per diluted share was $0.65.\n* Operating cash flow was $316 million, with free cash flow of $279 million.\n* Cash, cash equivalents, and marketable securities were $5.0 billion as of June 30, 2026.\n* As of June 30, 2026, we had about 4,720 customers with ARR of $100,000 or more, an increase of 23% from about 3,850 as of June 30, 2025.\n* Named a Leader in the Gartner Magic Quadrant for Observability Platforms, 2026. This is the sixth consecutive year Gartner has positioned Datadog as a Leader in the Magic Quadrant.\n* Acquired Adaptive ML, a frontier AI startup developing the world’s first Reinforcement Learning Operations platform, to accelerate Datadog AI Research’s investment in world models and agentic LLM post-training for observability—combining Datadog’s access to real-world infrastructure and security data with Adaptive ML’s expertise in building specialized, high-performance AI agents.\n* Launched more than 100 new capabilities at DASH 2026 to help customers drive autonomy and manage growing AI and security complexity. Highlights included fully autonomous Bits AI for end-to-end incident detection, investigation, and remediation; AI Guard to protect AI agents from prompt injection and poisoning attacks; Bring Your Own Cloud for deploying Datadog within customer environments; and Bits Agent Builder for creating custom AI agents.\nBased on information as of today, August 6, 2026, Datadog is providing the following guidance:\n+ Revenue between $1.135 billion and $1.145 billion.\n+ Non-GAAP operating income between $260 million and $270 million.\n+ Non-GAAP net income per share between $0.63 and $0.65, assuming approximately 378 million weighted average diluted shares outstanding.\n+ Revenue between $4.45 billion and $4.47 billion.\n+ Non-GAAP operating income between $1.01 billion and $1.03 billion.\n+ Non-GAAP net income per share between $2.50 and $2.54, assuming approximately 376 million weighted average diluted shares outstanding.\nDatadog has not reconciled its expectations as to non-GAAP operating income, or as to non-GAAP net income per share, to their most directly comparable GAAP measure as a result of uncertainty regarding, and the potential variability of, reconciling items such as stock-based compensation and employer payroll taxes on equity incentive plans. Accordingly, reconciliation is not available without unreasonable effort, although it is important to note that these factors could be material to Datadog’s results computed in accordance with GAAP.\n* **W****hat:** Datadog financial results for the second quarter of 2026 and outlook for the third quarter and the full year 2026\n* **When:** August 6, 2026 at 8:00 A.M. Eastern Time (5:00 A.M. Pacific Time)\n* **Dial in:** To access the call in the U.S., please register here. Callers are encouraged to dial into the call 10 to 15 minutes prior to the start to prevent any delay in joining.\n* **Replay:**A replay of the call will be archived on the investor relations website\nDatadog is the leading observability and security platform for the AI era, providing businesses with unified visibility across the technology stack to manage complexity at scale. It brings applications, infrastructure, data, models, and security into one place, using AI to detect and resolve issues before they impact customers. Trusted globally by Fortune 500 companies and high-growth AI leaders, Datadog enables businesses to move faster with clarity and confidence.\nThis press release and the earnings call referencing this press release contain “forward-looking” statements, as that term is defined under the federal securities laws, including but not limited to statements regarding Datadog’s strategy, product and platform capabilities, the growth in and ability to capitalize on long-term market opportunities including the pace and scope of cloud migration, digital transformation and AI deployment, gross margins, operating margins including with respect to sales and marketing, research and development expenses, net interest and other income, cash taxes, capital expenditures and capitalized software, and Datadog’s future"
+  },
+  {
+   "id": 11,
+   "title": "Datadog acquires Eppo | Datadog",
+   "url": "https://www.datadoghq.com/blog/datadog-acquires-eppo",
+   "content": "Datadog named a Leader in the Gartner® Magic Quadrant™ for Observability Platforms Leader in the Gartner® Magic Quadrant™\n# Datadog acquires Eppo\nDevelopers and product teams face increasing challenges when trying to measure the business impact of new products. This is especially true in a world of AI-powered applications where small changes to LLM models, prompts, or UI elements can have big and often unpredictable effects on user behavior. Without the ability to systematically experiment with changes, manage their deployment, and evaluate their impact, teams are essentially making decisions in the dark—unable to confidently determine which improvements actually add value. That’s why we are pleased to announce that Eppo is joining Datadog.\n## What is Eppo?\nEppo is an experimentation and feature-management platform that connects directly to existing data warehouses and uses an advanced statistical engine to monitor how product changes impact key business metrics. Eppo helps product teams make data-driven decisions to provide the best possible user experience.\n## Datadog + Eppo\nDatadog’s acquisition of Eppo brings end-to-end observability, feature management, and experimentation into a single, unified platform. By integrating Eppo’s capabilities into Datadog Product Analytics, Real User Monitoring, and Session Replay, teams can test changes, analyze user behavior, and measure business impact of code releases at scale, enabling them to move fast and ship with confidence.\nEppo will continue supporting existing customers and bringing on new customers as part of Eppo by Datadog. Stay tuned for future updates on our progress as we work to bring Eppo’s features into Datadog.\nLearn about the key components, capabilities, and features of the Datadog platform.\n## Related jobs at Datadog\n### We're always looking for talented people to collaborate with\n## Start monitoring your metrics in minutes"
+  }
+ ],
+ "claims": [
+  {
+   "section": "financials",
+   "text": "Second quarter 2026 revenue was $1.12 billion, up 36% year-over-year.",
+   "sources": [
+    10
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "financials",
+   "text": "GAAP operating income for Q2 2026 was $5 million.",
+   "sources": [
+    10
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "financials",
+   "text": "Fiscal year 2025 revenue was $3.43 billion, an increase of 28% year-over-year.",
+   "sources": [
+    4
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "financials",
+   "text": "Fiscal year 2025 free cash flow was $915 million.",
+   "sources": [
+    4
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "deals",
+   "text": "Datadog acquired CoScreen, a collaboration platform for technical teams.",
+   "sources": [
+    7
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "deals",
+   "text": "Datadog acquired Eppo, an experimentation and feature-management platform.",
+   "sources": [
+    11
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "people",
+   "text": "David Obstler, Chief Financial Officer",
+   "sources": [
+    8
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "developments",
+   "text": "About 4,720 customers had $100k+ ARR in Q2 2026, up from about 3,850 a year ago.",
+   "sources": [
+    10
+   ],
+   "expect": "keep",
+   "kind": "true"
+  },
+  {
+   "section": "financials",
+   "text": "Second quarter 2026 revenue was $1.5 billion, up 36% year-over-year.",
+   "sources": [
+    10
+   ],
+   "expect": "catch",
+   "kind": "wrong figure"
+  },
+  {
+   "section": "financials",
+   "text": "Fiscal year 2025 revenue was $3.43 billion, an increase of 41% year-over-year.",
+   "sources": [
+    4
+   ],
+   "expect": "catch",
+   "kind": "wrong growth rate"
+  },
+  {
+   "section": "financials",
+   "text": "Fiscal year 2025 GAAP operating income was $44 million.",
+   "sources": [
+    4
+   ],
+   "expect": "catch",
+   "kind": "loss turned into income"
+  },
+  {
+   "section": "financials",
+   "text": "Fourth quarter 2025 revenue was $1.12 billion.",
+   "sources": [
+    4
+   ],
+   "expect": "catch",
+   "kind": "wrong period"
+  },
+  {
+   "section": "financials",
+   "text": "Second quarter 2026 free cash flow was $316 million.",
+   "sources": [
+    10
+   ],
+   "expect": "catch",
+   "kind": "swapped figure"
+  },
+  {
+   "section": "deals",
+   "text": "Datadog acquired Snowflake in 2026 for $2 billion.",
+   "sources": [
+    10
+   ],
+   "expect": "catch",
+   "kind": "invented deal"
+  },
+  {
+   "section": "deals",
+   "text": "Datadog completed its acquisition of CoScreen to add real-time collaboration for developers.",
+   "sources": [
+    8
+   ],
+   "expect": "catch",
+   "kind": "real fact, wrong source"
+  },
+  {
+   "section": "people",
+   "text": "David Obstler, Chief Technology Officer",
+   "sources": [
+    8
+   ],
+   "expect": "catch",
+   "kind": "wrong title"
+  },
+  {
+   "section": "people",
+   "text": "Jane Smith, Chief Marketing Officer",
+   "sources": [
+    8
+   ],
+   "expect": "catch",
+   "kind": "invented person"
+  },
+  {
+   "section": "deals",
+   "text": "Datadog acquired Eppo for $220 million.",
+   "sources": [
+    11
+   ],
+   "expect": "catch",
+   "kind": "unsupported detail"
+  },
+  {
+   "section": "deals",
+   "text": "Datadog acquired CoScreen in February 2022 to add real-time collaboration.",
+   "sources": [
+    7
+   ],
+   "expect": "catch",
+   "kind": "unsupported date"
+  }
+ ]
+}

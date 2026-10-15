@@ -175,6 +175,12 @@ The free tier allows 15 Gemini calls a minute; one brief used up to 14 in a minu
 
 Sources get internal ids as they are collected, and only some are cited, so showing those ids made citations look random (Datadog: [2] [3] [1] [5] [10]…, and a Sources list with gaps). Briefs and discovery output now renumber for display with a `Citer`: the first source the reader meets is [1], the next new one [2], and the Sources list follows that order with no gaps. Discovery cards on the web page renumber whenever the sort changes. The run log records which display number is which source, and hover quotes are looked up by source URL, not number.
 
+## Fact-checker
+
+Step **[9] fact_check** runs after the code checks: for every cited claim in TL;DR, Financial transparency, Recent developments, Past business deals, and People to know, code picks the best-matching passages (each with its neighboring sentences) from the sources it cites, and one Gemini call judges each claim from those passages only: supported (kept), partly (kept, labeled "⚠ Not fully confirmed by its source"), not supported or contradicted (removed, with the reason under Reliability notes). If the call fails, the brief is kept and the problem noted. Cost: one Gemini call, no Tavily credits.
+
+**Measured** (`evals/fact_check.py`, real Datadog sources, 8 true claims and 11 planted hallucinations: wrong figure, wrong growth rate, loss turned into income, wrong period, swapped figure, invented deal, real fact with the wrong source, wrong title, invented person, unsupported price, unsupported date): 3 rounds caught 33/33 planted errors (31 removed, 2 flagged) and kept 24/24 true claims, with no false alarms. On a real Datadog brief it confirmed 17 of 18 claims and flagged one ("co-founder", where the source only says "prior to founding Datadog").
+
 ## Phases
 
 | Phase | Scope | Estimate |

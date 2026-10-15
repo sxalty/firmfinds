@@ -1,0 +1,70 @@
+"""The fact-checker: is each claim actually said by the source it cites?
+
+The code checks (checks.py) already stop invented numbers and claims without a
+source. This catches the subtler hallucination: a real source cited for something it
+doesn't say. For each claim, code picks the best-matching passages from its cited
+sources; one model call judges every claim from those passages only.
+
+    supported      keep
+    partly         keep, labeled "⚠ Not fully confirmed by its source"
+    not_supported  remove, and say why under Reliability notes
+    contradicted   remove, and say what the source says instead
+"""
+
+from company_brief.evidence import passages
+from company_brief.models import Brief, Bullet, ClaimCheck, Source
+
+# Factual sections whose claims are checked. Growth potential is labeled analysis, and
+# its claims rest on the facts checked here.
+CHECKED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
+REMOVE = ("not_supported", "contradicted")
+
+
+def claims_to_check(brief: Brief) -> list[tuple[str, Bullet]]:
+    """(section, bullet) for every cited claim, in brief order; ids are list positions."""
+    return [
+        (section, bullet)
+        for section in CHECKED_SECTIONS
+        for bullet in getattr(brief, section)
+        if bullet.source_ids and bullet.tag != "unavailable"
+    ]
+
+
+def evidence_text(claims: list[tuple[str, Bullet]], sources: dict[int, Source]) -> str:
+    """Each claim with the passages from its cited sources, for the checker to read."""
+    blocks = []
+    for claim_id, (_, bullet) in enumerate(claims):
+        lines = [f"Claim {claim_id}: {bullet.text}"]
+        for source_id in bullet.source_ids:
+            source = sources.get(source_id)
+            if not source:
+                continue
+            found = passages(bullet.text, source.content) or [source.content[:300]]
+            lines.append(f"  From source ({source.title}):")
+            lines += [f"    - {passage}" for passage in found]
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
+def apply_checks(
+    brief: Brief, claims: list[tuple[str, Bullet]], checks: list[ClaimCheck]
+) -> tuple[Brief, list[str]]:
+    """Remove unsupported and contradicted claims, label partly supported ones, and
+    return the cleaned brief with a note for each removal."""
+    verdicts = {check.claim_id: check for check in checks}
+    to_remove: set[int] = set()
+    removed: list[str] = []
+    for claim_id, (section, bullet) in enumerate(claims):
+        check = verdicts.get(claim_id)
+        if check is None:
+            continue
+        if check.verdict in REMOVE:
+            to_remove.add(id(bullet))
+            removed.append(f"{section}: “{bullet.text}”: {check.reason}")
+        elif check.verdict == "partly":
+            bullet.tag = "unconfirmed"
+    cleaned = brief.model_copy()
+    for section in CHECKED_SECTIONS:
+        kept = [b for b in getattr(brief, section) if id(b) not in to_remove]
+        setattr(cleaned, section, kept)
+    return cleaned, removed

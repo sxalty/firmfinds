@@ -1,0 +1,112 @@
+from company_brief.evidence import passages
+from company_brief.fact_check import apply_checks, claims_to_check, evidence_text
+from company_brief.models import Brief, Bullet, ClaimCheck, Source
+from company_brief.research import run_research
+from tests.fakes import FakeLLM, fake_services
+
+RESULTS = Source(
+    id=4,
+    url="https://ir.acme.example/q2",
+    title="Acme Q2 results",
+    groups=["financials"],
+    content="Acme reported results today. Second quarter revenue grew 36% to $1.12 billion. "
+    "Free cash flow was $279 million. We thank our customers for their trust.",
+)
+
+
+def brief_with(**sections) -> Brief:
+    empty = {
+        name: []
+        for name in ("tldr", "financials", "developments", "deals", "growth", "people", "questions")
+    }
+    return Brief(**(empty | sections))
+
+
+def test_evidence_shows_each_claim_with_the_matching_part_of_its_source():
+    claims = claims_to_check(
+        brief_with(financials=[Bullet(text="Q2 revenue was $1.12 billion.", source_ids=[4])])
+    )
+
+    text = evidence_text(claims, {4: RESULTS})
+
+    assert text.startswith(
+        "Claim 0: Q2 revenue was $1.12 billion.\n  From source (Acme Q2 results):"
+    )
+    assert "Second quarter revenue grew 36% to $1.12 billion." in text
+
+
+def test_passages_include_the_neighboring_sentence():
+    found = passages("free cash flow", RESULTS.content, count=1)
+
+    assert found == [
+        "Second quarter revenue grew 36% to $1.12 billion. Free cash flow was $279 million. "
+        "We thank our customers for their trust."
+    ]
+
+
+def test_verdicts_remove_unsupported_and_contradicted_claims_and_label_partial_ones():
+    true = Bullet(text="Revenue was $1.12 billion.", source_ids=[4], tag="reported")
+    wrong = Bullet(text="Revenue was $1.5 billion.", source_ids=[4], tag="reported")
+    partial = Bullet(text="Revenue grew 36% in June 2026.", source_ids=[4])
+    invented = Bullet(text="Acme acquired Initech.", source_ids=[4])
+    no_data = Bullet(text="Funding: not found in the sources checked", tag="unavailable")
+    brief = brief_with(financials=[true, wrong, partial, no_data], deals=[invented])
+    claims = claims_to_check(brief)
+    checks = [
+        ClaimCheck(claim_id=0, verdict="supported", reason="States $1.12 billion."),
+        ClaimCheck(claim_id=1, verdict="contradicted", reason="Source says $1.12 billion."),
+        ClaimCheck(claim_id=2, verdict="partly", reason="No date in the source."),
+        ClaimCheck(claim_id=3, verdict="not_supported", reason="No acquisition mentioned."),
+    ]
+
+    cleaned, removed = apply_checks(brief, claims, checks)
+
+    assert [b.text for b in cleaned.financials] == [true.text, partial.text, no_data.text]
+    assert cleaned.financials[1].tag == "unconfirmed"
+    assert cleaned.deals == []
+    assert removed == [
+        "financials: “Revenue was $1.5 billion.”: Source says $1.12 billion.",
+        "deals: “Acme acquired Initech.”: No acquisition mentioned.",
+    ]
+
+
+def test_a_contradicted_claim_is_removed_from_the_finished_brief_and_explained(tmp_path):
+    llm = FakeLLM(verdicts={"Launched Acme AI": "contradicted", "monitoring software": "partly"})
+    services, _ = fake_services(tmp_path, llm=llm)
+
+    markdown = run_research("Acme", "acme.example", services)["markdown"]
+
+    assert "Launched Acme AI" not in markdown.split("## Reliability notes")[0]
+    assert (
+        "Removed by fact check: developments: “Launched Acme AI (2026-06-10).”: fake reason"
+        in markdown
+    )
+    assert "**⚠ Not fully confirmed by its source:** Acme sells monitoring software." in markdown
+
+
+def test_if_the_fact_check_fails_the_brief_is_kept_and_the_problem_noted(tmp_path):
+    class NoChecker(FakeLLM):
+        def structured(self, schema, system, user, step):
+            if schema.__name__ == "ClaimChecks":
+                raise TimeoutError("Gemini timed out")
+            return super().structured(schema, system, user, step)
+
+    services, _ = fake_services(tmp_path, llm=NoChecker())
+
+    markdown = run_research("Acme", "acme.example", services)["markdown"]
+
+    assert "Acme sells monitoring software. [1]" in markdown
+    assert "Step problem: The fact check couldn't run: Gemini timed out" in markdown
+
+
+def test_the_hallucination_evaluation_set_is_valid():
+    # evals/fact_check.py measures the real checker on these; keep the set sound.
+    from evals.fact_check import load_cases
+
+    brief, cases, sources = load_cases()
+
+    assert len(claims_to_check(brief)) == len(cases) == 19
+    assert sum(c["expect"] == "catch" for c in cases) == 11
+    assert all(set(c["sources"]) <= set(sources) for c in cases)
+    # The "unsupported detail" cases really are absent from their sources.
+    assert "220" not in sources[11].content and "February" not in sources[7].content

@@ -1,0 +1,87 @@
+"""Measure the fact-checker on real sources with planted hallucinations.
+
+    uv run python -m evals.fact_check [rounds]
+
+Uses the real Gemini model (free tier; about one call per round, no Tavily). A planted
+error counts as caught if it is removed (not supported / contradicted) or flagged
+(partly). A true claim should come back "supported"; removing one is a false alarm.
+"""
+
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+from company_brief.fact_check import claims_to_check, evidence_text
+from company_brief.models import Brief, Bullet, ClaimChecks, Source
+from company_brief.prompts import FACT_CHECK_SYSTEM
+from company_brief.services import RunLog, StepRecord, real_services
+
+CASES = Path(__file__).with_name("fact_check_cases.json")
+REMOVED = ("not_supported", "contradicted")
+
+
+def load_cases() -> tuple[Brief, list[dict], dict[int, Source]]:
+    data = json.loads(CASES.read_text())
+    sources = {s["id"]: Source(groups=["overview"], **s) for s in data["sources"]}
+    sections = {
+        name: [] for name in ("tldr", "financials", "developments", "deals", "growth", "people")
+    }
+    for claim in data["claims"]:
+        sections[claim["section"]].append(Bullet(text=claim["text"], source_ids=claim["sources"]))
+    return Brief(**sections, questions=[]), data["claims"], sources
+
+
+def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
+    """One real fact-check; returns claim text -> verdict."""
+    services = real_services("fact-check eval", log=RunLog("eval", echo=lambda _: None))
+    claims = claims_to_check(brief)
+    step = StepRecord(name="eval", started_at="", input="")
+    answer = services.llm.structured(
+        ClaimChecks, FACT_CHECK_SYSTEM, evidence_text(claims, sources), step
+    )
+    by_id = {check.claim_id: check.verdict for check in answer.checks}
+    return {bullet.text: by_id.get(i, "missing") for i, (_, bullet) in enumerate(claims)}
+
+
+def outcome(case: dict, verdict: str) -> str:
+    if case["expect"] == "keep":
+        if verdict == "supported":
+            return "ok"
+        return "FALSE ALARM (removed)" if verdict in REMOVED else "soft alarm (flagged)"
+    if verdict in REMOVED:
+        return "caught (removed)"
+    return "caught (flagged)" if verdict == "partly" else "MISSED"
+
+
+def main() -> int:
+    rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+    brief, cases, sources = load_cases()
+    results = [run_round(brief, sources) for _ in range(rounds)]
+    tally = Counter()
+    print(f"{'kind':26} {'claim':58} verdicts")
+    for case in cases:
+        verdicts = [r[case["text"]] for r in results]
+        outcomes = [outcome(case, v) for v in verdicts]
+        tally.update(outcomes)
+        print(f"{case['kind']:26} {case['text'][:56]:58} {', '.join(verdicts)}")
+        if any(o.startswith(("MISSED", "FALSE")) for o in outcomes):
+            print(f"{'':26} ^ {', '.join(outcomes)}")
+    planted = sum(c["expect"] == "catch" for c in cases) * rounds
+    true = sum(c["expect"] == "keep" for c in cases) * rounds
+    caught = tally["caught (removed)"] + tally["caught (flagged)"]
+    print(
+        f"\nPlanted errors caught: {caught}/{planted} "
+        f"({tally['caught (removed)']} removed, {tally['caught (flagged)']} flagged), "
+        f"missed {tally['MISSED']}"
+    )
+    print(
+        f"True claims kept as supported: {tally['ok']}/{true} "
+        f"(flagged {tally['soft alarm (flagged)']}, "
+        f"wrongly removed {tally['FALSE ALARM (removed)']})"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
