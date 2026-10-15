@@ -220,6 +220,8 @@ class ResearchState(TypedDict, total=False):
     contacts: list[PersonContact]
     channels: list[CompanyChannel]
     markdown: str
+    # Internal source id -> the number the brief shows for it ([1], [2]… in reading order).
+    display_numbers: dict[int, int]
     review: ExpertReview | None
 
 

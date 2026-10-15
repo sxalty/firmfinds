@@ -56,6 +56,20 @@ MIN_REVIEWER_CHECKS = 2
 # pages only go to the People analyst; the rest go to every analyst.
 PROFILE_PATHS = ("", "about", "company", "partners", "contact")
 PEOPLE_ONLY_PATHS = ("/partners", "/contact")
+# A page found for one group also goes to another group's analyst when its text mentions
+# that group's topics: Datadog's market cap was on a page found by the overview search,
+# so the financials analyst never saw it.
+GROUP_KEYWORDS: dict[ResearchGroup, re.Pattern] = {
+    "financials": re.compile(
+        r"market cap|valuation|annual revenue|net income|funding round|series [a-f]\b",
+        re.IGNORECASE,
+    ),
+    "news_deals": re.compile(r"\bacquir|acquisition|partnership with", re.IGNORECASE),
+    "people": re.compile(
+        r"\b(CEO|CFO|CTO|COO|CRO|CMO)\b|chief \w+ officer|vice president|head of",
+        re.IGNORECASE,
+    ),
+}
 
 
 # ----- Input validation -----
@@ -233,8 +247,20 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
         for source in sources:
             if text := readable_text(texts.get(source.url, ""), MAX_SOURCE_CHARS):
                 source.content = text
-        step.output = f"{sum(1 for url in to_fetch if texts.get(url))}/{len(to_fetch)} pages read"
+            if source.url not in state.get("profile_pages", {}):
+                # The company's own pages are already routed by path in step 4.
+                source.groups = groups_for(source)
+        step.output = (
+            f"{sum(1 for url in to_fetch if texts.get(url))}/{len(to_fetch)} pages read; "
+            + "; ".join(f"[{s.id}] {s.groups}" for s in sources)
+        )
     return {"sources": sources}
+
+
+def groups_for(source: Source) -> list[ResearchGroup]:
+    """The source's own groups, plus every group whose topics its text mentions."""
+    mentioned = {group for group, words in GROUP_KEYWORDS.items() if words.search(source.content)}
+    return [group for group in RESEARCH_GROUPS if group in source.groups or group in mentioned]
 
 
 def send_analysts(state: ResearchState) -> list[Send]:
@@ -327,7 +353,8 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
             f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"
             f"{format_sources(task['sources'])}"
         )
-        tools = web_tools(services, pool="analysts", group=group, touched=touched)
+        pools = ("people", "analysts") if group == "people" else ("analysts",)
+        tools = web_tools(services, pools, group=group, touched=touched)
         try:
             findings = run_expert(
                 services, step, system, user, tools, AnalystFindings, MAX_ANALYST_TOOL_CALLS
@@ -463,7 +490,21 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # The brief shows display numbers; this records which source each one is.
         numbers = {number: source_id for source_id, number in cite.numbers.items()}
         step.output = f"{len(markdown)} characters; display number -> source id: {numbers}"
-    return {"markdown": markdown}
+    return {"markdown": markdown, "display_numbers": cite.numbers}
+
+
+def numbered_as_shown(sources: list[Source], display_numbers: dict[int, int]) -> list[Source]:
+    """Copies of the sources renumbered as the brief shows them; sources the brief doesn't
+    cite are numbered after those it does. The reviewer reads the rendered brief, so it
+    must see the same numbers (with internal ids, its "[10]" was a different page)."""
+    next_number = max(display_numbers.values(), default=0) + 1
+    shown = []
+    for source in sources:
+        number = display_numbers.get(source.id)
+        if number is None:
+            number, next_number = next_number, next_number + 1
+        shown.append(source.model_copy(update={"id": number}))
+    return sorted(shown, key=lambda source: source.id)
 
 
 def source_index(sources: list[Source]) -> str:
@@ -521,7 +562,7 @@ def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
     and may run one web search from the reviewer's credit pool.
     """
     services = runtime.context
-    sources = all_sources(state)
+    sources = numbered_as_shown(all_sources(state), state.get("display_numbers", {}))
     with services.log.step("11 expert_review", f"{len(state['markdown'])} characters") as step:
         if brief_problem(state):
             step.output = "skipped: no brief to review"
@@ -533,7 +574,7 @@ def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
             today=date.today().isoformat(), max_tool_calls=MAX_REVIEWER_TOOL_CALLS
         )
         user = f"Brief:\n\n{state['markdown']}\n\nSources:\n{source_index(sources)}"
-        search_only = web_tools(services, pool="reviewer", group="overview", touched=[])[:1]
+        search_only = web_tools(services, ("reviewer",), group="overview", touched=[])[:1]
         try:
             review = run_expert(
                 services,

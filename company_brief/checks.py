@@ -3,9 +3,13 @@
 - Every bullet in a factual section must cite a source that exists.
 - Every number in a financial bullet must appear in a sourced fact,
   so the writer cannot invent or round figures.
+- Every development and deal has a year; one without is left out (dates make them
+  informative; undated ones read as generated).
 - Growth bullets are always labeled as analysis.
 - "Reported" and "Estimate" labels appear only on financial bullets.
-- Each person appears once in People to know: lines naming the same person are merged.
+- Each person appears once in People to know, with every title, and only if a source
+  gives one: a line with no title or a vague one ("leadership") is left out, because a
+  name alone doesn't help (no blank lines; show it or remove it).
 - No email address or phone number appears in the writer's text; contact details
   come only from check_contacts, which keeps a URL or email only if a cited
   source shows it exactly.
@@ -25,6 +29,8 @@ from company_brief.models import (
 from company_brief.urls import is_official, same_page
 
 NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
+YEAR = re.compile(r"\b(?:19|20)\d\d\b")
+DATED_SECTIONS = ("developments", "deals")
 # "Reported" and "Estimate" describe figures, so they only belong in Financial transparency.
 FINANCIAL_ONLY_TAGS = ("reported", "estimate")
 EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -63,6 +69,8 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
                 kept.append(bullet)
             elif not bullet.source_ids:
                 removed.append(f"{section}: no valid source for “{bullet.text}”")
+            elif section in DATED_SECTIONS and not YEAR.search(bullet.text):
+                continue  # undated: left out quietly, like people without a title
             elif section == "financials" and (
                 unsupported := numbers_in(bullet.text) - fact_numbers
             ):
@@ -83,14 +91,30 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
 
 
 NO_TITLE = "title not found in sources"
+# Not titles: a leadership page that lists someone without a title produced "Adam
+# Blitzer, leadership".
+VAGUE_TITLES = {
+    "leader",
+    "leadership",
+    "leadership role",
+    "leadership team",
+    "member of the leadership team",
+    "executive",
+    "executive team",
+    "management",
+    "management team",
+    "team member",
+}
 
 
 def merge_people(people: list[Bullet]) -> list[Bullet]:
-    """One line per person: 'Name, Title' lines with the same name become one line with
-    every title (dropping 'title not found' when a real title exists) and every source."""
+    """One line per person with a title: 'Name, Title' lines with the same name become one
+    line with every title and every source; people with no title are left out."""
     merged: dict[str, tuple[str, list[str], set[int]]] = {}
     for bullet in people:
         name, _, title = (part.strip() for part in bullet.text.partition(","))
+        if title.lower().rstrip(".") in VAGUE_TITLES:
+            title = NO_TITLE
         _, titles, ids = merged.setdefault(name.lower(), (name, [], set()))
         if title and title.lower() not in (t.lower() for t in titles):
             titles.append(title)
@@ -98,8 +122,8 @@ def merge_people(people: list[Bullet]) -> list[Bullet]:
     result = []
     for name, titles, ids in merged.values():
         real = [t for t in titles if t.lower() != NO_TITLE]
-        text = f"{name}, {'; '.join(real or titles)}" if titles else name
-        result.append(Bullet(text=text, source_ids=sorted(ids)))
+        if real:
+            result.append(Bullet(text=f"{name}, {'; '.join(real)}", source_ids=sorted(ids)))
     return result
 
 

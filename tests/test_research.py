@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from company_brief.models import Brief, Gap
+from company_brief.models import Brief, Gap, Source
 from company_brief.render import render_review
 from company_brief.research import (
     NO_SOURCES,
@@ -11,6 +11,7 @@ from company_brief.research import (
     InvalidInput,
     brief_problem,
     clean_website,
+    groups_for,
     is_official,
     run_research,
     settle_verdict,
@@ -211,7 +212,8 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
     new_source = next(s for s in state["extra_sources"] if s.id == cto.source_ids[0])
     shown = re.search(r"^- Sam Roe, CTO \[(\d+)\]", state["markdown"], re.MULTILINE).group(1)
     assert f"[{shown}] {new_source.title} — {new_source.url}" in state["markdown"]
-    assert services.budget.pool_credits["analysts"] == 2  # one search from a pool of 3
+    # The People analyst's search came from its own credit, leaving the shared pool whole.
+    assert services.budget.pool_credits == {"people": 0, "analysts": 2, "reviewer": 1}
     people_step = next(
         s for s in json.loads(log_path.read_text())["steps"] if s["name"] == "6 analyst (people)"
     )
@@ -356,3 +358,31 @@ def test_a_normal_run_has_no_problem(tmp_path):
     services, _ = fake_services(tmp_path)
 
     assert brief_problem(run_research("Acme", "acme.example", services)) is None
+
+
+def test_reviewer_sees_the_same_source_numbers_as_the_brief(tmp_path):
+    # Regression: the brief renumbers sources in reading order, but the reviewer was given
+    # internal ids, so its "[10]" was a different page and it reported a false error.
+    services, _ = fake_services(tmp_path)
+
+    state = run_research("Acme", "acme.example", services)
+
+    shown = re.search(r"^- Sam Roe, CTO \[(\d+)\]", state["markdown"], re.MULTILINE).group(1)
+    listed = re.search(rf"^\[{shown}\] (.+?) — ", state["markdown"], re.MULTILINE).group(1)
+    assert f"[{shown}] {listed} (" in services.llm.reviewer_prompt
+
+
+def test_a_page_goes_to_every_analyst_whose_topics_it_mentions():
+    # Regression (Datadog brief): the market cap was on a page found by the overview
+    # search, so the financials analyst never saw it.
+    profile = Source(
+        id=10,
+        url="https://umbrex.example/datadog",
+        title="Datadog profile",
+        groups=["overview"],
+        content="| Market Cap | $78.61B |\nOlivier Pomel is the CEO.",
+    )
+    plain = profile.model_copy(update={"content": "Datadog makes monitoring software."})
+
+    assert groups_for(profile) == ["overview", "financials", "people"]
+    assert groups_for(plain) == ["overview"]

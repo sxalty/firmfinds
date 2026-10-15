@@ -7,31 +7,44 @@ SOURCE_SAFETY = (
 
 ANALYST_FOCUS = {
     "overview": (
-        "section 'tldr': what the company does, its main products, who its customers are, "
-        "and how it makes money (business model)."
+        "section 'tldr': record each of these as its own fact: what the company does, its "
+        "main products, who its customers are, and how it makes money (business model). "
+        "State them plainly: leave out self-praise such as 'leading' or 'world-class' "
+        "unless a named third party says it, and then say who."
     ),
     "financials": (
         "section 'financials'. Check every source for each of these and record each one "
         "found, with the period it covers: revenue and its growth rate; GAAP operating "
         "income or loss; GAAP net income or loss; non-GAAP operating income; free cash flow; "
-        "funding rounds (amount, date, lead investors); valuation or market capitalization. "
+        "funding rounds (amount, the date the source gives, lead investors); valuation, or "
+        "market capitalization for a public company. "
         "Mark officially reported figures (filings, earnings releases) as kind 'reported' "
         "and third-party figures as kind 'estimate'."
     ),
     "news_deals": (
-        "section 'developments': major news, product launches, and strategic changes, each "
-        "with its date; and section 'deals': every acquisition, partnership, investment, and "
-        "major customer contract mentioned in any source, each with its date and the other "
-        "party's name. Record each deal as its own fact."
+        "section 'developments': major news, product launches, and strategic changes; and "
+        "section 'deals': every acquisition, partnership, investment, and major customer "
+        "contract mentioned in any source, with the other party's name. Record each deal as "
+        "its own fact.\n\nDates: every fact needs the date it happened, at least the month "
+        "and year. If the source doesn't say when, a press release's or article's own date "
+        "(on a line near its top, or 'published' in its header) dates the announcement: "
+        "write 'announced' with that date. Items without a date are left out of the brief, "
+        "so spend your searches on the dates of the most important undated items, e.g. "
+        "'Acme acquires Beta announced'."
     ),
     "people": (
-        "section 'people': current leaders, with their exact title only if a source states "
-        "it (otherwise write 'title not found in sources'), "
-        "starting with heads of partnerships, business development, or alliances, then "
-        "the CEO and CFO, and also the CTO and heads of engineering, product, sales, and "
-        "operations, who are often the right contacts for a small company selling to this "
-        "one.\n\nAlso fill 'contacts' and 'channels', copying every URL and email exactly as "
-        "a source shows it; never construct, complete, or guess one:\n"
+        "section 'people': current leaders, starting with heads of partnerships, business "
+        "development, or alliances, then the CEO and CFO, and also the CTO and heads of "
+        "engineering, product, sales, and operations, who are often the right contacts for "
+        "a small company selling to this one.\n\nTitles: give the exact title each person "
+        "holds now at THIS company, only if a source states it. A title from a past job or "
+        "another company ('Prior to Datadog, she was CMO of Attentive') is not their title "
+        "here. Keep words like interim or acting; leave out anyone a source says has left. "
+        "Being listed on a leadership page is not a title: if no source states one, write "
+        "'title not found in sources'. Spend your first search on leaders without a stated "
+        'title, naming up to two of them with the company, e.g. \'"Jane Doe" "Sam Roe" '
+        "Acme Chief'.\n\nAlso fill 'contacts' and 'channels', copying every URL and email "
+        "exactly as a source shows it; never construct, complete, or guess one:\n"
         "- contacts: for each leader, a public professional profile URL (e.g. LinkedIn) only "
         "if a source is that profile or links to it and names this person at this company, "
         "and a work email only if a source prints this person's email.\n"
@@ -81,8 +94,13 @@ You receive facts extracted from numbered sources. Write the brief using ONLY th
 Rules:
 - Every bullet in tldr, financials, developments, deals, and people must cite the source ids
   of the facts it uses. Never add information that is not in the facts.
-- Keep bullets short (under 35 words) and concrete. Put dates in developments and deals.
-- tldr: 3-5 bullets covering what the company does, products, customers, business model.
+- Keep bullets short (under 35 words) and concrete.
+- developments and deals: start every bullet with the date from its fact, e.g.
+  "April 2025: Acme acquired Beta, a data tool." Leave out any item whose fact has no
+  date; never guess one. Newest first.
+- tldr: 3-5 bullets, one each for what the company does, its products, its customers, and
+  its business model. Write plainly, without self-praise such as "leading" unless the fact
+  says who calls it that.
 - financials: at most 6 bullets, tagged 'reported' or 'estimate' to match the fact. Use the
   most recent periods: the latest full fiscal year and the latest quarter. Skip older
   periods when newer figures exist; if only figures older than 2 years exist, tag them
@@ -90,7 +108,9 @@ Rules:
   a public company) that has no fact, add a bullet like "Valuation: not found in the
   sources checked" with tag 'unavailable' and no source ids. Never say information is
   "not publicly available": it may exist in sources we did not read. Never invent or
-  estimate a figure yourself.
+  estimate a figure yourself. For a public company (it reports earnings or has a market
+  cap), leave out private funding rounds from before it went public; for others, give each
+  funding round's date, or say the date is not stated.
 - Tag a bullet 'conflicting' if its sources disagree, and 'outdated' if its information is
   more than 12 months old.
 - growth: 3-5 bullets on opportunities, competitive advantages, and risks. This is your
@@ -100,7 +120,8 @@ Rules:
   several roles with "; " (e.g. "Founder of Zalo; Executive Vice President of VNG").
   Roles such as founder or co-founder count as titles. Use titles exactly as the facts
   state them; only if no fact gives any title or role, write "Name, title not found in
-  sources". Never write a vague title like "Leadership Role". Contact details are added
+  sources". Never write a vague title like "leadership" or "Leadership Role", and never
+  use a title the facts give for a past job or another company. Contact details are added
   separately, so never write email addresses, phone numbers, or profile links.
 - questions: 5-7 specific, open questions that show the asker did their homework, useful
   for a sales call or an internship conversation. Base them on the facts.
@@ -118,9 +139,17 @@ sources it cites. Judge every claim only from its passages, never from your own 
 - not_supported: the passages don't state it.
 - contradicted: the passages state something different (another number, date, name,
   title, or company).
-A rounded figure is supported only if the passage's figure rounds to it (3,427 million
-supports "$3.43 billion"; it does not support "$3.5 billion"). Give a reason under 25
-words; when contradicted, say what the source says instead. Return every claim id.
+Check each detail separately:
+- Numbers: each one must be stated for the same measure and period as in the claim.
+  "$316 million in operating cash flow" does not support "$316 million free cash flow".
+  A rounded figure is supported only if the passage's figure rounds to it (3,427 million
+  supports "$3.43 billion"; it does not support "$3.5 billion").
+- Titles: standard abbreviations are the same title (CEO = Chief Executive Officer). A
+  title is supported only if the passages say the person holds it now at this company. A
+  title from a past job or another company ("Prior to Acme, she was CMO of Beta") does
+  not support it, and a name on a leadership page with no title supports no title.
+Give a reason under 25 words; when contradicted, say what the source says instead.
+Return every claim id.
 
 """
     + SOURCE_SAFETY

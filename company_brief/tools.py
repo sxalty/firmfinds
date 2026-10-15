@@ -56,9 +56,10 @@ def describe(source: Source, content: str) -> str:
 
 
 def web_tools(
-    services: Services, pool: str, group: ResearchGroup, touched: list[Source]
+    services: Services, pools: tuple[str, ...], group: ResearchGroup, touched: list[Source]
 ) -> list[AgentTool]:
-    """SearchWeb and ReadPage. Sources they find are numbered and added to `touched`."""
+    """SearchWeb and ReadPage, paid from the first of `pools` with credit left. Sources
+    they find are numbered and added to `touched`."""
     budget = services.budget
 
     def remember(source: Source) -> Source:
@@ -69,7 +70,7 @@ def web_tools(
     def pay_from_pool(step: StepRecord, call: Callable[[], Any]) -> Any:
         """Reserve 1 pool credit, run the call, and refund what it did not cost (cache hits
         and failures are free)."""
-        budget.reserve_pool(pool, 1)
+        pool = budget.reserve_pool(pools, 1)
         credits_before = step.credits
         try:
             return call()
