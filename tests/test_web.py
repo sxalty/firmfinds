@@ -227,7 +227,8 @@ def test_website_lookup_suggests_a_checked_site_and_ignores_the_run_lock(tmp_pat
 
     assert response.status_code == 200
     assert response.json() == {
-        "matches": [{"company": "Acme Corp", "website": "acme.example", "checked": True}]
+        "matches": [{"company": "Acme Corp", "website": "acme.example", "checked": True}],
+        "did_you_mean": [],
     }
     app.state.run_lock.release()
 

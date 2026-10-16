@@ -172,6 +172,11 @@ $("#research-form").addEventListener("submit", async (event) => {
   const form = event.target;
   forgetStaleWebsite(); // pressing Enter right after typing a new name skips "change"
   if (form.company.value.trim() && !form.website.value.trim()) {
+    if (keptName === form.company.value.trim()) {
+      formError(form, `Enter the website of “${keptName}” to research it.`);
+      $("#website").focus();
+      return;
+    }
     // Find the website first and let the user confirm it before credits are spent.
     formError(form, "");
     await lookUpWebsite(" Then press Research again.");
@@ -204,6 +209,15 @@ let lookupRequest = 0;
 // it. After one brief, a new name was researched with the old company's website.
 let websiteFor = null;
 
+// A website already in the box when the page appears or the name box is clicked belongs
+// to the name already there. Browsers put both back after a reload, and without this the
+// next name "adopted" the old website (the owner typed SmartWater and kept datadoghq.com).
+function rememberWebsiteOwner() {
+  if (!websiteFor && $("#website").value.trim()) websiteFor = $("#company").value.trim() || null;
+}
+window.addEventListener("pageshow", rememberWebsiteOwner);
+$("#company").addEventListener("focus", rememberWebsiteOwner);
+
 // Clears the website if it was entered for a different company name.
 function forgetStaleWebsite() {
   const name = $("#company").value.trim();
@@ -217,7 +231,11 @@ function forgetStaleWebsite() {
   }
 }
 
-function setLookup(text, tone = "", choices = []) {
+// A name the user chose to keep as typed after a "Did you mean…?" (a niche company the
+// model mistook for a misspelling). It isn't looked up again; its website is asked for.
+let keptName = null;
+
+function setLookup(text, tone = "", choices = [], onChoose = (match) => useWebsite(match, choices)) {
   const box = $("#website-lookup");
   box.replaceChildren();
   box.className = `lookup ${tone}`;
@@ -225,9 +243,27 @@ function setLookup(text, tone = "", choices = []) {
   for (const match of choices) {
     const choice = element("button", "choice", `${match.company} · ${match.website}`);
     choice.type = "button";
-    choice.addEventListener("click", () => useWebsite(match, choices));
+    choice.addEventListener("click", () => onChoose(match));
     box.append(choice);
   }
+}
+
+// "Did you mean Datadog?" for "Datadg": picking it fixes the name and fills the website;
+// "Keep" researches the name as typed, once its website is entered.
+function suggestSpelling(name, suggestions) {
+  setLookup(`We couldn't find “${name}”. Did you mean:`, "ask", suggestions, (match) => {
+    $("#company").value = match.company;
+    keptName = null;
+    useWebsite(match, [match]);
+  });
+  const keep = element("button", "choice keep", `Keep “${name}”`);
+  keep.type = "button";
+  keep.addEventListener("click", () => {
+    keptName = name;
+    setLookup(`Keeping “${name}”. Enter its website, then press Research.`, "warn");
+    $("#website").focus();
+  });
+  $("#website-lookup").append(keep);
 }
 
 function useWebsite(match, matches, next = "") {
@@ -242,21 +278,25 @@ function useWebsite(match, matches, next = "") {
 // is filled in (e.g. what to do now). Returns once the field is filled or a choice shown.
 async function lookUpWebsite(next = "") {
   const name = $("#company").value.trim();
-  if (!name || $("#website").value.trim()) return;
+  if (!name || $("#website").value.trim() || name === keptName) return;
   const request = ++lookupRequest;
   setLookup("Finding the website…", "busy");
   let matches = [];
+  let suggestions = [];
   try {
     const response = await fetch(`/api/website?${new URLSearchParams({ company: name })}`);
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     matches = body.matches;
+    suggestions = body.did_you_mean || [];
   } catch (error) {
     if (request === lookupRequest) setLookup(error.message || "Couldn't look up the website. Please enter it.", "warn");
     return;
   }
   if (request !== lookupRequest || $("#company").value.trim() !== name) return; // outdated
-  if (matches.length === 0) {
+  if (matches.length === 0 && suggestions.length > 0) {
+    suggestSpelling(name, suggestions);
+  } else if (matches.length === 0) {
     setLookup(`Couldn't find a website for “${name}”. Please enter it.`, "warn");
     $("#website").focus();
   } else if (matches.length === 1) {
