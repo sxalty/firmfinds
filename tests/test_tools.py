@@ -2,7 +2,8 @@ import pytest
 
 from company_brief.models import Source
 from company_brief.services import Budget, BudgetExceeded, StepRecord
-from company_brief.tools import FindInSources, source_tools
+from company_brief.tools import FindInSources, ReadPage, source_tools, web_tools
+from tests.fakes import fake_services
 
 
 def find(sources: list[Source], text: str) -> str:
@@ -73,3 +74,39 @@ def test_credit_reservations_respect_the_cap_and_settle_to_the_real_cost():
     budget.settle_credits(reserved=2, actual=0)  # e.g. the call failed
 
     assert budget.credits_used == 0
+
+
+class FakePages:
+    """Extract that returns given page texts, so ReadPage needs no network."""
+
+    def __init__(self, pages: dict[str, str]):
+        self.pages = pages
+
+    def extract(self, urls, step):
+        return {url: self.pages[url] for url in urls if url in self.pages}
+
+
+def read_page(tmp_path, pages: dict[str, str], url: str):
+    services, _ = fake_services(tmp_path)
+    services.search = FakePages(pages)
+    services.sources.seed([])
+    tool = next(
+        t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "ReadPage"
+    )
+    step = StepRecord(name="t", started_at="", input="")
+    return tool.run(ReadPage(url=url, reason="r"), step), services
+
+
+def test_read_page_refuses_unsafe_addresses_without_spending_credits(tmp_path):
+    answer, services = read_page(tmp_path, {}, "http://localhost:8000")
+
+    assert answer == "Refused: give a full https:// URL."
+    assert services.budget.pool_credits["analysts"] == 2
+
+
+def test_read_page_says_when_a_page_cant_be_read(tmp_path):
+    answer, _ = read_page(
+        tmp_path, {"https://acme.example/app": "* [Menu](/)"}, "https://acme.example/app"
+    )
+
+    assert answer.startswith("Could not read that page")

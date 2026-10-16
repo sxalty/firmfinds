@@ -46,11 +46,18 @@ from company_brief.prompts import (
 )
 from company_brief.react import AgentTool
 from company_brief.render import Citer, render_markdown, render_review
-from company_brief.services import Services, StepRecord, preview
+from company_brief.services import Services, StepRecord, plain_error, preview
 from company_brief.tools import source_tools, web_tools
 from company_brief.urls import domain_of, is_official
 
 MAX_WEB_SOURCES = 10
+# How each research group is named to readers ("Couldn't research the finances section").
+SECTION_NAMES = {
+    "overview": "company overview",
+    "financials": "finances",
+    "news_deals": "news and deals",
+    "people": "people",
+}
 MIN_SOURCES_PER_GROUP = 2
 OFFICIAL_BONUS = 0.3
 MIN_SECONDS_FOR_LLM = 20
@@ -119,7 +126,10 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
             pages = services.search.extract(urls, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"profile_pages": {}, "errors": [f"Couldn't read the company website: {error}"]}
+            return {
+                "profile_pages": {},
+                "errors": [f"Couldn't read the company website: {plain_error(error)}"],
+            }
         pages = {url: readable_text(text, MAX_SOURCE_CHARS) for url, text in pages.items()}
         pages = {url: text for url, text in pages.items() if text}
         step.output = f"{len(pages)} pages read: {list(pages)}"
@@ -165,7 +175,7 @@ def search(task: SearchTask, runtime: Runtime[Services]) -> dict:
             results = services.search.search(query, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"errors": [f"Search “{query.query}” failed: {error}"]}
+            return {"errors": [f"Search “{query.query}” failed: {plain_error(error)}"]}
         step.output = preview_urls(results)
     return {"search_results": results}
 
@@ -252,7 +262,9 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
             texts = services.search.extract(to_fetch, step) if to_fetch else {}
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"errors": [f"Couldn't read full pages, using search snippets: {error}"]}
+            return {
+                "errors": [f"Couldn't read full pages, using search snippets: {plain_error(error)}"]
+            }
         for source in sources:
             if text := readable_text(texts.get(source.url, ""), MAX_SOURCE_CHARS):
                 source.content = text
@@ -356,7 +368,11 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
     with services.log.step(f"6 analyst ({group})", [s.id for s in task["sources"]]) as step:
         if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
             step.error = "skipped: time limit"
-            return {"errors": [f"Skipped {group} research to stay within the time limit."]}
+            return {
+                "errors": [
+                    f"Skipped the {SECTION_NAMES[group]} section to stay within the time limit."
+                ]
+            }
         system = analyst_system(group, date.today().isoformat(), MAX_ANALYST_TOOL_CALLS)
         user = (
             f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"
@@ -370,7 +386,11 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
             )
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"errors": [f"Couldn't research the {group} section: {error}"]}
+            return {
+                "errors": [
+                    f"Couldn't research the {SECTION_NAMES[group]} section: {plain_error(error)}"
+                ]
+            }
         valid_ids = {s.id for s in task["sources"]} | {s.id for s in touched}
         for fact in findings.facts:
             fact.source_ids = [i for i in fact.source_ids if i in valid_ids]
@@ -386,7 +406,8 @@ NO_SOURCES = (
 )
 NOTHING_WRITTEN = (
     "The AI couldn't write this brief (it may be busy or over its free limit). "
-    "Please try again in a minute."
+    "Please try again in a few minutes: the searches are saved for 24 hours, so trying "
+    "again uses no more search credits."
 )
 
 
@@ -430,7 +451,10 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
             brief = services.llm.structured(Brief, system, user, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"brief": empty_brief(), "errors": [f"{WRITER_FAILED_PREFIX}: {error}"]}
+            return {
+                "brief": empty_brief(),
+                "errors": [f"{WRITER_FAILED_PREFIX}: {plain_error(error)}"],
+            }
         step.output = brief.model_dump_json()
     return {"brief": brief}
 
@@ -482,7 +506,7 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
             answer = services.llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, user, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"errors": [f"The fact check couldn't run: {error}"]}
+            return {"errors": [f"The fact check couldn't run: {plain_error(error)}"]}
         brief, removed = apply_checks(brief, claims, answer.checks)
         step.output = answer.model_dump_json()
     return {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}

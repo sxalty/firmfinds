@@ -18,3 +18,7 @@ __pycache__/
 # App data
 runs/
 .cache/
+
+# Test coverage data (uv run --with pytest-cov pytest --cov)
+.coverage
+htmlcov/

@@ -9,6 +9,7 @@ error counts as caught if it is removed (not supported / contradicted) or flagge
 
 import json
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from company_brief.services import RunLog, StepRecord, real_services
 
 CASES = Path(__file__).with_name("fact_check_cases.json")
 REMOVED = ("not_supported", "contradicted")
+RETRY_SECONDS = 20
 # The first line the app sends, saying which company the brief is about.
 ABOUT = (
     "The brief is about Datadog (https://datadoghq.com): Datadog is an observability and "
@@ -49,6 +51,20 @@ def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
     return {bullet.text: by_id.get(i, "missing") for i, (_, bullet) in enumerate(claims)}
 
 
+def round_with_retries(brief: Brief, sources: dict[int, Source], attempts: int = 3) -> dict:
+    """One round, retried after a pause when Gemini's free tier is overloaded ("503: high
+    demand"), which on 2026-10-16 stopped every run on its first round."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return run_round(brief, sources)
+        except Exception as error:
+            if attempt == attempts:
+                raise
+            print(f"Round failed ({str(error)[:60]}…); retrying in {RETRY_SECONDS} s")
+            time.sleep(RETRY_SECONDS)
+    raise AssertionError("unreachable")
+
+
 def outcome(case: dict, verdict: str) -> str:
     if case["expect"] == "keep":
         if verdict == "supported":
@@ -62,7 +78,7 @@ def outcome(case: dict, verdict: str) -> str:
 def main() -> int:
     rounds = int(sys.argv[1]) if len(sys.argv) > 1 else 3
     brief, cases, sources = load_cases()
-    results = [run_round(brief, sources) for _ in range(rounds)]
+    results = [round_with_retries(brief, sources) for _ in range(rounds)]
     tally = Counter()
     print(f"{'kind':26} {'claim':58} verdicts")
     for case in cases:

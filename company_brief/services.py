@@ -401,6 +401,51 @@ class LanguageModel(Protocol):
     ) -> T: ...
 
 
+# Waits between tries when Gemini says it is overloaded ("503: high demand") or out of
+# requests for the minute. Two quick tries weren't enough on 2026-10-16: two briefs
+# failed after spending their search credits.
+GEMINI_RETRY_WAITS = (5, 15, 30)
+OVERLOADED = ("503", "UNAVAILABLE", "high demand", "overloaded")
+OUT_OF_REQUESTS = ("429", "RESOURCE_EXHAUSTED", "quota")
+MIN_SECONDS_AFTER_WAIT = 20
+
+
+def is_busy(error: Exception) -> bool:
+    text = str(error)
+    return any(word in text for word in OVERLOADED + OUT_OF_REQUESTS)
+
+
+def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord) -> R:
+    """Run a Gemini call; when Gemini is busy, wait and try again while the run has time."""
+    for wait in (*GEMINI_RETRY_WAITS, None):
+        try:
+            return action()
+        except Exception as error:
+            if wait is None or not is_busy(error):
+                raise
+            if budget.time_left() < wait + MIN_SECONDS_AFTER_WAIT:
+                raise
+            step.retries += 1
+            time.sleep(wait)
+            if budget.before_llm_call:
+                budget.before_llm_call()  # retries count against the per-minute limit too
+    raise AssertionError("unreachable")
+
+
+def plain_error(error: Exception) -> str:
+    """What went wrong, in words a reader understands; the details stay in the run log."""
+    text = str(error)
+    if isinstance(error, BudgetExceeded):
+        return text
+    if any(word in text for word in OVERLOADED):
+        return "the AI service was busy (Google's free tier was overloaded)"
+    if any(word in text for word in OUT_OF_REQUESTS):
+        return "the AI's free requests ran out for the moment"
+    if isinstance(error, TimeoutError) or "timed out" in text.lower():
+        return "it took too long"
+    return "something unexpected went wrong (details in the run log)"
+
+
 class GeminiLLM:
     """Gemini calls that return validated Pydantic objects and count tokens."""
 
@@ -418,7 +463,9 @@ class GeminiLLM:
         self.budget.start_llm_call()
         step.llm_calls += 1
         runnable = self.chat.with_structured_output(schema, include_raw=True)
-        result = runnable.invoke([("system", system), ("human", user)])
+        result = call_patiently(
+            lambda: runnable.invoke([("system", system), ("human", user)]), self.budget, step
+        )
         usage = getattr(result["raw"], "usage_metadata", None) or {}
         tokens = usage.get("total_tokens", 0)
         self.budget.add_tokens(tokens)

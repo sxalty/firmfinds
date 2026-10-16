@@ -95,3 +95,42 @@ def test_sources_are_numbered_in_reading_order_with_no_gaps():
     assert [line.split("]")[0] + "]" for line in listed] == ["[1]", "[2]", "[3]"]
     assert listed[0].startswith("[1] S12") and "S20" not in markdown  # uncited: not listed
     assert cite.numbers == {12: 1, 3: 2, 7: 3}
+
+
+def test_sources_over_a_year_old_are_flagged():
+    # Found by a fake-bug run: nothing tested the "older than 12 months" flag.
+    from datetime import UTC, datetime, timedelta
+
+    from company_brief.render import render_markdown
+
+    now = datetime.now(UTC)
+    old = Source(
+        id=1,
+        url="https://old.example",
+        title="Old",
+        groups=["overview"],
+        published_date=(now - timedelta(days=400)).isoformat(),
+    )
+    new = Source(
+        id=2,
+        url="https://new.example",
+        title="New",
+        groups=["overview"],
+        published_date=(now - timedelta(days=30)).isoformat(),
+    )
+    brief = Brief(
+        tldr=[Bullet(text="Acme sells software.", source_ids=[1, 2])],
+        financials=[],
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[],
+        questions=[],
+    )
+
+    markdown = render_markdown("Acme", "https://acme.example", brief, [old, new], [], [])
+
+    assert "[1] Old — https://old.example" in markdown
+    old_line = next(line for line in markdown.splitlines() if line.startswith("[1] Old"))
+    new_line = next(line for line in markdown.splitlines() if line.startswith("[2] New"))
+    assert "⚠ older than 12 months" in old_line and "older" not in new_line

@@ -91,10 +91,13 @@ def test_a_misspelled_name_gets_a_did_you_mean_without_a_search():
 
 
 def test_a_correct_name_is_never_offered_as_a_correction():
-    # The site doesn't mention Tiny Startup, and the model gave the same name back: that
-    # is not a misspelling, so the usual search runs.
+    # The model gave the typed name back with different letter case, and the site prints
+    # that spelling: not a misspelling, so no "Did you mean" (a fake-bug run showed the
+    # old version of this test passed for another reason).
     matches, searches, _, did_you_mean = lookup(
-        "Tiny Startup", [("Tiny startup", "tinystartup.com")], pages={"tinystartup.com": "x"}
+        "Tiny Startup",
+        [("Tiny startup", "tinystartup.com")],
+        pages={"tinystartup.com": "Tiny startup"},
     )
 
     assert did_you_mean == []
