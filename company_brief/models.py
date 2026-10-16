@@ -323,6 +323,14 @@ class WebsiteMatch(BaseModel):
     checked: bool  # True if we opened the site and saw the name on it
 
 
+class WebsiteLookup(BaseModel):
+    """Sites for the name as typed, or, if none, for the name the model thinks was meant
+    ("Datadg" -> Datadog), offered as "Did you mean…?"."""
+
+    matches: list[WebsiteMatch]
+    did_you_mean: list[WebsiteMatch] = []
+
+
 SiteCheck = Literal[
     "confirmed", "redirected", "blocked", "unreachable", "name_not_on_page", "missing"
 ]

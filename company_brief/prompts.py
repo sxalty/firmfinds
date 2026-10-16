@@ -255,7 +255,9 @@ leave it empty rather than guess. Return every company, with its name exactly as
 FIND_WEBSITE_SYSTEM = """Give the official homepages of the companies called the name the
 user types: up to 3 different companies, best known first. Include a company only if you
 are confident about its homepage; each one will be visited and must mention the name.
-Never give directory, social media, or news pages. If you know none, return an empty list."""
+Never give directory, social media, or news pages. The name may be misspelled ("Datadg"):
+then give the company most likely meant, with its correct name ("Datadog"). If you know
+none, return an empty list."""
 
 
 DISCOVERY_SYSTEM = (

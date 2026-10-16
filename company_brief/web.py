@@ -369,12 +369,12 @@ def create_app(make_services: MakeServices = default_services) -> FastAPI:
         try:
             name = clean_company_name(company)
             services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
-            matches = find_company_websites(name, services)
+            lookup = find_company_websites(name, services)
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         except Exception as error:
             return JSONResponse({"error": friendly_error(error)}, status_code=503)
-        return JSONResponse({"matches": [match.model_dump() for match in matches]})
+        return JSONResponse(lookup.model_dump())
 
     @app.get("/api/discover")
     def discover(industry: str = "", location: str = "", size: str = "") -> Response:
