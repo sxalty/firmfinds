@@ -98,12 +98,15 @@ def test_guessed_email_is_removed_without_repeating_it():
 
 
 def test_someone_elses_email_is_not_attributed_to_a_person():
-    # media@ appears in the source, but far from "Roe", so it isn't Sam Roe's email.
-    kept, _, _ = contacts_after_check(
-        [PersonContact(name="Sam Roe", email="media@acme.example", source_ids=[5])]
+    # Jane Doe's email is in the source, but nowhere near "Roe", so it isn't Sam Roe's.
+    # (A team mailbox like media@ would be refused earlier and not test this; a fake-bug
+    # run showed that.)
+    kept, _, removed = contacts_after_check(
+        [PersonContact(name="Sam Roe", email="jane.doe@acme.example", source_ids=[5])]
     )
 
     assert kept == []
+    assert removed == ["contacts: an email for Sam Roe not shown in its sources"]
 
 
 def test_channel_emails_must_be_published_on_the_company_domain():
@@ -557,3 +560,192 @@ def test_a_dated_item_whose_year_is_not_in_its_source_is_left_out():
 )
 def test_numeric_dates_become_words_unless_they_read_both_ways(written, shown):
     assert readable_date(written) == shown
+
+
+def test_a_country_named_before_a_number_says_how_to_read_it():
+    # Regression (Foodics, Saudi Arabia, on foodics.com): "United Arab Emirates
+    # 8003663427" was shown as the US toll-free number +1 800 366 3427.
+    home = Source(
+        id=1,
+        url="https://foodics.com",
+        title="Foodics",
+        groups=["people"],
+        content="Saudi Arabia\u00a0 8001000119 | United Arab Emirates\u00a0 8003663427 | "
+        "Egypt 15796\nCall +965 2220 4000 in Kuwait",
+    )
+
+    found = published_phones([home], "foodics.com", [])
+
+    assert [(c.label, c.value) for c in found] == [
+        ("Phone (Saudi Arabia)", "+966 800 100 0119"),
+        ("Phone (United Arab Emirates)", "+971 800 3663427"),
+        ("Phone (Kuwait)", "+965 2220 4000"),
+    ]
+
+
+def test_a_number_of_unknown_country_on_a_com_site_is_left_out_not_guessed():
+    # The page shows other countries' codes, so a bare number could be from any of them.
+    home = Source(
+        id=1,
+        url="https://acme.com",
+        title="Acme",
+        groups=["people"],
+        content="Dubai office +971 4 361 6637\nCall us\n800 366 3427",
+    )
+
+    found = published_phones([home], "acme.com", [])
+
+    assert [c.value for c in found] == ["+971 4 361 6637"]
+
+
+def test_an_analyst_number_is_read_in_the_country_its_label_names():
+    home = Source(
+        id=1,
+        url="https://foodics.com",
+        title="Foodics",
+        groups=["people"],
+        content="United Arab Emirates 8003663427",
+    )
+    channel = CompanyChannel(
+        channel="general", label="UAE line", value="8003663427", source_ids=[1]
+    )
+
+    _, kept, _ = check_contacts([], [channel], [home], "foodics.com")
+
+    assert [c.value for c in kept] == ["+971 800 3663427"]
+
+
+def test_the_same_person_in_different_capitals_is_listed_once():
+    # Found by a fake-bug run: "JANE DOE" and "Jane Doe" weren't tested together.
+    brief = brief_with(
+        people=[
+            Bullet(text="JANE DOE, CEO", source_ids=[1]),
+            Bullet(text="Jane Doe, Co-founder", source_ids=[1]),
+        ]
+    )
+
+    cleaned, _ = check_brief(brief, [FACT], [SOURCE])
+
+    assert [b.text for b in cleaned.people] == ["JANE DOE, CEO; Co-founder"]
+
+
+@pytest.mark.parametrize(
+    "text, region",
+    [
+        ("United Arab Emirates", "AE"),
+        ("our UAE office", "AE"),
+        ("Mexico City", "MX"),
+        ("Atlanta, Georgia", None),  # a US state, not the country
+        ("Santa Fe, New Mexico", None),
+        ("Newark, New Jersey", None),
+        ("ask Jordan Lee", None),
+    ],
+)
+def test_country_names_that_are_us_states_or_first_names_dont_count(text, region):
+    from company_brief.checks import country_named_in
+
+    assert country_named_in(text) == region
+
+
+def test_a_date_written_with_leading_zeros_supports_the_same_date_in_words():
+    # Regression (Rappi brief): the fact said 2025-09-08; "September 8" was removed as an
+    # unsupported number.
+    fact = Fact(
+        section="financials",
+        claim="Rappi raised a $25M Series F.",
+        source_ids=[1],
+        date="2025-09-08",
+    )
+    brief = brief_with(
+        financials=[
+            Bullet(
+                text="Rappi raised a $25M Series F on September 8, 2025.",
+                source_ids=[1],
+                tag="reported",
+            )
+        ]
+    )
+
+    cleaned, removed = check_brief(brief, [fact], [SOURCE])
+
+    assert removed == []
+    assert len(cleaned.financials) == 1
+
+
+def test_a_title_contained_in_another_is_not_repeated():
+    # Regression (Rappi brief): "Simón Borrero, CEO and Co-Founder; Co-Founder".
+    brief = brief_with(
+        people=[
+            Bullet(text="Simón Borrero, CEO and Co-Founder", source_ids=[1]),
+            Bullet(text="Simón Borrero, Co-Founder", source_ids=[1]),
+        ]
+    )
+
+    cleaned, _ = check_brief(brief, [FACT], [SOURCE])
+
+    assert [b.text for b in cleaned.people] == ["Simón Borrero, CEO and Co-Founder"]
+
+
+def test_developments_and_deals_are_listed_newest_first():
+    # Regression (Foodics brief): June 2026 was listed before August 2026.
+    src = Source(
+        id=1,
+        url="https://acme.example",
+        title="Acme",
+        groups=["news_deals"],
+        content="June 22, 2026 Acme bought Norma. August 24, 2026 Acme renewed B.Laban. "
+        "In 2019 Acme partnered with L'Oréal. July 2018 Acme acquired Lavito.",
+    )
+    brief = brief_with(
+        deals=[
+            Bullet(text="June 22, 2026: Acme bought Norma.", source_ids=[1]),
+            Bullet(text="2019: Acme partnered with L'Oréal.", source_ids=[1]),
+            Bullet(text="August 24, 2026: Acme renewed its B.Laban partnership.", source_ids=[1]),
+            Bullet(text="July 2018: Acme acquired Lavito.", source_ids=[1]),
+        ]
+    )
+
+    cleaned, _ = check_brief(brief, [FACT], [src])
+
+    assert [b.text.split(":")[0] for b in cleaned.deals] == [
+        "August 24, 2026",
+        "June 22, 2026",
+        "2019",
+        "July 2018",
+    ]
+
+
+def test_a_one_word_title_in_capitals_is_an_acronym_and_kept():
+    # Regression (Booksy brief): "CPCO" became "Cpco".
+    brief = brief_with(people=[Bullet(text="Greg Sheppard, CPCO", source_ids=[1])])
+
+    cleaned, _ = check_brief(brief, [FACT], [SOURCE])
+
+    assert cleaned.people[0].text == "Greg Sheppard, CPCO"
+
+
+def test_a_contact_labeled_as_support_is_left_out_and_citations_are_capped():
+    # Regressions (Booksy, Foodics briefs): "Support Team: info.us@…" was shown, and a
+    # number in every page's footer was cited 11 times.
+    pages = [
+        Source(
+            id=n,
+            url=f"https://acme.example/{n}",
+            title="Page",
+            groups=["people"],
+            content="Support Team: info.us@acme.example. Call +1 866 329 4466",
+        )
+        for n in range(1, 6)
+    ]
+    channels = [
+        CompanyChannel(
+            channel="general", label="Support Team", value="info.us@acme.example", source_ids=[3]
+        ),
+        CompanyChannel(
+            channel="general", label="Main line", value="+1 866 329 4466", source_ids=[4]
+        ),
+    ]
+
+    _, kept, _ = check_contacts([], channels, pages, "acme.example")
+
+    assert [(c.value, c.source_ids) for c in kept] == [("+1 866 329 4466", [1, 4])]

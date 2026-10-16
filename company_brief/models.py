@@ -127,11 +127,16 @@ Verdict = Literal["supported", "partly", "not_supported", "contradicted"]
 
 
 class ClaimCheck(BaseModel):
+    """The reason comes before the verdict, so the model decides after explaining: with
+    the verdict first it wrote "the passages do not state her current title" and still
+    answered "supported" (fact-check test set, 2026-10-16)."""
+
     claim_id: int
-    verdict: Verdict
     reason: str = Field(
-        description="Under 25 words. If contradicted, say what the source says instead."
+        description="First, under 25 words: what the passages say about this claim. If "
+        "contradicted, what the source says instead."
     )
+    verdict: Verdict
 
 
 class ClaimChecks(BaseModel):

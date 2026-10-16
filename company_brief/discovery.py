@@ -46,7 +46,7 @@ from company_brief.prompts import (
 )
 from company_brief.render import Citer
 from company_brief.research import InvalidInput, format_sources, search, send_searches
-from company_brief.services import Services, StepRecord
+from company_brief.services import Services, StepRecord, plain_error
 from company_brief.urls import domain_of
 from company_brief.websites import homepage, normalized
 
@@ -81,10 +81,22 @@ AREA_LABELS = {"same_country": "⚠ outside your area", "other_country": "⚠ in
 # ----- Input validation -----
 
 
+# No upper limit, for sizes like "500+" (read as 500-500 before, so a 2,000-person company
+# counted as outside the range).
+NO_LIMIT = 10**9
+OPEN_ABOVE = re.compile(r"\+|\bover\b|\bmore than\b|\bat least\b|\bor more\b", re.IGNORECASE)
+OPEN_BELOW = re.compile(r"\bunder\b|\bless than\b|\bup to\b|\bfewer than\b", re.IGNORECASE)
+
+
 def employee_range(size: str) -> tuple[int, int] | None:
-    """'100-200', '100 to 200', or '100–200 employees' -> (100, 200)."""
+    """'100-200', '100 to 200', or '100–200 employees' -> (100, 200); '500+' or 'over
+    500' -> (500, NO_LIMIT); 'under 50' -> (1, 50)."""
     numbers = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", size)]
     if len(numbers) == 1:
+        if OPEN_ABOVE.search(size):
+            return numbers[0], NO_LIMIT
+        if OPEN_BELOW.search(size):
+            return 1, numbers[0]
         return numbers[0], numbers[0]
     if len(numbers) == 2 and numbers[0] <= numbers[1]:
         return numbers[0], numbers[1]
@@ -96,9 +108,15 @@ SIZE_BRACKETS = ((1, 10), (11, 50), (51, 200), (201, 500), (501, 1000), (1001, 5
 
 
 def size_bracket(criteria: DiscoveryCriteria) -> str | None:
-    """The standard bracket that overlaps the range most: 100-200 -> '51-200'."""
-    if criteria.min_employees is None:
+    """The standard bracket that overlaps the range most: 100-200 -> '51-200'. With no
+    upper limit, the bracket just above the minimum: 500+ -> '501-1000'."""
+    if criteria.min_employees is None or criteria.max_employees is None:
         return None
+    if criteria.max_employees == NO_LIMIT:
+        low, high = next(
+            (b for b in SIZE_BRACKETS if b[1] > criteria.min_employees), SIZE_BRACKETS[-1]
+        )
+        return f"{low}-{high}"
 
     def overlap(bracket: tuple[int, int]) -> int:
         return min(bracket[1], criteria.max_employees) - max(bracket[0], criteria.min_employees)
@@ -180,7 +198,10 @@ def read_list_pages(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
             pages = services.search.extract(to_read, step) if to_read else {}
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"sources": sources, "errors": [f"Couldn't read list pages: {error}"]}
+            return {
+                "sources": sources,
+                "errors": [f"Couldn't read list pages: {plain_error(error)}"],
+            }
         for source in sources:
             text = readable_text(pages.get(source.url, ""), MAX_LIST_PAGE_CHARS, source.url)
             if text:
@@ -206,7 +227,10 @@ def discovery_expert(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
             findings = services.llm.structured(DiscoveryFindings, DISCOVERY_SYSTEM, user, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
-            return {"candidates": [], "errors": [f"The Discovery Expert failed: {error}"]}
+            return {
+                "candidates": [],
+                "errors": [f"The Discovery Expert failed: {plain_error(error)}"],
+            }
         step.output = findings.model_dump_json()
     return {"candidates": findings.candidates}
 

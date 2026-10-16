@@ -23,6 +23,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from company_brief.checks import EMAIL_PATTERN, PRESS
 from company_brief.discovery import (
     clean_criteria,
     describe_criteria,
@@ -101,10 +102,10 @@ URL = re.compile(r"https://[^\s<>\"')\]]+")
 CITATION = re.compile(r"\[(\d+)\]")
 SOURCE_LINE = re.compile(r"^\[(\d+)\] (.*?) — (https://\S+)(.*?)\s*$")
 HREF = re.compile(r'href="([^"]*)"')
-# Contact details as the brief prints them: an email, or a phone number such as
-# "+1 866 329 4466 (press 1 when it answers)".
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-PHONE = re.compile(r"(\+\d{1,3}(?: \d+)+)( \(press (\d+) when it answers\))?")
+# A phone number as the brief prints it: "+1 866 329 4466 (press 1 when it answers)".
+PHONE = re.compile(
+    r"(\+\d{1,3}(?: \d+)+)(" + re.escape(PRESS).replace(re.escape("{}"), r"(\d+)") + ")?"
+)
 BLOCK = re.compile(r"<(li|p)>(.*?)</\1>", re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
 
@@ -153,7 +154,7 @@ def copyable_contacts(fragment: str) -> str:
     parts = re.split(r"(<[^>]+>)", fragment)
     for index, part in enumerate(parts):
         if part and not part.startswith("<"):
-            parts[index] = PHONE.sub(phone, EMAIL.sub(lambda m: copyable(m.group()), part))
+            parts[index] = PHONE.sub(phone, EMAIL_PATTERN.sub(lambda m: copyable(m.group()), part))
     return "".join(parts)
 
 

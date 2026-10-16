@@ -18,6 +18,11 @@ from company_brief.models import Brief, Bullet, ClaimCheck, Source
 # its claims rest on the facts checked here.
 CHECKED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
 REMOVE = ("not_supported", "contradicted")
+CLAIM_PASSAGES = 3
+# TL;DR bullets summarize several facts ("offers IT, e-government, and digital health
+# solutions"), so the checker needs more of the source to find every part; with 3
+# passages, true summaries were removed as unsupported (Viettel Solution, SportsEngine).
+SUMMARY_PASSAGES = 5
 
 
 def claims_to_check(brief: Brief) -> list[tuple[str, Bullet]]:
@@ -33,13 +38,14 @@ def claims_to_check(brief: Brief) -> list[tuple[str, Bullet]]:
 def evidence_text(claims: list[tuple[str, Bullet]], sources: dict[int, Source]) -> str:
     """Each claim with the passages from its cited sources, for the checker to read."""
     blocks = []
-    for claim_id, (_, bullet) in enumerate(claims):
+    for claim_id, (section, bullet) in enumerate(claims):
         lines = [f"Claim {claim_id}: {bullet.text}"]
         for source_id in bullet.source_ids:
             source = sources.get(source_id)
             if not source:
                 continue
-            found = passages(bullet.text, source.content) or [source.content[:300]]
+            count = SUMMARY_PASSAGES if section == "tldr" else CLAIM_PASSAGES
+            found = passages(bullet.text, source.content, count) or [source.content[:300]]
             lines.append(f"  From source ({source.title}):")
             lines += [f"    - {passage}" for passage in found]
         blocks.append("\n".join(lines))

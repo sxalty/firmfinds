@@ -16,7 +16,7 @@ An agentic research tool that turns a company name and website into a cited one-
 uv run python -m company_brief serve
 ```
 
-Then open http://127.0.0.1:8000. Two tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress) and **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button). Only one search runs at a time, so the free credits can't be spent twice by accident. Use `--port` to pick another port.
+Then open http://127.0.0.1:8000. Two tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress) and **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button). If a name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?" and lets you keep the name as typed. Before any credits are spent, the website is opened to check it mentions the company. In a brief, click an email or phone number to copy it. Only one search runs at a time, so the free credits can't be spent twice by accident. Use `--port` to pick another port.
 
 ## Run from the terminal
 
@@ -32,7 +32,7 @@ A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus u
 uv run python -m company_brief discover --industry "B2B SaaS" --location "Minnesota Twin Cities" --size 100-200
 ```
 
-Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results. A search costs about 4 Tavily credits and 4 Gemini calls.
+Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 4 Tavily credits and 4 Gemini calls.
 
 ## Test
 
@@ -43,8 +43,27 @@ uv run ruff check . && uv run ruff format --check .
 
 Tests use fake Tavily and Gemini services, so they need no API keys.
 
-To measure the fact-checker on real sources with 11 planted hallucinations (uses about one free Gemini call per round, no Tavily credits):
+To measure the fact-checker on real sources with 20 planted hallucinations and 10 true claims (uses about one free Gemini call per round, no Tavily credits):
 
 ```
 uv run python -m evals.fact_check 3
+```
+
+To check contact details (emails and phone numbers) on real websites, using the app's own cleaning and checking code (about 10–17 Tavily credits per set, cached for 24 hours; no Gemini). `main` covers 27 countries; `emerging` covers 20 fast-growing tech countries from StartupBlink's 2026 index plus Latin America, Eastern Europe, and Africa:
+
+```
+uv run python -m evals.contacts main
+uv run python -m evals.contacts emerging
+```
+
+To plant 55 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
+
+```
+uv run python -m evals.mutants
+```
+
+To re-run the last steps (writer, checks, fact-checker) of the latest saved brief of each company with today's rules, and flag anything a reader would find wrong (2 Gemini calls per company, no Tavily credits):
+
+```
+uv run python -m evals.replay 15
 ```

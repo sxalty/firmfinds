@@ -72,7 +72,7 @@ def test_failed_search_and_analyst_do_not_stop_the_brief(tmp_path):
     assert (
         "Step problem: Search “Acme leadership team CEO CFO executives” failed" in state["markdown"]
     )
-    assert "Step problem: Couldn't research the financials section" in state["markdown"]
+    assert "Step problem: Couldn't research the finances section" in state["markdown"]
 
 
 def test_sources_are_deduplicated_capped_and_cover_every_group(tmp_path):
@@ -397,3 +397,68 @@ def test_research_refuses_a_website_that_doesnt_mention_the_company(tmp_path):
     with pytest.raises(InvalidInput, match="doesn't mention “Acme”"):
         run_research("Acme", "acme.example", services)
     assert services.budget.credits_used == 0
+
+
+def selected_sources(tmp_path, results_per_query: dict[str, tuple[str, int, float]]):
+    """Run source selection on made-up search results: query -> (group, count, score)."""
+    from types import SimpleNamespace
+
+    from company_brief.models import SearchQuery, SearchResult
+    from company_brief.research import select_sources
+
+    queries, results = [], []
+    for query, (group, count, score) in results_per_query.items():
+        queries.append(SearchQuery(group=group, query=query))
+        results += [
+            SearchResult(
+                group=group,
+                query=query,
+                url=f"https://{query}.example/{n}",
+                title=query,
+                snippet="text",
+                score=score,
+            )
+            for n in range(count)
+        ]
+    services, _ = fake_services(tmp_path)
+    state = {"website": "https://acme.example", "queries": queries, "search_results": results}
+    return select_sources(state, SimpleNamespace(context=services))["sources"]
+
+
+def test_every_section_gets_two_sources_even_when_others_score_higher(tmp_path):
+    # Found by a fake-bug run: nothing tested that a low-scoring section keeps 2 sources.
+    sources = selected_sources(
+        tmp_path, {"news": ("news_deals", 12, 0.9), "people": ("people", 2, 0.1)}
+    )
+
+    assert sum("people" in s.groups for s in sources) == 2
+
+
+def test_at_most_ten_web_pages_are_chosen(tmp_path):
+    # Found by a fake-bug run: the cap on pages to read (and pay for) wasn't tested.
+    sources = selected_sources(tmp_path, {"a": ("overview", 12, 0.9), "b": ("financials", 12, 0.8)})
+
+    assert len(sources) == 10
+
+
+def test_facts_citing_sources_the_analyst_never_had_are_dropped(tmp_path):
+    # Found by a fake-bug run: a fact citing an unknown source id stayed in the findings.
+    from company_brief.models import AnalystFindings, Fact
+
+    class InventsASource(FakeLLM):
+        def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
+            answer = super().run_agent(
+                system, user, tools, finish, step, max_tool_calls, min_tool_calls
+            )
+            if finish is AnalystFindings:
+                answer.facts.append(
+                    Fact(section="tldr", claim="Acme has 9 offices.", source_ids=[999])
+                )
+            return answer
+
+    services, _ = fake_services(tmp_path, llm=InventsASource())
+
+    state = run_research("Acme", "acme.example", services)
+
+    claims = [fact.claim for findings in state["findings"] for fact in findings.facts]
+    assert "Acme has 9 offices." not in claims

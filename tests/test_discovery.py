@@ -1,6 +1,7 @@
 import pytest
 
 from company_brief.discovery import (
+    NO_LIMIT,
     clean_criteria,
     compare_area,
     distance_text,
@@ -114,6 +115,11 @@ def test_no_candidates_says_what_to_try(tmp_path):
         ("100–200 employees", (100, 200)),
         ("1,000-5,000", (1000, 5000)),
         ("150", (150, 150)),
+        # Regression: "500+" was read as exactly 500, so bigger companies were "outside".
+        ("500+", (500, NO_LIMIT)),
+        ("over 1,000", (1000, NO_LIMIT)),
+        ("10,000+ employees", (10000, NO_LIMIT)),
+        ("under 50", (1, 50)),
         ("200-100", None),
         ("lots", None),
     ],
@@ -183,6 +189,9 @@ def test_only_the_top_candidates_have_their_websites_visited(tmp_path):
         ("150", "51-200"),
         ("300-1000", "501-1000"),
         ("1-10", "1-10"),
+        ("500+", "501-1000"),
+        ("over 1000", "1001-5000"),
+        ("under 50", "11-50"),
     ],
 )
 def test_searches_use_the_standard_size_bracket(size, bracket):

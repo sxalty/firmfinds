@@ -96,7 +96,7 @@ def test_if_the_fact_check_fails_the_brief_is_kept_and_the_problem_noted(tmp_pat
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
     assert "Acme sells monitoring software. [1]" in markdown
-    assert "Step problem: The fact check couldn't run: Gemini timed out" in markdown
+    assert "Step problem: The fact check couldn't run: it took too long" in markdown
 
 
 def test_the_hallucination_evaluation_set_is_valid():
@@ -105,8 +105,8 @@ def test_the_hallucination_evaluation_set_is_valid():
 
     brief, cases, sources = load_cases()
 
-    assert len(claims_to_check(brief)) == len(cases) == 23
-    assert sum(c["expect"] == "catch" for c in cases) == 14
+    assert len(claims_to_check(brief)) == len(cases) == 30
+    assert sum(c["expect"] == "catch" for c in cases) == 20
     assert all(set(c["sources"]) <= set(sources) for c in cases)
     # The "unsupported detail" cases really are absent from their sources.
     assert "220" not in sources[11].content and "February" not in sources[7].content
@@ -127,3 +127,40 @@ def test_a_persons_name_outweighs_common_title_words():
     found = passages("Olivier Pomel, Chief Executive Officer and Co-Founder", page, count=1)
 
     assert "CEO & CO-FOUNDER" in found[0]
+
+
+def test_summary_claims_get_more_of_their_source_than_single_facts():
+    # Regression (Viettel Solution, SportsEngine replays): TL;DR bullets summarize several
+    # facts, and with only 3 passages true summaries were removed as unsupported.
+    page = " ".join(f"Acme offers product line {n} for digital health customers." for n in range(8))
+    source = Source(
+        id=1, url="https://acme.example", title="Acme", groups=["overview"], content=page
+    )
+    claim = "Acme offers digital health product lines for customers."
+    summary = ("tldr", Bullet(text=claim, source_ids=[1]))
+    single = ("financials", Bullet(text=claim, source_ids=[1]))
+
+    text = evidence_text([summary, single], {1: source})
+    summary_part, single_part = text.split("Claim 1:")
+
+    assert summary_part.count("    - ") == 5
+    assert single_part.count("    - ") == 3
+
+
+def test_the_checker_explains_before_it_decides():
+    # Regression (fact-check test set): with the verdict first, the model wrote "the
+    # passages do not state her current title" and still answered "supported". Writing
+    # the reason first fixed it (51/60 -> 59/60 planted errors caught).
+    from company_brief.models import ClaimCheck
+
+    assert list(ClaimCheck.model_fields) == ["claim_id", "reason", "verdict"]
+
+
+def test_a_hover_quote_needs_more_than_one_shared_word():
+    # Found by a fake-bug run: a sentence sharing one word could become the quote.
+    from company_brief.evidence import supporting_quote
+
+    page = "Revenue grew last year. The weather in Boston was mild."
+
+    assert supporting_quote("Acme opened an office in Boston", page) is None
+    assert supporting_quote("Revenue grew 20% last year", page) == "Revenue grew last year."

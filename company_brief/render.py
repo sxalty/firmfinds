@@ -34,7 +34,6 @@ TAG_LABELS = {
 }
 
 STALE_AFTER = timedelta(days=365)
-NOT_FOUND = "not found in sources"
 CHANNEL_TITLES = {
     "partnerships": "Partnerships",
     "sales": "Sales",

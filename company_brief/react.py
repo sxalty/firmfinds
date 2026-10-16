@@ -18,12 +18,13 @@ instead of crashing the loop.
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, ValidationError
 
-from company_brief.services import Budget, BudgetExceeded, StepRecord, preview
+from company_brief.services import Budget, BudgetExceeded, StepRecord, call_patiently, preview
 
 MIN_SECONDS_TO_ACT = 25
 
@@ -77,7 +78,8 @@ def react_loop[T: BaseModel](
             available = [*actions, finish]
         budget.start_llm_call()
         step.llm_calls += 1
-        reply: AIMessage = chat.bind_tools(available, tool_choice="any").invoke(messages)
+        bound = chat.bind_tools(available, tool_choice="any")
+        reply: AIMessage = call_patiently(partial(bound.invoke, messages), budget, step)
         step.tokens += (reply.usage_metadata or {}).get("total_tokens", 0)
         budget.add_tokens((reply.usage_metadata or {}).get("total_tokens", 0))
         messages.append(reply)
