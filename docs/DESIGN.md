@@ -182,6 +182,14 @@ Step **[9] fact_check** runs after the code checks: for every cited claim in TL;
 
 **Measured** (`evals/fact_check.py`, real Datadog sources, 9 true claims and 14 planted hallucinations: wrong figure, wrong growth rate, loss turned into income, wrong period, swapped figure, invented deal, real fact with the wrong source, wrong title, invented person, unsupported price, unsupported date, and three titles from earlier jobs): the latest 3 rounds (2026-10-15) caught 40/42 planted errors and kept 27/27 true claims. The misses were the unsupported date ("February 2022", a true date the source doesn't state), which the model sometimes accepts from its own knowledge; code now also checks dated items' years (step 8). Rounds vary: one earlier 3-round run missed 6. First version: 33/33 caught, 24/24 kept, on 11 planted errors. On a real Datadog brief it confirmed 17 of 18 claims and flagged one ("co-founder", where the source only says "prior to founding Datadog").
 
+## RAG (planned, 2026-10-18)
+
+The pipeline already writes only from what it retrieves from the web. Planned: (A) retrieval within a brief: pages split into chunks instead of cut at 6,000 characters, embedded with Gemini's free embedding model, and ranked by meaning combined with the existing word matching, for the analysts, the fact-checker, and hover quotes, with word matching as the fallback; kept only if it measures at least as well as today. (B) Ask your briefs: saved briefs' chunks in Supabase with pgvector, for a question box and MCP tool that answer only from the user's saved sources, with citations and a fact check.
+
+## Agent memory (planned, 2026-10-18)
+
+Short notes the agents write for their next run, never cited as sources. A per-user company notebook (useful pages, pages to skip, same-name companies to avoid, dated facts to re-confirm) is read by a new first step, by page selection, and by the analysts. App-wide lessons from the hidden reviewer's recurring advice enter the agents' instructions only after the owner approves them and the evals pass. The main copy of all saved data is in the server database; the browser keeps recent briefs. Details and order: `PLAN.md`.
+
 ## Phases
 
 | Phase | Scope | Estimate |
@@ -190,10 +198,11 @@ Step **[9] fact_check** runs after the code checks: for every cited claim in TL;
 | Prototype step 2 ✅ | Discovery graph, terminal command | ~1.5 h planned, ~3 h actual |
 | Prototype step 3 ✅ | Local web page: research and discovery with live progress; added: website lookup, hover previews, sorting, location and size estimates | ~1.5 h planned, ~5 h actual |
 | Milestone 2 (mostly ✅) | ✅ LLM fact-checker; ✅ "Research this" button; ✅ trust and edge-case work (titles, dates, contact emails and phone numbers, other countries, misspelled names); fix loop acting on the expert review on hold (the owner chose to keep the fixed workflow) | ~3 h planned, ~8 h actual |
-| Milestone 3 | Classmate feedback; timeline of developments and deals; free hosting with sign-in (Supabase free candidate) and a per-user monthly limit | ~8 h |
-| Milestone 4 | Saved briefs and history with "what changed"; revenue trend chart; Markdown/PDF export | ~7 h |
-| Milestone 5 | Discovery shortlist and map; Stripe test-mode billing; quality dashboard; mobile layout | ~9 h |
-| Long term | SaaS: user database, past runs per user, comparison heatmap across a user's researched companies | — |
+| Milestone 3 | Switch the AI to UIUC Lumen (kept only if the evals hold), then version 1.0; online for classmates: free hosting on Render (access code and daily cap until sign-in), database and sign-in (Supabase free candidate) with a per-user monthly limit, mobile layout | ~14 h |
+| Milestone 4 | Smarter briefs and chat access: timeline of developments and deals, local MCP server, retrieval within a brief (RAG part A), remote MCP server | ~8 h |
+| Milestone 5 | History and memory: saved briefs and history, Ask your briefs (RAG part B), agent memory company notebook, comparison heatmap | ~13 h |
+| Milestone 6 | More features: revenue trend chart, export, discovery shortlist and map, Stripe test-mode billing, quality dashboard, agent memory lessons from reviews | ~15 h |
+| Long term | Running it as a product | — |
 
 The order and reasons are in `PLAN.md` under Next (the owner's roadmap, 2026-10-16).
 
