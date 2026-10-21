@@ -118,6 +118,7 @@ Rules:
   estimate a figure yourself. For a public company (it reports earnings or has a market
   cap), leave out private funding rounds from before it went public; for others, give each
   funding round's date, or say the date is not stated.
+- Leave the tag empty ('') unless one of these rules gives a label.
 - Tag a bullet 'conflicting' if its sources disagree, and 'outdated' if its information is
   more than 12 months old.
 - growth: 3-5 bullets on opportunities, competitive advantages, and risks. This is your

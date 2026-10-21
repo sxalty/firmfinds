@@ -1,0 +1,173 @@
+"""Choosing the AI provider and Lumen's model per job, with fake models (no key, no coins)."""
+
+import pytest
+from langchain_core.messages import AIMessage
+
+from company_brief import services as services_module
+from company_brief.ai_models import LumenLLM, ModelUnavailableError, job_of, model_lists
+from company_brief.models import ClaimCheck, ClaimChecks
+from company_brief.services import (
+    Budget,
+    GeminiLLM,
+    MissingKeyError,
+    StepRecord,
+    is_busy,
+    language_model,
+    plain_error,
+)
+
+ANSWER = ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="States it.", verdict="supported")])
+
+
+class FakeChat:
+    """A model that answers, or raises the given errors first, one per call."""
+
+    def __init__(self, errors=()):
+        self.errors = list(errors)
+        self.calls = 0
+
+    def with_structured_output(self, schema, include_raw, **options):
+        assert options == {"method": "json_schema"}  # the server enforces our format
+        return self
+
+    def invoke(self, messages):
+        self.calls += 1
+        if self.errors:
+            raise self.errors.pop(0)
+        raw = AIMessage(
+            content="", usage_metadata={"input_tokens": 9, "output_tokens": 3, "total_tokens": 12}
+        )
+        return {"raw": raw, "parsed": ANSWER, "parsing_error": None}
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch):
+    monkeypatch.setattr(services_module.time, "sleep", lambda seconds: None)
+
+
+def lumen(chats: dict[str, FakeChat], careful=("first", "second")) -> LumenLLM:
+    return LumenLLM(
+        "sk-test",
+        Budget(),
+        chat_for=lambda model, thinking: chats[model],
+        models={"fast": ("fast-model",), "careful": careful},
+    )
+
+
+def fact_check_step() -> StepRecord:
+    return StepRecord(name="9 fact_check", started_at="", input="")
+
+
+def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
+    assert job_of("9 fact_check") == job_of("7 write_brief") == "careful"
+    assert job_of("6 analyst (people)") == job_of("D4 discovery_expert") == "fast"
+    assert job_of("website lookup") == "fast"
+
+
+def test_an_unavailable_model_is_skipped_and_the_model_used_is_logged():
+    # Lumen: "early access" models may be removed, and some need a one-time acknowledgement.
+    chats = {
+        "first": FakeChat([Exception("Error code: 404 - model_not_found")]),
+        "second": FakeChat(),
+    }
+    step = fact_check_step()
+
+    answer = lumen(chats).structured(ClaimChecks, "system", "user", step)
+
+    assert answer == ANSWER
+    assert step.model == "second"
+    assert step.tokens == 12
+
+
+def test_a_busy_model_is_retried_not_skipped():
+    chats = {
+        "first": FakeChat([Exception("Error code: 429 - rate_limit_exceeded")]),
+        "second": FakeChat(),
+    }
+    step = fact_check_step()
+
+    lumen(chats).structured(ClaimChecks, "system", "user", step)
+
+    assert step.model == "first" and step.retries == 1
+    assert chats["second"].calls == 0
+
+
+def test_other_errors_stop_instead_of_trying_another_model():
+    chats = {"first": FakeChat([ValueError("bad request")]), "second": FakeChat()}
+
+    with pytest.raises(ValueError):
+        lumen(chats).structured(ClaimChecks, "system", "user", fact_check_step())
+    assert chats["second"].calls == 0
+
+
+def test_when_no_model_can_be_used_the_error_says_so():
+    chats = {
+        "first": FakeChat([Exception("consent_required")]),
+        "second": FakeChat([Exception("model_not_found")]),
+    }
+
+    with pytest.raises(ModelUnavailableError, match="no Lumen model could be used"):
+        lumen(chats).structured(ClaimChecks, "system", "user", fact_check_step())
+
+
+def test_running_out_of_coins_is_explained_and_not_retried():
+    error = Exception("Error code: 429 - {'code': 'insufficient_quota'}")
+
+    assert not is_busy(error)
+    assert "coins" in plain_error(error)
+    assert "acknowledgement" in plain_error(Exception("403 consent_required"))
+
+
+def test_model_lists_can_be_changed_in_env(monkeypatch):
+    monkeypatch.setenv("LUMEN_CAREFUL_MODELS", "nemotron-3-super-120b-a12b, glm-5.3")
+    monkeypatch.delenv("LUMEN_FAST_MODELS", raising=False)
+
+    lists = model_lists()
+
+    assert lists["careful"] == ("nemotron-3-super-120b-a12b", "glm-5.3")
+    assert lists["fast"][0] == "qwen3.8-flash"  # the default
+
+
+def test_the_provider_is_chosen_in_env(monkeypatch):
+    monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    monkeypatch.setenv("LUMEN_API_KEY", "sk-test")
+
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    assert isinstance(language_model(Budget()), LumenLLM)  # the default since 2026-10-21
+    monkeypatch.setenv("AI_PROVIDER", "gemini")
+    assert isinstance(language_model(Budget()), GeminiLLM)
+    monkeypatch.setenv("AI_PROVIDER", "openai")
+    with pytest.raises(MissingKeyError, match='use "lumen" or "gemini"'):
+        language_model(Budget())
+
+
+def test_switching_to_lumen_without_a_key_explains_what_to_add(monkeypatch):
+    monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
+    monkeypatch.delenv("AI_PROVIDER", raising=False)
+    monkeypatch.delenv("LUMEN_API_KEY", raising=False)
+
+    with pytest.raises(MissingKeyError, match="LUMEN_API_KEY"):
+        language_model(Budget())
+
+
+def test_thinking_is_off_unless_turned_on_per_job(monkeypatch):
+    from company_brief.ai_models import thinking_for
+
+    monkeypatch.delenv("LUMEN_THINKING_FAST", raising=False)
+    monkeypatch.setenv("LUMEN_THINKING_CAREFUL", "on")
+
+    assert thinking_for("fast") is False
+    assert thinking_for("careful") is True
+
+
+def test_an_unreadable_answer_is_tried_on_the_next_model():
+    # Regression (Datadog brief on Lumen): one model's answer didn't fit the Brief format.
+    chats = {
+        "first": FakeChat([ValueError("The AI returned an unreadable answer: 10 errors")]),
+        "second": FakeChat(),
+    }
+    step = fact_check_step()
+
+    assert lumen(chats).structured(ClaimChecks, "system", "user", step) == ANSWER
+    assert step.model == "second"

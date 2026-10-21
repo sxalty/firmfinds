@@ -3,7 +3,7 @@
     uv run python -m evals.contacts [main|emerging]
 
 Reads each company's homepage, /contact, and /contact-us pages (Tavily Extract: about
-1 credit per 5 pages, cached for 24 hours; no Gemini), then runs the app's own code on
+1 credit per 5 pages, cached for 24 hours; no AI calls), then runs the app's own code on
 them: page cleaning, the website check, and the code that finds team emails and phone
 lines. It tests that code on many countries' formats without paying for full briefs.
 """

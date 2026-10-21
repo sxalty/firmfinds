@@ -1,4 +1,4 @@
-"""Outside services the workflow uses: Tavily, Gemini, the budget, and the run log.
+"""Outside services the workflow uses: Tavily, the AI, the budget, and the run log.
 
 Every graph step receives these through LangGraph's runtime context, so tests
 can swap in fakes without touching the workflow code.
@@ -29,7 +29,7 @@ GEMINI_MODEL = "gemini-3.5-flash-lite"
 
 
 class BudgetExceeded(Exception):
-    """Raised when a run would go past its Tavily, Gemini, or time limit."""
+    """Raised when a run would go past its Tavily, AI call, or time limit."""
 
 
 class MissingKeyError(Exception):
@@ -94,7 +94,7 @@ class Budget:
     max_credits: int = 15
     max_llm_calls: int = 25
     max_seconds: float = 150
-    # Runs before each Gemini call, e.g. to wait for the per-minute limit (real runs only).
+    # Runs before each AI call, e.g. to wait for the per-minute limit (real runs only).
     before_llm_call: Callable[[], None] | None = field(default=None, repr=False)
     # Extra credits the ReAct agents may spend on their own searches and page reads. The
     # People analyst has one of its own, because the others once used up the shared pool
@@ -140,7 +140,7 @@ class Budget:
     def start_llm_call(self) -> None:
         with self._lock:
             if self.llm_calls >= self.max_llm_calls:
-                raise BudgetExceeded(f"Gemini limit reached ({self.max_llm_calls} calls)")
+                raise BudgetExceeded(f"AI call limit reached ({self.max_llm_calls} calls)")
             self.llm_calls += 1
         if self.before_llm_call:
             self.before_llm_call()  # outside the lock, so parallel steps wait independently
@@ -171,6 +171,8 @@ class StepRecord:
     llm_calls: int = 0
     retries: int = 0
     cache_hits: int = 0
+    # Which AI model answered this step (with Lumen, it can differ between steps).
+    model: str = ""
     error: str = ""
     # ReAct steps only: each turn's reason, action, and observation, and why it stopped.
     trace: list[dict] = field(default_factory=list)
@@ -405,18 +407,23 @@ class LanguageModel(Protocol):
 # requests for the minute. Two quick tries weren't enough on 2026-10-16: two briefs
 # failed after spending their search credits.
 GEMINI_RETRY_WAITS = (5, 15, 30)
-OVERLOADED = ("503", "UNAVAILABLE", "high demand", "overloaded")
-OUT_OF_REQUESTS = ("429", "RESOURCE_EXHAUSTED", "quota")
+OVERLOADED = ("503", "UNAVAILABLE", "high demand", "overloaded", "backend unavailable")
+OUT_OF_REQUESTS = ("429", "RESOURCE_EXHAUSTED", "rate_limit_exceeded")
+# Lumen: the account's coins are spent. Waiting a minute won't help; they refill on a
+# schedule, so this is never retried.
+OUT_OF_COINS = ("insufficient_quota",)
 MIN_SECONDS_AFTER_WAIT = 20
 
 
 def is_busy(error: Exception) -> bool:
     text = str(error)
+    if any(word in text for word in OUT_OF_COINS):
+        return False
     return any(word in text for word in OVERLOADED + OUT_OF_REQUESTS)
 
 
 def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord) -> R:
-    """Run a Gemini call; when Gemini is busy, wait and try again while the run has time."""
+    """Run an AI call; when the model is busy, wait and try again while the run has time."""
     for wait in (*GEMINI_RETRY_WAITS, None):
         try:
             return action()
@@ -437,13 +444,43 @@ def plain_error(error: Exception) -> str:
     text = str(error)
     if isinstance(error, BudgetExceeded):
         return text
+    if any(word in text for word in OUT_OF_COINS):
+        return "the AI's coins for this account ran out (they refill on a schedule)"
+    if "consent_required" in text:
+        return "an AI model needs a one-time acknowledgement in your Lumen profile"
     if any(word in text for word in OVERLOADED):
-        return "the AI service was busy (Google's free tier was overloaded)"
+        return "the AI service was busy"
     if any(word in text for word in OUT_OF_REQUESTS):
         return "the AI's free requests ran out for the moment"
     if isinstance(error, TimeoutError) or "timed out" in text.lower():
         return "it took too long"
     return "something unexpected went wrong (details in the run log)"
+
+
+def ask_structured[T: BaseModel](
+    chat: Any,
+    schema: type[T],
+    system: str,
+    user: str,
+    step: StepRecord,
+    budget: Budget,
+    **options: Any,
+) -> T:
+    """One AI call whose answer must fit `schema`; counts the call and its tokens. Shared
+    by every AI provider, so they behave the same."""
+    budget.start_llm_call()
+    step.llm_calls += 1
+    runnable = chat.with_structured_output(schema, include_raw=True, **options)
+    result = call_patiently(
+        lambda: runnable.invoke([("system", system), ("human", user)]), budget, step
+    )
+    usage = getattr(result["raw"], "usage_metadata", None) or {}
+    tokens = usage.get("total_tokens", 0)
+    budget.add_tokens(tokens)
+    step.tokens += tokens
+    if result["parsed"] is None:
+        raise ValueError(f"The AI returned an unreadable answer: {result['parsing_error']}")
+    return result["parsed"]
 
 
 class GeminiLLM:
@@ -460,19 +497,8 @@ class GeminiLLM:
     def structured[T: BaseModel](
         self, schema: type[T], system: str, user: str, step: StepRecord
     ) -> T:
-        self.budget.start_llm_call()
-        step.llm_calls += 1
-        runnable = self.chat.with_structured_output(schema, include_raw=True)
-        result = call_patiently(
-            lambda: runnable.invoke([("system", system), ("human", user)]), self.budget, step
-        )
-        usage = getattr(result["raw"], "usage_metadata", None) or {}
-        tokens = usage.get("total_tokens", 0)
-        self.budget.add_tokens(tokens)
-        step.tokens += tokens
-        if result["parsed"] is None:
-            raise ValueError(f"Gemini returned an unreadable answer: {result['parsing_error']}")
-        return result["parsed"]
+        step.model = GEMINI_MODEL
+        return ask_structured(self.chat, schema, system, user, step, self.budget)
 
     def run_agent[T: BaseModel](
         self,
@@ -486,6 +512,7 @@ class GeminiLLM:
     ) -> T:
         from company_brief.react import react_loop
 
+        step.model = GEMINI_MODEL
         return react_loop(
             self.chat,
             system,
@@ -574,7 +601,7 @@ def read_api_key(name: str) -> str:
 
 
 def discovery_budget() -> Budget:
-    """3 searches + 1 page read, and 4 Gemini calls: extract, classify, estimate, websites."""
+    """3 searches + 1 page read, and 4 AI calls: extract, classify, estimate, websites."""
     return Budget(max_credits=6, max_llm_calls=4, max_seconds=90, pool_credits={})
 
 
@@ -595,7 +622,21 @@ def real_services(label: str, budget: Budget | None = None, log: RunLog | None =
     budget.before_llm_call = lambda: wait_for_gemini(log)
     return Services(
         search=TavilyService(read_api_key("TAVILY_API_KEY"), budget),
-        llm=GeminiLLM(read_api_key("GOOGLE_API_KEY"), budget),
+        llm=language_model(budget),
         budget=budget,
         log=log,
     )
+
+
+def language_model(budget: Budget) -> LanguageModel:
+    """The AI the app uses, chosen by AI_PROVIDER in .env: "lumen" (the default, UIUC
+    Lumen's models, set up in ai_models.py) or "gemini" (kept as a backup setting)."""
+    load_dotenv()
+    provider = os.environ.get("AI_PROVIDER", "lumen").strip().lower()
+    if provider == "lumen":
+        from company_brief.ai_models import LumenLLM
+
+        return LumenLLM(read_api_key("LUMEN_API_KEY"), budget)
+    if provider != "gemini":
+        raise MissingKeyError(f'AI_PROVIDER is "{provider}"; use "lumen" or "gemini".')
+    return GeminiLLM(read_api_key("GOOGLE_API_KEY"), budget)

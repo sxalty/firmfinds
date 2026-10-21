@@ -2,9 +2,10 @@
 
     uv run python -m evals.fact_check [rounds]
 
-Uses the real Gemini model (free tier; about one call per round, no Tavily). A planted
-error counts as caught if it is removed (not supported / contradicted) or flagged
-(partly). A true claim should come back "supported"; removing one is a false alarm.
+Uses the real AI model (Gemini, or Lumen with AI_PROVIDER=lumen; about one call per
+round, no Tavily). A planted error counts as caught if it is removed (not supported /
+contradicted) or flagged (partly). A true claim should come back "supported"; removing
+one is a false alarm.
 """
 
 import json
@@ -43,7 +44,8 @@ def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
     """One real fact-check; returns claim text -> verdict."""
     services = real_services("fact-check eval", log=RunLog("eval", echo=lambda _: None))
     claims = claims_to_check(brief)
-    step = StepRecord(name="eval", started_at="", input="")
+    # Named like the app's step, so Lumen uses the same (careful) model as real briefs.
+    step = StepRecord(name="9 fact_check", started_at="", input="")
     answer = services.llm.structured(
         ClaimChecks, FACT_CHECK_SYSTEM, f"{ABOUT}\n\n{evidence_text(claims, sources)}", step
     )
@@ -52,7 +54,7 @@ def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
 
 
 def round_with_retries(brief: Brief, sources: dict[int, Source], attempts: int = 3) -> dict:
-    """One round, retried after a pause when Gemini's free tier is overloaded ("503: high
+    """One round, retried after a pause when the model is overloaded ("503: high
     demand"), which on 2026-10-16 stopped every run on its first round."""
     for attempt in range(1, attempts + 1):
         try:

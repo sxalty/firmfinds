@@ -7,7 +7,7 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 - **Fixed workflow, not a free-roaming agent.** The graph's shape is decided in advance. The LLM is used only where judgment is needed (reading sources, writing, checking). Everything else is ordinary Python. This keeps runs cheap, predictable, and testable.
 - **Facts before prose.** Analysts turn sources into structured, cited facts first. The writer may only use those facts.
 - **Never invent.** Claims without a source are removed. Financial figures must come from a sourced fact. Missing data is shown as "Not publicly available."
-- **$0 budget.** Gemini `gemini-3.5-flash-lite` free tier and Tavily free tier (1,000 credits/month). Only public company information is sent to either service.
+- **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: Gemini `gemini-3.5-flash-lite` free tier, or UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
 
 ## Expert roles (LLM calls)
 
@@ -56,12 +56,12 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 | 3 | search | No | one query → results (url, title, snippet, score, date) | Tavily Search |
 | 4 | select_sources | No | all results → ≤10 URLs, preferring official, recent, and varied sources | — |
 | 5 | extract_sources | No | URLs → numbered sources with full text; failures skipped | Tavily Extract |
-| 6 | analyst | Yes (ReAct) | one section's sources → facts: claim, source ids, date, reported/estimate; plus conflicts and unavailable items. May search and read pages to fill gaps (see ReAct agents). | Gemini tool calls, Tavily Search/Extract |
-| 7 | write_brief | Yes | facts → 7-section brief with [n] citations | Gemini |
+| 6 | analyst | Yes (ReAct) | one section's sources → facts: claim, source ids, date, reported/estimate; plus conflicts and unavailable items. May search and read pages to fill gaps (see ReAct agents). | AI tool calls, Tavily Search/Extract |
+| 7 | write_brief | Yes | facts → 7-section brief with [n] citations | AI (careful) |
 | 8 | check_brief | No | brief + facts + contacts → moves source numbers the writer typed into the text ("[10]") into citations; removes uncited claims, financial numbers not found in facts, and any email or phone in the writer's text (noted under Reliability notes); quietly leaves out people without a title, and developments or deals without a date or whose year their source doesn't state (or isn't the article's own date); writes numeric dates in words; checks contact details (dropped ones are only logged) and adds team emails and phone lines the analyst missed | — |
-| 9 | fact_check | Yes | brief + the passages its claims cite → supported / partly / not supported / contradicted per claim (see Fact-checker) | Gemini |
+| 9 | fact_check | Yes | brief + the passages its claims cite → supported / partly / not supported / contradicted per claim (see Fact-checker) | AI (careful) |
 | 10 | finalize | No | brief + sources → final brief with source list, dates, ⚠ on sources older than 12 months | — |
-| 11 | expert_review | Yes | final brief + sources → scores (1–5) for accuracy, source support, completeness, relevance, clarity, decision usefulness; missing information; specific recommendations or "no changes needed". Runs after finalize so it cannot change the brief; recorded only in the run log, never shown to users. The verdict is set in code from whether there are recommendations. | Gemini |
+| 11 | expert_review | Yes | final brief + sources → scores (1–5) for accuracy, source support, completeness, relevance, clarity, decision usefulness; missing information; specific recommendations or "no changes needed". Runs after finalize so it cannot change the brief; recorded only in the run log, never shown to users. The verdict is set in code from whether there are recommendations. | AI (careful) |
 
 ### Brief sections
 
@@ -109,7 +109,7 @@ credits_used, errors        every step
 ## Reliability and limits
 
 - **Retries:** each API call is retried twice with growing waits on rate limits and server errors. When Gemini says it is overloaded ("503: high demand") or out of requests for the minute, calls wait 5, 15, then 30 seconds and try again while the run has time (two briefs once failed after spending their search credits). Errors shown to readers are in plain words ("the AI service was busy"); details stay in the run log. A failed brief says that trying again uses no more search credits, since searches are cached for 24 hours. A failed query is logged and skipped. A failed analyst leaves its section as "Couldn't research this section" instead of stopping the brief.
-- **Per-brief limits:** at most 15 Tavily credits, 25 Gemini calls, and 150 seconds. If a limit is hit, the brief is written from what is available and says so.
+- **Per-brief limits:** at most 15 Tavily credits, 25 AI calls, and 150 seconds. If a limit is hit, the brief is written from what is available and says so.
 - **Development cache:** Tavily responses are cached locally, so re-running the same company costs 0 credits. Tests use recorded fake responses and need no API keys.
 
 ## Logging (instead of LangSmith)
@@ -181,6 +181,12 @@ Sources get internal ids as they are collected, and only some are cited, so show
 Step **[9] fact_check** runs after the code checks: for every cited claim in TL;DR, Financial transparency, Recent developments, Past business deals, and People to know, code picks the best-matching passages (each with its neighboring sentences) from the sources it cites, and one Gemini call judges each claim from those passages only. Its input starts with which company the brief is about (name, website, and the first TL;DR line), so a claim about a different organization with the same name (VNG AG, a German gas company, in VNG's brief) is not supported. The answer format asks for the reason before the verdict: with the verdict first, the model wrote "the passages do not state her current title" and still answered "supported". Each detail is checked separately: every number must belong to the same measure and period, a date needs its year in the passage, and a title must be held now at this company (not a past job). Verdicts: supported (kept), partly (kept, labeled "⚠ Not fully confirmed by its source"), not supported or contradicted (removed, with the reason under Reliability notes). If the call fails, the brief is kept and the problem noted. Cost: one Gemini call, no Tavily credits.
 
 **Measured** (`evals/fact_check.py`, real Datadog sources, 9 true claims and 14 planted hallucinations: wrong figure, wrong growth rate, loss turned into income, wrong period, swapped figure, invented deal, real fact with the wrong source, wrong title, invented person, unsupported price, unsupported date, and three titles from earlier jobs): the latest 3 rounds (2026-10-15) caught 40/42 planted errors and kept 27/27 true claims. The misses were the unsupported date ("February 2022", a true date the source doesn't state), which the model sometimes accepts from its own knowledge; code now also checks dated items' years (step 8). Rounds vary: one earlier 3-round run missed 6. First version: 33/33 caught, 24/24 kept, on 11 planted errors. On a real Datadog brief it confirmed 17 of 18 claims and flagged one ("co-founder", where the source only says "prior to founding Datadog").
+
+## AI provider (2026-10-21)
+
+`AI_PROVIDER` in `.env` picks `lumen` (the default since 2026-10-21) or `gemini` (a backup setting, not an automatic fallback). Both offer the same two calls (a structured answer, and a ReAct agent loop), so no step knows which provider answers. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai_models.py` gives each step a job: **careful** for the writer, fact-checker and reviewer, whose mistakes reach the reader, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
+
+Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs): careful `qwen3.6-35b-a3b` (fact-check set perfect in 9 s), then `qwen3.8-27b`, `ornith-1.0-35b`; fast `qwen3.8-flash`, then `qwen3.6-35b-a3b`, `nemotron-3-super-120b-a12b`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
 
 ## RAG (planned, 2026-10-18)
 
