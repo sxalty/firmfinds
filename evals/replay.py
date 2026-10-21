@@ -4,7 +4,7 @@
 
 For the latest saved run of each company in runs/, takes the analysts' facts and the
 sources from that run and re-runs writer → code checks → fact-checker → formatting with
-the real Gemini model (2 calls per company, no Tavily credits). Then flags anything a
+the real AI model (2 calls per company, no Tavily credits). Then flags anything a
 reader would find wrong: typed source numbers, numeric dates, a thin TL;DR, people
 without a proper title, undated items, and removed claims.
 """
@@ -102,7 +102,7 @@ def main() -> int:
             print(f"\n{company}: failed ({str(error)[:80]})")
             continue
         if any(e.startswith("Couldn't write") for e in state.get("errors", [])):
-            print(f"\n{company}: the writer failed (Gemini busy?); skipped")
+            print(f"\n{company}: the writer failed (AI busy?); skipped")
             continue
         found = problems(state)
         removed = state.get("removed_claims", [])
@@ -117,7 +117,7 @@ def main() -> int:
             print(f"    {line}")
     print(
         f"\n{totals['companies']} companies replayed, {totals['problems']} problems flagged, "
-        f"{totals['removed']} claims removed, {totals['gemini']} Gemini calls, 0 Tavily credits."
+        f"{totals['removed']} claims removed, {totals['gemini']} AI calls, 0 Tavily credits."
     )
     return 0
 

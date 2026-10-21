@@ -116,7 +116,7 @@ def react_loop[T: BaseModel](
             raise AgentGaveUp("the model did not call finish when required")
         if not reply.tool_calls:
             # Counts as a turn, or a model that keeps replying in plain text would use
-            # up the whole run's Gemini calls.
+            # up the whole run's AI calls.
             tool_calls_used += 1
             step.trace.append({"turn": len(step.trace) + 1, "action": "no_tool_call"})
             messages.append(HumanMessage("Call a tool or finish."))

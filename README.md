@@ -1,14 +1,21 @@
 # Company Brief
 
-An agentic research tool that turns a company name and website into a cited one-page brief before a sales call or internship conversation. Built with LangGraph, Gemini (`gemini-3.5-flash-lite`), and Tavily, all on free tiers. See `docs/DESIGN.md` for how the workflow works.
+An agentic research tool that turns a company name and website into a cited one-page brief before a sales call or internship conversation. Built with LangGraph, Tavily, and UIUC Lumen's open models (Gemini `gemini-3.5-flash-lite` as a backup setting), all free. See `docs/DESIGN.md` for how the workflow works.
 
 ## Setup
 
 1. Install [uv](https://docs.astral.sh/uv/).
 2. Install dependencies: `uv sync`
 3. Copy `.env.example` to `.env` and add your free API keys:
-   - `GOOGLE_API_KEY` from https://aistudio.google.com/apikey
    - `TAVILY_API_KEY` from https://app.tavily.com (1,000 free credits/month)
+   - `LUMEN_API_KEY` from https://lumen.ncsa.illinois.edu (Profile → API keys; University
+     of Illinois accounts). Acknowledge the models listed in `company_brief/ai_models.py`
+     in your Lumen profile. Use one key per place the app runs.
+4. The app uses UIUC Lumen's models. Gemini is kept as a backup: set `AI_PROVIDER=gemini`
+   and `GOOGLE_API_KEY` from https://aistudio.google.com/apikey to use it instead. Fast steps (analysts, discovery,
+   website lookup) and careful steps (writer, fact-checker, reviewer) each try an ordered
+   list of models; change them with `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS`. To
+   compare Lumen's models: `uv run python -m evals.models`.
 
 ## Use it in a browser
 
@@ -24,7 +31,7 @@ Then open http://127.0.0.1:8000. Two tabs: **Research a company** (a name, and o
 uv run python -m company_brief research "Datadog" datadoghq.com
 ```
 
-A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–15 Gemini calls (at most 25), so the free tier covers roughly 65 briefs a month. The app keeps Gemini under 14 calls a minute, so back-to-back runs wait briefly instead of failing. Tavily responses are cached for 24 hours in `.cache/`, so repeating a run mostly reuses them. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
+A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. The app keeps AI calls under 14 a minute (Gemini's free limit), so back-to-back runs wait briefly instead of failing. Tavily responses are cached for 24 hours in `.cache/`, so repeating a run mostly reuses them. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
 
 ### Find companies to research
 
@@ -32,7 +39,7 @@ A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus u
 uv run python -m company_brief discover --industry "B2B SaaS" --location "Minnesota Twin Cities" --size 100-200
 ```
 
-Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 4 Tavily credits and 4 Gemini calls.
+Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 4 Tavily credits and 4 AI calls.
 
 ## Test
 
@@ -41,9 +48,9 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Tests use fake Tavily and Gemini services, so they need no API keys.
+Tests use fake Tavily and AI services, so they need no API keys.
 
-To measure the fact-checker on real sources with 20 planted hallucinations and 10 true claims (uses about one free Gemini call per round, no Tavily credits):
+To measure the fact-checker on real sources with 20 planted hallucinations and 10 true claims (uses about one AI call per round, no Tavily credits):
 
 ```
 uv run python -m evals.fact_check 3
@@ -62,7 +69,7 @@ To plant 55 realistic fake bugs one at a time and check the tests catch each one
 uv run python -m evals.mutants
 ```
 
-To re-run the last steps (writer, checks, fact-checker) of the latest saved brief of each company with today's rules, and flag anything a reader would find wrong (2 Gemini calls per company, no Tavily credits):
+To re-run the last steps (writer, checks, fact-checker) of the latest saved brief of each company with today's rules, and flag anything a reader would find wrong (2 AI calls per company, no Tavily credits):
 
 ```
 uv run python -m evals.replay 15

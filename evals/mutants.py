@@ -215,7 +215,7 @@ FAKE_BUGS += [
         "company_brief/services.py",
         "            if self.llm_calls >= self.max_llm_calls:",
         "            if False:",
-        "a brief makes unlimited Gemini calls",
+        "a brief makes unlimited AI calls",
     ),
     (
         "company_brief/services.py",
@@ -227,7 +227,7 @@ FAKE_BUGS += [
         "company_brief/services.py",
         "        if len(self._calls) < self.max_calls:\n            return 0",
         "        if True:\n            return 0",
-        "the per-minute Gemini limit never waits",
+        "the per-minute AI limit never waits",
     ),
     (
         "company_brief/web.py",

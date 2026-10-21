@@ -23,7 +23,7 @@ def print_result(markdown: str, services: Services, log_path: Path) -> None:
     budget = services.budget
     print(f"\n{markdown}")
     print(
-        f"Used {budget.credits_used:g} Tavily credits and {budget.llm_calls} Gemini calls "
+        f"Used {budget.credits_used:g} Tavily credits and {budget.llm_calls} AI calls "
         f"({budget.tokens} tokens). Log: {log_path}"
     )
 

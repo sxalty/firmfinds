@@ -134,3 +134,13 @@ def test_sources_over_a_year_old_are_flagged():
     old_line = next(line for line in markdown.splitlines() if line.startswith("[1] Old"))
     new_line = next(line for line in markdown.splitlines() if line.startswith("[2] New"))
     assert "⚠ older than 12 months" in old_line and "older" not in new_line
+
+
+def test_a_cited_bullet_is_never_labelled_not_found():
+    # Regression (Datadog on Lumen): every TL;DR bullet cited sources yet was tagged
+    # 'unavailable', so the brief said "Not found in sources" next to citations.
+    cited = Bullet(text="Acme sells monitoring software.", source_ids=[1], tag="unavailable")
+    missing = Bullet(text="Funding: not found in the sources checked.", tag="unavailable")
+
+    assert cited.tag == ""
+    assert missing.tag == "unavailable"

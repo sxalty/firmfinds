@@ -440,7 +440,7 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
     }
     with services.log.step("7 write_brief", f"{len(payload['facts'])} facts") as step:
         if not payload["facts"]:
-            # Nothing to write from: skip the Gemini call; brief_problem explains it.
+            # Nothing to write from: skip the AI call; brief_problem explains it.
             step.output = "skipped: no facts"
             return {"brief": empty_brief()}
         system = WRITER_SYSTEM.format(today=date.today().isoformat())

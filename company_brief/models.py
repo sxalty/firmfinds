@@ -3,7 +3,7 @@
 import operator
 from typing import Annotated, Literal, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 # The analysts split the research into these groups. Each search query and
 # each source is tagged with the group(s) it serves.
@@ -105,7 +105,20 @@ BulletTag = Literal[
 class Bullet(BaseModel):
     text: str
     source_ids: list[int] = Field(default_factory=list)
-    tag: BulletTag = ""
+    tag: BulletTag = Field(
+        default="",
+        description="'' (no label) for an ordinary sourced statement; a label only when its "
+        "rule applies.",
+    )
+
+    @model_validator(mode="after")
+    def cited_is_not_unavailable(self) -> "Bullet":
+        """A bullet with sources was found in them. On Lumen, qwen3.6-35b-a3b tagged every
+        cited TL;DR bullet 'unavailable', so the brief said "Not found in sources" beside
+        citations."""
+        if self.tag == "unavailable" and self.source_ids:
+            self.tag = ""
+        return self
 
 
 class Brief(BaseModel):

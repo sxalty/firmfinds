@@ -1,6 +1,6 @@
 """Find a company's website from its name, so users don't have to look it up.
 
-    model suggests up to 3 homepages (1 Gemini call)
+    model suggests up to 3 homepages (1 AI call)
     → code visits each and keeps those that open and mention the name (free)
     → if none do, but a site mentions the name the model gave (a misspelling such as
       "Datadg" -> Datadog): "Did you mean…?" (free; the user may keep the typed name)
@@ -23,7 +23,7 @@ MAX_SEARCH_RESULTS = 5
 
 
 def lookup_budget() -> Budget:
-    """1 Gemini call, and 1 search credit only if the model's suggestions fail."""
+    """1 AI call, and 1 search credit only if the model's suggestions fail."""
     return Budget(max_credits=1, max_llm_calls=1, max_seconds=30, pool_credits={})
 
 
