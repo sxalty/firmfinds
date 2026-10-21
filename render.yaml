@@ -1,0 +1,23 @@
+# Render Blueprint: one free web service that serves both the page and the API.
+# The keys are entered once in Render's dashboard (sync: false), never stored in git.
+services:
+  - type: web
+    name: company-brief
+    runtime: python
+    plan: free
+    region: ohio
+    branch: main
+    # Render provides Python and uv (versions pinned below); uv installs into .venv.
+    buildCommand: uv sync --frozen --no-dev
+    # Render's proxy reports each visitor's address, which the per-visitor limit uses.
+    startCommand: '.venv/bin/uvicorn company_brief.web:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.8
+      - key: UV_VERSION
+        value: 0.13.4
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: LUMEN_API_KEY
+        sync: false
