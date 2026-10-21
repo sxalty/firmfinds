@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import markdown
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -35,6 +35,7 @@ from company_brief.discovery import (
     sources_by_id,
 )
 from company_brief.evidence import supporting_quote
+from company_brief.limits import UsageLimits
 from company_brief.lookup import find_company_websites, lookup_budget
 from company_brief.research import (
     InvalidInput,
@@ -249,10 +250,15 @@ def stream_run(
     label: str,
     budget: Budget | None,
     work: Callable[[Services, Callable[[str, dict], None]], None],
+    admit: Callable[[], str | None],
 ) -> Response:
-    """Run `work` in the background and stream its events; one run at a time."""
+    """Run `work` in the background and stream its events; one run at a time, and only
+    within the usage limits (`admit` counts the start, or says why it can't start)."""
     if not lock.acquire(blocking=False):
         return JSONResponse({"error": BUSY}, status_code=429)
+    if refusal := admit():
+        lock.release()
+        return JSONResponse({"error": refusal}, status_code=429)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
 
     def emit(kind: str, data: dict) -> None:
@@ -336,9 +342,17 @@ def discovery_work(criteria) -> Callable:
 # ----- The app -----
 
 
-def create_app(make_services: MakeServices = default_services) -> FastAPI:
+def visitor(request: Request) -> str:
+    """The visitor's network address (the server trusts Render's proxy to report it)."""
+    return request.client.host if request.client else "unknown"
+
+
+def create_app(
+    make_services: MakeServices = default_services, limits: UsageLimits | None = None
+) -> FastAPI:
     app = FastAPI(title="Company Brief")
     lock = app.state.run_lock = threading.Lock()
+    limits = app.state.limits = limits or UsageLimits()
 
     @app.middleware("http")
     async def always_fresh(request, call_next):
@@ -356,19 +370,33 @@ def create_app(make_services: MakeServices = default_services) -> FastAPI:
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/health")
+    def health() -> dict:
+        """Render checks this to know the app is up."""
+        return {"status": "ok"}
+
     @app.get("/api/research")
-    def research(company: str = "", website: str = "") -> Response:
+    def research(request: Request, company: str = "", website: str = "") -> Response:
         try:
             start = research_input(company, website)
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
-        return stream_run(lock, make_services, start["company"], None, research_work(start))
+        return stream_run(
+            lock,
+            make_services,
+            start["company"],
+            None,
+            research_work(start),
+            admit=lambda: limits.try_start("research", visitor(request)),
+        )
 
     @app.get("/api/website")
-    def website(company: str = "") -> Response:
+    def website(request: Request, company: str = "") -> Response:
         """Find the website for a company name. Quick, so it isn't held by the run lock."""
         try:
             name = clean_company_name(company)
+            if refusal := limits.try_start("website", visitor(request)):
+                return JSONResponse({"error": refusal}, status_code=429)
             services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
             lookup = find_company_websites(name, services)
         except InvalidInput as error:
@@ -378,13 +406,22 @@ def create_app(make_services: MakeServices = default_services) -> FastAPI:
         return JSONResponse(lookup.model_dump())
 
     @app.get("/api/discover")
-    def discover(industry: str = "", location: str = "", size: str = "") -> Response:
+    def discover(
+        request: Request, industry: str = "", location: str = "", size: str = ""
+    ) -> Response:
         try:
             criteria = clean_criteria(industry, location, size or None)
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         label = f"discover {criteria.industry} {criteria.location}"
-        return stream_run(lock, make_services, label, discovery_budget(), discovery_work(criteria))
+        return stream_run(
+            lock,
+            make_services,
+            label,
+            discovery_budget(),
+            discovery_work(criteria),
+            admit=lambda: limits.try_start("discover", visitor(request)),
+        )
 
     return app
 

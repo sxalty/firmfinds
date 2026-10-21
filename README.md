@@ -41,6 +41,21 @@ uv run python -m company_brief discover --industry "B2B SaaS" --location "Minnes
 
 Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 4 Tavily credits and 4 AI calls.
 
+## Put it online (Render)
+
+Live at **https://company-brief-e8r7.onrender.com**. The app runs on Render's free plan as one web service that serves both the page and the API (`render.yaml`).
+
+Render deploys `main` from GitHub on every push.
+
+1. Sign in at https://render.com with GitHub and install Render on your own account, for the copy only.
+2. New → Blueprint → choose the copy. Render reads `render.yaml`, which pins Python and uv with `PYTHON_VERSION` and `UV_VERSION`.
+3. When asked, paste `TAVILY_API_KEY` and a Lumen key made just for the server (`LUMEN_API_KEY`). They're stored in Render, never in git.
+4. Wait for the first deploy (a few minutes), then open the `onrender.com` link.
+
+The free service sleeps after 15 minutes without visitors, so the first visit afterwards waits about a minute. Its disk is wiped on restart, so run logs, the search cache and the usage counts start over.
+
+**Usage limits** protect the free Tavily credits and Lumen coins (a brief costs up to 15 credits and about 0.05 coins; Lumen refills 0.1 coins an hour). Defaults, changeable as Render environment settings without code: `BRIEFS_PER_VISITOR_PER_DAY=3`, `BRIEFS_PER_HOUR=4` and `BRIEFS_PER_DAY=10` (for everyone together), `DISCOVERIES_PER_DAY=10`, `LOOKUPS_PER_HOUR=60`. They also apply on your laptop; raise them in `.env` if they get in the way.
+
 ## Test
 
 ```

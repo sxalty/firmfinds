@@ -310,3 +310,30 @@ def test_a_website_that_blocks_visits_is_still_researched(tmp_path):
     _, client = make_client(tmp_path, site="blocked")
 
     assert [kind for kind, _ in events(research(client))][-2:] == ["brief", "done"]
+
+
+def test_render_can_check_the_app_is_up(tmp_path):
+    _, client = make_client(tmp_path)
+
+    assert client.get("/health").json() == {"status": "ok"}
+
+
+def test_a_visitor_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
+    class CountingLLM(FakeLLM):
+        calls = 0
+
+        def structured(self, *args, **kwargs):
+            CountingLLM.calls += 1
+            return super().structured(*args, **kwargs)
+
+    app, client = make_client(tmp_path, llm=CountingLLM())
+    for _ in range(3):
+        assert events(research(client))[-1][0] == "done"
+    calls_before = CountingLLM.calls
+
+    response = research(client)
+
+    assert response.status_code == 429
+    assert "each visitor gets 3 a day" in response.json()["error"]
+    assert CountingLLM.calls == calls_before > 0  # the 4th never started
+    assert not app.state.run_lock.locked()
