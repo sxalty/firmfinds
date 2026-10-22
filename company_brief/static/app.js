@@ -31,7 +31,7 @@ for (const [name, tab] of Object.entries(tabs)) {
 // ----- Streaming a run -----
 
 async function streamRun(url, handlers) {
-  const response = await fetch(url);
+  const response = await fetch(url, { headers: signedInHeaders() });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.error || "The server didn't respond. Is it still running?");
@@ -164,6 +164,7 @@ async function run(form, url, title, doneTitle, handlers) {
     else showError(error.message);
   } finally {
     setBusy(false);
+    refreshUses();
   }
 }
 
@@ -709,3 +710,264 @@ document.addEventListener("click", (event) => {
     hideTip();
   }
 });
+
+// ----- Accounts and uses left -----
+// Sign-in happens between the page and Supabase; the server only checks the token we send.
+
+let auth = null; // Supabase's sign-in client, when the server has sign-in settings
+let accessToken = null;
+let uses = null; // the latest /api/limits answer
+let usesTimer = null;
+
+function signedInHeaders() {
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+}
+
+function clockTime(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function showUses() {
+  const line = $("#uses");
+  line.classList.toggle("empty", Boolean(uses && uses.left === 0));
+  if (!uses) {
+    line.textContent = "";
+    return;
+  }
+  if (uses.error) {
+    line.textContent = uses.error;
+    return;
+  }
+  const who = uses.signed_in ? "" : "Guest: ";
+  const next = uses.next_back_at;
+  let text;
+  if (uses.left === 0) {
+    const minutes = Math.max(1, Math.ceil((new Date(next) - Date.now()) / 60000));
+    text = `${who}No uses left this hour. Next one back at ${clockTime(next)} (in ${minutes} min).`;
+  } else {
+    text = `${who}${uses.left} of ${uses.allowed} uses left this hour`;
+    if (next) text += ` · next one back at ${clockTime(next)}`;
+  }
+  line.replaceChildren(text, " ");
+  const note = document.createElement("span");
+  note.className = "note";
+  note.textContent = "(a brief or a company search is one use)";
+  line.append(note);
+  if (!uses.signed_in && auth) {
+    const signIn = document.createElement("button");
+    signIn.type = "button";
+    signIn.className = "link-button";
+    signIn.textContent = `Sign in for ${uses.signed_in_allowed} an hour`;
+    signIn.addEventListener("click", () => openSignIn());
+    line.append(" · ", signIn);
+  }
+}
+
+async function refreshUses() {
+  try {
+    const response = await fetch("/api/limits", { headers: signedInHeaders() });
+    const body = await response.json();
+    uses = response.ok ? body : { error: body.error || "Couldn't load your remaining uses." };
+  } catch {
+    uses = { error: "Couldn't load your remaining uses." };
+  }
+  showUses();
+  // Keep "in N min" current, and fetch again when the next use comes back.
+  clearInterval(usesTimer);
+  if (uses.next_back_at) {
+    usesTimer = setInterval(() => {
+      if (Date.now() >= new Date(uses.next_back_at)) refreshUses();
+      else showUses();
+    }, 30000);
+  }
+}
+
+function showAccount(session) {
+  const email = session?.user?.email;
+  $("#account-email").textContent = email ? `Signed in as ${email}` : "";
+  $("#account-email").hidden = !email;
+  $("#sign-in-button").hidden = !auth || Boolean(session);
+  $("#sign-out-button").hidden = !session;
+}
+
+function signInMessage(text, isError = false) {
+  const box = $("#sign-in-message");
+  box.textContent = text;
+  box.classList.toggle("error", isError);
+  box.hidden = !text;
+}
+
+const VIEW_TITLES = {
+  "sign-in": "Sign in",
+  "sign-up": "Create an account",
+  "new-password": "Set a new password",
+};
+
+// The dialog's views: signing in, creating an account, or setting a new password.
+function showView(view) {
+  $("#sign-in-choices").hidden = view === "new-password";
+  $("#sign-in-form").hidden = view !== "sign-in";
+  $("#sign-up-form").hidden = view !== "sign-up";
+  $("#new-password-form").hidden = view !== "new-password";
+  $("#sign-in-title").textContent = VIEW_TITLES[view];
+  signInMessage("");
+  const firstBox = { "sign-in": "#sign-in-email", "sign-up": "#sign-up-email" }[view];
+  if (firstBox) $(firstBox).focus();
+}
+
+for (const link of document.querySelectorAll("[data-view]")) {
+  link.addEventListener("click", () => showView(link.dataset.view));
+}
+
+function openSignIn(view = "sign-in") {
+  if (uses) {
+    $("#signed-in-uses").textContent = uses.signed_in_allowed;
+    if (!uses.signed_in) $("#guest-uses").textContent = uses.allowed;
+  }
+  $("#sign-in-dialog").showModal();
+  showView(view);
+}
+
+// Runs a Supabase sign-in call, showing its error in the dialog, or `done` on success.
+async function tryAuth(call, done) {
+  signInMessage("Working…");
+  const { error } = await call();
+  if (error) signInMessage(error.message, true);
+  else if (done) signInMessage(done);
+  else $("#sign-in-dialog").close();
+}
+
+function emailEntered(input = $("#sign-in-email")) {
+  const email = input.value.trim();
+  if (!email) {
+    signInMessage("Enter your email first.", true);
+    input.focus();
+  }
+  return email;
+}
+
+function passwordEntered(input) {
+  const password = input.value;
+  if (password.length < 8) {
+    signInMessage("Enter a password of at least 8 characters.", true);
+    input.focus();
+    return null;
+  }
+  return password;
+}
+
+const backHere = () => ({ emailRedirectTo: location.origin });
+
+for (const button of document.querySelectorAll("[data-provider]")) {
+  button.addEventListener("click", () =>
+    tryAuth(() =>
+      auth.auth.signInWithOAuth({
+        provider: button.dataset.provider,
+        options: { redirectTo: location.origin },
+      }),
+    ),
+  );
+}
+
+$("#sign-in-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const email = emailEntered();
+  if (!email) return;
+  const password = $("#sign-in-password").value;
+  if (!password) {
+    signInMessage("Enter your password, or use “Email me a sign-in link instead”.", true);
+    $("#sign-in-password").focus();
+    return;
+  }
+  tryAuth(() => auth.auth.signInWithPassword({ email, password }));
+});
+
+$("#sign-up-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const email = emailEntered($("#sign-up-email"));
+  const password = email && passwordEntered($("#sign-up-password"));
+  if (!password) return;
+  if ($("#sign-up-confirm").value !== password) {
+    signInMessage("The two passwords don't match.", true);
+    $("#sign-up-confirm").focus();
+    return;
+  }
+  signInMessage("Working…");
+  const { data, error } = await auth.auth.signUp({ email, password, options: backHere() });
+  if (error) signInMessage(error.message, true);
+  else if (data.session) $("#sign-in-dialog").close(); // signed in straight away
+  else signInMessage("Check your email and click the link to confirm your account.");
+});
+
+$("#email-link").addEventListener("click", () => {
+  const email = emailEntered();
+  if (!email) return;
+  tryAuth(
+    () => auth.auth.signInWithOtp({ email, options: backHere() }),
+    "Check your email for a sign-in link.",
+  );
+});
+
+$("#forgot-password").addEventListener("click", () => {
+  const email = emailEntered();
+  if (!email) return;
+  tryAuth(
+    () => auth.auth.resetPasswordForEmail(email, { redirectTo: location.origin }),
+    "Check your email for a link to set a new password.",
+  );
+});
+
+$("#new-password-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const password = passwordEntered($("#new-password"));
+  if (password) {
+    tryAuth(() => auth.auth.updateUser({ password }), "Your new password is saved.");
+  }
+});
+
+$("#sign-in-button").addEventListener("click", () => openSignIn());
+$("#sign-out-button").addEventListener("click", () => auth.auth.signOut());
+
+// Only offer Google or GitHub once they're switched on in Supabase, so a button never
+// leads to "provider is not enabled".
+async function showSwitchedOnProviders(settings) {
+  const buttons = [...document.querySelectorAll("[data-provider]")];
+  let switchedOn = {};
+  try {
+    const response = await fetch(`${settings.supabase_url}/auth/v1/settings`, {
+      headers: { apikey: settings.supabase_key },
+    });
+    switchedOn = (await response.json()).external || {};
+  } catch {
+    // Can't tell: hide them rather than offer a button that may fail.
+  }
+  for (const button of buttons) button.hidden = !switchedOn[button.dataset.provider];
+  const anyShown = buttons.some((button) => !button.hidden);
+  $(".provider-buttons").hidden = !anyShown;
+  $(".divider").hidden = !anyShown;
+}
+
+async function setUpAccounts() {
+  let settings = {};
+  try {
+    settings = await (await fetch("/api/settings")).json();
+  } catch {
+    // No sign-in settings: everyone uses the app as a guest.
+  }
+  if (settings.supabase_url && settings.supabase_key && window.supabase) {
+    auth = window.supabase.createClient(settings.supabase_url, settings.supabase_key);
+    showSwitchedOnProviders(settings);
+    auth.auth.onAuthStateChange((event, session) => {
+      // Fires on page load, sign-in, sign-out, and each automatic token refresh.
+      accessToken = session?.access_token ?? null;
+      showAccount(session);
+      if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
+      if (event !== "TOKEN_REFRESHED") refreshUses();
+    });
+  } else {
+    showAccount(null);
+    refreshUses();
+  }
+}
+
+setUpAccounts();

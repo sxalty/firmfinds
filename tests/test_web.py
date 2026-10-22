@@ -3,14 +3,16 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from company_brief.accounts import SignIn
 from company_brief.models import Candidate
 from company_brief.research import NOTHING_WRITTEN
 from company_brief.services import Budget, MissingKeyError, Services
+from company_brief.usage import MemoryStore, Person, Usage
 from company_brief.web import brief_html, create_app, stage_label
 from tests.fakes import FakeLLM, FakeSearch, site_result
 
 
-def make_client(tmp_path, llm=None, fail_with=None, site="confirmed"):
+def make_client(tmp_path, llm=None, fail_with=None, site="confirmed", usage=None, sign_in=None):
     def make_services(label, budget, log):
         if fail_with:
             raise fail_with
@@ -23,7 +25,12 @@ def make_client(tmp_path, llm=None, fail_with=None, site="confirmed"):
             check_site=lambda url, name: site_result(url, site),
         )
 
-    app = create_app(make_services)
+    app = create_app(
+        make_services,
+        usage=usage or Usage(MemoryStore(), lambda: None),
+        sign_in=sign_in or SignIn(None),
+        salt="test-salt",
+    )
     return app, TestClient(app)
 
 
@@ -318,7 +325,7 @@ def test_render_can_check_the_app_is_up(tmp_path):
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_a_visitor_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
+def test_a_guest_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
     class CountingLLM(FakeLLM):
         calls = 0
 
@@ -334,6 +341,85 @@ def test_a_visitor_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
     response = research(client)
 
     assert response.status_code == 429
-    assert "each visitor gets 3 a day" in response.json()["error"]
+    assert "Guests get 3 uses an hour" in response.json()["error"]
     assert CountingLLM.calls == calls_before > 0  # the 4th never started
     assert not app.state.run_lock.locked()
+
+
+class OneAccount:
+    """Sign-in that knows one token."""
+
+    def person(self, authorization):
+        if authorization == "Bearer good-token":
+            return Person(user_id="user-1", email="pat@example.com")
+        return None
+
+
+def test_a_signed_in_research_uses_one_of_six_and_saves_its_cost(tmp_path):
+    store = MemoryStore()
+    _, client = make_client(tmp_path, usage=Usage(store, lambda: None), sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+
+    received = events(
+        client.get(
+            "/api/research",
+            params={"company": "Acme", "website": "acme.example"},
+            headers=signed_in,
+        )
+    )
+    limits = client.get("/api/limits", headers=signed_in).json()
+
+    assert received[-1][0] == "done"
+    assert (limits["signed_in"], limits["email"], limits["left"], limits["allowed"]) == (
+        True,
+        "pat@example.com",
+        5,
+        6,
+    )
+    assert limits["next_back_at"]
+    assert store.rows[0]["credits"] is not None
+
+
+def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+
+    limits = client.get("/api/limits", headers={"Authorization": "Bearer expired"}).json()
+
+    assert limits == {
+        "signed_in": False,
+        "email": None,
+        "allowed": 3,
+        "left": 3,
+        "next_back_at": None,
+        "signed_in_allowed": 6,
+    }
+
+
+def test_when_the_database_is_down_nothing_starts(tmp_path):
+    class BrokenStore(MemoryStore):
+        def starts_since(self, person, since):
+            raise ConnectionError("database paused")
+
+    app, client = make_client(tmp_path, usage=Usage(BrokenStore(), lambda: None))
+
+    response = research(client)
+
+    assert response.status_code == 503
+    assert "Couldn't check your remaining uses" in response.json()["error"]
+    assert client.get("/api/limits").status_code == 503
+    assert not app.state.run_lock.locked()
+
+
+def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
+    monkeypatch.setattr("company_brief.accounts.load_dotenv", lambda: None)
+    monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://secret")
+    _, client = make_client(tmp_path)
+
+    settings = client.get("/api/settings").json()
+
+    assert settings == {
+        "supabase_url": "https://project.supabase.co",
+        "supabase_key": "sb_publishable_test",
+    }

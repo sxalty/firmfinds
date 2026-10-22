@@ -21,3 +21,13 @@ services:
         sync: false
       - key: LUMEN_API_KEY
         sync: false
+      # Accounts and uses left (Supabase). The publishable key is public by design.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      # A random secret Render makes once; it scrambles guests' network addresses.
+      - key: GUEST_SALT
+        generateValue: true
