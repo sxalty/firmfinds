@@ -25,7 +25,7 @@ from typing import Literal, Protocol
 
 from dotenv import load_dotenv
 
-from company_brief.limits import in_words, int_setting
+from firmfinds.accounts.limits import in_words, int_setting
 
 UseKind = Literal["research", "discover"]
 WINDOW = timedelta(hours=1)

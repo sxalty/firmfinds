@@ -5,8 +5,8 @@ import urllib.error
 
 import pytest
 
-from company_brief import websites
-from company_brief.websites import verify_website
+from firmfinds.discovery import websites
+from firmfinds.discovery.websites import verify_website
 
 
 class FakeResponse(io.BytesIO):

@@ -1,6 +1,7 @@
 import pytest
 
-from company_brief.discovery import (
+from firmfinds.core.models import Candidate, CompanyEstimate, SiteResult
+from firmfinds.discovery.graph import (
     NO_LIMIT,
     clean_criteria,
     compare_area,
@@ -11,9 +12,8 @@ from company_brief.discovery import (
     run_discovery,
     size_bracket,
 )
-from company_brief.models import Candidate, CompanyEstimate, SiteResult
-from company_brief.research import InvalidInput
-from company_brief.websites import homepage, lands_elsewhere, name_on_page, verify_website
+from firmfinds.discovery.websites import homepage, lands_elsewhere, name_on_page, verify_website
+from firmfinds.research.graph import InvalidInput
 from tests.fakes import FakeLLM, fake_services, site_result
 
 CRITERIA = clean_criteria("B2B SaaS", "Minnesota Twin Cities", "100-200")

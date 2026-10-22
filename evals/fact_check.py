@@ -14,10 +14,11 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from company_brief.fact_check import claims_to_check, evidence_text
-from company_brief.models import Brief, Bullet, ClaimChecks, Source
-from company_brief.prompts import FACT_CHECK_SYSTEM
-from company_brief.services import RunLog, StepRecord, real_services
+from firmfinds.core.models import Brief, Bullet, ClaimChecks, Source
+from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.services import real_services
+from firmfinds.research.fact_check import claims_to_check, evidence_text
+from firmfinds.research.prompts import FACT_CHECK_SYSTEM
 
 CASES = Path(__file__).with_name("fact_check_cases.json")
 REMOVED = ("not_supported", "contradicted")

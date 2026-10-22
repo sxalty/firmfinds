@@ -1,4 +1,4 @@
-// Company Brief: tabs, forms, live progress, and results.
+// FirmFinds: tabs, forms, live progress, and results.
 // The server streams events (step, brief, companies, error, done); see web.py.
 
 const $ = (selector) => document.querySelector(selector);

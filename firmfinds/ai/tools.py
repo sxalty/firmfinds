@@ -10,10 +10,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from company_brief.models import ResearchGroup, SearchQuery, Source
-from company_brief.pages import MAX_SOURCE_CHARS, readable_text
-from company_brief.react import AgentTool
-from company_brief.services import Services, StepRecord
+from firmfinds.ai.react import AgentTool
+from firmfinds.core.models import ResearchGroup, SearchQuery, Source
+from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
+from firmfinds.core.run_log import StepRecord
+from firmfinds.core.services import Services
 
 MAX_MATCHES = 10
 MAX_MATCHES_PER_SOURCE = 2

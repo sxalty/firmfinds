@@ -21,7 +21,7 @@ their own.
 import re
 from functools import partial
 
-from company_brief.urls import domain_of
+from firmfinds.core.urls import domain_of
 
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 # A link's URL may contain one level of parentheses, e.g. Wikipedia's ".../Mercury_(planet)".

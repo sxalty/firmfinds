@@ -2,7 +2,7 @@
 
 import pytest
 
-from company_brief.limits import HOUR, UsageLimits, in_words, int_setting
+from firmfinds.accounts.limits import HOUR, UsageLimits, in_words, int_setting
 
 
 class Clock:
@@ -15,7 +15,7 @@ class Clock:
 
 @pytest.fixture(autouse=True)
 def default_settings(monkeypatch):
-    monkeypatch.setattr("company_brief.limits.load_dotenv", lambda: None)
+    monkeypatch.setattr("firmfinds.accounts.limits.load_dotenv", lambda: None)
     monkeypatch.delenv("LOOKUPS_PER_HOUR", raising=False)
 
 

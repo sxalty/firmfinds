@@ -22,7 +22,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from pydantic import BaseModel
 
-from company_brief.models import (
+from firmfinds.ai.language_model import plain_error
+from firmfinds.core.models import (
     Area,
     Candidate,
     CompanyEstimate,
@@ -37,18 +38,19 @@ from company_brief.models import (
     SizeFit,
     Source,
 )
-from company_brief.pages import readable_text
-from company_brief.prompts import (
+from firmfinds.core.pages import readable_text
+from firmfinds.core.run_log import StepRecord
+from firmfinds.core.services import Services
+from firmfinds.core.urls import domain_of
+from firmfinds.discovery.websites import homepage, normalized
+from firmfinds.research.graph import InvalidInput, format_sources, search, send_searches
+from firmfinds.research.prompts import (
     CLASSIFY_SYSTEM,
     DISCOVERY_SYSTEM,
     ESTIMATE_SYSTEM,
     WEBSITES_SYSTEM,
 )
-from company_brief.render import Citer
-from company_brief.research import InvalidInput, format_sources, search, send_searches
-from company_brief.services import Services, StepRecord, plain_error
-from company_brief.urls import domain_of
-from company_brief.websites import homepage, normalized
+from firmfinds.research.render import Citer
 
 MAX_LIST_PAGES = 4  # up to 5 pages cost 1 credit to read
 MAX_SOURCES = 15
@@ -582,7 +584,7 @@ def render_match(n: int, view: dict[str, Any], cite: Citer) -> list[str]:
     ]
     if view["research_website"]:
         lines.append(
-            f'   - Research it: `uv run python -m company_brief research "{view["name"]}" '
+            f'   - Research it: `uv run python -m firmfinds research "{view["name"]}" '
             f"{view['research_website']}`"
         )
     return lines + [""]

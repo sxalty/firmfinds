@@ -14,7 +14,7 @@ from typing import Any
 import jwt
 from dotenv import load_dotenv
 
-from company_brief.usage import Person
+from firmfinds.accounts.usage import Person
 
 
 class SignIn:

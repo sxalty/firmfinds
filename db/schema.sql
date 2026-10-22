@@ -1,9 +1,9 @@
--- Company Brief's database (Supabase Postgres).
+-- FirmFinds's database (Supabase Postgres).
 -- Run once in Supabase: SQL Editor → New query → paste this file → Run.
 -- Safe to run again: it only creates what doesn't exist yet.
 
 -- One row for each brief or company search someone starts. The server counts a person's
--- rows from the last hour to know how many uses they have left (see company_brief/usage.py).
+-- rows from the last hour to know how many uses they have left (see firmfinds/usage.py).
 create table if not exists usage_events (
   id bigint generated always as identity primary key,
   -- A signed-in account (deleting the account deletes its rows) ...

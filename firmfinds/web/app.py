@@ -1,6 +1,6 @@
 """The web page: research a company or find companies, with live progress.
 
-    uv run python -m company_brief serve      then open http://127.0.0.1:8000
+    uv run python -m firmfinds serve      then open http://127.0.0.1:8000
 
 Each run streams Server-Sent Events to the page: "step" (progress in plain English),
 then "brief" or "companies" (the result), "error", and finally "done". The research
@@ -24,9 +24,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from company_brief.accounts import SignIn, page_settings, sign_in_from_env
-from company_brief.checks import EMAIL_PATTERN, PRESS
-from company_brief.discovery import (
+from firmfinds.accounts.limits import UsageLimits
+from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
+from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
+from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.services import MissingKeyError, Services, discovery_budget, real_services
+from firmfinds.discovery.graph import (
     clean_criteria,
     describe_criteria,
     group_headings,
@@ -36,10 +40,10 @@ from company_brief.discovery import (
     save_discovery_run,
     sources_by_id,
 )
-from company_brief.evidence import supporting_quote
-from company_brief.limits import UsageLimits
-from company_brief.lookup import find_company_websites, lookup_budget
-from company_brief.research import (
+from firmfinds.discovery.lookup import find_company_websites, lookup_budget
+from firmfinds.research.checks import EMAIL_PATTERN, PRESS
+from firmfinds.research.evidence import supporting_quote
+from firmfinds.research.graph import (
     InvalidInput,
     all_sources,
     brief_problem,
@@ -49,17 +53,6 @@ from company_brief.research import (
     research_input,
     save_research_run,
 )
-from company_brief.services import (
-    Budget,
-    BudgetExceeded,
-    MissingKeyError,
-    RunLog,
-    Services,
-    StepRecord,
-    discovery_budget,
-    real_services,
-)
-from company_brief.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
 
 STATIC_DIR = Path(__file__).parent / "static"
 BUSY = "Another search is still running. Please wait for it to finish, then try again."
@@ -368,7 +361,7 @@ def create_app(
     sign_in: SignIn | None = None,
     salt: str | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="Company Brief")
+    app = FastAPI(title="FirmFinds")
     lock = app.state.run_lock = threading.Lock()
     limits = app.state.limits = limits or UsageLimits()
     usage = app.state.usage = usage or usage_from_env()

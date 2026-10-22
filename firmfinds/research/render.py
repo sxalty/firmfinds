@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
-from company_brief.models import (
+from firmfinds.core.models import (
     CONTACT_CHANNELS,
     REVIEW_CRITERIA,
     Brief,

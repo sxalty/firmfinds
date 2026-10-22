@@ -5,7 +5,8 @@ import re
 
 from pydantic import BaseModel
 
-from company_brief.models import (
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import (
     AnalystFindings,
     Brief,
     Bullet,
@@ -32,7 +33,8 @@ from company_brief.models import (
     SearchResult,
     SiteResult,
 )
-from company_brief.services import Budget, RunLog, Services, StepRecord
+from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.services import Services
 
 CONTACT_PAGE = (
     "Reach our CEO Jane Doe at jane.doe@acme.example for anything. "

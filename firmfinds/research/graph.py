@@ -16,14 +16,10 @@ from langgraph.runtime import Runtime
 from langgraph.types import Send
 from pydantic import BaseModel
 
-from company_brief.checks import (
-    check_brief,
-    check_contacts,
-    published_phones,
-    published_team_emails,
-)
-from company_brief.fact_check import apply_checks, claims_to_check, evidence_text
-from company_brief.models import (
+from firmfinds.ai.language_model import plain_error
+from firmfinds.ai.react import AgentTool
+from firmfinds.ai.tools import source_tools, web_tools
+from firmfinds.core.models import (
     RESEARCH_GROUPS,
     REVIEW_CRITERIA,
     AnalystFindings,
@@ -37,18 +33,24 @@ from company_brief.models import (
     SearchResult,
     Source,
 )
-from company_brief.pages import MAX_SOURCE_CHARS, readable_text
-from company_brief.prompts import (
+from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
+from firmfinds.core.run_log import StepRecord, preview
+from firmfinds.core.services import Services
+from firmfinds.core.urls import domain_of, is_official
+from firmfinds.research.checks import (
+    check_brief,
+    check_contacts,
+    published_phones,
+    published_team_emails,
+)
+from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
+from firmfinds.research.prompts import (
     FACT_CHECK_SYSTEM,
     REVIEWER_SYSTEM,
     WRITER_SYSTEM,
     analyst_system,
 )
-from company_brief.react import AgentTool
-from company_brief.render import Citer, render_markdown, render_review
-from company_brief.services import Services, StepRecord, plain_error, preview
-from company_brief.tools import source_tools, web_tools
-from company_brief.urls import domain_of, is_official
+from firmfinds.research.render import Citer, render_markdown, render_review
 
 MAX_WEB_SOURCES = 10
 # How each research group is named to readers ("Couldn't research the finances section").

@@ -2,7 +2,7 @@
 # The keys are entered once in Render's dashboard (sync: false), never stored in git.
 services:
   - type: web
-    name: company-brief
+    name: firmfinds
     runtime: python
     plan: free
     region: ohio
@@ -10,7 +10,7 @@ services:
     # Render provides Python and uv (versions pinned below); uv installs into .venv.
     buildCommand: uv sync --frozen --no-dev
     # Render's proxy reports each visitor's address, which the per-visitor limit uses.
-    startCommand: '.venv/bin/uvicorn company_brief.web:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"'
+    startCommand: '.venv/bin/uvicorn firmfinds.web.app:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips "*"'
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION

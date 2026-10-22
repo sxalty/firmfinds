@@ -1,22 +1,22 @@
 """Terminal entry point.
 
-uv run python -m company_brief research "Datadog" datadoghq.com
-uv run python -m company_brief discover --industry "B2B SaaS" --location Minneapolis --size 100-200
-uv run python -m company_brief serve      (the web page, at http://127.0.0.1:8000)
+uv run python -m firmfinds research "Datadog" datadoghq.com
+uv run python -m firmfinds discover --industry "B2B SaaS" --location Minneapolis --size 100-200
+uv run python -m firmfinds serve      (the web page, at http://127.0.0.1:8000)
 """
 
 import argparse
 import sys
 from pathlib import Path
 
-from company_brief.discovery import (
+from firmfinds.core.services import MissingKeyError, Services, discovery_budget, real_services
+from firmfinds.discovery.graph import (
     clean_criteria,
     describe_criteria,
     run_discovery,
     save_discovery_run,
 )
-from company_brief.research import InvalidInput, brief_problem, run_research, save_research_run
-from company_brief.services import MissingKeyError, Services, discovery_budget, real_services
+from firmfinds.research.graph import InvalidInput, brief_problem, run_research, save_research_run
 
 
 def print_result(markdown: str, services: Services, log_path: Path) -> None:
@@ -68,12 +68,12 @@ def serve_command(args: argparse.Namespace) -> int:
     import uvicorn
 
     print(f"Open http://127.0.0.1:{args.port} in your browser. Press Ctrl+C to stop.")
-    uvicorn.run("company_brief.web:app", host="127.0.0.1", port=args.port, log_level="warning")
+    uvicorn.run("firmfinds.web.app:app", host="127.0.0.1", port=args.port, log_level="warning")
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="company_brief", description=__doc__)
+    parser = argparse.ArgumentParser(prog="firmfinds", description=__doc__)
     commands = parser.add_subparsers(required=True)
     research = commands.add_parser("research", help="Write a cited brief about one company.")
     research.add_argument("company", help="Company name, e.g. Datadog")

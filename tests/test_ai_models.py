@@ -3,18 +3,13 @@
 import pytest
 from langchain_core.messages import AIMessage
 
-from company_brief import services as services_module
-from company_brief.ai_models import LumenLLM, ModelUnavailableError, job_of, model_lists
-from company_brief.models import ClaimCheck, ClaimChecks
-from company_brief.services import (
-    Budget,
-    GeminiLLM,
-    MissingKeyError,
-    StepRecord,
-    is_busy,
-    language_model,
-    plain_error,
-)
+from firmfinds.ai.language_model import GeminiLLM, is_busy, plain_error
+from firmfinds.ai.lumen import LumenLLM, ModelUnavailableError, job_of, model_lists
+from firmfinds.core import services as services_module
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import ClaimCheck, ClaimChecks
+from firmfinds.core.run_log import StepRecord
+from firmfinds.core.services import MissingKeyError, language_model
 
 ANSWER = ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="States it.", verdict="supported")])
 
@@ -42,7 +37,7 @@ class FakeChat:
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
-    monkeypatch.setattr(services_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
 def lumen(chats: dict[str, FakeChat], careful=("first", "second")) -> LumenLLM:
@@ -152,7 +147,7 @@ def test_switching_to_lumen_without_a_key_explains_what_to_add(monkeypatch):
 
 
 def test_thinking_is_off_unless_turned_on_per_job(monkeypatch):
-    from company_brief.ai_models import thinking_for
+    from firmfinds.ai.lumen import thinking_for
 
     monkeypatch.delenv("LUMEN_THINKING_FAST", raising=False)
     monkeypatch.setenv("LUMEN_THINKING_CAREFUL", "on")

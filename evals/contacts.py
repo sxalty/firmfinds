@@ -10,12 +10,14 @@ lines. It tests that code on many countries' formats without paying for full bri
 
 import sys
 
-from company_brief.checks import published_phones, published_team_emails
-from company_brief.models import Source
-from company_brief.pages import MAX_SOURCE_CHARS, readable_text
-from company_brief.services import Budget, RunLog, StepRecord, real_services
-from company_brief.urls import domain_of
-from company_brief.websites import verify_website
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import Source
+from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
+from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.services import real_services
+from firmfinds.core.urls import domain_of
+from firmfinds.discovery.websites import verify_website
+from firmfinds.research.checks import published_phones, published_team_emails
 
 # One company per tech country (include Vietnam and Indonesia, and Africa and Asia
 # for diversity, so only four EU countries remain).

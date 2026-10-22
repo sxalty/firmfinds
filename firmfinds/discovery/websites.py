@@ -10,8 +10,8 @@ import urllib.error
 import urllib.request
 from urllib.parse import urlsplit
 
-from company_brief.models import SiteResult
-from company_brief.urls import domain_of
+from firmfinds.core.models import SiteResult
+from firmfinds.core.urls import domain_of
 
 TIMEOUT_SECONDS = 6
 MAX_BYTES = 300_000

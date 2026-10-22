@@ -1,6 +1,8 @@
-from company_brief.lookup import find_company_websites
-from company_brief.models import SiteResult
-from company_brief.services import Budget, RunLog, Services
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import SiteResult
+from firmfinds.core.run_log import RunLog
+from firmfinds.core.services import Services
+from firmfinds.discovery.lookup import find_company_websites
 from tests.fakes import FakeLLM, FakeSearch
 
 

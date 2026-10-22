@@ -3,12 +3,13 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from company_brief.accounts import SignIn
-from company_brief.models import Candidate
-from company_brief.research import NOTHING_WRITTEN
-from company_brief.services import Budget, MissingKeyError, Services
-from company_brief.usage import MemoryStore, Person, Usage
-from company_brief.web import brief_html, create_app, stage_label
+from firmfinds.accounts.sign_in import SignIn
+from firmfinds.accounts.usage import MemoryStore, Person, Usage
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import Candidate
+from firmfinds.core.services import MissingKeyError, Services
+from firmfinds.research.graph import NOTHING_WRITTEN
+from firmfinds.web.app import brief_html, create_app, stage_label
 from tests.fakes import FakeLLM, FakeSearch, site_result
 
 
@@ -411,7 +412,7 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
 
 
 def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
-    monkeypatch.setattr("company_brief.accounts.load_dotenv", lambda: None)
+    monkeypatch.setattr("firmfinds.accounts.sign_in.load_dotenv", lambda: None)
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
     monkeypatch.setenv("DATABASE_URL", "postgresql://secret")

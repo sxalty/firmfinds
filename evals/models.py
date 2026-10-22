@@ -23,10 +23,12 @@ import urllib.request
 from langchain_core.messages import HumanMessage
 from pydantic import BaseModel, Field
 
-from company_brief.ai_models import LUMEN_BASE_URL, LumenLLM, lumen_chat
-from company_brief.models import ClaimChecks
-from company_brief.prompts import FACT_CHECK_SYSTEM
-from company_brief.services import Budget, StepRecord, read_api_key
+from firmfinds.ai.lumen import LUMEN_BASE_URL, LumenLLM, lumen_chat
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import ClaimChecks
+from firmfinds.core.run_log import StepRecord
+from firmfinds.core.services import read_api_key
+from firmfinds.research.prompts import FACT_CHECK_SYSTEM
 
 # Not chat models for research text: speech recognition, and a coding specialist.
 NOT_CANDIDATES = ("speech", "coder")

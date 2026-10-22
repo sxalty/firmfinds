@@ -3,9 +3,10 @@ credit counting are tested with a fake client (no network, no credits)."""
 
 import pytest
 
-from company_brief import services as services_module
-from company_brief.models import SearchQuery
-from company_brief.services import Budget, BudgetExceeded, StepRecord, TavilyService
+from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.models import SearchQuery
+from firmfinds.core.run_log import StepRecord
+from firmfinds.core.search import TavilyService
 
 
 class UsageLimitExceededError(Exception):
@@ -49,7 +50,7 @@ QUERY = SearchQuery(group="overview", query="Acme news")
 
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
-    monkeypatch.setattr(services_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
 def test_a_repeated_search_comes_from_the_cache_and_costs_nothing(tmp_path):
@@ -125,7 +126,7 @@ def test_extract_reserves_one_credit_per_five_pages_and_settles_the_real_cost(tm
 def test_a_busy_gemini_is_retried_after_waiting():
     # Regression (2026-10-16): "503: high demand" made two briefs fail after their search
     # credits were spent; two quick retries weren't enough.
-    from company_brief.services import call_patiently
+    from firmfinds.ai.language_model import call_patiently
 
     answers = [Exception("503 UNAVAILABLE: high demand"), Exception("429 RESOURCE_EXHAUSTED")]
 
@@ -140,7 +141,7 @@ def test_a_busy_gemini_is_retried_after_waiting():
 
 
 def test_other_gemini_errors_are_not_retried():
-    from company_brief.services import call_patiently
+    from firmfinds.ai.language_model import call_patiently
 
     calls = []
 
@@ -154,7 +155,7 @@ def test_other_gemini_errors_are_not_retried():
 
 
 def test_no_waiting_when_the_run_is_almost_out_of_time():
-    from company_brief.services import call_patiently
+    from firmfinds.ai.language_model import call_patiently
 
     budget = Budget(max_seconds=10)  # less time than a wait plus the next step needs
 
@@ -173,7 +174,7 @@ def test_no_waiting_when_the_run_is_almost_out_of_time():
 )
 def test_errors_are_explained_in_plain_words(error, words):
     # Regression (Rappi, WSO2 briefs): readers saw "503 UNAVAILABLE. {'error': {...}}".
-    from company_brief.services import plain_error
+    from firmfinds.ai.language_model import plain_error
 
     assert words in plain_error(error)
     assert "{" not in plain_error(error)
