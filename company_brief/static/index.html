@@ -5,13 +5,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Company Brief</title>
   <link rel="stylesheet" href="/static/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="page-header">
-    <h1>Company Brief</h1>
+    <div class="title-row">
+      <h1>Company Brief</h1>
+      <div class="account" id="account">
+        <span class="account-email" id="account-email" hidden></span>
+        <button type="button" class="small" id="sign-in-button" hidden>Sign in</button>
+        <button type="button" class="small" id="sign-out-button" hidden>Sign out</button>
+      </div>
+    </div>
     <p class="tagline">Prepare for a sales call or an interview in a minute. Every fact links to its source.</p>
+    <p class="uses" id="uses" aria-live="polite"></p>
   </header>
+
+  <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
+    <form method="dialog" class="dialog-close-row">
+      <h2 id="sign-in-title">Sign in</h2>
+      <button class="link-button" aria-label="Close">Close</button>
+    </form>
+    <div id="sign-in-choices">
+      <p class="dialog-intro">Signed in, you get <span id="signed-in-uses">6</span> uses an hour instead of <span id="guest-uses">3</span>.</p>
+      <div class="provider-buttons">
+        <button type="button" data-provider="google">Continue with Google</button>
+        <button type="button" data-provider="github">Continue with GitHub</button>
+      </div>
+      <p class="divider"><span>or with email</span></p>
+      <form id="sign-in-form" novalidate>
+        <div class="field">
+          <label for="sign-in-email">Email</label>
+          <input id="sign-in-email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="sign-in-password">Password</label>
+          <input id="sign-in-password" type="password" autocomplete="current-password">
+        </div>
+        <button type="submit" class="primary">Sign in</button>
+        <div class="actions secondary-actions">
+          <button type="button" class="link-button" id="email-link">Email me a sign-in link instead</button>
+          <button type="button" class="link-button" id="forgot-password">Forgot password?</button>
+        </div>
+        <p class="switch-view">New here? <button type="button" class="link-button" data-view="sign-up">Create an account</button></p>
+      </form>
+      <form id="sign-up-form" novalidate hidden>
+        <div class="field">
+          <label for="sign-up-email">Email</label>
+          <input id="sign-up-email" type="email" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="sign-up-password">Password</label>
+          <input id="sign-up-password" type="password" autocomplete="new-password" minlength="8" required>
+          <p class="field-hint">At least 8 characters.</p>
+        </div>
+        <div class="field">
+          <label for="sign-up-confirm">Confirm password</label>
+          <input id="sign-up-confirm" type="password" autocomplete="new-password" required>
+        </div>
+        <button type="submit" class="primary">Create account</button>
+        <p class="switch-view">Already have an account? <button type="button" class="link-button" data-view="sign-in">Sign in</button></p>
+      </form>
+    </div>
+    <form id="new-password-form" novalidate hidden>
+      <p class="dialog-intro">Choose a new password for your account.</p>
+      <div class="field">
+        <label for="new-password">New password</label>
+        <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+      </div>
+      <button type="submit" class="primary">Save new password</button>
+    </form>
+    <p class="dialog-message" id="sign-in-message" role="status" hidden></p>
+  </dialog>
 
   <main>
     <div class="tabs" role="tablist" aria-label="What do you want to do?">

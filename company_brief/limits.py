@@ -1,9 +1,9 @@
-"""Usage limits for the public link: how many briefs, searches, and lookups may start.
+"""App-wide limits kept in memory, for cheap actions that don't need an account.
 
-Sized to the free allowances (measured 2026-10-21): a brief costs about 0.05 Lumen coins
-(refilled at 0.1 an hour) and up to 15 Tavily credits (1,000 a month), so Tavily is the
-tight one. Each limit can be changed in the environment (e.g. BRIEFS_PER_HOUR=6) without
-code. Counts are kept in memory, so they start over when the server restarts.
+Briefs and company searches are limited per person in the database (see usage.py). Only
+website lookups are limited here: they cost one small AI call and rarely a search credit,
+so a count that starts over when the server restarts is enough. Each limit can be changed
+in the environment (e.g. LOOKUPS_PER_HOUR=100) without code.
 """
 
 import os
@@ -16,73 +16,36 @@ from dataclasses import dataclass
 from dotenv import load_dotenv
 
 HOUR = 3600
-DAY = 24 * HOUR
 
 
 @dataclass(frozen=True)
 class Limit:
-    action: str  # the route it applies to: "research", "discover", or "website"
+    action: str  # the route it applies to
     setting: str  # the environment variable that changes it
     default: int
     seconds: int  # the rolling window
-    per_visitor: bool
     message: str  # shown when reached; {n} is the limit, {wait} when to try again
 
 
 LIMITS = (
     Limit(
-        "research",
-        "BRIEFS_PER_VISITOR_PER_DAY",
-        3,
-        DAY,
-        True,
-        "You've used today's {n} briefs (each visitor gets {n} a day). Try again in {wait}.",
-    ),
-    Limit(
-        "research",
-        "BRIEFS_PER_HOUR",
-        4,
-        HOUR,
-        False,
-        "The app allows {n} briefs an hour for everyone together, and they're used up. "
-        "Try again in {wait}.",
-    ),
-    Limit(
-        "research",
-        "BRIEFS_PER_DAY",
-        10,
-        DAY,
-        False,
-        "The app allows {n} briefs a day for everyone together, and they're used up. "
-        "Try again in {wait}.",
-    ),
-    Limit(
-        "discover",
-        "DISCOVERIES_PER_DAY",
-        10,
-        DAY,
-        False,
-        "The app allows {n} company searches a day for everyone together, and they're used "
-        "up. Try again in {wait}.",
-    ),
-    Limit(
         "website",
         "LOOKUPS_PER_HOUR",
         60,
         HOUR,
-        False,
         "The app allows {n} website lookups an hour, and they're used up. Type the website "
         "instead, or try again in {wait}.",
     ),
 )
 
 
-def setting_value(limit: Limit) -> int:
-    text = os.environ.get(limit.setting, "").strip()
+def int_setting(name: str, default: int) -> int:
+    """A whole number of 1 or more from the environment, or the default if unset."""
+    text = os.environ.get(name, "").strip()
     if not text:
-        return limit.default
+        return default
     if not text.isdigit() or int(text) < 1:
-        raise ValueError(f"{limit.setting} must be a whole number of 1 or more, not {text!r}.")
+        raise ValueError(f"{name} must be a whole number of 1 or more, not {text!r}.")
     return int(text)
 
 
@@ -95,22 +58,22 @@ def in_words(seconds: float) -> str:
 
 
 class UsageLimits:
-    """Counts each start within its rolling window, app-wide or per visitor."""
+    """Counts each start within its rolling window, for everyone together."""
 
     def __init__(self, limits: tuple[Limit, ...] = LIMITS, clock: Callable[[], float] = time.time):
         load_dotenv()
-        self.limits = [(limit, setting_value(limit)) for limit in limits]
+        self.limits = [(limit, int_setting(limit.setting, limit.default)) for limit in limits]
         self.clock = clock
-        self.started: dict[tuple[str, str], deque[float]] = {}
+        self.started: dict[str, deque[float]] = {}
         self.lock = threading.Lock()
 
-    def try_start(self, action: str, visitor: str) -> str | None:
+    def try_start(self, action: str) -> str | None:
         """Count one start and return None, or return why it can't start now (and count
         nothing, so a refused try doesn't use up anything)."""
         now = self.clock()
         with self.lock:
             applying = [
-                (limit, allowed, self.recent(limit, visitor, now))
+                (limit, allowed, self.recent(limit, now))
                 for limit, allowed in self.limits
                 if limit.action == action
             ]
@@ -122,11 +85,9 @@ class UsageLimits:
                 starts.append(now)
         return None
 
-    def recent(self, limit: Limit, visitor: str, now: float) -> deque[float]:
+    def recent(self, limit: Limit, now: float) -> deque[float]:
         """This limit's starts within its window, oldest first."""
-        starts = self.started.setdefault(
-            (limit.setting, visitor if limit.per_visitor else ""), deque()
-        )
+        starts = self.started.setdefault(limit.setting, deque())
         while starts and starts[0] <= now - limit.seconds:
             starts.popleft()
         return starts
