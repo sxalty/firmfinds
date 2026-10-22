@@ -3,13 +3,13 @@
 import pytest
 from langchain_core.messages import AIMessage
 
+from firmfinds import services as services_module
 from firmfinds.ai.language_model import GeminiLLM, is_busy, plain_error
 from firmfinds.ai.lumen import LumenLLM, ModelUnavailableError, job_of, model_lists
-from firmfinds.core import services as services_module
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.services import MissingKeyError, language_model
+from firmfinds.services import MissingKeyError, language_model
 
 ANSWER = ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="States it.", verdict="supported")])
 

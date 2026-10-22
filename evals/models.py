@@ -27,8 +27,8 @@ from firmfinds.ai.lumen import LUMEN_BASE_URL, LumenLLM, lumen_chat
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.services import read_api_key
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM
+from firmfinds.services import read_api_key
 
 # Not chat models for research text: speech recognition, and a coding specialist.
 NOT_CANDIDATES = ("speech", "coder")

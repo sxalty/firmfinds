@@ -55,3 +55,21 @@ def test_anything_else_is_a_guest_not_an_error(sign_in, header):
 
 def test_without_supabase_settings_everyone_is_a_guest():
     assert SignIn(None).person(f"Bearer {token()}") is None
+
+
+def test_without_a_test_key_supabase_public_keys_are_fetched_once_and_reused(monkeypatch):
+    fetched = []
+
+    class FakeKeyClient:
+        def __init__(self, url, lifespan):
+            fetched.append(url)
+
+        def get_signing_key_from_jwt(self, token):
+            return type("Key", (), {"key": KEY.public_key()})()
+
+    monkeypatch.setattr("jwt.PyJWKClient", FakeKeyClient)
+    sign_in = SignIn(URL)
+
+    assert sign_in.person(f"Bearer {token()}").email == "pat@example.com"
+    assert sign_in.person(f"Bearer {token()}") is not None
+    assert fetched == [f"{URL}/auth/v1/.well-known/jwks.json"]

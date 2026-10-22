@@ -462,3 +462,27 @@ def test_facts_citing_sources_the_analyst_never_had_are_dropped(tmp_path):
 
     claims = [fact.claim for findings in state["findings"] for fact in findings.facts]
     assert "Acme has 9 offices." not in claims
+
+
+def test_when_full_pages_cannot_be_read_the_brief_uses_search_snippets(tmp_path):
+    class NoFullPages(FakeSearch):
+        def extract(self, urls, step):
+            raise TimeoutError("extract timed out")
+
+    services, _ = fake_services(tmp_path, search=NoFullPages())
+
+    state = run_research("Acme", "acme.example", services)
+
+    assert any("using search snippets" in error for error in state["errors"])
+    assert "## TL;DR" in state["markdown"]
+
+
+def test_with_no_time_left_the_ai_steps_are_skipped_not_run_late(tmp_path, monkeypatch):
+    services, _ = fake_services(tmp_path)
+    monkeypatch.setattr(services.budget, "time_left", lambda: 5.0)
+
+    state = run_research("Acme", "acme.example", services)
+
+    skipped = [step.name for step in services.log.steps if step.error == "skipped: time limit"]
+    assert any(name.startswith("6 analyst") for name in skipped)
+    assert state.get("review") is None

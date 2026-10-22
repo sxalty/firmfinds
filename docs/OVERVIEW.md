@@ -1,0 +1,94 @@
+# FirmFinds: code overview
+
+A map for someone opening the code for the first time: what each folder does, how one
+brief travels through it, and where to change what. The reasons behind each design
+choice are in `DESIGN.md`; the history and plan are in `PLAN.md`.
+
+## The app in one paragraph
+
+You type a company name (and optionally its website). The server checks you have a use
+left, opens the company's own website, searches the web with Tavily, picks the best
+pages, and has AI analysts (UIUC Lumen's models) turn them into facts, each tied to the
+pages that state it. An AI writer turns the facts into a one-page brief; code checks and an
+AI fact-checker remove anything the sources don't support; the page shows the brief with
+numbered citations. "Find companies" works the same way, but lists companies matching an
+industry, location, and size instead.
+
+## Folders
+
+```
+firmfinds/
+  __main__.py   terminal commands: python -m firmfinds research | discover | serve
+  web/          the FastAPI server (app.py) and the page (static/: index.html, app.js, style.css)
+  accounts/     who is asking (sign_in.py), uses left per person (usage.py), website-lookup limit (limits.py)
+  research/     the brief workflow (graph.py), the AI's instructions (prompts.py), code checks
+                (checks.py), the AI fact-checker (fact_check.py), hover quotes (evidence.py),
+                and turning the brief into text (render.py)
+  discovery/    the company-finding workflow (graph.py), website lookup (lookup.py), website visits (websites.py)
+  ai/           asking the AI (language_model.py: shared helpers and Gemini), Lumen and its models
+                (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
+  core/         shared pieces: data shapes (models.py), Tavily (search.py), per-run limits (budget.py),
+                the run log (run_log.py), source numbering (sources.py), page text (pages.py),
+                and URL helpers (urls.py)
+  services.py   wires the real services together: the bundle every step receives (search, AI,
+                budget, log), built from the keys in .env
+tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI)
+evals/          checks against real services: fact-checker set, contacts, replays, models, fake bugs
+db/schema.sql   the database table, run once in Supabase
+```
+
+Dependencies point one way (checked 2026-10-22): `core` and `accounts` use nothing else in
+the app; `ai` uses `core`; `research` uses `ai` and `core`; `discovery` also reuses
+`research`'s search step and its input-error type; `services.py` wires `ai`, `core` and
+`discovery` together; `web` uses everything.
+
+## One brief, step by step
+
+| # | Where | What happens |
+|---|---|---|
+| 1 | `web/static/app.js` | The page sends `GET /api/research?company=…&website=…`, with the sign-in token if signed in |
+| 2 | `web/app.py` → `research_input` | The name and website are checked (`research/graph.py`: `clean_company_name`, `clean_website`); bad input gets a plain 400 message |
+| 3 | `web/app.py` → `begin_run` | One run at a time (a lock); `accounts/usage.py` → `Usage.try_start` records the use or says why not (uses left, everyone's hourly cap, Tavily credits) |
+| 4 | `research/graph.py` → `check_website_belongs` | The website is opened (`discovery/websites.py`) and must mention the company |
+| 5 | `research/graph.py` (LangGraph) | Steps 1–11: read the company's pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render, internal review |
+| 6 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"), then the brief's HTML |
+| 7 | `accounts/usage.py` | When the run ends, the credits it cost are saved with the use |
+
+The run log (every step's input, output, time and cost) is saved to `runs/` by
+`core/run_log.py`. On Render that folder is wiped on restart.
+
+## Where to change what
+
+| To change… | Edit |
+|---|---|
+| What the AI is told to do | `research/prompts.py` (and `discovery/graph.py` for company finding) |
+| Which AI models do which job | `ai/lumen.py` (`DEFAULT_MODELS`), or `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` in `.env` |
+| A rule that removes or tidies brief lines | `research/checks.py` (`judge_bullet`, `tidy_bullet`) |
+| How the brief looks as text | `research/render.py` |
+| Uses per hour, credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
+| The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |
+| A new web address the page calls | `web/app.py` → `create_app` |
+| Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
+| The database table | `db/schema.sql` (run the change in Supabase's SQL Editor) |
+
+## Words used in the code
+
+- **Use:** one brief or one company search. Each comes back 60 minutes after it started.
+- **Source:** a web page the brief may cite, numbered as found; the reader sees them
+  renumbered 1, 2, 3 in reading order (`Citer` in `render.py`).
+- **Fact:** one statement an analyst found, with the ids of the sources that state it.
+- **Bullet:** one line of the brief, with its sources and an optional label ("Reported",
+  "Estimate", "Not found in sources").
+- **Step:** one node of a workflow; each is one row in the run log.
+- **Services:** the bundle of outside connections (search, AI, budget, log) that every
+  step receives (`services.py`), so tests can swap in fakes (`tests/fakes.py`).
+- **Fast / careful models:** Lumen models for many reading calls vs. the writer,
+  fact-checker and reviewer, whose mistakes reach the reader.
+
+## Testing in one minute
+
+`uv run pytest` runs everything offline with fake services, in a random order each time.
+Tests live next to their folder's name (`tests/research/` for `firmfinds/research/`).
+Besides ordinary example tests there are rule-based (`test_properties.py`), consistency
+(`tests/research/test_metamorphic.py`) and failure (`tests/web/test_faults.py`) tests; the
+README lists the extra quality checks (coverage, type checker, security, mutation testing).

@@ -14,9 +14,9 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 ```
 firmfinds/
   __main__.py   terminal commands (python -m firmfinds research | discover | serve)
+  services.py   wires the real services together: the bundle every step receives
   core/         shared pieces: data shapes (models), Tavily search (search), run limits
-                (budget), the run log, source numbering (sources), page text (pages),
-                URLs, and the services bundle every step receives (services)
+                (budget), the run log, source numbering (sources), page text (pages), URLs
   research/     the brief workflow: graph, prompts, code checks, fact-check, evidence
                 (hover quotes), and rendering the brief
   discovery/    finding companies (graph), website lookup, and website checks
@@ -27,8 +27,10 @@ firmfinds/
 db/schema.sql   the database table, run once in Supabase
 ```
 
-Each folder depends only on `core` and the folders above it in the workflow (web uses
-everything; nothing imports web), so a feature can be read in one place.
+Dependencies point one way: `core` and `accounts` use nothing else in the app; `ai` uses
+`core`; `research` uses `ai` and `core`; `discovery` also reuses `research`'s search step;
+`services.py` wires them; `web` uses everything. `docs/OVERVIEW.md` walks one brief
+through these folders and lists where to change what.
 
 ## Expert roles (LLM calls)
 
@@ -209,6 +211,23 @@ Step **[9] fact_check** runs after the code checks: for every cited claim in TL;
 
 Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs): careful `qwen3.6-35b-a3b` (fact-check set perfect in 9 s), then `qwen3.8-27b`, `ornith-1.0-35b`; fast `qwen3.8-flash`, then `qwen3.6-35b-a3b`, `nemotron-3-super-120b-a12b`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
 
+## Accounts and uses left (2026-10-22)
+
+Sign-in happens between the page and Supabase (email and password, an email sign-in link, password reset; Google and GitHub buttons appear once switched on in Supabase), so the server never sees a password. After sign-in the page sends a token signed by Supabase; `accounts/sign_in.py` checks the signature with Supabase's public keys (ES256), and any missing, expired or unreadable token means a guest, never an error. Guests are known only by a salted hash of their network address.
+
+`accounts/usage.py` decides whether a brief or company search may start (the owner's rules): each is one use from one pool; accounts get 6 an hour and guests 3; each use comes back 60 minutes after it started; at most 15 an hour for everyone; nothing starts when Tavily has fewer than 100 free credits left this month (read from Tavily's own counter, cached 5 minutes). Uses are rows in Postgres (`db/schema.sql`, plain SQL with psycopg; row-level security on with no rules, so the page's public key can't read them). If the database can't be reached, nothing starts and the page says so, which protects the credits. Emails come from Brevo through Supabase's SMTP settings.
+
+## Testing (2026-10-22)
+
+Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in a random order on every run (pytest-randomly), so hidden dependencies between tests show up. Besides example tests, four methods from recent research:
+
+- **Property-based tests** (Hypothesis; Ravi and Coblenz, OOPSLA 2025, found such tests catch about 50 times more planted bugs than an average unit test): rules that hold for any input, e.g. form input is tidied or refused in plain words, checking a brief only removes and checking twice changes nothing, quotes come from their source, nobody gets more uses an hour than allowed. They found three real bugs: addresses with a stray bracket crashed URL parsing, "0" was accepted as a company size, and a "not found" line in People to know became a fake person.
+- **Metamorphic tests** (Cho, Ruberto and Terragni 2025): where the right brief can't be known, related inputs must give related results: source order, an uncited source, how the name and website are typed, and the order the AI lists companies in must not change the result. They found that "Https://" (as phones capitalize it) was refused.
+- **Fault injection**: every search timing out, an overloaded or garbage-answering AI, the database vanishing mid-run, a second click, 10,000-character, emoji and HTML names, odd sign-in headers. Each ends in plain words with the lock released.
+- **Coverage-guided** (CoverUp, FSE 2025) and **mutation-guided** (Meta's ACH, FSE 2025) rounds: untested lines and branches got tests (95% → 98%), and surviving planted bugs (`mutmut`) point at assertions to add. Mutation testing also exposed fakes that handed out shared objects, which made results depend on test order.
+
+Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
+
 ## RAG (planned, 2026-10-18)
 
 The pipeline already writes only from what it retrieves from the web. Planned: (A) retrieval within a brief: pages split into chunks instead of cut at 6,000 characters, embedded with Gemini's free embedding model, and ranked by meaning combined with the existing word matching, for the analysts, the fact-checker, and hover quotes, with word matching as the fallback; kept only if it measures at least as well as today. (B) Ask your briefs: saved briefs' chunks in Supabase with pgvector, for a question box and MCP tool that answer only from the user's saved sources, with citations and a fact check.
@@ -225,7 +244,7 @@ Short notes the agents write for their next run, never cited as sources. A per-u
 | Prototype step 2 ✅ | Discovery graph, terminal command | ~1.5 h planned, ~3 h actual |
 | Prototype step 3 ✅ | Local web page: research and discovery with live progress; added: website lookup, hover previews, sorting, location and size estimates | ~1.5 h planned, ~5 h actual |
 | Milestone 2 (mostly ✅) | ✅ LLM fact-checker; ✅ "Research this" button; ✅ trust and edge-case work (titles, dates, contact emails and phone numbers, other countries, misspelled names); fix loop acting on the expert review on hold (the owner chose to keep the fixed workflow) | ~3 h planned, ~8 h actual |
-| Milestone 3 | Switch the AI to UIUC Lumen (kept only if the evals hold), then version 1.0; online for classmates: free hosting on Render (access code and daily cap until sign-in), database and sign-in (Supabase free candidate) with a per-user monthly limit, mobile layout | ~14 h |
+| Milestone 3 (mostly ✅) | ✅ Switch the AI to UIUC Lumen, version 1.0; ✅ online on Render; ✅ database and sign-in (Supabase) with uses per hour; ✅ renamed FirmFinds and code regrouped; ✅ test and quality round; mobile layout left | ~14 h planned |
 | Milestone 4 | Smarter briefs and chat access: timeline of developments and deals, local MCP server, retrieval within a brief (RAG part A), remote MCP server | ~8 h |
 | Milestone 5 | History and memory: saved briefs and history, Ask your briefs (RAG part B), agent memory company notebook, comparison heatmap | ~13 h |
 | Milestone 6 | More features: revenue trend chart, export, discovery shortlist and map, Stripe test-mode billing, quality dashboard, agent memory lessons from reviews | ~15 h |

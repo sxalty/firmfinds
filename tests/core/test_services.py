@@ -178,3 +178,111 @@ def test_errors_are_explained_in_plain_words(error, words):
 
     assert words in plain_error(error)
     assert "{" not in plain_error(error)
+
+
+def test_the_same_page_found_twice_keeps_one_number_both_groups_and_the_longer_text():
+    from firmfinds.core.sources import SourceRegistry
+
+    sources = SourceRegistry()
+    first = sources.add("https://a.example", "A", "short", "overview")
+
+    again = sources.add("https://a.example", "A", "a much longer text", "people")
+
+    assert again.id == first.id
+    assert again.groups == ["overview", "people"]
+    assert again.content == "a much longer text"
+
+
+# ----- Aimed at mutants that survived mutation testing -----
+
+
+class RecordingClient(FakeClient):
+    """Remembers what was sent to Tavily and answers like Tavily, with gaps."""
+
+    def __init__(self):
+        super().__init__()
+        self.sent: list[dict] = []
+
+    def search(self, **params):
+        self.sent.append(params)
+        return {
+            "results": [
+                {
+                    "url": "https://a.example",
+                    "title": "A",
+                    "content": "snippet",
+                    "score": 0.7,
+                    "published_date": "2026-09-01",
+                },
+                {"url": "https://b.example"},  # no title, content, score, or date
+            ],
+            "usage": {"credits": 1},
+        }
+
+
+def test_searches_ask_for_the_cheap_basic_depth_and_report_their_real_cost(tmp_path):
+    # "advanced" depth costs 2 credits a search; the real cost is read from "usage".
+    client = RecordingClient()
+    query = SearchQuery(group="news_deals", query="Acme deals", topic="news", time_range="year")
+
+    tavily(tmp_path, client).search(query, step())
+
+    assert client.sent == [
+        {
+            "query": "Acme deals",
+            "search_depth": "basic",
+            "topic": "news",
+            "max_results": 6,
+            "include_usage": True,
+            "time_range": "year",
+        }
+    ]
+
+
+def test_search_results_fill_gaps_with_sensible_values(tmp_path):
+    results = tavily(tmp_path, RecordingClient()).search(QUERY, step())
+
+    first, second = results
+    assert (first.title, first.snippet, first.score, first.published_date) == (
+        "A",
+        "snippet",
+        0.7,
+        "2026-09-01",
+    )
+    assert (second.title, second.snippet, second.score, second.published_date) == (
+        "https://b.example",
+        "",
+        0,
+        None,
+    )
+
+
+def test_the_cache_lasts_24_hours_by_default(tmp_path):
+    service = TavilyService("tvly-test", Budget(), tmp_path / "cache")
+
+    assert service.cache_seconds == 24 * 3600
+
+
+@pytest.mark.parametrize(
+    "name", ["InvalidAPIKeyError", "MissingAPIKeyError", "BadRequestError", "ForbiddenError"]
+)
+def test_errors_that_retrying_cannot_fix_are_not_retried(tmp_path, name):
+    permanent = type(name, (Exception,), {})
+    client = FakeClient([permanent("no")])
+
+    with pytest.raises(permanent):
+        tavily(tmp_path, client).search(QUERY, step())
+
+    assert client.calls == 1
+
+
+def test_temporary_failures_are_tried_three_times_with_growing_waits(tmp_path, monkeypatch):
+    waits = []
+    monkeypatch.setattr("time.sleep", waits.append)
+    client = FakeClient([ConnectionError("reset")] * 3)
+
+    with pytest.raises(ConnectionError):
+        tavily(tmp_path, client).search(QUERY, step())
+
+    assert client.calls == 3
+    assert waits == [1, 2]

@@ -22,6 +22,7 @@ from functools import partial
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages.tool import ToolCall
 from pydantic import BaseModel, ValidationError
 
 from firmfinds.ai.language_model import call_patiently
@@ -125,7 +126,7 @@ def react_loop[T: BaseModel](
 
 
 def _run_action(
-    call: dict,
+    call: ToolCall,
     tools_by_name: dict[str, AgentTool],
     seen_actions: set[str],
     step: StepRecord,
@@ -161,5 +162,5 @@ def _run_action(
     return observation
 
 
-def _observation(call: dict, text: str) -> ToolMessage:
+def _observation(call: ToolCall, text: str) -> ToolMessage:
     return ToolMessage(content=text, tool_call_id=call["id"], name=call["name"])

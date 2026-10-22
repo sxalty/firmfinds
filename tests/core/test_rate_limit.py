@@ -1,6 +1,6 @@
 from firmfinds.core.budget import RateLimiter
 from firmfinds.core.run_log import RunLog
-from firmfinds.core.services import wait_for_gemini
+from firmfinds.services import wait_for_gemini
 
 
 class FakeClock:

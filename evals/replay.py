@@ -18,8 +18,8 @@ from types import SimpleNamespace
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import AnalystFindings, Source
 from firmfinds.core.run_log import RunLog
-from firmfinds.core.services import real_services
 from firmfinds.research.graph import check, fact_check, finalize, write_brief
+from firmfinds.services import real_services
 
 RUNS = Path("runs")
 SECTIONS = ("tldr", "financials", "developments", "deals", "people")

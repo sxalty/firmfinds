@@ -164,3 +164,57 @@ def test_a_hover_quote_needs_more_than_one_shared_word():
 
     assert supporting_quote("Acme opened an office in Boston", page) is None
     assert supporting_quote("Revenue grew 20% last year", page) == "Revenue grew last year."
+
+
+# ----- Aimed at mutants that survived mutation testing -----
+
+
+def test_a_claim_without_a_verdict_does_not_stop_the_checks_after_it():
+    brief = Brief(
+        tldr=[
+            Bullet(text="Acme sells software.", source_ids=[1]),
+            Bullet(text="Acme was founded on Mars.", source_ids=[1]),
+        ],
+        financials=[],
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[],
+        questions=[],
+    )
+    claims = claims_to_check(brief)
+    only_second = [ClaimCheck(claim_id=1, reason="Not in the source.", verdict="contradicted")]
+
+    cleaned, removed = apply_checks(brief, claims, only_second)
+
+    assert [b.text for b in cleaned.tldr] == ["Acme sells software."]
+    assert len(removed) == 1
+
+
+def test_a_missing_source_does_not_hide_the_evidence_from_the_next_one():
+    source = Source(
+        id=2,
+        url="https://a.example",
+        title="Annual report",
+        groups=["financials"],
+        content="Acme revenue was $2,684 million in fiscal 2025.",
+    )
+    claims = [("financials", Bullet(text="Revenue was $2,684 million.", source_ids=[9, 2]))]
+
+    text = evidence_text(claims, {2: source})
+
+    assert "From source (Annual report)" in text
+
+
+def test_uncited_and_not_found_lines_are_not_sent_to_the_fact_checker():
+    brief = Brief(
+        tldr=[Bullet(text="No source.", source_ids=[])],
+        financials=[Bullet(text="Funding: not found.", tag="unavailable")],
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[],
+        questions=[],
+    )
+
+    assert claims_to_check(brief) == []

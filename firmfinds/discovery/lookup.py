@@ -15,10 +15,10 @@ from concurrent.futures import ThreadPoolExecutor
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import HomepageOptions, SearchQuery, WebsiteLookup, WebsiteMatch
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.services import Services
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.websites import homepage, normalized
 from firmfinds.research.prompts import FIND_WEBSITE_SYSTEM
+from firmfinds.services import Services
 
 MAX_OPTIONS = 3
 MAX_SEARCH_RESULTS = 5

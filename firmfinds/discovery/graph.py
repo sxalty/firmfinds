@@ -14,9 +14,10 @@ to research; see docs/DESIGN.md.
 
 import math
 import re
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -33,6 +34,7 @@ from firmfinds.core.models import (
     DiscoveryFindings,
     DiscoveryState,
     Homepages,
+    KindCheck,
     Match,
     SearchQuery,
     SizeFit,
@@ -40,7 +42,6 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.pages import readable_text
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.services import Services
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.websites import homepage, normalized
 from firmfinds.research.graph import InvalidInput, format_sources, search, send_searches
@@ -51,6 +52,7 @@ from firmfinds.research.prompts import (
     WEBSITES_SYSTEM,
 )
 from firmfinds.research.render import Citer
+from firmfinds.services import Services
 
 MAX_LIST_PAGES = 4  # up to 5 pages cost 1 credit to read
 MAX_SOURCES = 15
@@ -77,7 +79,10 @@ UNCLEAR_NOTE = " (⚠ may be a services firm)"
 SIZE_RANK = {"in_range": 0, "unknown": 1, "outside_range": 2}
 KIND_RANK = {"product": 0, "unknown": 1, "unclear": 2}
 AREA_RANK = {"in_area": 0, None: 1, "unclear": 1, "same_country": 2, "other_country": 3}
-AREA_LABELS = {"same_country": "⚠ outside your area", "other_country": "⚠ in another country"}
+AREA_LABELS: dict[Area | None, str] = {
+    "same_country": "⚠ outside your area",
+    "other_country": "⚠ in another country",
+}
 
 
 # ----- Input validation -----
@@ -94,6 +99,8 @@ def employee_range(size: str) -> tuple[int, int] | None:
     """'100-200', '100 to 200', or '100–200 employees' -> (100, 200); '500+' or 'over
     500' -> (500, NO_LIMIT); 'under 50' -> (1, 50)."""
     numbers = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", size)]
+    if not numbers or min(numbers) < 1:
+        return None  # a company has at least 1 person ("0" or "under 0" isn't a size)
     if len(numbers) == 1:
         if OPEN_ABOVE.search(size):
             return numbers[0], NO_LIMIT
@@ -120,8 +127,10 @@ def size_bracket(criteria: DiscoveryCriteria) -> str | None:
         )
         return f"{low}-{high}"
 
+    smallest, largest = criteria.min_employees, criteria.max_employees
+
     def overlap(bracket: tuple[int, int]) -> int:
-        return min(bracket[1], criteria.max_employees) - max(bracket[0], criteria.min_employees)
+        return min(bracket[1], largest) - max(bracket[0], smallest)
 
     low, high = max(SIZE_BRACKETS, key=overlap)
     return f"{low}-{high}"
@@ -240,7 +249,7 @@ def discovery_expert(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
 def size_fit(candidate: Candidate, criteria: DiscoveryCriteria) -> SizeFit:
     """Compare the stated size (or, failing that, the AI's estimate) with the range."""
     employees = candidate.employees or candidate.employees_estimate
-    if criteria.min_employees is None or not employees:
+    if criteria.min_employees is None or criteria.max_employees is None or not employees:
         return "unknown"
     stated = employee_range(employees)
     if stated is None:
@@ -325,7 +334,14 @@ def ask_about[T: BaseModel](
     return answer
 
 
-def by_name(answer: BaseModel | None) -> dict[str, Any]:
+class PerCompanyAnswer(Protocol):
+    """An AI answer with one item per company, each with a .name."""
+
+    @property
+    def companies(self) -> Sequence[Any]: ...
+
+
+def by_name(answer: PerCompanyAnswer | None) -> dict[str, Any]:
     """An answer's per-company items, keyed by normalized company name."""
     return {normalized(item.name): item for item in answer.companies} if answer else {}
 
@@ -392,10 +408,11 @@ def miles_between(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def distance_from_area(found: CompanyEstimate, answer: CompanyEstimates) -> float | None:
-    coordinates = (found.latitude, found.longitude, answer.area_latitude, answer.area_longitude)
-    if any(value is None for value in coordinates):
+    lat1, lon1 = found.latitude, found.longitude
+    lat2, lon2 = answer.area_latitude, answer.area_longitude
+    if lat1 is None or lon1 is None or lat2 is None or lon2 is None:
         return None
-    return miles_between(*coordinates)
+    return miles_between(lat1, lon1, lat2, lon2)
 
 
 def compare_area(found: CompanyEstimate, area_country: str | None) -> Area:
@@ -436,7 +453,7 @@ def estimate(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
                     c.location_estimate = found.headquarters
                     c.employees_estimate = found.employees
                     c.area = compare_area(found, area_country)
-                    c.distance_miles = distance_from_area(found, answer)
+                    c.distance_miles = distance_from_area(found, answer) if answer else None
     candidates.sort(key=lambda c: rank(c, criteria, state.get("kinds", {})))
     return {"shortlist": candidates}
 
@@ -483,7 +500,8 @@ def check_sites(state: DiscoveryState, runtime: Runtime[Services]) -> dict:
                     candidate=candidate,
                     site=site,
                     size_fit=size_fit(candidate, criteria),
-                    kind=kind.kind if kind else "unknown",
+                    # "services" companies were already removed at D8 (classify).
+                    kind=cast(KindCheck, kind.kind) if kind else "unknown",
                     summary=kind.summary if kind else None,
                 )
             )
@@ -537,7 +555,7 @@ def match_view(match: Match, sources: dict[int, Source]) -> dict[str, Any]:
             {"id": i, "title": sources[i].title, "url": sources[i].url} for i in c.source_ids
         ],
         # Research needs the company's own, checked website.
-        "research_website": domain_of(c.website) if status == "confirmed" else None,
+        "research_website": domain_of(c.website) if status == "confirmed" and c.website else None,
     }
 
 
@@ -650,7 +668,9 @@ def finalize_discovery(state: DiscoveryState, runtime: Runtime[Services]) -> dic
 def build_discovery_graph():
     graph = StateGraph(DiscoveryState, context_schema=Services)
     graph.add_node("plan_queries", plan_discovery_queries)
-    graph.add_node("search", search)
+    # Task nodes take (task, runtime), which LangGraph supports but its type hints don't
+    # describe, so the type checker is told to skip these lines.
+    graph.add_node("search", search)  # pyright: ignore[reportArgumentType]
     graph.add_node("read_list_pages", read_list_pages)
     graph.add_node("discovery_expert", discovery_expert)
     graph.add_node("shortlist", shortlist)
@@ -675,7 +695,8 @@ def build_discovery_graph():
 
 
 def run_discovery(criteria: DiscoveryCriteria, services: Services) -> DiscoveryState:
-    return build_discovery_graph().invoke({"criteria": criteria}, context=services)
+    state = build_discovery_graph().invoke({"criteria": criteria}, context=services)
+    return cast(DiscoveryState, state)
 
 
 def save_discovery_run(state: DiscoveryState, services: Services) -> Path:

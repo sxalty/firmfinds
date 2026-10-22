@@ -34,7 +34,7 @@ from firmfinds.core.models import (
     SiteResult,
 )
 from firmfinds.core.run_log import RunLog, StepRecord
-from firmfinds.core.services import Services
+from firmfinds.services import Services
 
 CONTACT_PAGE = (
     "Reach our CEO Jane Doe at jane.doe@acme.example for anything. "
@@ -113,6 +113,13 @@ SECTION_FOR_GROUP = {
     "news_deals": "developments",
     "people": "people",
 }
+
+
+def analyst_fact(group: str) -> Fact:
+    """A fresh copy of the group's fact, like a real AI answer. Regression: handing out
+    the shared object let one test's run change the facts every later test received
+    (the analyst trims each fact's sources in place), so results depended on test order."""
+    return ANALYST_FACTS[SECTION_FOR_GROUP[group]].model_copy(deep=True)
 
 
 def fake_brief(cto_source_ids: list[int]) -> Brief:
@@ -238,7 +245,7 @@ class FakeLLM:
             group = group_in(system)
             if group in self.failing_groups or group in self.agent_failing_groups:
                 raise TimeoutError("Gemini timed out")
-            facts = [ANALYST_FACTS[SECTION_FOR_GROUP[group]]]
+            facts = [analyst_fact(group)]
             if group == "people":
                 observation = run_tool(
                     tools,
@@ -305,7 +312,7 @@ class FakeLLM:
             group = group_in(system)
             if group in self.failing_groups:
                 raise TimeoutError("Gemini timed out")
-            return AnalystFindings(facts=[ANALYST_FACTS[SECTION_FOR_GROUP[group]]])
+            return AnalystFindings(facts=[analyst_fact(group)])
         if schema is Brief:
             facts = json.loads(user.split("\n\n", 1)[1])["facts"]
             cto = [f["source_ids"] for f in facts if f["claim"] == "Sam Roe is CTO."]

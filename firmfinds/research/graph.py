@@ -8,8 +8,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
-from typing import TypedDict
-from urllib.parse import urlsplit
+from typing import TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -35,8 +34,7 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord, preview
-from firmfinds.core.services import Services
-from firmfinds.core.urls import domain_of, is_official
+from firmfinds.core.urls import domain_of, host_of, is_official
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
@@ -51,6 +49,7 @@ from firmfinds.research.prompts import (
     analyst_system,
 )
 from firmfinds.research.render import Citer, render_markdown, render_review
+from firmfinds.services import Services
 
 MAX_WEB_SOURCES = 10
 # How each research group is named to readers ("Couldn't research the finances section").
@@ -107,9 +106,9 @@ def clean_company_name(raw: str) -> str:
 def clean_website(raw: str) -> str:
     """Accept 'datadoghq.com' or a full URL; return 'https://datadoghq.com'."""
     text = raw.strip()
-    if not re.match(r"^https?://", text):
+    if not re.match(r"^https?://", text, re.IGNORECASE):  # phones type "Https://"
         text = "https://" + text
-    host = (urlsplit(text).hostname or "").lower()
+    host = host_of(text)
     if not re.fullmatch(r"([a-z0-9-]+\.)+[a-z]{2,}", host):
         raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
     return f"https://{host}"
@@ -644,10 +643,12 @@ def build_research_graph():
     graph = StateGraph(ResearchState, context_schema=Services)
     graph.add_node("fetch_profile", fetch_profile)
     graph.add_node("plan_queries", plan_queries)
-    graph.add_node("search", search)
+    # Task nodes take (task, runtime), which LangGraph supports but its type hints don't
+    # describe, so the type checker is told to skip these lines.
+    graph.add_node("search", search)  # pyright: ignore[reportArgumentType]
     graph.add_node("select_sources", select_sources)
     graph.add_node("extract_sources", extract_sources)
-    graph.add_node("analyst", analyst)
+    graph.add_node("analyst", analyst)  # pyright: ignore[reportArgumentType]
     graph.add_node("write_brief", write_brief)
     graph.add_node("check_brief", check)
     graph.add_node("fact_check", fact_check)
@@ -694,7 +695,7 @@ def run_research(company: str, website: str, services: Services) -> ResearchStat
     return the final state."""
     start = research_input(company, website)
     check_website_belongs(start, services)
-    return build_research_graph().invoke(start, context=services)
+    return cast(ResearchState, build_research_graph().invoke(start, context=services))
 
 
 def save_research_run(state: ResearchState, services: Services) -> Path:

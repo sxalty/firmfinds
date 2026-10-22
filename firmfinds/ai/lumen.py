@@ -15,7 +15,7 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from firmfinds.ai.language_model import ask_structured
 from firmfinds.core.budget import Budget
@@ -78,12 +78,12 @@ class LumenLLM:
         self,
         api_key: str,
         budget: Budget,
-        chat_for: Callable[[str], Any] | None = None,
+        chat_for: Callable[[str, bool], Any] | None = None,
         models: dict[str, tuple[str, ...]] | None = None,
     ):
         self.budget = budget
         self.models = models or model_lists()
-        self._chats: dict[str, Any] = {}
+        self._chats: dict[tuple[str, bool], Any] = {}  # (model, thinking) -> connection
         self._chat_for = chat_for or (lambda model, thinking: lumen_chat(api_key, model, thinking))
 
     def chat(self, model: str, job: str) -> Any:
@@ -161,7 +161,7 @@ def lumen_chat(api_key: str, model: str, thinking: bool = False) -> Any:
 
     return ChatOpenAI(
         model=model,
-        api_key=api_key,
+        api_key=SecretStr(api_key),
         base_url=LUMEN_BASE_URL,
         max_retries=2,
         timeout=90,
