@@ -17,7 +17,9 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from company_brief.services import Budget, StepRecord, ask_structured
+from firmfinds.ai.language_model import ask_structured
+from firmfinds.core.budget import Budget
+from firmfinds.core.run_log import StepRecord
 
 LUMEN_BASE_URL = "https://lumen.ncsa.illinois.edu/v1"
 # Chosen 2026-10-21 by measurement. With thinking off, the fact-check set (2 rounds, 40
@@ -134,7 +136,7 @@ class LumenLLM:
         max_tool_calls: int,
         min_tool_calls: int = 0,
     ) -> T:
-        from company_brief.react import react_loop
+        from firmfinds.ai.react import react_loop
 
         return self.first_available(
             step,

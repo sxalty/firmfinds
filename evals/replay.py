@@ -15,9 +15,11 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
-from company_brief.models import AnalystFindings, Source
-from company_brief.research import check, fact_check, finalize, write_brief
-from company_brief.services import Budget, RunLog, real_services
+from firmfinds.core.budget import Budget
+from firmfinds.core.models import AnalystFindings, Source
+from firmfinds.core.run_log import RunLog
+from firmfinds.core.services import real_services
+from firmfinds.research.graph import check, fact_check, finalize, write_brief
 
 RUNS = Path("runs")
 SECTIONS = ("tldr", "financials", "developments", "deals", "people")

@@ -1,4 +1,6 @@
-from company_brief.services import RateLimiter, RunLog, wait_for_gemini
+from firmfinds.core.budget import RateLimiter
+from firmfinds.core.run_log import RunLog
+from firmfinds.core.services import wait_for_gemini
 
 
 class FakeClock:
@@ -60,7 +62,7 @@ def test_a_noticeable_wait_is_shown_as_a_step(tmp_path):
 
 
 def test_run_log_names_files_even_without_latin_letters(tmp_path):
-    from company_brief.services import Budget
+    from firmfinds.core.budget import Budget
 
     path = RunLog("株式会社", runs_dir=tmp_path, echo=lambda _: None).save(Budget(), {})
 

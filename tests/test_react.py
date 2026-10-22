@@ -4,8 +4,9 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel
 
-from company_brief.react import AgentGaveUp, AgentTool, react_loop
-from company_brief.services import Budget, BudgetExceeded, StepRecord
+from firmfinds.ai.react import AgentGaveUp, AgentTool, react_loop
+from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.run_log import StepRecord
 
 
 class Lookup(BaseModel):

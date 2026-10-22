@@ -9,6 +9,27 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 - **Never invent.** Claims without a source are removed. Financial figures must come from a sourced fact. Missing data is shown as "Not publicly available."
 - **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: Gemini `gemini-3.5-flash-lite` free tier, or UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
 
+## Code layout (2026-10-22)
+
+```
+firmfinds/
+  __main__.py   terminal commands (python -m firmfinds research | discover | serve)
+  core/         shared pieces: data shapes (models), Tavily search (search), run limits
+                (budget), the run log, source numbering (sources), page text (pages),
+                URLs, and the services bundle every step receives (services)
+  research/     the brief workflow: graph, prompts, code checks, fact-check, evidence
+                (hover quotes), and rendering the brief
+  discovery/    finding companies (graph), website lookup, and website checks
+  ai/           asking the AI (language_model: shared helpers and Gemini), Lumen (lumen),
+                the ReAct agent loop (react), and its tools
+  accounts/     sign-in tokens (sign_in), uses left per person (usage), app-wide limits
+  web/          the FastAPI server (app) and the page (static/)
+db/schema.sql   the database table, run once in Supabase
+```
+
+Each folder depends only on `core` and the folders above it in the workflow (web uses
+everything; nothing imports web), so a feature can be read in one place.
+
 ## Expert roles (LLM calls)
 
 | Role | Job | When |
@@ -73,7 +94,7 @@ Contact details never come from the writer. The People analyst records them as s
 
 ## ReAct agents (Yao et al., 2022)
 
-Added 2026-10-13. Each agent alternates reasoning, acting (a tool call), and observing the result, in a bounded loop (`react.py`). Every turn the model must call a tool: an action, whose `reason` argument is its recorded reasoning step, or the finish tool, whose arguments are its final structured answer.
+Added 2026-10-13. Each agent alternates reasoning, acting (a tool call), and observing the result, in a bounded loop (`ai/react.py`). Every turn the model must call a tool: an action, whose `reason` argument is its recorded reasoning step, or the finish tool, whose arguments are its final structured answer.
 
 | | Analysts | Expert reviewer |
 |---|---|---|
@@ -148,12 +169,12 @@ Separate from the research graph, because the user chooses which company to rese
 
 ## Web page (prototype step 3)
 
-`company_brief/web.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with two tabs, Research and Find companies. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
+`firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with two tabs, Research and Find companies. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
 
 - **One run at a time** (a lock): a second search gets "Another search is still running", so free credits can't be spent twice.
 - **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Copyable emails and phone numbers are made only from text matching an email or the app's phone format. Discovery cards are built with text-only DOM calls.
 - **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab. Labels (Reported, Estimate, Analysis…), progress steps, and discovery badges, size labels, and AI-summary notes explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
-- **Website from the name** (`lookup.py`, users shouldn't have to go find the link): the website field is optional. Leaving the name field, or pressing Research with no website, calls `/api/website`: the model suggests up to 3 homepages (1 Gemini call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. A website belongs to the name it was entered for: changing the name clears it, including after a page reload restores old values. Lookups don't wait for the one-run lock. A fixed sequence, not an agent: the steps never change.
+- **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the website field is optional. Leaving the name field, or pressing Research with no website, calls `/api/website`: the model suggests up to 3 homepages (1 Gemini call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. A website belongs to the name it was entered for: changing the name clears it, including after a page reload restores old values. Lookups don't wait for the one-run lock. A fixed sequence, not an agent: the steps never change.
 - **One citation per shared source:** when every item in a section cites the same source, the brief says "All from [n]" once under the heading instead of repeating it on each line.
 - **Shared logic:** what each discovery card shows comes from `match_view`, also used by the terminal output, and saving a run is `save_research_run` / `save_discovery_run` for both.
 - **States:** empty-field and bad-input messages next to the form, a live checklist with counts ("Searching the web (3 of 7)") and elapsed time, friendly errors (keys not set, free-tier limit, other failures), an empty-result suggestion, and results with Download / Copy for the brief and "Research this →" on confirmed discovery cards.
@@ -184,7 +205,7 @@ Step **[9] fact_check** runs after the code checks: for every cited claim in TL;
 
 ## AI provider (2026-10-21)
 
-`AI_PROVIDER` in `.env` picks `lumen` (the default since 2026-10-21) or `gemini` (a backup setting, not an automatic fallback). Both offer the same two calls (a structured answer, and a ReAct agent loop), so no step knows which provider answers. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai_models.py` gives each step a job: **careful** for the writer, fact-checker and reviewer, whose mistakes reach the reader, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
+`AI_PROVIDER` in `.env` picks `lumen` (the default since 2026-10-21) or `gemini` (a backup setting, not an automatic fallback). Both offer the same two calls (a structured answer, and a ReAct agent loop), so no step knows which provider answers. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai/lumen.py` gives each step a job: **careful** for the writer, fact-checker and reviewer, whose mistakes reach the reader, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
 
 Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs): careful `qwen3.6-35b-a3b` (fact-check set perfect in 9 s), then `qwen3.8-27b`, `ornith-1.0-35b`; fast `qwen3.8-flash`, then `qwen3.6-35b-a3b`, `nemotron-3-super-120b-a12b`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
 

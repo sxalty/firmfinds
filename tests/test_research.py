@@ -3,9 +3,8 @@ import re
 
 import pytest
 
-from company_brief.models import Brief, Gap, Source
-from company_brief.render import render_review
-from company_brief.research import (
+from firmfinds.core.models import Brief, Gap, Source
+from firmfinds.research.graph import (
     NO_SOURCES,
     PROFILE_PATHS,
     InvalidInput,
@@ -16,6 +15,7 @@ from company_brief.research import (
     run_research,
     settle_verdict,
 )
+from firmfinds.research.render import render_review
 from tests.fakes import FakeLLM, FakeSearch, fake_review, fake_services
 
 
@@ -403,8 +403,8 @@ def selected_sources(tmp_path, results_per_query: dict[str, tuple[str, int, floa
     """Run source selection on made-up search results: query -> (group, count, score)."""
     from types import SimpleNamespace
 
-    from company_brief.models import SearchQuery, SearchResult
-    from company_brief.research import select_sources
+    from firmfinds.core.models import SearchQuery, SearchResult
+    from firmfinds.research.graph import select_sources
 
     queries, results = [], []
     for query, (group, count, score) in results_per_query.items():
@@ -443,7 +443,7 @@ def test_at_most_ten_web_pages_are_chosen(tmp_path):
 
 def test_facts_citing_sources_the_analyst_never_had_are_dropped(tmp_path):
     # Found by a fake-bug run: a fact citing an unknown source id stayed in the findings.
-    from company_brief.models import AnalystFindings, Fact
+    from firmfinds.core.models import AnalystFindings, Fact
 
     class InventsASource(FakeLLM):
         def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):

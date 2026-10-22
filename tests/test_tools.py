@@ -1,8 +1,9 @@
 import pytest
 
-from company_brief.models import Source
-from company_brief.services import Budget, BudgetExceeded, StepRecord
-from company_brief.tools import FindInSources, ReadPage, source_tools, web_tools
+from firmfinds.ai.tools import FindInSources, ReadPage, source_tools, web_tools
+from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.models import Source
+from firmfinds.core.run_log import StepRecord
 from tests.fakes import fake_services
 
 

@@ -1,4 +1,4 @@
-from company_brief.pages import readable_text
+from firmfinds.core.pages import readable_text
 
 MENU_THEN_ARTICLE = """* [Product](#)
   + [Infrastructure Monitoring](https://example.com/infra)

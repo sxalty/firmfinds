@@ -22,8 +22,7 @@ from urllib.parse import urlsplit
 import phonenumbers
 from phonenumbers import geocoder
 
-from company_brief.evidence import passages
-from company_brief.models import (
+from firmfinds.core.models import (
     CITED_SECTIONS,
     Brief,
     Bullet,
@@ -33,8 +32,9 @@ from company_brief.models import (
     PersonContact,
     Source,
 )
-from company_brief.render import parse_date
-from company_brief.urls import is_official, same_page
+from firmfinds.core.urls import is_official, same_page
+from firmfinds.research.evidence import passages
+from firmfinds.research.render import parse_date
 
 NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")

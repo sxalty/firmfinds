@@ -1,5 +1,5 @@
-from company_brief.models import Brief, Bullet, PersonContact, Source
-from company_brief.render import Citer, render_markdown, render_person
+from firmfinds.core.models import Brief, Bullet, PersonContact, Source
+from firmfinds.research.render import Citer, render_markdown, render_person
 
 CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
 
@@ -101,7 +101,7 @@ def test_sources_over_a_year_old_are_flagged():
     # Found by a fake-bug run: nothing tested the "older than 12 months" flag.
     from datetime import UTC, datetime, timedelta
 
-    from company_brief.render import render_markdown
+    from firmfinds.research.render import render_markdown
 
     now = datetime.now(UTC)
     old = Source(

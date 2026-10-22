@@ -6,7 +6,7 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from company_brief.accounts import SignIn
+from firmfinds.accounts.sign_in import SignIn
 
 URL = "https://project.supabase.co"
 KEY = ec.generate_private_key(ec.SECP256R1())

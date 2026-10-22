@@ -1,6 +1,8 @@
 import pytest
 
-from company_brief.checks import (
+from firmfinds.core.models import Brief, Bullet, CompanyChannel, Fact, PersonContact, Source
+from firmfinds.core.pages import readable_text
+from firmfinds.research.checks import (
     check_brief,
     check_contacts,
     phone_region,
@@ -8,8 +10,6 @@ from company_brief.checks import (
     published_team_emails,
     readable_date,
 )
-from company_brief.models import Brief, Bullet, CompanyChannel, Fact, PersonContact, Source
-from company_brief.pages import readable_text
 
 SOURCE = Source(
     id=1,
@@ -642,7 +642,7 @@ def test_the_same_person_in_different_capitals_is_listed_once():
     ],
 )
 def test_country_names_that_are_us_states_or_first_names_dont_count(text, region):
-    from company_brief.checks import country_named_in
+    from firmfinds.research.checks import country_named_in
 
     assert country_named_in(text) == region
 

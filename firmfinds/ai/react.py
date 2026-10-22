@@ -24,7 +24,9 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, ValidationError
 
-from company_brief.services import Budget, BudgetExceeded, StepRecord, call_patiently, preview
+from firmfinds.ai.language_model import call_patiently
+from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.run_log import StepRecord, preview
 
 MIN_SECONDS_TO_ACT = 25
 

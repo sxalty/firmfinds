@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from company_brief.usage import MemoryStore, Person, TavilyCreditsLeft, Usage, guest
+from firmfinds.accounts.usage import MemoryStore, Person, TavilyCreditsLeft, Usage, guest
 
 PAT = Person(user_id="0b6f…", email="pat@example.com")
 GUEST = guest("203.0.113.7", salt="test-salt")
@@ -23,7 +23,7 @@ class Clock:
 
 @pytest.fixture(autouse=True)
 def default_settings(monkeypatch):
-    monkeypatch.setattr("company_brief.usage.load_dotenv", lambda: None)
+    monkeypatch.setattr("firmfinds.accounts.usage.load_dotenv", lambda: None)
     for name in ("USES_PER_HOUR_SIGNED_IN", "USES_PER_HOUR_GUEST", "USES_PER_HOUR_ALL"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("CREDIT_RESERVE", raising=False)

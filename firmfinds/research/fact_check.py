@@ -11,8 +11,8 @@ sources; one model call judges every claim from those passages only.
     contradicted   remove, and say what the source says instead
 """
 
-from company_brief.evidence import passages
-from company_brief.models import Brief, Bullet, ClaimCheck, Source
+from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
+from firmfinds.research.evidence import passages
 
 # Factual sections whose claims are checked. Growth potential is labeled analysis, and
 # its claims rest on the facts checked here.

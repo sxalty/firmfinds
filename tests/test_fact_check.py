@@ -1,7 +1,7 @@
-from company_brief.evidence import passages
-from company_brief.fact_check import apply_checks, claims_to_check, evidence_text
-from company_brief.models import Brief, Bullet, ClaimCheck, Source
-from company_brief.research import run_research
+from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
+from firmfinds.research.evidence import passages
+from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
+from firmfinds.research.graph import run_research
 from tests.fakes import FakeLLM, fake_services
 
 RESULTS = Source(
@@ -151,14 +151,14 @@ def test_the_checker_explains_before_it_decides():
     # Regression (fact-check test set): with the verdict first, the model wrote "the
     # passages do not state her current title" and still answered "supported". Writing
     # the reason first fixed it (51/60 -> 59/60 planted errors caught).
-    from company_brief.models import ClaimCheck
+    from firmfinds.core.models import ClaimCheck
 
     assert list(ClaimCheck.model_fields) == ["claim_id", "reason", "verdict"]
 
 
 def test_a_hover_quote_needs_more_than_one_shared_word():
     # Found by a fake-bug run: a sentence sharing one word could become the quote.
-    from company_brief.evidence import supporting_quote
+    from firmfinds.research.evidence import supporting_quote
 
     page = "Revenue grew last year. The weather in Boston was mild."
 
