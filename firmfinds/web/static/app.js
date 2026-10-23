@@ -59,27 +59,50 @@ async function streamRun(url, handlers) {
 const stages = new Map(); // stage label -> { started, finished, failed, element }
 let timer = null;
 
+let runStarted = 0;
+
+function secondsSinceStart() {
+  return Math.round((Date.now() - runStarted) / 1000);
+}
+
+function showSteps(open) {
+  $("#progress").hidden = !open;
+  $("#progress-toggle").setAttribute("aria-expanded", String(open));
+  $("#progress-toggle").textContent = open ? "Hide the steps" : "Show the steps";
+}
+
 function startProgress(title) {
   stages.clear();
   $("#progress").replaceChildren();
+  showSteps(true);
+  $("#progress-toggle").hidden = true;
   $("#status").hidden = false;
   $("#error").hidden = true;
   $("#result").hidden = true;
-  const started = Date.now();
+  runStarted = Date.now();
   const tick = () => {
-    const seconds = Math.round((Date.now() - started) / 1000);
-    $("#status-title").textContent = `${title} (${seconds}s)`;
+    $("#status-title").textContent = `${title} (${secondsSinceStart()}s)`;
   };
   tick();
   timer = setInterval(tick, 1000);
 }
 
-function stopProgress(title) {
+// A finished run folds its checklist into one line, so on a phone the result is right
+// below; a failed run keeps it open to show which step went wrong.
+function stopProgress(title, fold = false) {
   clearInterval(timer);
-  $("#status-title").textContent = title;
   for (const stage of stages.values()) stage.finished = stage.started;
   renderStages();
+  if (fold) {
+    $("#status-title").textContent = `${title} · ${stages.size} steps in ${secondsSinceStart()}s`;
+    $("#progress-toggle").hidden = false;
+    showSteps(false);
+  } else {
+    $("#status-title").textContent = title;
+  }
 }
+
+$("#progress-toggle").addEventListener("click", () => showSteps($("#progress").hidden));
 
 function onStep({ phase, stage, failed }) {
   if (!stages.has(stage)) {
@@ -119,10 +142,20 @@ function showError(message) {
 
 // ----- Forms -----
 
-function formError(form, message) {
+// Shows a form's error next to it; `field` is marked invalid and points to the message,
+// so screen readers read the error when the field is focused.
+function formError(form, message, field = null) {
   const box = form.querySelector(".form-error");
   box.textContent = message;
   box.hidden = !message;
+  for (const input of form.querySelectorAll("[aria-invalid]")) {
+    input.removeAttribute("aria-invalid");
+    input.removeAttribute("aria-describedby");
+  }
+  if (field && message) {
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", box.id);
+  }
 }
 
 function setBusy(busy) {
@@ -136,7 +169,8 @@ function setBusy(busy) {
 async function run(form, url, title, doneTitle, handlers) {
   const missing = [...form.querySelectorAll("[required]")].find((input) => !input.value.trim());
   if (missing) {
-    formError(form, `Please fill in “${form.querySelector(`label[for=${missing.id}]`).textContent}”.`);
+    const label = form.querySelector(`label[for=${missing.id}]`).textContent;
+    formError(form, `Please fill in “${label}”.`, missing);
     missing.focus();
     return;
   }
@@ -155,7 +189,7 @@ async function run(form, url, title, doneTitle, handlers) {
       ...handlers,
       done: () => (finished = true),
     });
-    stopProgress(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped");
+    stopProgress(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped", finished && !failed);
   } catch (error) {
     stopProgress("Stopped");
     $("#status").hidden = stages.size === 0;

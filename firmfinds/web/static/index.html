@@ -9,6 +9,7 @@
   <script src="/static/app.js" defer></script>
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to the form</a>
   <header class="page-header">
     <div class="title-row">
       <h1>FirmFinds</h1>
@@ -79,7 +80,7 @@
     <p class="dialog-message" id="sign-in-message" role="status" hidden></p>
   </dialog>
 
-  <main>
+  <main id="main" tabindex="-1">
     <div class="tabs" role="tablist" aria-label="What do you want to do?">
       <button class="tab" role="tab" id="tab-research" aria-controls="panel-research" aria-selected="true">
         Research a company
@@ -146,7 +147,10 @@
     </section>
 
     <section class="status" id="status" aria-live="polite" hidden>
-      <h2 class="status-title" id="status-title">Working…</h2>
+      <div class="status-title-row">
+        <h2 class="status-title" id="status-title">Working…</h2>
+        <button type="button" class="link-button" id="progress-toggle" aria-controls="progress" aria-expanded="false" hidden>Show the steps</button>
+      </div>
       <ol class="progress" id="progress"></ol>
     </section>
 

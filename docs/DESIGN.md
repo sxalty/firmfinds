@@ -211,6 +211,10 @@ Step **[9] fact_check** runs after the code checks: for every cited claim in TL;
 
 Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs): careful `qwen3.6-35b-a3b` (fact-check set perfect in 9 s), then `qwen3.8-27b`, `ornith-1.0-35b`; fast `qwen3.8-flash`, then `qwen3.6-35b-a3b`, `nemotron-3-super-120b-a12b`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
 
+## Phones and accessibility (2026-10-23)
+
+Checked in a real browser at phone (390 px, light and dark), tablet, and desktop sizes by `evals/page_check.py`: no sideways scrolling, every control at least 44 px tall (Apple's and Google's minimum for a finger; links and copy buttons inside a sentence are exempt, as WCAG 2.5.8 allows), and no problems found by axe. On phones the main buttons span the form and sign-in fills the screen. A finished run folds its checklist into one line ("13 steps in 62s · Show the steps") so the result is right below; a failed run keeps it open. A "Skip to the form" link helps keyboard and screen-reader users, form errors are tied to their field, and every text colour meets WCAG AA contrast (4.5:1) in light and dark mode. `tests/web/test_page.py` keeps labels, button names, the 44 px rule, and contrast checked on every test run.
+
 ## Accounts and uses left (2026-10-22)
 
 Sign-in happens between the page and Supabase (email and password, an email sign-in link, password reset; Google and GitHub buttons appear once switched on in Supabase), so the server never sees a password. After sign-in the page sends a token signed by Supabase; `accounts/sign_in.py` checks the signature with Supabase's public keys (ES256), and any missing, expired or unreadable token means a guest, never an error. Guests are known only by a salted hash of their network address.
@@ -244,7 +248,7 @@ Short notes the agents write for their next run, never cited as sources. A per-u
 | Prototype step 2 ✅ | Discovery graph, terminal command | ~1.5 h planned, ~3 h actual |
 | Prototype step 3 ✅ | Local web page: research and discovery with live progress; added: website lookup, hover previews, sorting, location and size estimates | ~1.5 h planned, ~5 h actual |
 | Milestone 2 (mostly ✅) | ✅ LLM fact-checker; ✅ "Research this" button; ✅ trust and edge-case work (titles, dates, contact emails and phone numbers, other countries, misspelled names); fix loop acting on the expert review on hold (the owner chose to keep the fixed workflow) | ~3 h planned, ~8 h actual |
-| Milestone 3 (mostly ✅) | ✅ Switch the AI to UIUC Lumen, version 1.0; ✅ online on Render; ✅ database and sign-in (Supabase) with uses per hour; ✅ renamed FirmFinds and code regrouped; ✅ test and quality round; mobile layout left | ~14 h planned |
+| Milestone 3 ✅ (v2.0) | ✅ Switch the AI to UIUC Lumen, version 1.0; ✅ online on Render; ✅ database and sign-in (Supabase) with uses per hour; ✅ renamed FirmFinds and code regrouped; ✅ test and quality round; ✅ phones and accessibility | ~14 h planned |
 | Milestone 4 | Smarter briefs and chat access: timeline of developments and deals, local MCP server, retrieval within a brief (RAG part A), remote MCP server | ~8 h |
 | Milestone 5 | History and memory: saved briefs and history, Ask your briefs (RAG part B), agent memory company notebook, comparison heatmap | ~13 h |
 | Milestone 6 | More features: revenue trend chart, export, discovery shortlist and map, Stripe test-mode billing, quality dashboard, agent memory lessons from reviews | ~15 h |
