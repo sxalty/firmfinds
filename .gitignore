@@ -25,3 +25,6 @@ htmlcov/
 
 # Mutation testing results (mutmut)
 mutants/
+
+# Temporary working copies made by Claude Code subagents
+.claude/worktrees/

@@ -1,39 +1,13 @@
-"""App-wide limits kept in memory (website lookups), with a fake clock."""
+"""Reading limits from the environment, and saying waits in words."""
 
 import pytest
 
-from firmfinds.accounts.limits import HOUR, UsageLimits, in_words, int_setting
-
-
-class Clock:
-    def __init__(self):
-        self.now = 1_000_000.0
-
-    def __call__(self) -> float:
-        return self.now
+from firmfinds.accounts.limits import HOUR, in_words, int_setting
 
 
 @pytest.fixture(autouse=True)
 def default_settings(monkeypatch):
-    monkeypatch.setattr("firmfinds.accounts.limits.load_dotenv", lambda: None)
-    monkeypatch.delenv("LOOKUPS_PER_HOUR", raising=False)
-
-
-def test_lookups_are_limited_for_everyone_and_free_up_as_the_hour_rolls_on(monkeypatch):
-    monkeypatch.setenv("LOOKUPS_PER_HOUR", "2")
-    clock = Clock()
-    limits = UsageLimits(clock=clock)
-    assert limits.try_start("website") is None
-    clock.now += 20 * 60
-    assert limits.try_start("website") is None
-
-    refusal = limits.try_start("website")
-
-    assert refusal.startswith("The app allows 2 website lookups an hour")
-    assert refusal.endswith("try again in 40 minutes.")
-    clock.now += 40 * 60
-    assert limits.try_start("website") is None
-    assert limits.try_start("research") is None  # other actions aren't limited here
+    monkeypatch.delenv("USES_PER_HOUR_GUEST", raising=False)
 
 
 def test_settings_must_be_whole_numbers(monkeypatch):

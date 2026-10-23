@@ -22,12 +22,13 @@ def test_the_queries_count_store_and_save_credits():
         second = store.record_start(person, "discover", now - timedelta(minutes=10))
         store.record_credits(second, 4.0)
 
-        starts = store.starts_since(person, now - timedelta(hours=1))
+        starts = store.starts_since(person, now - timedelta(hours=1), ("research", "discover"))
 
         assert len(starts) == 1 and abs(starts[0] - (now - timedelta(minutes=10))) < timedelta(
             seconds=1
         )
-        assert store.count_since(now - timedelta(hours=1)) >= 1
+        assert store.count_since(now - timedelta(hours=1), ("research", "discover")) >= 1
+        assert store.count_since(now - timedelta(hours=1), ("discover",), guests_only=True) >= 1
         assert store.run("SELECT tavily_credits FROM usage_events WHERE id = %s", (second,)) == [
             (4,)
         ]

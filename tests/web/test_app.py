@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
-from firmfinds.accounts.usage import MemoryStore, Person, Usage
+from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
 from firmfinds.research.graph import NOTHING_WRITTEN
@@ -128,15 +128,38 @@ def test_bad_input_is_explained_before_anything_runs(tmp_path, url, params, mess
     assert message in response.json()["error"]
 
 
+# The test client's address, as the app sees it (no proxy in front of it).
+TEST_VISITOR = guest("testclient", "test-salt")
+
+
 def test_a_second_search_waits_for_the_first(tmp_path):
     app, client = make_client(tmp_path)
-    app.state.run_lock.acquire()
+    app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = research(client)
 
     assert response.status_code == 429
-    assert "Another search is still running" in response.json()["error"]
-    app.state.run_lock.release()
+    assert "Your other search is still running" in response.json()["error"]
+    app.state.runs.give_back(TEST_VISITOR.key)
+
+
+def test_someone_elses_search_does_not_block_mine(tmp_path):
+    # Regression (attack test): one app-wide lock let one visitor's run block everyone.
+    app, client = make_client(tmp_path)
+    app.state.runs.take("guest:someone-else")
+
+    assert events(research(client))[-1][0] == "done"
+
+
+def test_when_three_searches_are_running_a_fourth_waits(tmp_path):
+    app, client = make_client(tmp_path)
+    for n in range(3):
+        app.state.runs.take(f"guest:other-{n}")
+
+    response = research(client)
+
+    assert response.status_code == 429
+    assert "busy with other people's searches" in response.json()["error"]
 
 
 def test_missing_api_keys_are_reported_in_plain_words(tmp_path):
@@ -228,10 +251,10 @@ def test_labels_explain_themselves_on_hover():
     assert '<strong class="tag" tabindex="0" data-tip="Officially reported by the company' in html
 
 
-def test_website_lookup_suggests_a_checked_site_and_ignores_the_run_lock(tmp_path):
+def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
     llm = FakeLLM(website_options={"Acme": [("Acme Corp", "https://www.acme.example/home")]})
     app, client = make_client(tmp_path, llm=llm)
-    app.state.run_lock.acquire()  # a brief is running
+    app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = client.get("/api/website", params={"company": "Acme"})
 
@@ -240,7 +263,6 @@ def test_website_lookup_suggests_a_checked_site_and_ignores_the_run_lock(tmp_pat
         "matches": [{"company": "Acme Corp", "website": "acme.example", "checked": True}],
         "did_you_mean": [],
     }
-    app.state.run_lock.release()
 
 
 def test_website_lookup_needs_a_name(tmp_path):
@@ -346,7 +368,7 @@ def test_a_guest_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
     assert response.status_code == 429
     assert "Guests get 3 uses an hour" in response.json()["error"]
     assert CountingLLM.calls == calls_before > 0  # the 4th never started
-    assert not app.state.run_lock.locked()
+    assert not app.state.runs.busy()
 
 
 class OneAccount:
@@ -410,7 +432,7 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
     assert response.status_code == 503
     assert "Couldn't check your remaining uses" in response.json()["error"]
     assert client.get("/api/limits").status_code == 503
-    assert not app.state.run_lock.locked()
+    assert not app.state.runs.busy()
 
 
 def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
@@ -460,4 +482,53 @@ def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
     received = events(research(client))
 
     assert ("error", {"message": "The brief couldn't be written. Please try again."}) in received
-    assert not app.state.run_lock.locked()
+    assert not app.state.runs.busy()
+
+
+@pytest.mark.parametrize(
+    ("forwarded", "address"),
+    [
+        ("203.0.113.9", "203.0.113.9"),
+        ("1.2.3.4, 203.0.113.9", "203.0.113.9"),  # the visitor wrote 1.2.3.4
+        ("1.2.3.4,5.6.7.8 , 203.0.113.9", "203.0.113.9"),
+        ("", "10.0.0.1"),
+    ],
+)
+def test_the_visitor_address_is_the_one_renders_proxy_added(forwarded, address):
+    # Regression (abuse review): uvicorn's --forwarded-allow-ips "*" used the leftmost
+    # X-Forwarded-For entry, which the visitor controls (cf. CVE-2025-59152).
+    from starlette.requests import Request
+
+    from firmfinds.web.app import visitor_address
+
+    headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded else []
+    request = Request({"type": "http", "headers": headers, "client": ("10.0.0.1", 5000)})
+
+    assert visitor_address(request) == address
+
+
+@pytest.mark.parametrize(
+    ("headers", "address"),
+    [
+        (
+            {"cf-connecting-ip": "203.0.113.9", "x-forwarded-for": "1.2.3.4, 10.1.0.7"},
+            "203.0.113.9",
+        ),
+        ({"cf-connecting-ip": "2001:db8::5"}, "2001:db8::5"),
+        ({"cf-connecting-ip": "203.0.113.9, 1.2.3.4"}, "10.1.0.7"),  # not one address: ignored
+        ({"cf-connecting-ip": "not an address", "x-forwarded-for": "10.1.0.7"}, "10.1.0.7"),
+    ],
+)
+def test_cloudflares_visitor_address_is_used_first(headers, address):
+    # Regression (live check 2026-10-23): the rightmost X-Forwarded-For entry on Render is
+    # one of its proxies and changed between requests, so one visitor saw two identities.
+    from starlette.requests import Request
+
+    from firmfinds.web.app import visitor_address
+
+    raw = [(name.encode(), value.encode()) for name, value in headers.items()]
+    if "x-forwarded-for" not in headers:
+        raw.append((b"x-forwarded-for", b"10.1.0.7"))
+    request = Request({"type": "http", "headers": raw, "client": ("10.0.0.1", 5000)})
+
+    assert visitor_address(request) == address

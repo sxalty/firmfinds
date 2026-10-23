@@ -100,8 +100,10 @@ def test_guests_are_stored_as_a_hash_never_the_address():
 
 def test_everyone_together_gets_15_an_hour(clock):
     usage = make_usage(clock)
-    for n in range(15):
+    for n in range(6):
         assert callable(usage.try_start(guest(f"10.0.0.{n}", "s"), "research"))
+    for n in range(9):
+        assert callable(usage.try_start(Person(user_id=f"user-{n}"), "research"))
 
     refusal = usage.try_start(PAT, "research")
 
@@ -172,3 +174,61 @@ def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
     assert credits() == 514  # exactly 5 minutes: still the saved answer
     now[0] += 1
     assert credits() == 500
+
+
+# ----- Abuse review (2026-10-23) -----
+
+
+def test_all_guests_share_one_pool_so_faking_an_address_gains_nothing(clock):
+    # X-Forwarded-For spoofing CVEs 2025-2026: each fake address used to be a new guest.
+    usage = make_usage(clock)
+    started = [usage.try_start(guest(f"198.51.100.{n}", "s"), "research") for n in range(10)]
+
+    assert sum(callable(s) for s in started) == 6
+    assert started[6].startswith("Guests together get 6 uses an hour")
+
+
+def test_guests_using_up_their_pool_never_lock_out_signed_in_people(clock):
+    usage = make_usage(clock)
+    for n in range(20):
+        usage.try_start(guest(f"198.51.100.{n}", "s"), "research")
+
+    assert callable(usage.try_start(PAT, "research"))
+
+
+def test_everyone_together_gets_40_a_day(clock):
+    # Denial of Wallet (Kelly et al. 2021): a slow, steady attack under the hourly cap.
+    usage = make_usage(clock)
+    started = 0
+    for hour in range(6):
+        for n in range(10):
+            started += callable(usage.try_start(Person(user_id=f"u{hour}-{n}"), "research"))
+        clock.wait(60)
+
+    assert started == 40
+
+
+def test_one_ipv6_network_is_one_guest():
+    # A home or phone gets a whole /64 of IPv6 addresses to rotate through.
+    first = guest("2001:db8:1:2::1", "s")
+
+    assert guest("2001:db8:1:2:ffff:ffff:ffff:ffff", "s") == first
+    assert guest("2001:db8:1:3::1", "s") != first
+
+
+def test_website_lookups_have_their_own_pools_and_do_not_use_up_briefs(clock):
+    usage = make_usage(clock)
+    lookups = [usage.try_start(GUEST, "lookup") for _ in range(11)]
+
+    assert sum(callable(started) for started in lookups) == 10
+    assert usage.allowance(GUEST).left == 3
+
+
+def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
+    usage = make_usage(clock)
+    searches = [usage.try_start(GUEST, "lookup_search") for _ in range(3)]
+
+    assert sum(callable(started) for started in searches) == 2
+    broke = make_usage(clock, credits_left=50)
+    assert broke.try_start(PAT, "lookup_search").startswith("The app has used this month")
+    assert callable(broke.try_start(PAT, "lookup"))  # the free AI guess still works

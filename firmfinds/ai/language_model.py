@@ -10,6 +10,10 @@ from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.run_log import StepRecord
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+# Every AI answer stops here: about twice the longest real answer (a full brief), so a
+# prompt or web page that makes the model "babble on" can't run up a long, slow answer
+# (Engorgio, ICLR 2025; OWASP LLM10:2025, unbounded consumption).
+MAX_ANSWER_TOKENS = 8000
 
 # ----- Gemini -----
 
@@ -118,7 +122,11 @@ class GeminiLLM:
         from langchain_google_genai import ChatGoogleGenerativeAI
 
         self.chat = ChatGoogleGenerativeAI(
-            model=model, google_api_key=api_key, max_retries=2, timeout=90
+            model=model,
+            google_api_key=api_key,
+            max_retries=2,
+            timeout=90,
+            max_output_tokens=MAX_ANSWER_TOKENS,
         )
         self.budget = budget
 

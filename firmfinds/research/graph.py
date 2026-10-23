@@ -34,7 +34,7 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord, preview
-from firmfinds.core.urls import domain_of, host_of, is_official
+from firmfinds.core.urls import domain_of, host_of, is_official, is_public_host
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
@@ -109,7 +109,7 @@ def clean_website(raw: str) -> str:
     if not re.match(r"^https?://", text, re.IGNORECASE):  # phones type "Https://"
         text = "https://" + text
     host = host_of(text)
-    if not re.fullmatch(r"([a-z0-9-]+\.)+[a-z]{2,}", host):
+    if not is_public_host(host):
         raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
     return f"https://{host}"
 

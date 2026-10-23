@@ -3,18 +3,26 @@
 The Discovery Expert may suggest a homepage that no source shows, so we visit it and
 look for the company's name on the page. Only public https sites are visited, never
 IP addresses or local hosts, because the URL comes from untrusted web pages.
+
+A public-looking name can still point inside a network ("127.0.0.1.nip.io",
+"metadata.google.internal"), or a public site can redirect there (abuse review,
+2026-10-23). So the name is looked up and only public internet addresses are connected
+to, on every redirect, and redirects must stay on https.
 """
 
+import http.client
+import ipaddress
 import re
+import socket
+import ssl
 import urllib.error
 import urllib.request
 
 from firmfinds.core.models import SiteResult
-from firmfinds.core.urls import domain_of, host_of
+from firmfinds.core.urls import domain_of, host_of, is_public_host
 
 TIMEOUT_SECONDS = 6
 MAX_BYTES = 300_000
-PUBLIC_HOST = re.compile(r"([a-z0-9-]+\.)+[a-z]{2,}")
 # Many company sites refuse requests that don't look like a browser (HTTP 403), so the
 # single homepage visit identifies as a common desktop browser, like a person clicking.
 BROWSER_USER_AGENT = (
@@ -24,13 +32,91 @@ BROWSER_USER_AGENT = (
 COMPANY_SUFFIXES = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company)\b\.?", re.IGNORECASE)
 
 
+NAT64 = ipaddress.IPv6Network("64:ff9b::/96")
+IPV4_COMPATIBLE = ipaddress.IPv6Network("::/96")
+
+
+class PrivateAddress(OSError):
+    """The site's name points to a loopback, private, or other non-public address."""
+
+
+def is_public_address(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])  # drop an IPv6 zone like "%eth0"
+    if isinstance(ip, ipaddress.IPv6Address) and (inner := embedded_ipv4(ip)):
+        return inner.is_global and ip.is_global
+    return ip.is_global
+
+
+def embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
+    """The IPv4 address inside a translation form: "::ffff:127.0.0.1" (mapped),
+    "64:ff9b::7f00:1" (NAT64), "::127.0.0.1" (old compatible form), 6to4 and Teredo."""
+    if ip.ipv4_mapped or ip.sixtofour:
+        return ip.ipv4_mapped or ip.sixtofour
+    if ip.teredo:
+        return ip.teredo[1]
+    if ip in NAT64 or ip in IPV4_COMPATIBLE:
+        return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return None
+
+
+def connect_to_public(address: tuple[str, int], timeout=None, source_address=None):
+    """socket.create_connection, but only to public addresses, checked before connecting."""
+    host, port = address
+    addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    public = [found for found in addresses if is_public_address(str(found[4][0]))]
+    if not public:
+        raise PrivateAddress(f"{host} does not point to a public address")
+    family, kind, protocol, _, ip_and_port = public[0]
+    connection = socket.socket(family, kind, protocol)
+    try:
+        if timeout is not None:
+            connection.settimeout(timeout)
+        connection.connect(ip_and_port)
+    except OSError:
+        connection.close()
+        raise
+    return connection
+
+
+class PublicHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = connect_to_public
+
+
+class PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tls = ssl.create_default_context()
+
+    def https_open(self, req):
+        return self.do_open(PublicHTTPSConnection, req, context=self.tls)
+
+
+class HTTPSOnlyRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            raise PrivateAddress(f"refused a redirect away from https: {newurl}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_PUBLIC_OPENER = urllib.request.build_opener(PublicHTTPSHandler, HTTPSOnlyRedirects)
+
+
+def open_public_page(request: urllib.request.Request, timeout: float):
+    """Open an https page that is on the public internet, following safe redirects."""
+    if not request.full_url.lower().startswith("https://"):
+        raise PrivateAddress(f"only https pages are opened: {request.full_url}")
+    return _PUBLIC_OPENER.open(request, timeout=timeout)
+
+
 def homepage(url: str) -> str | None:
     """'calabrio.com' or 'http://www.calabrio.com/x' -> 'https://www.calabrio.com'."""
     text = url.strip()
     if not re.match(r"^https?://", text, re.IGNORECASE):  # phones type "Https://"
         text = "https://" + text
     host = host_of(text)
-    return f"https://{host}" if PUBLIC_HOST.fullmatch(host) else None
+    return f"https://{host}" if is_public_host(host) else None
 
 
 def normalized(text: str) -> str:
@@ -57,8 +143,7 @@ def verify_website(url: str | None, name: str) -> SiteResult:
         return SiteResult(status="missing")
     request = urllib.request.Request(site, headers={"User-Agent": BROWSER_USER_AGENT})
     try:
-        # Safe to open: homepage() only returns public https addresses (see its checks).
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
+        with open_public_page(request, TIMEOUT_SECONDS) as response:
             page = response.read(MAX_BYTES).decode("utf-8", errors="ignore")
             final_url = response.geturl()
     except urllib.error.HTTPError as error:

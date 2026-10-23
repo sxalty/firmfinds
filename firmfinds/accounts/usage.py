@@ -1,17 +1,24 @@
-"""How many briefs and company searches each person has left, kept in the database.
+"""What each person may start, kept in the database so restarts don't reset it.
 
-Rules (2026-10-22): researching a company and searching for companies are one use
-each, from one pool. Signed-in accounts get 6 uses an hour and guests 3 (a guest is
-recognized by network address, stored only as a salted hash). Each use comes back 60
-minutes after it started. For everyone together: at most 15 uses an hour, and none when
-Tavily has fewer than 100 free credits left this month (kept for development). Each number
-can be changed in the environment without code.
+Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
+- A brief or a company search is one use, from one pool: 6 an hour for an account and 3
+  for a guest; each comes back 60 minutes after it started.
+- All guests together share 6 an hour. A guest is known only by their network address,
+  which a visitor can fake, so per-guest limits are only for fairness; the shared guest
+  pool is what holds (X-Forwarded-For spoofing CVEs 2025-2026; Kelly et al. 2021,
+  "Denial of Wallet").
+- Everyone together: at most 15 an hour and 40 a day, and nothing starts when Tavily has
+  fewer than 100 free credits left this month (OWASP LLM10:2025, unbounded consumption).
+- Website lookups (one small AI call) and their paid fallback search are counted the same
+  way, with their own, smaller pools.
 
-Without DATABASE_URL (tests, or a laptop without Supabase), uses are kept in memory and
-start over when the server restarts.
+Checking and recording happen under one lock, so simultaneous requests can't all pass the
+same check (Kettle 2023, race conditions). Without DATABASE_URL (tests, or a laptop
+without Supabase), uses are kept in memory and start over when the server restarts.
 """
 
 import hashlib
+import ipaddress
 import json
 import os
 import secrets
@@ -27,8 +34,9 @@ from dotenv import load_dotenv
 
 from firmfinds.accounts.limits import in_words, int_setting
 
-UseKind = Literal["research", "discover"]
+UseKind = Literal["research", "discover", "lookup", "lookup_search"]
 WINDOW = timedelta(hours=1)
+DAY = timedelta(days=1)
 TAVILY_USAGE_URL = "https://api.tavily.com/usage"
 
 
@@ -44,20 +52,91 @@ class Person:
     def signed_in(self) -> bool:
         return self.user_id is not None
 
+    @property
+    def key(self) -> str:
+        """One string per person, for telling people apart while their runs are going."""
+        return f"user:{self.user_id}" if self.signed_in else f"guest:{self.guest_hash}"
+
 
 def guest(address: str, salt: str) -> Person:
     """A guest, known only by a salted hash of their network address, so the database never
-    holds the address itself."""
+    holds the address itself. IPv6 addresses count by their /64 network: one home or phone
+    gets a whole /64, so rotating within it would otherwise give fresh guests."""
+    address = address.strip()
+    try:
+        ip = ipaddress.ip_address(address)
+        if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
+            address = str(ip.ipv4_mapped)  # "::ffff:1.2.3.4" is the IPv4 address 1.2.3.4
+        elif isinstance(ip, ipaddress.IPv6Address):
+            address = str(ipaddress.ip_network(f"{ip}/64", strict=False))
+        else:
+            address = str(ip)
+    except ValueError:
+        pass  # not an IP address (e.g. "unknown"); hashed as given
     return Person(guest_hash=hashlib.sha256(f"{salt}:{address}".encode()).hexdigest())
 
 
+@dataclass(frozen=True)
+class Pool:
+    """Kinds of use that share limits, per rolling hour unless named otherwise."""
+
+    name: str  # in messages: "You've used your 6 uses for this hour."
+    kinds: tuple[UseKind, ...]
+    per_account: int
+    per_guest: int
+    all_guests: int
+    everyone: int
+    everyone_per_day: int
+    spends_credits: bool  # stops at the Tavily credit reserve
+
+
+def pools_from_env() -> dict[str, Pool]:
+    """The limits; the main ones can be changed in the environment without code."""
+    return {
+        "uses": Pool(
+            "uses",
+            ("research", "discover"),
+            per_account=int_setting("USES_PER_HOUR_SIGNED_IN", 6),
+            per_guest=int_setting("USES_PER_HOUR_GUEST", 3),
+            all_guests=int_setting("USES_PER_HOUR_ALL_GUESTS", 6),
+            everyone=int_setting("USES_PER_HOUR_ALL", 15),
+            everyone_per_day=int_setting("USES_PER_DAY_ALL", 40),
+            spends_credits=True,
+        ),
+        "lookups": Pool(
+            "website lookups",
+            ("lookup",),
+            per_account=int_setting("LOOKUPS_PER_HOUR_SIGNED_IN", 20),
+            per_guest=int_setting("LOOKUPS_PER_HOUR_GUEST", 10),
+            all_guests=int_setting("LOOKUPS_PER_HOUR_ALL_GUESTS", 30),
+            everyone=int_setting("LOOKUPS_PER_HOUR_ALL", 60),
+            everyone_per_day=int_setting("LOOKUPS_PER_DAY_ALL", 300),
+            spends_credits=False,
+        ),
+        "lookup searches": Pool(
+            "website searches",
+            ("lookup_search",),
+            per_account=int_setting("LOOKUP_SEARCHES_PER_HOUR_SIGNED_IN", 3),
+            per_guest=int_setting("LOOKUP_SEARCHES_PER_HOUR_GUEST", 2),
+            all_guests=int_setting("LOOKUP_SEARCHES_PER_HOUR_ALL_GUESTS", 5),
+            everyone=int_setting("LOOKUP_SEARCHES_PER_HOUR_ALL", 10),
+            everyone_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL", 40),
+            spends_credits=True,
+        ),
+    }
+
+
 class UsageStore(Protocol):
-    def starts_since(self, person: Person, since: datetime) -> list[datetime]:
-        """When this person's uses since `since` started, oldest first."""
+    def starts_since(
+        self, person: Person, since: datetime, kinds: tuple[UseKind, ...]
+    ) -> list[datetime]:
+        """When this person's uses of these kinds since `since` started, oldest first."""
         ...
 
-    def count_since(self, since: datetime) -> int:
-        """How many uses everyone together started since `since`."""
+    def count_since(
+        self, since: datetime, kinds: tuple[UseKind, ...], guests_only: bool = False
+    ) -> int:
+        """How many uses of these kinds everyone (or all guests) started since `since`."""
         ...
 
     def record_start(self, person: Person, kind: UseKind, at: datetime) -> int:
@@ -75,15 +154,24 @@ class MemoryStore:
 
     rows: list[dict] = field(default_factory=list)
 
-    def starts_since(self, person: Person, since: datetime) -> list[datetime]:
+    def starts_since(
+        self, person: Person, since: datetime, kinds: tuple[UseKind, ...]
+    ) -> list[datetime]:
         return sorted(
             row["started_at"]
             for row in self.rows
-            if row["person"] == person and row["started_at"] > since
+            if row["person"] == person and row["started_at"] > since and row["kind"] in kinds
         )
 
-    def count_since(self, since: datetime) -> int:
-        return sum(row["started_at"] > since for row in self.rows)
+    def count_since(
+        self, since: datetime, kinds: tuple[UseKind, ...], guests_only: bool = False
+    ) -> int:
+        return sum(
+            row["started_at"] > since
+            and row["kind"] in kinds
+            and not (guests_only and row["person"].signed_in)
+            for row in self.rows
+        )
 
     def record_start(self, person: Person, kind: UseKind, at: datetime) -> int:
         self.rows.append({"person": person, "kind": kind, "started_at": at, "credits": None})
@@ -93,35 +181,68 @@ class MemoryStore:
         self.rows[use_id]["credits"] = credits
 
 
+# At most this many open database connections, shared by every request. Opening one per
+# request let a flood of cheap requests use up Supabase's connections, and then nothing
+# could start (abuse review, 2026-10-23; OWASP API4:2023).
+MAX_DATABASE_CONNECTIONS = 4
+
+
 class PostgresStore:
     """Uses in the usage_events table (db/schema.sql), with plain SQL."""
 
     def __init__(self, database_url: str):
         self.database_url = database_url
+        self._pool = None
+        self._pool_lock = threading.Lock()
+
+    def pool(self):
+        """The shared connections, opened on first use (so tests and startup need none)."""
+        with self._pool_lock:
+            if self._pool is None:
+                from psycopg_pool import ConnectionPool
+
+                self._pool = ConnectionPool(
+                    self.database_url,
+                    min_size=0,
+                    max_size=MAX_DATABASE_CONNECTIONS,
+                    timeout=10,  # waiting longer for a free connection fails plainly
+                    kwargs={"autocommit": True, "connect_timeout": 10},
+                    open=True,
+                )
+            return self._pool
 
     def run(self, query: LiteralString, values: tuple) -> list[tuple]:
-        import psycopg
-
-        with psycopg.connect(self.database_url, autocommit=True, connect_timeout=10) as db:
+        with self.pool().connection() as db:
             cursor = db.execute(query, values)
             return cursor.fetchall() if cursor.description else []
 
-    def starts_since(self, person: Person, since: datetime) -> list[datetime]:
+    def starts_since(
+        self, person: Person, since: datetime, kinds: tuple[UseKind, ...]
+    ) -> list[datetime]:
         if person.signed_in:
             query = (
-                "SELECT started_at FROM usage_events"
-                " WHERE user_id = %s AND started_at > %s ORDER BY started_at"
+                "SELECT started_at FROM usage_events WHERE user_id = %s"
+                " AND started_at > %s AND kind = ANY(%s) ORDER BY started_at"
             )
         else:
             query = (
-                "SELECT started_at FROM usage_events"
-                " WHERE guest_hash = %s AND started_at > %s ORDER BY started_at"
+                "SELECT started_at FROM usage_events WHERE guest_hash = %s"
+                " AND started_at > %s AND kind = ANY(%s) ORDER BY started_at"
             )
         who = person.user_id if person.signed_in else person.guest_hash
-        return [started_at for (started_at,) in self.run(query, (who, since))]
+        return [started_at for (started_at,) in self.run(query, (who, since, list(kinds)))]
 
-    def count_since(self, since: datetime) -> int:
-        return self.run("SELECT count(*) FROM usage_events WHERE started_at > %s", (since,))[0][0]
+    def count_since(
+        self, since: datetime, kinds: tuple[UseKind, ...], guests_only: bool = False
+    ) -> int:
+        if guests_only:
+            query = (
+                "SELECT count(*) FROM usage_events WHERE started_at > %s"
+                " AND kind = ANY(%s) AND guest_hash IS NOT NULL"
+            )
+        else:
+            query = "SELECT count(*) FROM usage_events WHERE started_at > %s AND kind = ANY(%s)"
+        return self.run(query, (since, list(kinds)))[0][0]
 
     def record_start(self, person: Person, kind: UseKind, at: datetime) -> int:
         rows = self.run(
@@ -194,7 +315,7 @@ class Allowance:
 
 
 class Usage:
-    """Decides whether a brief or company search may start, and records it."""
+    """Decides whether a brief, company search, or website lookup may start, and records it."""
 
     def __init__(
         self,
@@ -206,56 +327,80 @@ class Usage:
         self.store = store
         self.credits_left = credits_left
         self.clock = clock
-        self.signed_in_allowed = int_setting("USES_PER_HOUR_SIGNED_IN", 6)
-        self.guest_allowed = int_setting("USES_PER_HOUR_GUEST", 3)
-        self.everyone_allowed = int_setting("USES_PER_HOUR_ALL", 15)
+        self.pools = pools_from_env()
         self.credit_reserve = int_setting("CREDIT_RESERVE", 100)
-        # One start at a time, so two quick clicks can't both take the last use.
+        # Checking and recording together, so simultaneous requests can't all pass.
         self.lock = threading.Lock()
 
+    @property
+    def signed_in_allowed(self) -> int:
+        return self.pools["uses"].per_account
+
+    def pool_for(self, kind: UseKind) -> Pool:
+        return next(pool for pool in self.pools.values() if kind in pool.kinds)
+
     def allowance(self, person: Person) -> Allowance:
+        """Briefs and company searches left for this person this hour."""
+        pool = self.pools["uses"]
         now = self.clock()
-        starts = self.store.starts_since(person, now - WINDOW)
-        allowed = self.signed_in_allowed if person.signed_in else self.guest_allowed
+        starts = self.store.starts_since(person, now - WINDOW, pool.kinds)
         return Allowance(
             signed_in=person.signed_in,
             email=person.email,
-            allowed=allowed,
+            allowed=pool.per_account if person.signed_in else pool.per_guest,
             used=len(starts),
             next_back_at=starts[0] + WINDOW if starts else None,
-            signed_in_allowed=self.signed_in_allowed,
+            signed_in_allowed=pool.per_account,
         )
 
     def try_start(self, person: Person, kind: UseKind) -> str | Callable[[float], None]:
         """Record one use and return a function that saves its credits when it finishes, or
         return why it can't start now (and record nothing)."""
         with self.lock:
-            if refusal := self.refusal(person):
+            if refusal := self.refusal(person, kind):
                 return refusal
             use_id = self.store.record_start(person, kind, self.clock())
         return lambda credits: self.store.record_credits(use_id, credits)
 
-    def refusal(self, person: Person) -> str | None:
+    def refusal(self, person: Person, kind: UseKind) -> str | None:
+        pool = self.pool_for(kind)
         now = self.clock()
-        mine = self.allowance(person)
-        if mine.left == 0 and mine.next_back_at:
-            wait = in_words((mine.next_back_at - now).total_seconds())
+        what = pool.name
+        mine = self.store.starts_since(person, now - WINDOW, pool.kinds)
+        allowed = pool.per_account if person.signed_in else pool.per_guest
+        if len(mine) >= allowed:
+            wait = in_words((mine[0] + WINDOW - now).total_seconds())
             if person.signed_in:
                 return (
-                    f"You've used your {mine.allowed} uses for this hour. "
+                    f"You've used your {allowed} {what} for this hour. "
                     f"The next one comes back in {wait}."
                 )
             return (
-                f"Guests get {mine.allowed} uses an hour, and they're used up. Sign in for "
-                f"{self.signed_in_allowed} an hour, or try again in {wait}."
+                f"Guests get {allowed} {what} an hour, and they're used up. Sign in for "
+                f"{pool.per_account} an hour, or try again in {wait}."
             )
-        if self.store.count_since(now - WINDOW) >= self.everyone_allowed:
+        if not person.signed_in and (
+            self.store.count_since(now - WINDOW, pool.kinds, guests_only=True) >= pool.all_guests
+        ):
             return (
-                f"The app allows {self.everyone_allowed} uses an hour for everyone together, "
+                f"Guests together get {pool.all_guests} {what} an hour, and they're used up. "
+                f"Sign in for your own {pool.per_account} an hour."
+            )
+        if self.store.count_since(now - WINDOW, pool.kinds) >= pool.everyone:
+            return (
+                f"The app allows {pool.everyone} {what} an hour for everyone together, "
                 "and they're used up. Please try again later this hour."
             )
-        left = self.credits_left()
-        if left is not None and left < self.credit_reserve:
+        if self.store.count_since(now - DAY, pool.kinds) >= pool.everyone_per_day:
+            return (
+                f"The app allows {pool.everyone_per_day} {what} a day for everyone together, "
+                "and they're used up. Please try again tomorrow."
+            )
+        if (
+            pool.spends_credits
+            and (left := self.credits_left()) is not None
+            and (left < self.credit_reserve)
+        ):
             return (
                 "The app has used this month's free search credits. It works again when "
                 "they reset next month."
