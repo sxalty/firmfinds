@@ -86,6 +86,13 @@ uv run --with vulture vulture firmfinds --min-confidence 80   # unused code
 uv run --with mutmut mutmut run                  # mutation testing (long; results in mutants/)
 ```
 
+To check the page in a real browser at phone, tablet, and desktop sizes (and dark mode): sideways scrolling, tap targets under 44 px, and accessibility problems found by axe. It uses the offline fakes, so it costs nothing; screenshots go to `runs/page_check/`:
+
+```
+uv run --with playwright python -m playwright install firefox     # once
+uv run --with playwright --with axe-playwright-python python -m evals.page_check
+```
+
 To measure the fact-checker on real sources with 20 planted hallucinations and 10 true claims (uses about one AI call per round, no Tavily credits):
 
 ```
