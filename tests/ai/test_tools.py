@@ -111,3 +111,42 @@ def test_read_page_says_when_a_page_cant_be_read(tmp_path):
     )
 
     assert answer.startswith("Could not read that page")
+
+
+def test_read_page_numbers_a_readable_page_as_a_new_source(tmp_path):
+    url = "https://acme.example/about"
+    page = "Acme was founded in 2010 and sells monitoring software to banks."
+
+    answer, services = read_page(tmp_path, {url: page}, url)
+
+    assert answer.startswith("[1]") and "founded in 2010" in answer
+    assert services.sources.add(url, url, page, "overview").id == 1  # already numbered
+
+
+def test_search_web_with_no_results_says_so(tmp_path):
+    class NoResults:
+        def search(self, query, step):
+            return []
+
+    services, _ = fake_services(tmp_path)
+    services.search = NoResults()
+    tool = next(
+        t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "SearchWeb"
+    )
+    step = StepRecord(name="t", started_at="", input="")
+
+    assert tool.run(tool.args_schema(query="acme cto", reason="r"), step) == "No results."
+
+
+def test_reading_a_source_that_does_not_exist_lists_the_valid_ids():
+    source = Source(id=3, url="https://a.example", title="A", groups=["overview"], content="x")
+    read_source = source_tools([source])[0]
+    step = StepRecord(name="t", started_at="", input="")
+
+    answer = read_source.run(read_source.args_schema(source_id=9, reason="r"), step)
+
+    assert answer == "No source [9]. Valid ids: [3]."
+
+
+def test_finding_a_single_character_is_refused():
+    assert find([], "a") == "Refused: search for at least 2 characters."

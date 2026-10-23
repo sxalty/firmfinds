@@ -17,7 +17,7 @@ import re
 import threading
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import markdown
 from fastapi import FastAPI, Request
@@ -28,8 +28,8 @@ from firmfinds.accounts.limits import UsageLimits
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
 from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.models import ResearchState
 from firmfinds.core.run_log import RunLog, StepRecord
-from firmfinds.core.services import MissingKeyError, Services, discovery_budget, real_services
 from firmfinds.discovery.graph import (
     clean_criteria,
     describe_criteria,
@@ -53,6 +53,7 @@ from firmfinds.research.graph import (
     research_input,
     save_research_run,
 )
+from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
 BUSY = "Another search is still running. Please wait for it to finish, then try again."
@@ -244,6 +245,24 @@ def friendly_error(error: Exception) -> str:
     return "Something went wrong while searching. Please try again in a minute."
 
 
+def begin_run(
+    lock: threading.Lock, start_use: Callable[[], str | Callable[[float], None]]
+) -> JSONResponse | Callable[[float], None]:
+    """Take the one-run lock and record the use. Returns a function that saves the run's
+    credits when it ends, or the response that says why it can't start (lock released)."""
+    if not lock.acquire(blocking=False):
+        return JSONResponse({"error": BUSY}, status_code=429)
+    try:
+        started = start_use()
+    except Exception:
+        lock.release()
+        return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
+    if isinstance(started, str):
+        lock.release()
+        return JSONResponse({"error": started}, status_code=429)
+    return started
+
+
 def stream_run(
     lock: threading.Lock,
     make_services: MakeServices,
@@ -255,17 +274,9 @@ def stream_run(
     """Run `work` in the background and stream its events; one run at a time, and only
     within the usage limits. `start_use` records the use and returns a function that saves
     the credits it cost, or returns why it can't start."""
-    if not lock.acquire(blocking=False):
-        return JSONResponse({"error": BUSY}, status_code=429)
-    try:
-        started = start_use()
-    except Exception:
-        lock.release()
-        return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
-    if isinstance(started, str):
-        lock.release()
-        return JSONResponse({"error": started}, status_code=429)
-    save_credits = started
+    save_credits = begin_run(lock, start_use)
+    if isinstance(save_credits, JSONResponse):
+        return save_credits
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
 
     def emit(kind: str, data: dict) -> None:
@@ -302,12 +313,13 @@ def stream_run(
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
-def research_work(start: dict) -> Callable:
+def research_work(start: ResearchState) -> Callable:
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         check_website_belongs(start, services)
-        state: dict = {}
+        state: ResearchState = start
         sent = False
-        for state in build_research_graph().stream(start, context=services, stream_mode="values"):
+        for update in build_research_graph().stream(start, context=services, stream_mode="values"):
+            state = cast(ResearchState, update)
             # Show the brief as soon as it exists; the internal review runs after it.
             if not sent and state.get("markdown") and (problem := brief_problem(state)):
                 emit("error", {"message": problem})
@@ -354,7 +366,8 @@ def discovery_work(criteria) -> Callable:
 # ----- The app -----
 
 
-def create_app(
+# Long only because FastAPI's routes live inside it; each route is a few lines.
+def create_app(  # noqa: C901
     make_services: MakeServices = default_services,
     limits: UsageLimits | None = None,
     usage: Usage | None = None,

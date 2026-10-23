@@ -6,7 +6,7 @@ Web tools spend credits from a named pool in the Budget; source tools are free.
 
 import re
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
@@ -14,7 +14,9 @@ from firmfinds.ai.react import AgentTool
 from firmfinds.core.models import ResearchGroup, SearchQuery, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.services import Services
+
+if TYPE_CHECKING:  # only for type hints: services.py imports this folder
+    from firmfinds.services import Services
 
 MAX_MATCHES = 10
 MAX_MATCHES_PER_SOURCE = 2
@@ -57,7 +59,7 @@ def describe(source: Source, content: str) -> str:
 
 
 def web_tools(
-    services: Services, pools: tuple[str, ...], group: ResearchGroup, touched: list[Source]
+    services: "Services", pools: tuple[str, ...], group: ResearchGroup, touched: list[Source]
 ) -> list[AgentTool]:
     """SearchWeb and ReadPage, paid from the first of `pools` with credit left. Sources
     they find are numbered and added to `touched`."""

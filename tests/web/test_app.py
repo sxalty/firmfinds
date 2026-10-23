@@ -7,19 +7,21 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
-from firmfinds.core.services import MissingKeyError, Services
 from firmfinds.research.graph import NOTHING_WRITTEN
+from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import brief_html, create_app, stage_label
 from tests.fakes import FakeLLM, FakeSearch, site_result
 
 
-def make_client(tmp_path, llm=None, fail_with=None, site="confirmed", usage=None, sign_in=None):
+def make_client(
+    tmp_path, llm=None, fail_with=None, site="confirmed", usage=None, sign_in=None, search=None
+):
     def make_services(label, budget, log):
         if fail_with:
             raise fail_with
         log.runs_dir = tmp_path / "runs"
         return Services(
-            search=FakeSearch(),
+            search=search or FakeSearch(),
             llm=llm or FakeLLM(),
             budget=budget or Budget(),
             log=log,
@@ -424,3 +426,38 @@ def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
         "supabase_url": "https://project.supabase.co",
         "supabase_key": "sb_publishable_test",
     }
+
+
+def test_a_website_with_a_stray_bracket_is_a_plain_input_error(tmp_path):
+    # Regression (property test): this crashed the server instead of explaining.
+    _, client = make_client(tmp_path)
+
+    response = client.get("/api/research", params={"company": "Acme", "website": "http://[oops"})
+
+    assert response.status_code == 400
+    assert "doesn't look like a website" in response.json()["error"]
+
+
+def test_an_unexpected_lookup_failure_is_a_plain_message(tmp_path):
+    _, client = make_client(tmp_path, fail_with=RuntimeError("boom"))
+
+    response = client.get("/api/website", params={"company": "Acme"})
+
+    assert response.status_code == 503
+    assert "boom" not in response.json()["error"]
+
+
+def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr("firmfinds.web.app.brief_problem", lambda state: None)
+
+    class NoMarkdown:
+        def stream(self, start, context, stream_mode):
+            yield start
+
+    monkeypatch.setattr("firmfinds.web.app.build_research_graph", lambda: NoMarkdown())
+    app, client = make_client(tmp_path)
+
+    received = events(research(client))
+
+    assert ("error", {"message": "The brief couldn't be written. Please try again."}) in received
+    assert not app.state.run_lock.locked()

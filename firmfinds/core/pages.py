@@ -103,11 +103,12 @@ def readable_text(markdown: str, limit: int, page_url: str | None = None) -> str
             continue
         if is_contact_line(line) and previous and is_label(previous) and previous not in kept:
             kept.append(previous)  # "Sales" above its phone number says whose line it is
-        if is_content_line(line) or is_title_line(line, previous):
-            # Drop repeated paragraphs, but not short lines: two people can share a title.
-            if len(line.split()) < MIN_WORDS_PER_LINE or line not in seen:
-                kept.append(line)
-                seen.add(line)
+        worth_keeping = is_content_line(line) or is_title_line(line, previous)
+        # Drop repeated paragraphs, but not short lines: two people can share a title.
+        repeated_paragraph = len(line.split()) >= MIN_WORDS_PER_LINE and line in seen
+        if worth_keeping and not repeated_paragraph:
+            kept.append(line)
+            seen.add(line)
         previous = line
     return cut_to_limit(kept, limit)
 

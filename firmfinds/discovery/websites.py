@@ -8,10 +8,9 @@ IP addresses or local hosts, because the URL comes from untrusted web pages.
 import re
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
 
 from firmfinds.core.models import SiteResult
-from firmfinds.core.urls import domain_of
+from firmfinds.core.urls import domain_of, host_of
 
 TIMEOUT_SECONDS = 6
 MAX_BYTES = 300_000
@@ -28,9 +27,9 @@ COMPANY_SUFFIXES = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|company)\b\.?
 def homepage(url: str) -> str | None:
     """'calabrio.com' or 'http://www.calabrio.com/x' -> 'https://www.calabrio.com'."""
     text = url.strip()
-    if not re.match(r"^https?://", text):
+    if not re.match(r"^https?://", text, re.IGNORECASE):  # phones type "Https://"
         text = "https://" + text
-    host = (urlsplit(text).hostname or "").lower()
+    host = host_of(text)
     return f"https://{host}" if PUBLIC_HOST.fullmatch(host) else None
 
 
@@ -58,7 +57,8 @@ def verify_website(url: str | None, name: str) -> SiteResult:
         return SiteResult(status="missing")
     request = urllib.request.Request(site, headers={"User-Agent": BROWSER_USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        # Safe to open: homepage() only returns public https addresses (see its checks).
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
             page = response.read(MAX_BYTES).decode("utf-8", errors="ignore")
             final_url = response.geturl()
     except urllib.error.HTTPError as error:

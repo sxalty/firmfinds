@@ -34,7 +34,7 @@ async function streamRun(url, handlers) {
   const response = await fetch(url, { headers: signedInHeaders() });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || "The server didn't respond. Is it still running?");
+    throw new Error(body.error || "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.");
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

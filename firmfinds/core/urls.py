@@ -3,9 +3,28 @@
 from urllib.parse import urlsplit
 
 
+def host_of(url: str) -> str:
+    """The lowercase host name, or "" for an address that can't be read.
+
+    Regression (property test): an address with a stray bracket, like "http://[oops",
+    made Python's URL parser raise ValueError. Addresses come from web pages, the AI,
+    and the website box, so one bad link could stop a step or the whole request."""
+    try:
+        return (urlsplit(url).hostname or "").lower()
+    except ValueError:
+        return ""
+
+
+def path_of(url: str) -> str:
+    """The address's path, or "" for an address that can't be read."""
+    try:
+        return urlsplit(url).path
+    except ValueError:
+        return ""
+
+
 def domain_of(url: str) -> str:
-    host = (urlsplit(url).hostname or "").lower()
-    return host.removeprefix("www.")
+    return host_of(url).removeprefix("www.")
 
 
 def is_official(url: str, official_domain: str) -> bool:
@@ -18,7 +37,6 @@ def same_page(first: str, second: str) -> bool:
     """Compare URLs ignoring case, 'www.', and a trailing slash."""
 
     def key(url: str) -> str:
-        parts = urlsplit(url.strip())
-        return f"{domain_of(url)}{parts.path.rstrip('/').lower()}"
+        return f"{domain_of(url)}{path_of(url.strip()).rstrip('/').lower()}"
 
     return key(first) == key(second)

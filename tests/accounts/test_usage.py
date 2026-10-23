@@ -146,3 +146,29 @@ def test_tavily_credits_are_asked_at_most_every_5_minutes():
     now[0] = 301
     assert credits() == 500
     assert TavilyCreditsLeft(None)() is None
+
+
+# ----- Aimed at mutants that survived mutation testing -----
+
+
+def test_a_use_exactly_an_hour_old_no_longer_counts_for_everyone(clock, monkeypatch):
+    monkeypatch.setenv("USES_PER_HOUR_ALL", "1")
+    usage = make_usage(clock)
+    usage.try_start(GUEST, "research")
+
+    clock.wait(60)
+
+    assert callable(usage.try_start(PAT, "research"))
+
+
+def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
+    now = [10_000.0]
+    answers = iter([514, 500])
+    credits = TavilyCreditsLeft("tvly-test", clock=lambda: now[0])
+    credits.ask_tavily = lambda: next(answers)
+
+    assert credits() == 514
+    now[0] += 300
+    assert credits() == 514  # exactly 5 minutes: still the saved answer
+    now[0] += 1
+    assert credits() == 500

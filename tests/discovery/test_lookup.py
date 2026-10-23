@@ -1,8 +1,8 @@
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SiteResult
 from firmfinds.core.run_log import RunLog
-from firmfinds.core.services import Services
 from firmfinds.discovery.lookup import find_company_websites
+from firmfinds.services import Services
 from tests.fakes import FakeLLM, FakeSearch
 
 
@@ -104,3 +104,22 @@ def test_a_correct_name_is_never_offered_as_a_correction():
 
     assert did_you_mean == []
     assert searches == ["Tiny Startup official website"]
+
+
+def test_when_the_ai_fails_the_lookup_still_searches(tmp_path):
+    class BrokenLLM(FakeLLM):
+        def structured(self, schema, system, user, step):
+            raise RuntimeError("503 UNAVAILABLE")
+
+    search = FakeSearch()
+    services = Services(
+        search=search,
+        llm=BrokenLLM(),
+        budget=Budget(),
+        log=RunLog("lookup", runs_dir=tmp_path, echo=lambda line: None),
+        check_site=lambda url, name: SiteResult(status="confirmed"),
+    )
+
+    find_company_websites("Acme", services)
+
+    assert search.queries  # fell back to one web search

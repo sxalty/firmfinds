@@ -20,7 +20,10 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "hypothesis>=6.140",
     "pytest>=9.1.1",
+    "pytest-cov>=7.0",
+    "pytest-randomly>=3.16",
     "ruff>=0.17.0",
 ]
 
@@ -31,8 +34,25 @@ pythonpath = ["."]
 # raised inside that library, not our code, and goes away when Google updates it.
 filterwarnings = ["ignore:'_UnionGenericAlias' is deprecated:DeprecationWarning:google.genai.types"]
 
+[tool.mutmut]
+# Mutation testing (uv run --with mutmut mutmut run): plants small bugs in the code
+# and checks a test fails for each. Results go to mutants/, which git ignores.
+source_paths = ["firmfinds/"]
+also_copy = ["tests/", "evals/"]
+pytest_add_cli_args_test_selection = ["tests/"]
+
+[tool.pyright]
+include = ["firmfinds"]
+# Workflow steps read state fields that earlier steps fill in (LangGraph runs them in
+# order), so "this field may be missing" is a false alarm for the state dictionaries.
+reportTypedDictNotRequiredAccess = false
+
 [tool.ruff]
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "C901", "SIM"]
+
+[tool.ruff.lint.mccabe]
+# A function with more decisions than this is split up, so it can be read at once.
+max-complexity = 12

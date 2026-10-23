@@ -16,9 +16,9 @@ from pathlib import Path
 
 from firmfinds.core.models import Brief, Bullet, ClaimChecks, Source
 from firmfinds.core.run_log import RunLog, StepRecord
-from firmfinds.core.services import real_services
 from firmfinds.research.fact_check import claims_to_check, evidence_text
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM
+from firmfinds.services import real_services
 
 CASES = Path(__file__).with_name("fact_check_cases.json")
 REMOVED = ("not_supported", "contradicted")

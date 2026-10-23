@@ -14,10 +14,10 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.models import Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import RunLog, StepRecord
-from firmfinds.core.services import real_services
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.websites import verify_website
 from firmfinds.research.checks import published_phones, published_team_emails
+from firmfinds.services import real_services
 
 # One company per tech country (include Vietnam and Indonesia, and Africa and Asia
 # for diversity, so only four EU countries remain).

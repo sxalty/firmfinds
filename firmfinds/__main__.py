@@ -9,7 +9,6 @@ import argparse
 import sys
 from pathlib import Path
 
-from firmfinds.core.services import MissingKeyError, Services, discovery_budget, real_services
 from firmfinds.discovery.graph import (
     clean_criteria,
     describe_criteria,
@@ -17,6 +16,7 @@ from firmfinds.discovery.graph import (
     save_discovery_run,
 )
 from firmfinds.research.graph import InvalidInput, brief_problem, run_research, save_research_run
+from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 
 def print_result(markdown: str, services: Services, log_path: Path) -> None:
@@ -44,7 +44,7 @@ def research_command(args: argparse.Namespace) -> int:
     if problem := brief_problem(state):
         print(problem, file=sys.stderr)
         return 1
-    print_result(state["markdown"], services, log_path)
+    print_result(state.get("markdown", ""), services, log_path)
     if review := state.get("review"):
         review_path = log_path.with_name(f"{log_path.stem}_review.md")
         print(f"Internal review: {len(review.recommendations)} recommendations → {review_path}")
@@ -60,7 +60,7 @@ def discover_command(args: argparse.Namespace) -> int:
         return 1
     print(f"Finding companies: {describe_criteria(criteria)}…")
     state = run_discovery(criteria, services)
-    print_result(state["markdown"], services, save_discovery_run(state, services))
+    print_result(state.get("markdown", ""), services, save_discovery_run(state, services))
     return 0
 
 

@@ -21,7 +21,7 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Literal, Protocol
+from typing import Literal, LiteralString, Protocol
 
 from dotenv import load_dotenv
 
@@ -99,7 +99,7 @@ class PostgresStore:
     def __init__(self, database_url: str):
         self.database_url = database_url
 
-    def run(self, query: str, values: tuple) -> list[tuple]:
+    def run(self, query: LiteralString, values: tuple) -> list[tuple]:
         import psycopg
 
         with psycopg.connect(self.database_url, autocommit=True, connect_timeout=10) as db:
@@ -159,7 +159,8 @@ class TavilyCreditsLeft:
             TAVILY_USAGE_URL, headers={"Authorization": f"Bearer {self.api_key}"}
         )
         try:
-            with urllib.request.urlopen(request, timeout=10) as response:
+            # Safe to open: a fixed https address (TAVILY_USAGE_URL), never user input.
+            with urllib.request.urlopen(request, timeout=10) as response:  # nosec B310
                 account = json.load(response)["account"]
             return int(account["plan_limit"] - account["plan_usage"])
         except Exception:

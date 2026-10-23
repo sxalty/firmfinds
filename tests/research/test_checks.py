@@ -749,3 +749,115 @@ def test_a_contact_labeled_as_support_is_left_out_and_citations_are_capped():
     _, kept, _ = check_contacts([], channels, pages, "acme.example")
 
     assert [(c.value, c.source_ids) for c in kept] == [("+1 866 329 4466", [1, 4])]
+
+
+# ----- Aimed at mutants that survived mutation testing -----
+
+
+def test_checking_never_changes_the_writers_original_brief():
+    original = brief_with(
+        developments=[Bullet(text="2025-08-01: Acme opened.", source_ids=[1, 99])]
+    )
+    before = original.model_copy(deep=True)
+
+    check_brief(original, [], [SOURCE])
+
+    assert original == before
+
+
+def test_growth_lines_keep_only_real_sources_and_caveats_lose_typed_numbers():
+    brief = brief_with(growth=[Bullet(text="Room to grow.", source_ids=[1, 99])])
+    brief.caveats = ["Sources disagree on revenue [3]."]
+
+    cleaned, _ = check_brief(brief, [], [SOURCE])
+
+    assert cleaned.growth[0].source_ids == [1]
+    assert cleaned.caveats == ["Sources disagree on revenue."]
+
+
+def test_a_typed_citation_is_added_to_the_sources_already_cited():
+    brief = brief_with(tldr=[Bullet(text="Acme sells software [2].", source_ids=[1])])
+    second = SOURCE.model_copy(update={"id": 2, "url": "https://acme.example/2"})
+
+    cleaned, _ = check_brief(brief, [], [SOURCE, second])
+
+    assert cleaned.tldr[0].source_ids == [1, 2]
+
+
+def test_a_missing_source_does_not_stop_the_date_check_on_the_next_one():
+    brief = brief_with(
+        developments=[Bullet(text="May 2025: Acme launched Acme AI.", source_ids=[99, 1])]
+    )
+
+    cleaned, _ = check_brief(brief, [], [SOURCE])
+
+    assert len(cleaned.developments) == 1
+
+
+def test_items_in_the_same_year_are_sorted_by_month_then_day():
+    brief = brief_with(
+        developments=[
+            Bullet(text="2025: Acme grew.", source_ids=[1]),
+            Bullet(text="March 2025: Acme hired a CFO.", source_ids=[1]),
+            Bullet(text="Aug 1, 2025: Acme bought Beta.", source_ids=[1]),
+            Bullet(text="August 20, 2025: Acme opened in Austin.", source_ids=[1]),
+        ]
+    )
+    source = SOURCE.model_copy(
+        update={"content": "In March 2025, on Aug 1, 2025, on August 20, 2025, all in 2025."}
+    )
+
+    cleaned, _ = check_brief(brief, [], [source])
+
+    assert [b.text.split(":")[0] for b in cleaned.developments] == [
+        "August 20, 2025",
+        "Aug 1, 2025",
+        "March 2025",
+        "2025",
+    ]
+
+
+def test_the_31st_of_a_month_is_a_day_not_a_year():
+    assert readable_date("31/12/2025: Acme closed its books.").startswith("December 31, 2025")
+
+
+def test_two_word_titles_in_capitals_are_put_in_normal_case():
+    from firmfinds.research.checks import tidy_title
+
+    assert tidy_title("CHIEF OFFICER") == "Chief Officer"
+
+
+def test_an_email_named_near_the_person_only_on_a_middle_mention_is_kept():
+    far = " filler" * 80
+    content = (
+        f"Write to jo@acme.example.{far} Contact Jo Lee at jo@acme.example.{far} "
+        "Or jo@acme.example."
+    )
+    source = SOURCE.model_copy(update={"content": content})
+    contact = PersonContact(name="Jo Lee", email="jo@acme.example", source_ids=[1])
+
+    kept, _, _ = check_contacts([contact], [], [source], "acme.example")
+
+    assert [c.email for c in kept] == ["jo@acme.example"]
+
+
+def test_a_team_mailbox_given_for_one_person_does_not_stop_the_next_persons_check():
+    source = SOURCE.model_copy(
+        update={"content": "Jo Lee: jo@acme.example. Press: press@acme.example."}
+    )
+    contacts = [
+        PersonContact(name="Ann Press", email="press@acme.example", source_ids=[1]),
+        PersonContact(name="Jo Lee", email="jo@acme.example", source_ids=[1]),
+    ]
+
+    kept, _, _ = check_contacts(contacts, [], [source], "acme.example")
+
+    assert [c.name for c in kept] == ["Jo Lee"]
+
+
+def test_the_date_check_skips_an_unknown_source_and_reads_the_next():
+    from firmfinds.research.checks import year_in_sources
+
+    bullet = Bullet(text="May 2025: Acme launched Acme AI.", source_ids=[99, 1])
+
+    assert year_in_sources(bullet, {1: SOURCE})

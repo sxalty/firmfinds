@@ -17,7 +17,7 @@
 
 import re
 from datetime import date, datetime, timedelta
-from urllib.parse import urlsplit
+from typing import Literal
 
 import phonenumbers
 from phonenumbers import geocoder
@@ -32,7 +32,7 @@ from firmfinds.core.models import (
     PersonContact,
     Source,
 )
-from firmfinds.core.urls import is_official, same_page
+from firmfinds.core.urls import is_official, path_of, same_page
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
@@ -59,7 +59,7 @@ PRESS = " (press {} when it answers)"
 # Indian Ocean Territory, .ai Anguilla), so they say nothing about the phone country.
 GENERIC_ENDINGS = {"io", "ai", "co", "me", "tv", "ly", "gg", "so", "to", "fm", "cc", "sh"}
 # Team mailboxes found on the company's own pages, by the channel they belong to.
-TEAM_MAILBOXES = {
+TEAM_MAILBOXES: dict[ContactChannel, set[str]] = {
     "partnerships": {"partners", "partner", "partnerships", "alliances", "channels", "bd"},
     "sales": {"sales"},
     "general": {"info", "contact", "hello", "inquiries", "enquiries"},
@@ -143,32 +143,12 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     for section in CITED_SECTIONS:
         kept: list[Bullet] = []
         for bullet in getattr(cleaned, section):
-            bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
-            if section in DATED_SECTIONS:
-                bullet.text = readable_date(bullet.text)
-            if section != "financials" and bullet.tag in FINANCIAL_ONLY_TAGS:
-                bullet.tag = ""
-            if contact_detail_in(bullet.text):
-                # The note is shown in the brief, so it must not repeat the detail.
-                removed.append(f"{section}: a bullet containing an email or phone number")
-            elif bullet.tag == "unavailable":
-                bullet.source_ids = []
+            tidy_bullet(section, bullet, valid_ids)
+            verdict, reason = judge_bullet(section, bullet, by_id, fact_numbers)
+            if verdict == "keep":
                 kept.append(bullet)
-            elif not bullet.source_ids:
-                removed.append(f"{section}: no valid source for “{bullet.text}”")
-            elif section in DATED_SECTIONS and not YEAR.search(bullet.text):
-                continue  # undated: left out quietly, like people without a title
-            elif section in DATED_SECTIONS and not year_in_sources(bullet, by_id):
-                continue  # a guessed year is no better than no date
-            elif section == "financials" and (
-                unsupported := numbers_in(bullet.text) - fact_numbers
-            ):
-                removed.append(
-                    f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
-                    f"fact, in “{bullet.text}”"
-                )
-            else:
-                kept.append(bullet)
+            elif verdict == "remove":
+                removed.append(reason)
         setattr(cleaned, section, kept)
 
     for section in DATED_SECTIONS:
@@ -183,6 +163,48 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     return cleaned, removed
 
 
+def tidy_bullet(section: str, bullet: Bullet, valid_ids: set[int]) -> None:
+    """Fix what can be fixed: unknown source ids, numeric dates, and labels that only
+    make sense in Financial transparency."""
+    bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
+    if section in DATED_SECTIONS:
+        bullet.text = readable_date(bullet.text)
+    if section != "financials" and bullet.tag in FINANCIAL_ONLY_TAGS:
+        bullet.tag = ""
+
+
+Verdict = Literal["keep", "leave out", "remove"]
+
+
+def judge_bullet(
+    section: str, bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]
+) -> tuple[Verdict, str]:
+    """Whether a tidied bullet stays. "leave out" drops it quietly (undated items, like
+    people without a title); "remove" also explains why under Reliability notes."""
+    if contact_detail_in(bullet.text):
+        # The note is shown in the brief, so it must not repeat the detail.
+        return "remove", f"{section}: a bullet containing an email or phone number"
+    if bullet.tag == "unavailable" and section == "people":
+        # An empty People section already says nothing was found. Kept, a "not found"
+        # line with a comma was merged as a person named by its first words (property test).
+        return "leave out", ""
+    if bullet.tag == "unavailable":
+        bullet.source_ids = []
+        return "keep", ""
+    if not bullet.source_ids:
+        return "remove", f"{section}: no valid source for “{bullet.text}”"
+    if section in DATED_SECTIONS and not YEAR.search(bullet.text):
+        return "leave out", ""
+    if section in DATED_SECTIONS and not year_in_sources(bullet, by_id):
+        return "leave out", ""  # a guessed year is no better than no date
+    if section == "financials" and (unsupported := numbers_in(bullet.text) - fact_numbers):
+        return "remove", (
+            f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
+            f"fact, in “{bullet.text}”"
+        )
+    return "keep", ""
+
+
 def year_in_sources(bullet: Bullet, by_id: dict[int, Source]) -> bool:
     """Whether a cited source backs the bullet's year: the year is in the sentence the
     bullet comes from (or one next to it), the bullet's date is printed in the source in
@@ -192,7 +214,9 @@ def year_in_sources(bullet: Bullet, by_id: dict[int, Source]) -> bool:
     Regression (VNG brief): the source said "reported by Nikkei Asia on May 15" with no
     year, and the brief said "May 15, 2026"; another run said 2025 (the real year was
     2024). Instructions alone didn't stop it, so code checks it."""
-    year = YEAR.search(bullet.text).group()
+    if (year_match := YEAR.search(bullet.text)) is None:
+        return False  # callers only ask about dated bullets; undated ones can't be backed
+    year = year_match.group()
     stated = bullet_date(bullet.text)
     for source_id in bullet.source_ids:
         source = by_id.get(source_id)
@@ -651,7 +675,7 @@ def channel_for_label(label: str, channel: ContactChannel) -> ContactChannel:
 def is_contact_page(url: str) -> bool:
     """The homepage or a contact page. Other pages on the company's site can list other
     companies' numbers: Lightspeed's "Find a Lightspeed Expert" page lists resellers'."""
-    path = urlsplit(url).path.strip("/").lower()
+    path = path_of(url).strip("/").lower()
     return path == "" or "contact" in path
 
 

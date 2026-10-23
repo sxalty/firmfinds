@@ -190,3 +190,44 @@ def test_plain_text_replies_count_toward_the_limit():
         run(chat, max_tool_calls=2, budget=budget)
 
     assert budget.llm_calls == 3  # two counted turns, then the forced finish turn
+
+
+def test_an_unknown_tool_and_a_failing_tool_become_observations():
+    def broken(args, step):
+        raise ConnectionError("reset by peer")
+
+    chat = ScriptedChat(
+        call("Teleport", reason="r"),
+        call("Lookup", "c2", query="a", reason="r"),
+        call("Answer", "c3", text="done"),
+    )
+
+    answer, step = run(chat, tool_run=broken)
+
+    assert step.trace[0]["observation"] == "Refused: unknown tool Teleport."
+    assert step.trace[1]["observation"].startswith("Tool failed (ConnectionError")
+    assert answer.text == "done"
+
+
+def test_an_invalid_answer_on_the_forced_turn_gives_up():
+    chat = ScriptedChat(call("Lookup", query="a", reason="r"), call("Answer", "c2", text=None))
+
+    with pytest.raises(AgentGaveUp, match="invalid final answer"):
+        run(chat, max_tool_calls=1)
+
+
+def test_a_tool_call_past_the_limit_is_refused():
+    chat = ScriptedChat(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "Lookup", "args": {"query": "a", "reason": "r"}, "id": "c1"},
+                {"name": "Lookup", "args": {"query": "b", "reason": "r"}, "id": "c2"},
+            ],
+        ),
+        call("Answer", "c3", text="ok"),
+    )
+
+    _, step = run(chat, max_tool_calls=1)
+
+    assert step.trace[1]["observation"] == "Refused: tool-call limit reached. Call finish now."

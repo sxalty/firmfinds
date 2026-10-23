@@ -22,3 +22,6 @@ runs/
 # Test coverage data (uv run --with pytest-cov pytest --cov)
 .coverage
 htmlcov/
+
+# Mutation testing results (mutmut)
+mutants/

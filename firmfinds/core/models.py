@@ -1,7 +1,7 @@
 """Data shapes shared by the research workflow: inputs, sources, facts, and the brief."""
 
 import operator
-from typing import Annotated, Literal, TypedDict
+from typing import Annotated, Literal, Required, TypedDict
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -213,8 +213,9 @@ class ExpertReview(BaseModel):
 
 
 class ResearchState(TypedDict, total=False):
-    company: str
-    website: str
+    # Given when a run starts; every other field is filled in by the workflow's steps.
+    company: Required[str]
+    website: Required[str]
     profile_pages: dict[str, str]
     queries: list[SearchQuery]
     # Parallel steps append to these lists instead of overwriting each other.
@@ -374,7 +375,7 @@ class Match(BaseModel):
 
 
 class DiscoveryState(TypedDict, total=False):
-    criteria: DiscoveryCriteria
+    criteria: Required[DiscoveryCriteria]  # given when a run starts
     queries: list[SearchQuery]
     search_results: Annotated[list[SearchResult], operator.add]
     errors: Annotated[list[str], operator.add]

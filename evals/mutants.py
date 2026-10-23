@@ -124,8 +124,8 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/core/pages.py",
-        "if len(line.split()) < MIN_WORDS_PER_LINE or line not in seen:",
-        "if True:",
+        "repeated_paragraph = len(line.split()) >= MIN_WORDS_PER_LINE and line in seen",
+        "repeated_paragraph = False",
         "repeated paragraphs use up the reading limit",
     ),
     (
@@ -374,7 +374,7 @@ def run_tests() -> bool:
 def restore_on_stop(path: Path, text: str) -> None:
     """If this run is stopped (Ctrl+C or a time limit), put the real code back first."""
 
-    def handler(signum, frame):
+    def handler(_signum, _frame):
         path.write_text(text)
         raise SystemExit(f"Stopped; {path} restored.")
 
