@@ -1,6 +1,17 @@
 """Small URL helpers shared by source selection and the contact checks."""
 
+import re
 from urllib.parse import urlsplit
+
+# A public host name like "www.datadoghq.com". The repeat is possessive (++) so it can't
+# backtrack: "a.a.a.…" thousands of times took over 2 seconds with a plain one (abuse
+# review, 2026-10-23). Host names are at most 253 characters (RFC 1035).
+PUBLIC_HOST = re.compile(r"(?:[a-z0-9-]{1,63}+\.)++[a-z]{2,63}+")
+MAX_HOST_CHARS = 253
+
+
+def is_public_host(host: str) -> bool:
+    return len(host) <= MAX_HOST_CHARS and bool(PUBLIC_HOST.fullmatch(host))
 
 
 def host_of(url: str) -> str:

@@ -25,7 +25,10 @@ from firmfinds.core.urls import domain_of
 
 IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 # A link's URL may contain one level of parentheses, e.g. Wikipedia's ".../Mercury_(planet)".
-LINK = re.compile(r"\[([^\]]*)\]\(((?:[^()]+|\([^()]*\))*)\)")
+# Possessive repeats (*+, ++) never backtrack: with plain ones, "[a](" followed by about 40
+# characters and no ")" took minutes, so one planted web page could hang a brief
+# (attack test, 2026-10-23; SoK: ReDoS, 2024).
+LINK = re.compile(r"\[([^\]]*+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
 MIN_WORDS_PER_LINE = 8
 LIST_MARKERS = ("*", "-", "+", "#", "|", "[")
 # How much of each page the analysts and reviewer read.

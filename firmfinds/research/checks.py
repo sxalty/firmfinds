@@ -38,7 +38,10 @@ from firmfinds.research.render import parse_date
 
 NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
-TYPED_CITATION = re.compile(r"\s*\[(\d+(?:\s*,\s*\d+)*)\]")
+# Bounded repeats keep these fast on long runs of spaces or characters (abuse review,
+# 2026-10-23): a typed citation lists at most 20 numbers of up to 3 digits, and an email
+# has at most 64 characters before the @ and 63 per domain label (RFC 5321).
+TYPED_CITATION = re.compile(r"\s{0,3}\[(\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\]")
 NUMERIC_DATE = re.compile(r"^(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4})\b")
 # How long before an article's publication date the event it reports may be. The VNG
 # Nvidia item was 24 days before its article: a "related articles" link to old news.
@@ -47,7 +50,7 @@ DATE_PATTERNS = ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "
 DATED_SECTIONS = ("developments", "deals")
 # "Reported" and "Estimate" describe figures, so they only belong in Financial transparency.
 FINANCIAL_ONLY_TAGS = ("reported", "estimate")
-EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+EMAIL_PATTERN = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
 PHONE_PATTERN = re.compile(r"\+?\(?\d{1,4}\)?(?:[\s.-]\(?\d{2,4}\)?){2,4}")
 MIN_PHONE_DIGITS = 9
 # How close a person's surname must be to an email for it to count as theirs.

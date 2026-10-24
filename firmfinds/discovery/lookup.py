@@ -10,6 +10,7 @@
 Several matches mean several companies share the name ("Mercury"), so the user chooses.
 """
 
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from firmfinds.core.budget import Budget
@@ -52,7 +53,11 @@ def checked_sites(
     ][:MAX_OPTIONS]
 
 
-def find_company_websites(name: str, services: Services) -> WebsiteLookup:
+def find_company_websites(
+    name: str, services: Services, may_search: Callable[[], bool] = lambda: True
+) -> WebsiteLookup:
+    """`may_search` is asked before the paid fallback search (1 Tavily credit); when it
+    says no, the user is asked to type the website instead."""
     step = StepRecord(name="website lookup", started_at="", input=name)
     try:
         answer = services.llm.structured(HomepageOptions, FIND_WEBSITE_SYSTEM, name, step)
@@ -66,6 +71,8 @@ def find_company_websites(name: str, services: Services) -> WebsiteLookup:
     respelled = [(company, url) for company, url in suggestions if not same_name(company, name)]
     if did_you_mean := checked_sites(services, None, respelled):
         return WebsiteLookup(matches=[], did_you_mean=did_you_mean)  # no search credit spent
+    if not may_search():
+        return WebsiteLookup(matches=[])
     results = services.search.search(
         SearchQuery(group="overview", query=f"{name} official website"), step
     )

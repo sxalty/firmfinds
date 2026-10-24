@@ -17,7 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, SecretStr
 
-from firmfinds.ai.language_model import ask_structured
+from firmfinds.ai.language_model import MAX_ANSWER_TOKENS, ask_structured
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
 
@@ -165,5 +165,6 @@ def lumen_chat(api_key: str, model: str, thinking: bool = False) -> Any:
         base_url=LUMEN_BASE_URL,
         max_retries=2,
         timeout=90,
+        max_completion_tokens=MAX_ANSWER_TOKENS,
         extra_body={"chat_template_kwargs": {"enable_thinking": thinking}},
     )

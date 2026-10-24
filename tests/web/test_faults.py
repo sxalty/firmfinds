@@ -7,7 +7,7 @@ import pytest
 
 from firmfinds.accounts.usage import MemoryStore, TavilyCreditsLeft, Usage
 from tests.fakes import FakeLLM, FakeSearch
-from tests.web.test_app import OneAccount, events, make_client, research
+from tests.web.test_app import TEST_VISITOR, OneAccount, events, make_client, research
 
 
 class BrokenSearch(FakeSearch):
@@ -43,7 +43,7 @@ def assert_ends_cleanly(app, received):
     assert kinds[-1] == "done"
     for raw in ("Traceback", "TimeoutError", "RuntimeError", "ValueError"):
         assert raw not in shown  # readers see plain words, not Python errors
-    assert not app.state.run_lock.locked()
+    assert not app.state.runs.busy()
 
 
 @pytest.mark.parametrize(
@@ -70,20 +70,19 @@ def test_the_database_vanishing_before_the_cost_is_saved_still_finishes_the_brie
     received = events(research(client))
 
     assert [kind for kind, _ in received][-2:] == ["brief", "done"]
-    assert not app.state.run_lock.locked()
+    assert not app.state.runs.busy()
 
 
 def test_a_second_click_while_a_brief_runs_is_told_to_wait_and_uses_nothing(tmp_path):
     store = MemoryStore()
     app, client = make_client(tmp_path, usage=Usage(store, lambda: None))
-    app.state.run_lock.acquire()  # a brief is running
+    app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = research(client)
 
     assert response.status_code == 429
     assert "still running" in response.json()["error"]
     assert store.rows == []
-    app.state.run_lock.release()
 
 
 @pytest.mark.parametrize(

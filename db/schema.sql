@@ -10,7 +10,7 @@ create table if not exists usage_events (
   user_id uuid references auth.users (id) on delete cascade,
   -- ... or a guest, known only by a salted hash of their network address.
   guest_hash text,
-  kind text not null check (kind in ('research', 'discover')),
+  kind text not null,
   started_at timestamptz not null default now(),
   -- Search credits the use cost, saved when it finishes.
   tavily_credits numeric,
@@ -26,3 +26,9 @@ create index if not exists usage_events_recent on usage_events (started_at);
 -- Row-level security on, with no rules: the public key the page uses can't read or change
 -- this table. Only the server, connected as the database owner, can.
 alter table usage_events enable row level security;
+
+-- The kinds of use (2026-10-23: website lookups and their paid fallback search are
+-- counted too). Dropping and re-adding the rule makes this file safe to run again.
+alter table usage_events drop constraint if exists usage_events_kind_check;
+alter table usage_events add constraint usage_events_kind_check
+  check (kind in ('research', 'discover', 'lookup', 'lookup_search'));

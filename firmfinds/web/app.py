@@ -11,10 +11,13 @@ credits twice.
 
 import contextlib
 import html
+import ipaddress
 import json
 import queue
 import re
 import threading
+import time
+from collections import deque
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, cast
@@ -24,7 +27,6 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from firmfinds.accounts.limits import UsageLimits
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
 from firmfinds.core.budget import Budget, BudgetExceeded
@@ -56,7 +58,71 @@ from firmfinds.research.graph import (
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
-BUSY = "Another search is still running. Please wait for it to finish, then try again."
+BUSY = "Your other search is still running. Please wait for it to finish, then try again."
+FULL = "FirmFinds is busy with other people's searches. Please try again in a minute."
+# Runs mostly wait on Tavily and the AI, so a few at once are light for the server; what
+# they may spend is limited by the uses (accounts/usage.py).
+MAX_RUNS_AT_ONCE = 3
+
+
+class RequestRate:
+    """At most `per_minute` requests a minute per visitor, for cheap routes that still read
+    the database. Only the most recent `max_visitors` visitors are remembered, so made-up
+    addresses can't grow it without end."""
+
+    def __init__(self, per_minute: int, max_visitors: int = 5000, clock=time.monotonic):
+        self.per_minute = per_minute
+        self.max_visitors = max_visitors
+        self.clock = clock
+        self.recent: dict[str, deque[float]] = {}
+        self.lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        now = self.clock()
+        with self.lock:
+            times = self.recent.pop(key, None) or deque()
+            while times and times[0] <= now - 60:
+                times.popleft()
+            self.recent[key] = times  # re-added last: the dict keeps recent visitors at the end
+            if len(self.recent) > self.max_visitors:
+                del self.recent[next(iter(self.recent))]
+            if len(times) >= self.per_minute:
+                return False
+            times.append(now)
+            return True
+
+
+TOO_MANY_REQUESTS = "Too many requests. Please wait a minute, then try again."
+
+
+class RunSlots:
+    """Who has a brief or company search running: one run per person, so a double click
+    can't spend twice, and at most MAX_RUNS_AT_ONCE for everyone. Regression (attack
+    test, 2026-10-23): one app-wide lock let a single visitor's run block everyone."""
+
+    def __init__(self, size: int = MAX_RUNS_AT_ONCE):
+        self.size = size
+        self.running: set[str] = set()
+        self.lock = threading.Lock()
+
+    def take(self, key: str) -> str | None:
+        """Take a slot for this person, or say why not."""
+        with self.lock:
+            if key in self.running:
+                return BUSY
+            if len(self.running) >= self.size:
+                return FULL
+            self.running.add(key)
+            return None
+
+    def give_back(self, key: str) -> None:
+        with self.lock:
+            self.running.discard(key)
+
+    def busy(self) -> bool:
+        return bool(self.running)
+
+
 USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
     "Please try again in a minute."
@@ -246,35 +312,36 @@ def friendly_error(error: Exception) -> str:
 
 
 def begin_run(
-    lock: threading.Lock, start_use: Callable[[], str | Callable[[float], None]]
+    slots: RunSlots, key: str, start_use: Callable[[], str | Callable[[float], None]]
 ) -> JSONResponse | Callable[[float], None]:
-    """Take the one-run lock and record the use. Returns a function that saves the run's
-    credits when it ends, or the response that says why it can't start (lock released)."""
-    if not lock.acquire(blocking=False):
-        return JSONResponse({"error": BUSY}, status_code=429)
+    """Take a run slot and record the use. Returns a function that saves the run's credits
+    when it ends, or the response that says why it can't start (slot given back)."""
+    if refusal := slots.take(key):
+        return JSONResponse({"error": refusal}, status_code=429)
     try:
         started = start_use()
     except Exception:
-        lock.release()
+        slots.give_back(key)
         return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
     if isinstance(started, str):
-        lock.release()
+        slots.give_back(key)
         return JSONResponse({"error": started}, status_code=429)
     return started
 
 
 def stream_run(
-    lock: threading.Lock,
+    slots: RunSlots,
+    key: str,
     make_services: MakeServices,
     label: str,
     budget: Budget | None,
     work: Callable[[Services, Callable[[str, dict], None]], None],
     start_use: Callable[[], str | Callable[[float], None]],
 ) -> Response:
-    """Run `work` in the background and stream its events; one run at a time, and only
+    """Run `work` in the background and stream its events; one run per person, and only
     within the usage limits. `start_use` records the use and returns a function that saves
     the credits it cost, or returns why it can't start."""
-    save_credits = begin_run(lock, start_use)
+    save_credits = begin_run(slots, key, start_use)
     if isinstance(save_credits, JSONResponse):
         return save_credits
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
@@ -295,7 +362,7 @@ def stream_run(
         except Exception as error:
             emit("error", {"message": friendly_error(error)})
         finally:
-            lock.release()
+            slots.give_back(key)
             emit("done", {})
             if services:
                 with contextlib.suppress(Exception):  # the run is over; the cost is extra
@@ -366,29 +433,55 @@ def discovery_work(criteria) -> Callable:
 # ----- The app -----
 
 
+def visitor_address(request: Request) -> str:
+    """The visitor's network address.
+
+    On Render, requests pass Cloudflare, then Render's load balancer and a local proxy.
+    Cloudflare puts the visitor's address in CF-Connecting-IP and rejects requests that
+    try to set it themselves, so that header is used first. X-Forwarded-For can't be
+    trusted the same way: its left entries are whatever the visitor sent, and its
+    rightmost entry is one of Render's proxies, which changes from request to request
+    (seen live 2026-10-23). Without CF-Connecting-IP (a laptop, the tests), the rightmost
+    X-Forwarded-For entry or the direct connection is used."""
+    cloudflare = request.headers.get("cf-connecting-ip", "").strip()
+    if is_ip_address(cloudflare):
+        return cloudflare
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if entries := [entry.strip() for entry in forwarded.split(",") if entry.strip()]:
+        return entries[-1]
+    return request.client.host if request.client else "unknown"
+
+
+def is_ip_address(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text)
+    except ValueError:
+        return False
+    return True
+
+
 # Long only because FastAPI's routes live inside it; each route is a few lines.
 def create_app(  # noqa: C901
     make_services: MakeServices = default_services,
-    limits: UsageLimits | None = None,
     usage: Usage | None = None,
     sign_in: SignIn | None = None,
     salt: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
-    lock = app.state.run_lock = threading.Lock()
-    limits = app.state.limits = limits or UsageLimits()
+    runs = app.state.runs = RunSlots()
+    # The page asks for uses left a few times per brief; 30 a minute is far more than that.
+    limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
     usage = app.state.usage = usage or usage_from_env()
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
 
     def person(request: Request) -> Person:
-        """The signed-in account, or a guest known by network address (Render's proxy
-        reports each visitor's address)."""
-        address = request.client.host if request.client else "unknown"
-        return sign_in.person(request.headers.get("authorization")) or guest(address, salt)
+        """The signed-in account, or a guest known by network address."""
+        signed_in = sign_in.person(request.headers.get("authorization"))
+        return signed_in or guest(visitor_address(request), salt)
 
-    def start_use(request: Request, kind: UseKind) -> Callable[[], str | Callable[[float], None]]:
-        return lambda: usage.try_start(person(request), kind)
+    def start_use(visitor: Person, kind: UseKind) -> Callable[[], str | Callable[[float], None]]:
+        return lambda: usage.try_start(visitor, kind)
 
     @app.middleware("http")
     async def always_fresh(request, call_next):
@@ -418,8 +511,11 @@ def create_app(  # noqa: C901
 
     @app.get("/api/limits")
     def uses_left(request: Request) -> Response:
+        visitor = person(request)
+        if not limits_rate.allow(visitor.key):
+            return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
         try:
-            return JSONResponse(usage.allowance(person(request)).as_json())
+            return JSONResponse(usage.allowance(visitor).as_json())
         except Exception:
             return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
 
@@ -429,24 +525,33 @@ def create_app(  # noqa: C901
             start = research_input(company, website)
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
+        visitor = person(request)
         return stream_run(
-            lock,
+            runs,
+            visitor.key,
             make_services,
             start["company"],
             None,
             research_work(start),
-            start_use(request, "research"),
+            start_use(visitor, "research"),
         )
 
     @app.get("/api/website")
     def website(request: Request, company: str = "") -> Response:
-        """Find the website for a company name. Quick, so it isn't held by the run lock."""
+        """Find the website for a company name. Quick, so it doesn't take a run slot."""
         try:
             name = clean_company_name(company)
-            if refusal := limits.try_start("website"):
-                return JSONResponse({"error": refusal}, status_code=429)
+            visitor = person(request)
+            started = usage.try_start(visitor, "lookup")
+            if isinstance(started, str):
+                return JSONResponse({"error": started}, status_code=429)
             services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
-            lookup = find_company_websites(name, services)
+
+            def may_search() -> bool:
+                """The paid fallback search has its own, smaller limits."""
+                return not isinstance(usage.try_start(visitor, "lookup_search"), str)
+
+            lookup = find_company_websites(name, services, may_search)
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         except Exception as error:
@@ -462,13 +567,15 @@ def create_app(  # noqa: C901
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         label = f"discover {criteria.industry} {criteria.location}"
+        visitor = person(request)
         return stream_run(
-            lock,
+            runs,
+            visitor.key,
             make_services,
             label,
             discovery_budget(),
             discovery_work(criteria),
-            start_use(request, "discover"),
+            start_use(visitor, "discover"),
         )
 
     return app

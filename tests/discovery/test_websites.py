@@ -34,7 +34,7 @@ def visit(monkeypatch, outcome):
             raise outcome
         return FakeResponse(*outcome)
 
-    monkeypatch.setattr(websites.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(websites, "open_public_page", urlopen)
     return seen
 
 

@@ -80,7 +80,14 @@ def fake_services(label, budget, log):
 def start_app() -> str:
     """FirmFinds with fakes on a free local port, in a background thread. Uses are
     unlimited here: the checker runs a brief and a company search at every size."""
-    for setting in ("USES_PER_HOUR_GUEST", "USES_PER_HOUR_ALL"):
+    for setting in (
+        "USES_PER_HOUR_GUEST",
+        "USES_PER_HOUR_ALL_GUESTS",
+        "USES_PER_HOUR_ALL",
+        "USES_PER_DAY_ALL",
+        "LOOKUPS_PER_HOUR_GUEST",
+        "LOOKUPS_PER_HOUR_ALL_GUESTS",
+    ):
         os.environ[setting] = "1000"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
