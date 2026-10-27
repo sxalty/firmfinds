@@ -231,9 +231,15 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/app.py",
-        "    if not lock.acquire(blocking=False):",
-        "    if False:",
-        "two searches run at once and spend credits twice",
+        "            if key in self.running:\n                return BUSY",
+        "            if False:\n                return BUSY",
+        "one person's two searches run at once and spend credits twice",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "            if len(self.running) >= self.size:",
+        "            if False:",
+        "more searches run at once than the server allows",
     ),
     (
         "firmfinds/web/app.py",

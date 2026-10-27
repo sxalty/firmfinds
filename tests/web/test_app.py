@@ -612,6 +612,30 @@ def test_jobs_at_a_company_without_a_careers_board_look_on_its_own_website(tmp_p
     assert answer["careers_url"] == "https://apple.example/jobs"
 
 
+class CountingLLM(FakeLLM):
+    def __init__(self):
+        super().__init__()
+        self.asked = 0
+
+    def structured(self, *args, **kwargs):
+        self.asked += 1
+        return super().structured(*args, **kwargs)
+
+
+def test_checking_companies_for_jobs_counts_as_website_lookups(tmp_path):
+    llm = CountingLLM()
+    _, client = make_client(tmp_path, llm=llm, site="unreachable", find_jobs=no_careers_board)
+    for _ in range(10):  # a guest's hourly website lookups
+        client.get("/api/website", params={"company": "Acme"})
+    asked_before = llm.asked
+
+    response = client.get("/api/jobs", params={"company": "Xqzzyco"})
+
+    assert response.status_code == 503
+    assert "website lookups" in response.json()["error"]
+    assert llm.asked == asked_before  # no AI call once the lookups are used up
+
+
 def test_a_job_search_that_cannot_reach_the_job_sources_says_so(tmp_path):
     def unavailable(criteria):
         raise JobSearchUnavailable("Couldn't reach the job listings right now.")

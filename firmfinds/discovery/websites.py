@@ -59,8 +59,9 @@ def embedded_ipv4(ip: ipaddress.IPv6Address) -> ipaddress.IPv4Address | None:
     return None
 
 
-def connect_to_public(address: tuple[str, int], timeout=None, source_address=None):
-    """socket.create_connection, but only to public addresses, checked before connecting."""
+def connect_to_public(address: tuple[str, int], timeout=None, _source_address=None):
+    """socket.create_connection, but only to public addresses, checked before connecting.
+    http.client always passes a source address (by position); we never pick one."""
     host, port = address
     addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     public = [found for found in addresses if is_public_address(str(found[4][0]))]

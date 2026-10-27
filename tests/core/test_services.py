@@ -67,6 +67,20 @@ def test_a_repeated_search_comes_from_the_cache_and_costs_nothing(tmp_path):
     assert results[0].url == "https://a.example"
 
 
+def test_plain_http_results_become_https_so_the_brief_can_link_them(tmp_path):
+    # Regression (debug round, 2026-10-27): Duolingo's investor pages came back as
+    # http://, and the brief page turns non-https links into dead ones.
+    class HttpClient(FakeClient):
+        def search(self, **params):
+            answer = super().search(**params)
+            answer["results"][0]["url"] = "http://investors.acme.example/q2"
+            return answer
+
+    [result] = tavily(tmp_path, HttpClient()).search(QUERY, step())
+
+    assert result.url == "https://investors.acme.example/q2"
+
+
 def test_an_expired_cache_is_fetched_again(tmp_path):
     client = FakeClient()
     service = tavily(tmp_path, client, cache_hours=0)

@@ -34,6 +34,13 @@ def path_of(url: str) -> str:
         return ""
 
 
+def secure(url: str) -> str:
+    """ "http://investors.duolingo.com/x" -> "https://investors.duolingo.com/x". Search
+    results sometimes give plain http; the brief only links https (debug round,
+    2026-10-27: 5 of Duolingo's 15 sources were dead links)."""
+    return "https://" + url[len("http://") :] if url[:7].lower() == "http://" else url
+
+
 def domain_of(url: str) -> str:
     return host_of(url).removeprefix("www.")
 

@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SearchQuery, SearchResult
 from firmfinds.core.run_log import StepRecord
+from firmfinds.core.urls import secure
 
 # ----- Tavily -----
 
@@ -79,7 +80,7 @@ class TavilyService:
             SearchResult(
                 group=query.group,
                 query=query.query,
-                url=item["url"],
+                url=secure(item["url"]),
                 title=item.get("title") or item["url"],
                 snippet=item.get("content", ""),
                 score=item.get("score", 0),

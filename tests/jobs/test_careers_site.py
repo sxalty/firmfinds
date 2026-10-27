@@ -186,6 +186,43 @@ def test_a_site_whose_robots_rules_cannot_be_read_is_not_read():
     assert reader.pages_left == 6  # nothing was read
 
 
+def test_a_site_whose_robots_rules_cannot_be_reached_is_not_read():
+    def unreachable(url: str):
+        raise OSError("connection reset")
+
+    reader = SiteReader(unreachable)
+
+    assert reader.read("https://acme.example/careers") is None
+    assert reader.pages_left == 6
+
+
+def test_when_the_linked_workday_site_is_down_the_next_linked_board_is_used():
+    pages = {
+        "https://acme.example": (
+            '<a href="https://acme.wd1.myworkdayjobs.com/Careers">Jobs</a>'
+            '<a href="https://jobs.ashbyhq.com/acme">More jobs</a>'
+        ),
+    }
+    workday = "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/Careers/jobs"
+    ashby = "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true"
+    posting = {"title": "Engineer", "jobUrl": "https://jobs.ashbyhq.com/acme/1"}
+
+    def fetch(url: str, body: dict | None = None):
+        if url == workday:
+            raise JobSearchUnavailable("down")
+        return {"jobs": [posting]} if url == ashby else {}
+
+    found = jobs_on_company_site(
+        clean_job_criteria(company="Acme", website="acme.example"),
+        look_up=exists("acme.example"),
+        fetch=fetch,
+        reader=SiteReader(fake_site(pages)),
+    )
+
+    assert [job.title for job in found.jobs] == ["Engineer"]
+    assert found.source == "Acme's careers page on Ashby"
+
+
 def test_no_more_than_six_pages_are_read():
     links = "".join(f'<a href="/careers/{n}">Careers {n}</a>' for n in range(20))
     pages = {"https://acme.example": links} | {
