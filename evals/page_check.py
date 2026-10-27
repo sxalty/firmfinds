@@ -6,7 +6,8 @@ One-time setup: uv run --with playwright python -m playwright install firefox
 
 Runs FirmFinds with the offline fakes (no API keys, no credits), opens it in headless
 Firefox, and goes through each screen: the research form, the company search tab, the
-sign-in and create-account views, a finished brief, and company results. For each it
+sign-in and create-account views, a finished brief, company results, the job search tab,
+and job results. For each it
 reports sideways scrolling, tap targets smaller than 44 x 44 px (Apple's and Google's
 minimum; links inside sentences are exempt), and accessibility problems found by axe,
 the standard automated checker. Screenshots go to runs/page_check/.
@@ -26,6 +27,7 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
+from firmfinds.jobs.finder import Found, Job
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
 from tests.fakes import FakeLLM, FakeSearch, site_result
@@ -43,6 +45,31 @@ CANDIDATES = [
     Candidate(name=name, website=site, employees="150", location="Minneapolis", source_ids=[1])
     for name, site in [("Calabrio", "calabrio.com"), ("Jamf", "jamf.com"), ("Code42", "code42.com")]
 ]
+
+JOBS = Found(
+    [
+        Job(
+            title=title,
+            company="Northwind Analytics",
+            location="Remote (United States)",
+            salary_min=salary,
+            salary_max=salary and salary + 8000,
+            currency="USD" if salary else "",
+            seniority=seniority,
+            posted="2026-10-20T09:00:00+00:00",
+            contract="Full Time",
+            category="Data Science",
+            description="Build dashboards for the sales team and explain what the numbers mean.",
+            apply_url="https://himalayas.app/companies/northwind/jobs/1",
+        )
+        for title, salary, seniority in [
+            ("Graduate Data Analyst", 58000.0, None),
+            ("Data Analyst", None, None),
+        ]
+    ],
+    "Himalayas",
+    "https://himalayas.app",
+)
 
 # Buttons and links that are too small to tap, ignoring links inside running text.
 SMALL_TARGETS = """
@@ -87,13 +114,19 @@ def start_app() -> str:
         "USES_PER_DAY_ALL",
         "LOOKUPS_PER_HOUR_GUEST",
         "LOOKUPS_PER_HOUR_ALL_GUESTS",
+        "JOB_SEARCHES_PER_HOUR_GUEST",
+        "JOB_SEARCHES_PER_HOUR_ALL_GUESTS",
     ):
         os.environ[setting] = "1000"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     app = create_app(
-        fake_services, usage=Usage(MemoryStore(), lambda: None), sign_in=SignIn(None), salt="x"
+        fake_services,
+        usage=Usage(MemoryStore(), lambda: None),
+        sign_in=SignIn(None),
+        salt="x",
+        find_jobs=lambda criteria: JOBS,
     )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()
@@ -130,10 +163,40 @@ def screens(page, base: str):
         page.click("#discover-example")
         page.click("#discover-button")
         page.wait_for_selector(
-            "#result:not([hidden]) li, #result:not([hidden]) article", timeout=30_000
+            "#discover-result:not([hidden]) li, #discover-result:not([hidden]) article",
+            timeout=30_000,
         )
 
     yield "company results", companies
+
+    def job_search():
+        page.goto(base)
+        page.click("#tab-jobs")
+
+    yield "job search tab", job_search
+
+    def jobs():
+        page.click("#jobs-example")
+        page.click("#jobs-button")
+        page.wait_for_selector("#jobs-result:not([hidden]) .job", timeout=30_000)
+
+    yield "job results", jobs
+
+    # Regression (2026-10-27): all tabs shared one result area, so a job search replaced
+    # the brief. Each tab now keeps its own result.
+    def brief_after_jobs():
+        page.goto(base)
+        page.fill("#company", "Acme")
+        page.fill("#website", "acme.example")
+        page.click("#research-button")
+        page.click("#tab-jobs")
+        page.click("#jobs-example")
+        page.click("#jobs-button")
+        page.wait_for_selector("#jobs-result:not([hidden]) .job", timeout=30_000)
+        page.click("#tab-research")
+        page.wait_for_selector("#research-result .brief", timeout=30_000)
+
+    yield "brief kept after jobs", brief_after_jobs
 
 
 def main() -> int:

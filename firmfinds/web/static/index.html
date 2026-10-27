@@ -88,80 +88,155 @@
       <button class="tab" role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" tabindex="-1">
         Find companies
       </button>
+      <button class="tab" role="tab" id="tab-jobs" aria-controls="panel-jobs" aria-selected="false" tabindex="-1">
+        Find jobs
+      </button>
     </div>
 
-    <section class="panel" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
-      <p class="panel-intro">Enter a company you're about to talk to. You'll get a one-page brief: what they do, their finances, recent news, deals, people to know, how to reach them, and questions to ask.</p>
-      <form id="research-form" novalidate>
-        <div class="field">
-          <label for="company">Company name</label>
-          <input id="company" name="company" required maxlength="100" placeholder="e.g. Datadog" autocomplete="organization">
-        </div>
-        <div class="field">
-          <label for="website">Company website <span class="optional">(optional)</span></label>
-          <input id="website" name="website" placeholder="Leave blank and we'll find it" inputmode="url" autocomplete="url">
-          <div class="lookup" id="website-lookup" aria-live="polite"></div>
-          <p class="field-hint">Makes sure we research the right company when names are similar.</p>
-        </div>
-        <p class="form-error" id="research-form-error" role="alert" hidden></p>
-        <div class="actions">
-          <button type="submit" class="primary" id="research-button">Research</button>
-          <button type="button" class="link-button" id="research-example">Try an example: Datadog</button>
-        </div>
-        <p class="hint">Takes about a minute or two.</p>
-      </form>
-    </section>
+    <div class="tab-page" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
+      <section class="panel">
+        <p class="panel-intro">Enter a company you're about to talk to. You'll get a one-page brief: what they do, their finances, recent news, deals, people to know, how to reach them, and questions to ask.</p>
+        <form id="research-form" novalidate>
+          <div class="field">
+            <label for="company">Company name</label>
+            <input id="company" name="company" required maxlength="100" placeholder="e.g. Datadog" autocomplete="organization">
+          </div>
+          <div class="field">
+            <label for="website">Company website <span class="optional">(optional)</span></label>
+            <input id="website" name="website" placeholder="Leave blank and we'll find it" inputmode="url" autocomplete="url">
+            <div class="lookup" id="website-lookup" aria-live="polite"></div>
+            <p class="field-hint">Makes sure we research the right company when names are similar.</p>
+          </div>
+          <p class="form-error" id="research-form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="primary" id="research-button">Research</button>
+            <button type="button" class="link-button" id="research-example">Try an example: Datadog</button>
+          </div>
+          <p class="hint">Takes about a minute or two.</p>
+        </form>
+      </section>
+    </div>
 
-    <section class="panel" id="panel-discover" role="tabpanel" aria-labelledby="tab-discover" hidden>
-      <p class="panel-intro">Not sure who to approach? Describe the companies you're looking for and pick one to research.</p>
-      <form id="discover-form" novalidate>
-        <div class="field">
-          <label for="industry">Industry</label>
-          <input id="industry" name="industry" required maxlength="80" placeholder="e.g. B2B SaaS">
-        </div>
-        <div class="field">
-          <label for="location">Location</label>
-          <input id="location" name="location" required maxlength="80" placeholder="e.g. Minnesota Twin Cities">
-        </div>
-        <div class="field">
-          <label for="size">Company size</label>
-          <select id="size" name="size">
-            <option value="">Any size</option>
-            <option value="1-10">1–10 employees</option>
-            <option value="11-50">11–50 employees</option>
-            <option value="51-200">51–200 employees</option>
-            <option value="201-500">201–500 employees</option>
-            <option value="501-1000">501–1,000 employees</option>
-            <option value="1001-5000">1,001–5,000 employees</option>
-            <option value="5001+">More than 5,000 employees</option>
-          </select>
-          <p class="field-hint">Used to rank the list, not to hide companies, since many don't publish their size.</p>
-        </div>
-        <p class="form-error" id="discover-form-error" role="alert" hidden></p>
-        <div class="actions">
-          <button type="submit" class="primary" id="discover-button">Find companies</button>
-          <button type="button" class="link-button" id="discover-example">Try an example: B2B SaaS in the Twin Cities</button>
-        </div>
-        <p class="hint">Takes under a minute and finds up to 12 companies.</p>
-      </form>
-    </section>
+    <div class="tab-page" id="panel-discover" role="tabpanel" aria-labelledby="tab-discover" hidden>
+      <section class="panel">
+        <p class="panel-intro">Not sure who to approach? Describe the companies you're looking for and pick one to research.</p>
+        <form id="discover-form" novalidate>
+          <div class="field">
+            <label for="industry">Industry</label>
+            <input id="industry" name="industry" required maxlength="80" placeholder="e.g. B2B SaaS">
+          </div>
+          <div class="field">
+            <label for="location">Location</label>
+            <input id="location" name="location" required maxlength="80" placeholder="e.g. Minnesota Twin Cities">
+          </div>
+          <div class="field">
+            <label for="size">Company size</label>
+            <select id="size" name="size">
+              <option value="">Any size</option>
+              <option value="1-10">1–10 employees</option>
+              <option value="11-50">11–50 employees</option>
+              <option value="51-200">51–200 employees</option>
+              <option value="201-500">201–500 employees</option>
+              <option value="501-1000">501–1,000 employees</option>
+              <option value="1001-5000">1,001–5,000 employees</option>
+              <option value="5001+">More than 5,000 employees</option>
+            </select>
+            <p class="field-hint">Used to rank the list, not to hide companies, since many don't publish their size.</p>
+          </div>
+          <p class="form-error" id="discover-form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="primary" id="discover-button">Find companies</button>
+            <button type="button" class="link-button" id="discover-example">Try an example: B2B SaaS in the Twin Cities</button>
+          </div>
+          <p class="hint">Takes under a minute and finds up to 12 companies.</p>
+        </form>
+      </section>
+    </div>
 
-    <section class="status" id="status" aria-live="polite" hidden>
-      <div class="status-title-row">
-        <h2 class="status-title" id="status-title">Working…</h2>
-        <button type="button" class="link-button" id="progress-toggle" aria-controls="progress" aria-expanded="false" hidden>Show the steps</button>
-      </div>
-      <ol class="progress" id="progress"></ol>
-    </section>
-
-    <section class="error-box" id="error" role="alert" hidden></section>
-
-    <section class="result" id="result" hidden></section>
+    <div class="tab-page" id="panel-jobs" role="tabpanel" aria-labelledby="tab-jobs" hidden>
+      <section class="panel">
+        <p class="panel-intro">Looking for work? Find current job offers, then research the company before you apply or interview.</p>
+        <form id="jobs-form" novalidate>
+          <div class="field">
+            <label for="job-field">Field or job title</label>
+            <input id="job-field" name="field" maxlength="80" placeholder="e.g. Data analyst">
+            <p class="field-hint">Optional when you enter a company: leave it blank to see all its jobs.</p>
+          </div>
+          <div class="field">
+            <label for="job-company">Company <span class="optional">(optional)</span></label>
+            <input id="job-company" name="company" maxlength="80" placeholder="e.g. Ramp" autocomplete="organization">
+            <input type="hidden" id="job-website" name="website">
+            <p class="field-hint">With a company, you get the jobs on its own careers page, in every location. Without one, you get remote jobs from many companies.</p>
+          </div>
+          <div class="field">
+            <label for="job-country">Country you'd work from</label>
+            <select id="job-country" name="country">
+              <option value="us">United States</option>
+              <option value="gb">United Kingdom</option>
+              <option value="ca">Canada</option>
+              <option value="au">Australia</option>
+              <option value="nz">New Zealand</option>
+              <option value="in">India</option>
+              <option value="sg">Singapore</option>
+              <option value="za">South Africa</option>
+              <option value="de">Germany</option>
+              <option value="fr">France</option>
+              <option value="nl">Netherlands</option>
+              <option value="be">Belgium</option>
+              <option value="at">Austria</option>
+              <option value="es">Spain</option>
+              <option value="it">Italy</option>
+              <option value="ch">Switzerland</option>
+              <option value="pl">Poland</option>
+              <option value="br">Brazil</option>
+              <option value="mx">Mexico</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="job-salary">Salary a year</label>
+            <select id="job-salary" name="salary">
+              <option value="">Any salary</option>
+            </select>
+            <p class="field-hint">In the country's currency. Jobs that don't state a salary in it are listed after the matches.</p>
+          </div>
+          <div class="field">
+            <label for="job-level">Level</label>
+            <select id="job-level" name="level">
+              <option value="">Any level</option>
+              <option value="entry">Entry level</option>
+              <option value="junior">Junior</option>
+              <option value="senior">Senior</option>
+            </select>
+            <p class="field-hint">From the job title (e.g. “Graduate” is entry level, “Associate” is junior, “Lead” is senior), or the level the job site gives. Jobs that don't say are listed after the matches, not hidden.</p>
+          </div>
+          <p class="form-error" id="jobs-form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="primary" id="jobs-button">Find jobs</button>
+            <button type="button" class="link-button" id="jobs-example">Try an example: entry-level remote data analyst</button>
+          </div>
+          <p class="hint">Takes a few seconds, a little longer when we look on the company's own website. Doesn't use your hourly uses.</p>
+        </form>
+      </section>
+    </div>
   </main>
+
+  <!-- Each tab gets its own copy (app.js), so a run in one tab never replaces another's result. -->
+  <template id="run-output">
+    <section class="status" aria-live="polite" hidden>
+      <div class="status-title-row">
+        <h2 class="status-title">Working…</h2>
+        <button type="button" class="link-button progress-toggle" aria-expanded="false" hidden>Show the steps</button>
+      </div>
+      <ol class="progress"></ol>
+    </section>
+    <section class="error-box" role="alert" hidden></section>
+    <section class="result" hidden></section>
+  </template>
 
   <footer class="page-footer">
     <p>Briefs are written by AI from public web pages. Check anything important using the linked sources.</p>
     <p>A brief or a company search is one use. Guests get 3 an hour; signed in, you get 6. Your account only records when you used the app, never which companies you looked up.</p>
+    <p>Job offers come from <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a> and companies' own careers pages.</p>
   </footer>
 </body>
 </html>

@@ -44,7 +44,8 @@ def elements(tag: str) -> list[dict]:
 
 def test_every_field_has_a_label():
     labelled = {label["for"] for label in elements("label")}
-    fields = elements("input") + elements("select")
+    # Hidden inputs carry values for the page itself; nobody sees or fills them.
+    fields = [f for f in elements("input") if f.get("type") != "hidden"] + elements("select")
 
     unlabelled = [f["id"] for f in fields if f["id"] not in labelled and not f.get("aria-label")]
 

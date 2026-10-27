@@ -1,4 +1,4 @@
-"""The web page: research a company or find companies, with live progress.
+"""The web page: research a company or find companies, with live progress, or find jobs.
 
     uv run python -m firmfinds serve      then open http://127.0.0.1:8000
 
@@ -6,7 +6,8 @@ Each run streams Server-Sent Events to the page: "step" (progress in plain Engli
 then "brief" or "companies" (the result), "error", and finally "done". The research
 stream ends as soon as the brief is sent; the internal review finishes in the
 background. Only one run happens at a time, so a second click can't spend the free
-credits twice.
+credits twice. Job searches are a few quick requests to free job sources and answer with
+plain JSON.
 """
 
 import contextlib
@@ -30,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.core.models import ResearchState
+from firmfinds.core.models import ResearchState, WebsiteLookup
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.discovery.graph import (
     clean_criteria,
@@ -43,6 +44,10 @@ from firmfinds.discovery.graph import (
     sources_by_id,
 )
 from firmfinds.discovery.lookup import find_company_websites, lookup_budget
+from firmfinds.jobs.careers_site import CHECK_UNAVAILABLE, JobsOnSite, jobs_on_company_site
+from firmfinds.jobs.finder import clean_job_criteria, jobs_result
+from firmfinds.jobs.sources import FindJobs, JobSearchUnavailable
+from firmfinds.jobs.sources import find_jobs as find_jobs_online
 from firmfinds.research.checks import EMAIL_PATTERN, PRESS
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
@@ -466,6 +471,8 @@ def create_app(  # noqa: C901
     usage: Usage | None = None,
     sign_in: SignIn | None = None,
     salt: str | None = None,
+    find_jobs: FindJobs | None = None,
+    jobs_on_site: JobsOnSite | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
@@ -474,6 +481,8 @@ def create_app(  # noqa: C901
     usage = app.state.usage = usage or usage_from_env()
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
+    find_jobs = find_jobs or find_jobs_online
+    jobs_on_site = jobs_on_site or jobs_on_company_site
 
     def person(request: Request) -> Person:
         """The signed-in account, or a guest known by network address."""
@@ -556,7 +565,7 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": str(error)}, status_code=400)
         except Exception as error:
             return JSONResponse({"error": friendly_error(error)}, status_code=503)
-        return JSONResponse(lookup.model_dump())
+        return JSONResponse(lookup.model_dump(exclude={"unsure"}))
 
     @app.get("/api/discover")
     def discover(
@@ -577,6 +586,54 @@ def create_app(  # noqa: C901
             discovery_work(criteria),
             start_use(visitor, "discover"),
         )
+
+    @app.get("/api/jobs")
+    def jobs(
+        request: Request,
+        field: str = "",
+        company: str = "",
+        website: str = "",
+        country: str = "",
+        salary_min: str = "",
+        salary_max: str = "",
+        level: str = "",
+    ) -> Response:
+        """Remote jobs from Himalayas, or one company's jobs from its careers page, found
+        through its own website when no careers board has it under its name. A few quick
+        requests, so it doesn't take a run slot."""
+        try:
+            criteria = clean_job_criteria(
+                field, company, country, salary_min, salary_max, level, website
+            )
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        visitor = person(request)
+        try:
+            started = usage.try_start(visitor, "jobs")
+        except Exception:
+            return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
+        if isinstance(started, str):
+            return JSONResponse({"error": started}, status_code=429)
+
+        def look_up(name: str) -> WebsiteLookup:
+            """Whether the company exists: 1 AI call, never a search credit (don't
+            spend anything more on a company that doesn't exist)."""
+            try:
+                started = usage.try_start(visitor, "lookup")
+                services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
+            except Exception as error:
+                raise JobSearchUnavailable(CHECK_UNAVAILABLE) from error
+            if isinstance(started, str):
+                raise JobSearchUnavailable(started)
+            return find_company_websites(name, services, may_search=lambda: False)
+
+        try:
+            found = find_jobs(criteria)
+            if criteria.company and not found.found_company:
+                found = jobs_on_site(criteria, look_up)
+            return JSONResponse(jobs_result(criteria, found))
+        except JobSearchUnavailable as error:
+            return JSONResponse({"error": str(error)}, status_code=503)
 
     return app
 
