@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.react import AgentTool
-from firmfinds.core.models import ResearchGroup, SearchQuery, Source
-from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
+from firmfinds.core.chunks import focus
+from firmfinds.core.models import GROUP_QUESTIONS, ResearchGroup, SearchQuery, Source
+from firmfinds.core.pages import MAX_PAGE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord
 
 if TYPE_CHECKING:  # only for type hints: services.py imports this folder
@@ -40,9 +41,13 @@ class ReadPage(BaseModel):
 
 
 class ReadSource(BaseModel):
-    """Read the full text of one numbered source. Free."""
+    """Read one numbered source. Free. A long source shows its opening and the parts that
+    best match `looking_for`."""
 
     source_id: int
+    looking_for: str = Field(
+        default="", description="What you want to check in it, e.g. 'Q2 2026 revenue'."
+    )
     reason: str = REASON
 
 
@@ -95,11 +100,11 @@ def web_tools(
         if not re.match(r"^https://[^\s/]+\.[^\s]+$", args.url):
             return "Refused: give a full https:// URL."
         pages = pay_from_pool(step, lambda: services.search.extract([args.url], step))
-        text = readable_text(pages.get(args.url, ""), MAX_SOURCE_CHARS)
+        text = readable_text(pages.get(args.url, ""), MAX_PAGE_CHARS)
         if not text:
             return "Could not read that page (blocked, empty, or needs JavaScript)."
         source = remember(services.sources.add(args.url, args.url, text, group))
-        return describe(source, text)
+        return describe(source, focus(text, [args.reason, *GROUP_QUESTIONS[group]]))
 
     return [AgentTool(SearchWeb, search_web), AgentTool(ReadPage, read_page)]
 
@@ -112,7 +117,8 @@ def source_tools(sources: list[Source]) -> list[AgentTool]:
         source = by_id.get(args.source_id)
         if source is None:
             return f"No source [{args.source_id}]. Valid ids: {sorted(by_id)}."
-        return describe(source, source.content)
+        about = args.looking_for or args.reason
+        return describe(source, focus(source.content, about))
 
     def find_in_sources(args: FindInSources, step: StepRecord) -> str:
         needle = args.text.strip().lower()

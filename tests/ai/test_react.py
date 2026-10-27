@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from firmfinds.ai.react import AgentGaveUp, AgentTool, react_loop
 from firmfinds.core.budget import Budget, BudgetExceeded
+from firmfinds.core.models import AnalystFindings
 from firmfinds.core.run_log import StepRecord
 
 
@@ -231,3 +232,24 @@ def test_a_tool_call_past_the_limit_is_refused():
     _, step = run(chat, max_tool_calls=1)
 
     assert step.trace[1]["observation"] == "Refused: tool-call limit reached. Call finish now."
+
+
+def test_a_forced_answer_keeps_its_valid_facts_when_one_is_malformed():
+    # Regression (Datadog, 2026-10-27): one fact without its section made the whole
+    # answer invalid, so 13 good facts were thrown away and the brief had no deals.
+    good = {"section": "deals", "claim": "Acme acquired Initech.", "source_ids": [1]}
+    bad = {"claim": "Acme spoke at a conference.", "source_ids": [2]}  # no section
+    chat = ScriptedChat(
+        call("Lookup", query="a", reason="r"),
+        call("AnalystFindings", "c2", facts=[good, bad, good], unavailable=["valuation"]),
+    )
+    step = StepRecord(name="agent", started_at="", input="")
+    tools = [AgentTool(Lookup, lambda args, step: "result")]
+
+    findings = react_loop(
+        chat, "system", "user", tools, AnalystFindings, step, Budget(), max_tool_calls=1
+    )
+
+    assert [fact.claim for fact in findings.facts] == ["Acme acquired Initech."] * 2
+    assert findings.unavailable == ["valuation"]
+    assert any(turn["action"] == "dropped invalid items" for turn in step.trace)

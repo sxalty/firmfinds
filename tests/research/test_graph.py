@@ -4,12 +4,14 @@ import re
 import pytest
 
 from firmfinds.core.models import Brief, Gap, Source
+from firmfinds.core.pages import MAX_SOURCE_CHARS
 from firmfinds.research.graph import (
     NO_SOURCES,
     PROFILE_PATHS,
     InvalidInput,
     brief_problem,
     clean_website,
+    extract_sources,
     groups_for,
     is_official,
     run_research,
@@ -486,3 +488,29 @@ def test_with_no_time_left_the_ai_steps_are_skipped_not_run_late(tmp_path, monke
     skipped = [step.name for step in services.log.steps if step.error == "skipped: time limit"]
     assert any(name.startswith("6 analyst") for name in skipped)
     assert state.get("review") is None
+
+
+def test_long_pages_are_kept_whole_for_retrieval(tmp_path):
+    # RAG part A: pages used to be cut at 6,000 characters; facts deep in annual reports
+    # and leadership pages were never seen.
+    long_page = "Acme grew its business in every region last year. " * 300 + "CFO: Maria Gomez."
+
+    class LongPages(FakeSearch):
+        def extract(self, urls, step):
+            return {url: long_page for url in urls}
+
+    services, _ = fake_services(tmp_path, search=LongPages())
+    source = Source(id=1, url="https://news.example/a", title="A", groups=["overview"])
+
+    update = extract_sources({"sources": [source], "profile_pages": {}}, Runtime(services))
+
+    [kept] = update["sources"]
+    assert len(kept.content) > MAX_SOURCE_CHARS
+    assert kept.content.endswith("CFO: Maria Gomez.")
+
+
+class Runtime:
+    """The part of LangGraph's runtime a step uses: the shared services."""
+
+    def __init__(self, context):
+        self.context = context

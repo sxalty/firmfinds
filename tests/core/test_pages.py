@@ -1,4 +1,6 @@
-from firmfinds.core.pages import readable_text
+from firmfinds.core.chunks import focus
+from firmfinds.core.models import GROUP_QUESTIONS
+from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
 
 MENU_THEN_ARTICLE = """* [Product](#)
   + [Infrastructure Monitoring](https://example.com/infra)
@@ -110,12 +112,16 @@ def test_a_contact_page_keeps_its_phone_numbers_and_their_labels():
     )
 
 
-def test_an_email_at_the_end_of_a_long_page_is_kept():
-    # Regression (Datadog's partner guide): partners@ was past the reading limit.
-    filler = "This guide explains how solution providers grow with the program. " * 20
+def test_an_email_at_the_end_of_a_long_page_reaches_the_people_analyst():
+    # Regression (Datadog's partner guide): partners@ was past the old 6,000-character
+    # cut. The whole page is kept now, and the People analyst's reading of it includes
+    # the chunk with the email.
+    filler = "This guide explains how solution providers grow with the program. " * 200
     page = f"{filler}\nQuestions? Reach out to us at partners@acme.example any time."
 
-    text = readable_text(page, limit=500)
+    text = readable_text(page, MAX_PAGE_CHARS)
+    read = focus(text, GROUP_QUESTIONS["people"])
 
-    assert text.startswith(filler[:500])
-    assert text.endswith("Questions? Reach out to us at partners@acme.example any time.")
+    assert len(text) > MAX_SOURCE_CHARS
+    assert "partners@acme.example" in read
+    assert len(read) < len(text)

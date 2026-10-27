@@ -18,7 +18,9 @@ from pydantic import BaseModel
 from firmfinds.ai.language_model import plain_error
 from firmfinds.ai.react import AgentTool
 from firmfinds.ai.tools import source_tools, web_tools
+from firmfinds.core.chunks import focus
 from firmfinds.core.models import (
+    GROUP_QUESTIONS,
     RESEARCH_GROUPS,
     REVIEW_CRITERIA,
     AnalystFindings,
@@ -32,7 +34,7 @@ from firmfinds.core.models import (
     SearchResult,
     Source,
 )
-from firmfinds.core.pages import MAX_SOURCE_CHARS, readable_text
+from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord, preview
 from firmfinds.core.urls import domain_of, host_of, is_official, is_public_host
 from firmfinds.research.checks import (
@@ -131,7 +133,7 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 "profile_pages": {},
                 "errors": [f"Couldn't read the company website: {plain_error(error)}"],
             }
-        pages = {url: readable_text(text, MAX_SOURCE_CHARS) for url, text in pages.items()}
+        pages = {url: readable_text(text, MAX_PAGE_CHARS) for url, text in pages.items()}
         pages = {url: text for url, text in pages.items() if text}
         step.output = f"{len(pages)} pages read: {list(pages)}"
     return {"profile_pages": pages}
@@ -267,7 +269,7 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 "errors": [f"Couldn't read full pages, using search snippets: {plain_error(error)}"]
             }
         for source in sources:
-            if text := readable_text(texts.get(source.url, ""), MAX_SOURCE_CHARS):
+            if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):
                 source.content = text
             if source.url not in state.get("profile_pages", {}):
                 # The company's own pages are already routed by path in step 4.
@@ -280,8 +282,11 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
 
 
 def groups_for(source: Source) -> list[ResearchGroup]:
-    """The source's own groups, plus every group whose topics its text mentions."""
-    mentioned = {group for group, words in GROUP_KEYWORDS.items() if words.search(source.content)}
+    """The source's own groups, plus every group whose topics its opening mentions. Only
+    the opening (what analysts always read): routing on whole pages sent long pages to
+    every analyst and raised a Datadog brief's tokens by about a third (RAG, 2026-10-27)."""
+    opening = source.content[:MAX_SOURCE_CHARS]
+    mentioned = {group for group, words in GROUP_KEYWORDS.items() if words.search(opening)}
     return [group for group in RESEARCH_GROUPS if group in source.groups or group in mentioned]
 
 
@@ -312,13 +317,16 @@ class AnalystTask(TypedDict):
     sources: list[Source]
 
 
-def format_sources(sources: list[Source]) -> str:
+def format_sources(sources: list[Source], about: str | list[str] | None = None) -> str:
+    """Numbered sources for a model to read. With `about`, each long source shows only
+    its first chunk and its chunks that best match `about`, within MAX_SOURCE_CHARS."""
     blocks = []
     for source in sources:
         header = f"[{source.id}] {source.title} ({source.url})"
         if source.published_date:
             header += f" published {source.published_date}"
-        blocks.append(f"{header}\n{source.content}")
+        content = source.content if about is None else focus(source.content, about)
+        blocks.append(f"{header}\n{content}")
     return "\n\n---\n\n".join(blocks)
 
 
@@ -377,7 +385,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
         system = analyst_system(group, date.today().isoformat(), MAX_ANALYST_TOOL_CALLS)
         user = (
             f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"
-            f"{format_sources(task['sources'])}"
+            f"{format_sources(task['sources'], GROUP_QUESTIONS[group])}"
         )
         pools = ("people", "analysts") if group == "people" else ("analysts",)
         tools = web_tools(services, pools, group=group, touched=touched)
@@ -626,7 +634,9 @@ def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 ExpertReview,
                 MAX_REVIEWER_TOOL_CALLS,
                 min_tool_calls=MIN_REVIEWER_CHECKS,
-                fallback_user=f"{user}\n\nSource texts:\n\n{format_sources(sources)}",
+                fallback_user=(
+                    f"{user}\n\nSource texts:\n\n{format_sources(sources, state['markdown'])}"
+                ),
             )
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"

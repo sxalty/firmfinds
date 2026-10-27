@@ -10,6 +10,39 @@ from pydantic import BaseModel, Field, model_validator
 ResearchGroup = Literal["overview", "financials", "news_deals", "people"]
 RESEARCH_GROUPS: tuple[ResearchGroup, ...] = ("overview", "financials", "news_deals", "people")
 
+# What each analyst looks for, to pick the parts of long pages it reads (core/chunks.py).
+# What each analyst looks for in long pages, as separate questions so each gets its best
+# chunk (core/chunks.py): one question with every topic let one kind of chunk (cash flow
+# tables) win every place. Measured on evals/retrieval_cases.json (2026-10-27).
+GROUP_QUESTIONS: dict[ResearchGroup, list[str]] = {
+    "overview": [
+        "what the company does products services",
+        "customers industry",
+        "founded headquarters employees",
+        "business model",
+    ],
+    "financials": [
+        "revenue",
+        "net income operating income profit",
+        "cash equivalents free cash flow",
+        "guidance outlook expects",
+        "funding valuation market cap",
+        "balance sheet total assets",
+    ],
+    "news_deals": [
+        "acquired acquisition",
+        "partnership agreement",
+        "launch announced",
+        "investment",
+    ],
+    "people": [
+        "chief officer founder",
+        "email contact",
+        "vice president head",
+        "partners sales",
+    ],
+}
+
 
 class SearchQuery(BaseModel):
     group: ResearchGroup
