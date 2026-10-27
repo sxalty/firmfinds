@@ -12,7 +12,8 @@ pages, and has AI analysts (UIUC Lumen's models) turn them into facts, each tied
 pages that state it. An AI writer turns the facts into a one-page brief; code checks and an
 AI fact-checker remove anything the sources don't support; the page shows the brief with
 numbered citations. "Find companies" works the same way, but lists companies matching an
-industry, location, and size instead.
+industry, location, and size instead. "Find jobs" lists remote jobs from Himalayas, or one
+company's jobs from its own careers page, with no keys, AI, or Tavily credits.
 
 ## Folders
 
@@ -25,6 +26,7 @@ firmfinds/
                 (checks.py), the AI fact-checker (fact_check.py), hover quotes (evidence.py),
                 and turning the brief into text (render.py)
   discovery/    the company-finding workflow (graph.py), website lookup (lookup.py), website visits (websites.py)
+  jobs/         job offers: what was asked, levels and salaries (finder.py), the job sources (sources.py)
   ai/           asking the AI (language_model.py: shared helpers and Gemini), Lumen and its models
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
   core/         shared pieces: data shapes (models.py), Tavily (search.py), per-run limits (budget.py),
@@ -40,7 +42,7 @@ db/schema.sql   the database table, run once in Supabase
 Dependencies point one way (checked 2026-10-22): `core` and `accounts` use nothing else in
 the app; `ai` uses `core`; `research` uses `ai` and `core`; `discovery` also reuses
 `research`'s search step and its input-error type; `services.py` wires `ai`, `core` and
-`discovery` together; `web` uses everything.
+`discovery` together; `jobs` uses only `research`'s input-error type; `web` uses everything.
 
 ## One brief, step by step
 
@@ -69,6 +71,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |
 | A new web address the page calls | `web/app.py` → `create_app` |
 | Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
+| How a job title's level is read, job search limits | `jobs/finder.py` (`LEVEL_WORDS`); the `"jobs"` pool in `accounts/usage.py` |
 | The database table | `db/schema.sql` (run the change in Supabase's SQL Editor) |
 
 ## Words used in the code

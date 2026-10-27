@@ -28,7 +28,7 @@ create index if not exists usage_events_recent on usage_events (started_at);
 alter table usage_events enable row level security;
 
 -- The kinds of use (2026-10-23: website lookups and their paid fallback search are
--- counted too). Dropping and re-adding the rule makes this file safe to run again.
+-- counted too; 2026-10-25: job searches). Dropping and re-adding the rule makes this file safe to run again.
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
-  check (kind in ('research', 'discover', 'lookup', 'lookup_search'));
+  check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs'));

@@ -5,23 +5,33 @@ const $ = (selector) => document.querySelector(selector);
 
 // ----- Tabs -----
 
-const tabs = { research: $("#tab-research"), discover: $("#tab-discover") };
-const panels = { research: $("#panel-research"), discover: $("#panel-discover") };
+const tabs = { research: $("#tab-research"), discover: $("#tab-discover"), jobs: $("#tab-jobs") };
+const panels = { research: $("#panel-research"), discover: $("#panel-discover"), jobs: $("#panel-jobs") };
+const tabOrder = Object.keys(tabs);
+let currentTab = "research";
 
 function showTab(name) {
+  currentTab = name;
   for (const [key, tab] of Object.entries(tabs)) {
     const selected = key === name;
     tab.setAttribute("aria-selected", String(selected));
     tab.tabIndex = selected ? 0 : -1;
     panels[key].hidden = !selected;
   }
+  if (outputs[name].note.textContent === " · done") setTabNote(name, "");
+}
+
+// A short note after a tab's name, so a run in another tab can be followed from here.
+function setTabNote(name, note) {
+  outputs[name].note.textContent = note;
 }
 
 for (const [name, tab] of Object.entries(tabs)) {
   tab.addEventListener("click", () => showTab(name));
   tab.addEventListener("keydown", (event) => {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      const other = name === "research" ? "discover" : "research";
+      const step = event.key === "ArrowRight" ? 1 : -1;
+      const other = tabOrder[(tabOrder.indexOf(name) + step + tabOrder.length) % tabOrder.length];
       showTab(other);
       tabs[other].focus();
     }
@@ -54,91 +64,132 @@ async function streamRun(url, handlers) {
   }
 }
 
-// ----- Progress -----
+// ----- Each tab's progress, error, and result -----
+// Every tab has its own copy of these, so a job search while a brief is running, or
+// after it, never replaces the brief.
 
-const stages = new Map(); // stage label -> { started, finished, failed, element }
-let timer = null;
+class RunOutput {
+  constructor(name) {
+    this.name = name;
+    const parts = $("#run-output").content.cloneNode(true);
+    this.status = parts.querySelector(".status");
+    this.title = parts.querySelector(".status-title");
+    this.toggle = parts.querySelector(".progress-toggle");
+    this.progress = parts.querySelector(".progress");
+    this.error = parts.querySelector(".error-box");
+    this.result = parts.querySelector(".result");
+    this.progress.id = `${name}-progress`;
+    this.result.id = `${name}-result`;
+    this.toggle.setAttribute("aria-controls", this.progress.id);
+    this.toggle.addEventListener("click", () => this.showSteps(this.progress.hidden));
+    panels[name].append(parts);
+    this.note = element("span", "tab-note");
+    tabs[name].append(this.note);
+    this.stages = new Map(); // stage label -> { started, finished, failed, element }
+    this.timer = null;
+    this.started = 0;
+  }
 
-let runStarted = 0;
+  seconds() {
+    return Math.round((Date.now() - this.started) / 1000);
+  }
 
-function secondsSinceStart() {
-  return Math.round((Date.now() - runStarted) / 1000);
-}
+  showSteps(open) {
+    this.progress.hidden = !open;
+    this.toggle.setAttribute("aria-expanded", String(open));
+    this.toggle.textContent = open ? "Hide the steps" : "Show the steps";
+  }
 
-function showSteps(open) {
-  $("#progress").hidden = !open;
-  $("#progress-toggle").setAttribute("aria-expanded", String(open));
-  $("#progress-toggle").textContent = open ? "Hide the steps" : "Show the steps";
-}
+  start(title) {
+    this.stages.clear();
+    this.progress.replaceChildren();
+    this.showSteps(true);
+    this.toggle.hidden = true;
+    this.status.hidden = false;
+    this.error.hidden = true;
+    this.result.hidden = true;
+    this.started = Date.now();
+    const tick = () => {
+      this.title.textContent = `${title} (${this.seconds()}s)`;
+    };
+    tick();
+    this.timer = setInterval(tick, 1000);
+  }
 
-function startProgress(title) {
-  stages.clear();
-  $("#progress").replaceChildren();
-  showSteps(true);
-  $("#progress-toggle").hidden = true;
-  $("#status").hidden = false;
-  $("#error").hidden = true;
-  $("#result").hidden = true;
-  runStarted = Date.now();
-  const tick = () => {
-    $("#status-title").textContent = `${title} (${secondsSinceStart()}s)`;
-  };
-  tick();
-  timer = setInterval(tick, 1000);
-}
+  // A finished run folds its checklist into one line, so on a phone the result is right
+  // below; a failed run keeps it open to show which step went wrong.
+  stop(title, fold = false) {
+    clearInterval(this.timer);
+    for (const stage of this.stages.values()) stage.finished = stage.started;
+    this.renderStages();
+    if (fold) {
+      this.title.textContent = `${title} · ${this.stages.size} steps in ${this.seconds()}s`;
+      this.toggle.hidden = false;
+      this.showSteps(false);
+    } else {
+      this.title.textContent = title;
+    }
+  }
 
-// A finished run folds its checklist into one line, so on a phone the result is right
-// below; a failed run keeps it open to show which step went wrong.
-function stopProgress(title, fold = false) {
-  clearInterval(timer);
-  for (const stage of stages.values()) stage.finished = stage.started;
-  renderStages();
-  if (fold) {
-    $("#status-title").textContent = `${title} · ${stages.size} steps in ${secondsSinceStart()}s`;
-    $("#progress-toggle").hidden = false;
-    showSteps(false);
-  } else {
-    $("#status-title").textContent = title;
+  onStep({ phase, stage, failed }) {
+    if (!this.stages.has(stage)) {
+      const item = document.createElement("li");
+      if (STAGE_TIPS[stage]) withTip(item, STAGE_TIPS[stage]);
+      this.progress.append(item);
+      this.stages.set(stage, { started: 0, finished: 0, failed: false, element: item });
+    }
+    const entry = this.stages.get(stage);
+    if (phase === "start") entry.started += 1;
+    else entry.finished += 1;
+    entry.failed ||= failed;
+    this.renderStages();
+  }
+
+  renderStages() {
+    for (const [label, entry] of this.stages) {
+      const done = entry.finished >= entry.started;
+      const count = entry.started > 1 ? ` (${entry.finished} of ${entry.started})` : "";
+      entry.element.className = done ? (entry.failed ? "warn" : "done") : "active";
+      const icon = done ? (entry.failed ? "⚠" : "✓") : "";
+      const note = entry.failed && done ? " — some results unavailable" : "";
+      entry.element.innerHTML = "";
+      const iconSpan = document.createElement("span");
+      iconSpan.className = "icon";
+      iconSpan.setAttribute("aria-hidden", "true");
+      iconSpan.textContent = icon;
+      entry.element.append(iconSpan, `${label}${count}${note}`);
+    }
+  }
+
+  showError(message) {
+    this.error.textContent = message;
+    this.error.hidden = false;
+  }
+
+  // Empties the result area and shows it, ready for a new result.
+  freshResult() {
+    this.result.replaceChildren();
+    this.result.hidden = false;
+    return this.result;
+  }
+
+  // Scrolls to the result only if its tab is open, so a run elsewhere can't move the page.
+  scrollToResult() {
+    if (currentTab === this.name) this.result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  // Disables this tab's button while its run works, and notes on the tab that it's
+  // working, then that it finished until the tab is opened.
+  setBusy(busy) {
+    const button = panels[this.name].querySelector("button[type=submit]");
+    button.dataset.label ||= button.textContent;
+    button.disabled = busy;
+    button.textContent = busy ? "Working…" : button.dataset.label;
+    setTabNote(this.name, busy ? " · working…" : currentTab === this.name ? "" : " · done");
   }
 }
 
-$("#progress-toggle").addEventListener("click", () => showSteps($("#progress").hidden));
-
-function onStep({ phase, stage, failed }) {
-  if (!stages.has(stage)) {
-    const item = document.createElement("li");
-    if (STAGE_TIPS[stage]) withTip(item, STAGE_TIPS[stage]);
-    $("#progress").append(item);
-    stages.set(stage, { started: 0, finished: 0, failed: false, element: item });
-  }
-  const entry = stages.get(stage);
-  if (phase === "start") entry.started += 1;
-  else entry.finished += 1;
-  entry.failed ||= failed;
-  renderStages();
-}
-
-function renderStages() {
-  for (const [label, entry] of stages) {
-    const done = entry.finished >= entry.started;
-    const count = entry.started > 1 ? ` (${entry.finished} of ${entry.started})` : "";
-    entry.element.className = done ? (entry.failed ? "warn" : "done") : "active";
-    const icon = done ? (entry.failed ? "⚠" : "✓") : "";
-    const note = entry.failed && done ? " — some results unavailable" : "";
-    entry.element.innerHTML = "";
-    const iconSpan = document.createElement("span");
-    iconSpan.className = "icon";
-    iconSpan.setAttribute("aria-hidden", "true");
-    iconSpan.textContent = icon;
-    entry.element.append(iconSpan, `${label}${count}${note}`);
-  }
-}
-
-function showError(message) {
-  const box = $("#error");
-  box.textContent = message;
-  box.hidden = false;
-}
+const outputs = Object.fromEntries(tabOrder.map((name) => [name, new RunOutput(name)]));
 
 // ----- Forms -----
 
@@ -158,15 +209,7 @@ function formError(form, message, field = null) {
   }
 }
 
-function setBusy(busy) {
-  for (const button of document.querySelectorAll("form button[type=submit]")) {
-    button.disabled = busy;
-  }
-  $("#research-button").textContent = busy ? "Working…" : "Research";
-  $("#discover-button").textContent = busy ? "Working…" : "Find companies";
-}
-
-async function run(form, url, title, doneTitle, handlers) {
+async function run(output, form, url, title, doneTitle, handlers) {
   const missing = [...form.querySelectorAll("[required]")].find((input) => !input.value.trim());
   if (missing) {
     const label = form.querySelector(`label[for=${missing.id}]`).textContent;
@@ -175,29 +218,29 @@ async function run(form, url, title, doneTitle, handlers) {
     return;
   }
   formError(form, "");
-  setBusy(true);
-  startProgress(title);
+  output.setBusy(true);
+  output.start(title);
   let finished = false;
   let failed = false;
   try {
     await streamRun(url, {
-      step: onStep,
+      step: (event) => output.onStep(event),
       error: ({ message }) => {
         failed = true;
-        showError(message);
+        output.showError(message);
       },
       ...handlers,
       done: () => (finished = true),
     });
-    stopProgress(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped", finished && !failed);
+    output.stop(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped", finished && !failed);
   } catch (error) {
-    stopProgress("Stopped");
-    $("#status").hidden = stages.size === 0;
+    output.stop("Stopped");
+    output.status.hidden = output.stages.size === 0;
     // Bad input comes back before the run starts, so show it next to the form.
-    if (stages.size === 0) formError(form, error.message);
-    else showError(error.message);
+    if (output.stages.size === 0) formError(form, error.message);
+    else output.showError(error.message);
   } finally {
-    setBusy(false);
+    output.setBusy(false);
     refreshUses();
   }
 }
@@ -219,7 +262,7 @@ $("#research-form").addEventListener("submit", async (event) => {
   }
   const params = new URLSearchParams({ company: form.company.value, website: form.website.value });
   const company = form.company.value.trim();
-  run(form, `/api/research?${params}`, `Researching ${company}`, `Brief for ${company} is ready`, {
+  run(outputs.research, form, `/api/research?${params}`, `Researching ${company}`, `Brief for ${company} is ready`, {
     brief: showBrief,
   });
 });
@@ -232,10 +275,256 @@ $("#discover-form").addEventListener("submit", (event) => {
     location: form.location.value,
     size: form.size.value,
   });
-  run(form, `/api/discover?${params}`, "Finding companies", "Companies found", {
+  run(outputs.discover, form, `/api/discover?${params}`, "Finding companies", "Companies found", {
     companies: showCompanies,
   });
 });
+
+// ----- Finding jobs -----
+
+// Salary bands per currency, in whole yearly amounts: [lowest, highest or null].
+const SALARY_BANDS = {
+  default: [[0, 40000], [40000, 60000], [60000, 80000], [80000, 100000], [100000, 150000], [150000, null]],
+  GBP: [[0, 25000], [25000, 35000], [35000, 50000], [50000, 70000], [70000, 100000], [100000, null]],
+  EUR: [[0, 30000], [30000, 45000], [45000, 60000], [60000, 80000], [80000, 100000], [100000, null]],
+  INR: [[0, 300000], [300000, 600000], [600000, 1000000], [1000000, 2000000], [2000000, null]],
+  ZAR: [[0, 200000], [200000, 400000], [400000, 700000], [700000, null]],
+  BRL: [[0, 36000], [36000, 60000], [60000, 120000], [120000, 240000], [240000, null]],
+  MXN: [[0, 120000], [120000, 240000], [240000, 480000], [480000, null]],
+  PLN: [[0, 60000], [60000, 100000], [100000, 160000], [160000, null]],
+};
+const CURRENCIES = {
+  us: "USD", gb: "GBP", ca: "CAD", au: "AUD", nz: "NZD", in: "INR", sg: "SGD", za: "ZAR",
+  de: "EUR", fr: "EUR", nl: "EUR", be: "EUR", at: "EUR", es: "EUR", it: "EUR",
+  ch: "CHF", pl: "PLN", br: "BRL", mx: "MXN",
+};
+
+function money(amount, currency, compact = true) {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency", currency, maximumFractionDigits: 0, notation: compact ? "compact" : "standard",
+  }).format(amount);
+}
+
+function fillSalaryBands() {
+  const currency = CURRENCIES[$("#job-country").value];
+  const select = $("#job-salary");
+  const any = element("option", "", "Any salary");
+  any.value = "";
+  select.replaceChildren(any);
+  for (const [low, high] of SALARY_BANDS[currency] || SALARY_BANDS.default) {
+    const text = high == null ? `${money(low, currency)} or more`
+      : low === 0 ? `Up to ${money(high, currency)}` : `${money(low, currency)}–${money(high, currency)}`;
+    const option = element("option", "", text);
+    option.value = `${low}-${high ?? ""}`;
+    select.append(option);
+  }
+}
+$("#job-country").addEventListener("change", fillSalaryBands);
+fillSalaryBands();
+
+$("#jobs-example").addEventListener("click", () => {
+  $("#job-field").value = "Data analyst";
+  $("#job-company").value = "";
+  $("#job-website").value = "";
+  $("#job-country").value = "us";
+  fillSalaryBands();
+  $("#job-level").value = "entry";
+  $("#jobs-button").focus();
+});
+
+// A website comes only with "Jobs at …" on a company card; typing a company clears it.
+$("#job-company").addEventListener("input", () => ($("#job-website").value = ""));
+
+// Opens Find jobs for one company and searches its careers page.
+function findJobsAt(company, website = "") {
+  showTab("jobs");
+  $("#job-field").value = "";
+  $("#job-company").value = company;
+  $("#job-website").value = website;
+  $("#job-level").value = "";
+  $("#job-salary").value = "";
+  $("#jobs-form").requestSubmit();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+$("#jobs-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  if (!form.field.value.trim() && !form.company.value.trim()) {
+    formError(form, "Please fill in “Field or job title”, or a company.", form.field);
+    form.field.focus();
+    return;
+  }
+  formError(form, "");
+  const [salaryMin, salaryMax] = form.salary.value.split("-");
+  const params = new URLSearchParams({
+    field: form.field.value,
+    company: form.company.value,
+    website: form.website.value,
+    country: form.country.value,
+    salary_min: salaryMin || "",
+    salary_max: salaryMax || "",
+    level: form.level.value,
+  });
+  const output = outputs.jobs;
+  output.setBusy(true);
+  output.status.hidden = true;
+  output.error.hidden = true;
+  try {
+    const response = await fetch(`/api/jobs?${params}`, { headers: signedInHeaders() });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 400) formError(form, body.error);
+    else if (!response.ok) output.showError(body.error || "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.");
+    else showJobs(body);
+  } catch {
+    output.showError("Couldn't reach FirmFinds. Check your connection, then try again.");
+  } finally {
+    output.setBusy(false);
+  }
+});
+
+const JOBS_AT_ONCE = 30;
+
+// Adds jobs to the list 30 at a time, with a button for the rest.
+function appendJobs(list, jobs) {
+  const shown = jobs.slice(0, JOBS_AT_ONCE);
+  for (const job of shown) list.append(jobCard(job));
+  const rest = jobs.slice(JOBS_AT_ONCE);
+  if (rest.length) {
+    const item = element("li", "show-more");
+    const more = element("button", "small", `Show ${Math.min(rest.length, JOBS_AT_ONCE)} more of ${rest.length}`);
+    more.type = "button";
+    more.addEventListener("click", () => {
+      item.remove();
+      appendJobs(list, rest);
+    });
+    item.append(more);
+    list.append(item);
+  }
+}
+
+function showJobs({ criteria, company, found_company: foundCompany, exists, careers_url: careersUrl, did_you_mean: didYouMean, source, source_url: sourceUrl, jobs, not_stated: unstated }) {
+  const result = outputs.jobs.freshResult();
+  if (company && !exists) {
+    result.append(
+      element("h2", "", `We couldn't find a company called “${company}”`),
+      element("p", "", didYouMean.length
+        ? "Did you mean one of these?"
+        : "Check the spelling, or leave the company blank to search remote jobs at many companies instead."),
+    );
+    if (didYouMean.length) {
+      const actions = element("div", "job-actions");
+      for (const name of didYouMean) {
+        const button = element("button", "small", `Jobs at ${name} →`);
+        button.type = "button";
+        button.addEventListener("click", () => findJobsAt(name));
+        actions.append(button);
+      }
+      result.append(actions);
+    }
+  } else if (company && !foundCompany) {
+    result.append(
+      element("h2", "", `${company} lists its jobs on its own site`),
+      element("p", "", "We couldn't read its job list here: some careers sites build the list in your browser, or ask automatic readers to stay away. Open it there, or search LinkedIn."),
+    );
+    const actions = element("div", "job-actions");
+    if (careersUrl) {
+      const site = externalLink(careersUrl, `${company} careers site ↗`);
+      site.className = "button primary small";
+      actions.append(site);
+    }
+    const linkedin = externalLink(`https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(company)}`, "Jobs on LinkedIn ↗");
+    linkedin.className = "button small";
+    actions.append(linkedin);
+    result.append(actions);
+  } else if (jobs.length + unstated.length === 0) {
+    result.append(
+      element("h2", "", "No jobs found"),
+      element("p", "", company
+        ? `${company}'s careers page has no current jobs matching this. Try a broader field, or leave it blank to see all its jobs.`
+        : "No current remote offers match this. Try a broader field (e.g. “analyst”), pick “Any salary”, or “Any level”."),
+    );
+  } else {
+    result.append(
+      element("h2", "", `${jobs.length + unstated.length} jobs: ${criteria}`),
+      element("p", "muted", "Apply opens the job's own page. Research a company before you apply to get its brief and contacts."),
+    );
+    const list = element("ol", "companies jobs");
+    appendJobs(list, jobs);
+    if (unstated.length) {
+      if (jobs.length) list.append(element("li", "group-heading", "These don't state the level or salary you picked"));
+      else list.append(element("li", "group-heading", "None state the level or salary you picked, so here are the jobs that don't say"));
+      appendJobs(list, unstated);
+    }
+    result.append(list);
+  }
+  if (source) {
+    const credit = element("p", "muted small", "Jobs from ");
+    credit.append(externalLink(sourceUrl, source));
+    result.append(credit);
+  }
+  outputs.jobs.scrollToResult();
+}
+
+function salaryText({ salary_min: low, salary_max: high, currency }) {
+  if ((low == null && high == null) || !currency) return null;
+  try {
+    if (low == null || high == null || Math.round(low) === Math.round(high)) return money(low ?? high, currency, false);
+    return `${money(low, currency, false)}–${money(high, currency, false)}`;
+  } catch {
+    return null; // a currency code the browser doesn't know
+  }
+}
+
+function postedText(iso) {
+  const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+  if (Number.isNaN(days)) return null;
+  return days <= 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
+}
+
+function jobCard(job) {
+  const card = element("li", "company job");
+  const heading = element("div", "company-heading");
+  heading.append(element("h3", "", job.title));
+  card.append(heading);
+  card.append(element("p", "job-employer", [job.company, job.location].filter(Boolean).join(" · ")));
+
+  const facts = element("dl", "facts");
+  const add = (term, value) => facts.append(element("dt", "", term), element("dd", "", value || "Not stated"));
+  add("Salary", salaryText(job) && `${salaryText(job)} a year`);
+  add("Level", job.level);
+  add("Posted", postedText(job.posted));
+  if (job.contract) add("Type", job.contract);
+  if (job.category) add("Category", job.category);
+  card.append(facts);
+  if (job.description) card.append(element("p", "job-description", job.description));
+
+  const actions = element("div", "job-actions");
+  const apply = externalLink(job.apply_url, "Apply ↗");
+  apply.className = "button primary small";
+  actions.append(apply);
+  if (job.linkedin_url) {
+    const linkedin = externalLink(job.linkedin_url, "Company on LinkedIn ↗");
+    linkedin.className = "button small";
+    actions.append(linkedin);
+  }
+  if (job.company) {
+    const research = element("button", "small", `Research ${job.company} →`);
+    research.type = "button";
+    research.addEventListener("click", () => {
+      showTab("research");
+      $("#company").value = job.company;
+      $("#website").value = "";
+      websiteFor = null;
+      keptName = null;
+      lookUpWebsite(" Then press Research.");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    actions.append(research);
+  }
+  card.append(actions);
+  return card;
+}
 
 // ----- Finding the website from the name -----
 
@@ -369,8 +658,7 @@ $("#discover-example").addEventListener("click", () => {
 
 function showBrief({ company, html, markdown, sources }) {
   briefSources = sources;
-  const result = $("#result");
-  result.replaceChildren();
+  const result = outputs.research.freshResult();
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   const download = document.createElement("a");
@@ -391,8 +679,7 @@ function showBrief({ company, html, markdown, sources }) {
   brief.className = "brief";
   brief.innerHTML = html; // sanitized on the server: escaped text, https links only
   result.append(toolbar, brief);
-  result.hidden = false;
-  result.scrollIntoView({ behavior: "smooth", block: "start" });
+  outputs.research.scrollToResult();
 }
 
 function element(tag, className, text) {
@@ -451,14 +738,12 @@ function renderCompanies(list, companies, sortName, headings) {
 }
 
 function showCompanies({ criteria, headings, companies, note }) {
-  const result = $("#result");
-  result.replaceChildren();
+  const result = outputs.discover.freshResult();
   if (companies.length === 0) {
     result.append(
       element("h2", "", "No companies found"),
       element("p", "", "The web sources didn't name companies matching this. Try a broader industry (e.g. “software”) or a larger area (e.g. “Minnesota”)."),
     );
-    result.hidden = false;
     return;
   }
   result.append(
@@ -484,7 +769,6 @@ function showCompanies({ criteria, headings, companies, note }) {
   select.addEventListener("change", () => renderCompanies(list, companies, select.value, headings));
   renderCompanies(list, companies, "best", headings);
   result.append(list);
-  result.hidden = false;
 }
 
 function companyCard(company, numberFor) {
@@ -542,6 +826,7 @@ function companyCard(company, numberFor) {
   });
   card.append(sources);
 
+  const actions = element("div", "job-actions");
   if (company.research_website) {
     const button = element("button", "primary small", `Research ${company.name} →`);
     button.type = "button";
@@ -553,10 +838,15 @@ function companyCard(company, numberFor) {
       $("#research-form").requestSubmit();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
-    card.append(button);
+    actions.append(button);
   } else {
     card.append(element("p", "muted small", "Research needs a confirmed website, so it isn't offered here."));
   }
+  const jobs = element("button", "small", `Jobs at ${company.name} →`);
+  jobs.type = "button";
+  jobs.addEventListener("click", () => findJobsAt(company.name, company.website || ""));
+  actions.append(jobs);
+  card.append(actions);
   return card;
 }
 

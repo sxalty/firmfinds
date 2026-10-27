@@ -7,14 +7,25 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
+from firmfinds.jobs.finder import Found
+from firmfinds.jobs.sources import JobSearchUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import brief_html, create_app, stage_label
 from tests.fakes import FakeLLM, FakeSearch, site_result
+from tests.jobs.test_finder import job
 
 
 def make_client(
-    tmp_path, llm=None, fail_with=None, site="confirmed", usage=None, sign_in=None, search=None
+    tmp_path,
+    llm=None,
+    fail_with=None,
+    site="confirmed",
+    usage=None,
+    sign_in=None,
+    search=None,
+    find_jobs=None,
+    jobs_on_site=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -33,6 +44,11 @@ def make_client(
         usage=usage or Usage(MemoryStore(), lambda: None),
         sign_in=sign_in or SignIn(None),
         salt="test-salt",
+        find_jobs=find_jobs
+        or (
+            lambda criteria: Found([job("Graduate Data Analyst")], "Himalayas", "https://x.example")
+        ),
+        jobs_on_site=jobs_on_site,
     )
     return app, TestClient(app)
 
@@ -54,7 +70,7 @@ def test_home_page_explains_both_tasks(tmp_path):
 
     page = client.get("/").text
 
-    for text in ("Research a company", "Find companies", "Company website", "Try an example"):
+    for text in ("Research a company", "Find companies", "Find jobs", "Company website"):
         assert text in page
     assert client.get("/static/app.js").status_code == 200
 
@@ -532,3 +548,77 @@ def test_cloudflares_visitor_address_is_used_first(headers, address):
     request = Request({"type": "http", "headers": raw, "client": ("10.0.0.1", 5000)})
 
     assert visitor_address(request) == address
+
+
+def test_job_search_answers_with_job_cards_and_does_not_use_up_briefs(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    response = client.get("/api/jobs", params={"field": "Data analyst", "level": "entry"})
+
+    assert response.status_code == 200
+    assert [card["title"] for card in response.json()["jobs"]] == ["Graduate Data Analyst"]
+    assert usage.allowance(TEST_VISITOR).used == 0
+
+
+def test_job_searches_have_their_own_limit(tmp_path):
+    _, client = make_client(tmp_path)
+
+    answers = [client.get("/api/jobs", params={"field": "Nurse"}) for _ in range(11)]
+
+    assert [answer.status_code for answer in answers].count(200) == 10  # guests get 10
+    assert "job searches" in answers[-1].json()["error"]
+
+
+def test_bad_job_input_is_explained_and_not_counted(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    response = client.get("/api/jobs", params={"field": "", "company": ""})
+
+    assert response.status_code == 400
+    assert response.json()["error"] == "Enter a field or job title, or a company."
+    assert usage.store.rows == []
+
+
+def no_careers_board(criteria):
+    return Found([], "", "", found_company=False)
+
+
+def test_jobs_at_a_company_that_does_not_exist_spend_no_search_credit(tmp_path):
+    search = FakeSearch()
+    _, client = make_client(tmp_path, site="unreachable", search=search, find_jobs=no_careers_board)
+
+    answer = client.get("/api/jobs", params={"company": "Xqzzyco"}).json()
+
+    assert answer["exists"] is False and answer["jobs"] == []
+    assert search.queries == []  # only the 1 AI call that names the company's website
+
+
+def test_jobs_at_a_company_without_a_careers_board_look_on_its_own_website(tmp_path):
+    llm = FakeLLM(website_options={"Apple": [("Apple", "https://www.apple.example")]})
+    asked = []
+
+    def own_site(criteria, look_up):
+        asked.append(look_up(criteria.company).matches[0].website)
+        return Found([], "", "", found_company=False, careers_url="https://apple.example/jobs")
+
+    _, client = make_client(tmp_path, llm=llm, find_jobs=no_careers_board, jobs_on_site=own_site)
+
+    answer = client.get("/api/jobs", params={"company": "Apple"}).json()
+
+    assert asked == ["apple.example"]
+    assert answer["exists"] is True and answer["found_company"] is False
+    assert answer["careers_url"] == "https://apple.example/jobs"
+
+
+def test_a_job_search_that_cannot_reach_the_job_sources_says_so(tmp_path):
+    def unavailable(criteria):
+        raise JobSearchUnavailable("Couldn't reach the job listings right now.")
+
+    _, client = make_client(tmp_path, find_jobs=unavailable)
+
+    response = client.get("/api/jobs", params={"field": "Nurse"})
+
+    assert response.status_code == 503
+    assert "Couldn't reach the job listings" in response.json()["error"]

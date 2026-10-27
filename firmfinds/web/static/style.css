@@ -96,6 +96,7 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
   cursor: pointer;
 }
 .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-note { font-weight: 400; color: var(--muted); }
 
 .panel, .status, .result, .error-box {
   margin-top: 20px;
@@ -138,9 +139,9 @@ button, .button {
   text-decoration: none;
   cursor: pointer;
 }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button:disabled { opacity: 0.6; cursor: wait; }
-button.small { padding: 8px 14px; font-size: 0.95rem; }
+button.small, .button.small { padding: 8px 14px; font-size: 0.95rem; }
 /* Every control is at least 44 px tall, the smallest target Apple and Google recommend
    for a finger. Links and copy buttons inside a sentence keep the text's height. */
 button, .button, select { min-height: 44px; }
@@ -194,6 +195,10 @@ p .link-button, li .link-button { min-height: 0; display: inline; }
 .company-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .company h3 { margin: 0; font-size: 1.15rem; }
 .company > a { color: var(--accent); overflow-wrap: anywhere; }
+.job-employer { margin: 4px 0 0; font-weight: 600; }
+.job-description { margin: 0 0 12px; color: var(--muted); font-size: 0.95rem; }
+.job-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.job-actions .button { display: inline-flex; align-items: center; }
 .badge { padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
 .badge.ok { background: var(--ok-bg); color: var(--ok-text); }
 .badge.warn { background: var(--warn-bg); color: var(--warn-text); }
