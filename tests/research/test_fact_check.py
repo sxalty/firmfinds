@@ -218,3 +218,42 @@ def test_uncited_and_not_found_lines_are_not_sent_to_the_fact_checker():
     )
 
     assert claims_to_check(brief) == []
+
+
+FILLER = " ".join(f"Acme opened office number {n} last spring." for n in range(4))
+
+
+def test_a_claim_about_the_cfo_finds_the_title_written_out():
+    # RAG part A: "CFO" in a claim also matches "Chief Financial Officer" in a source.
+    page = (
+        f"Maria Gomez spoke at a cloud conference. {FILLER} "
+        "Our Chief Financial Officer is Ms. Gomez."
+    )
+
+    [found] = passages("Maria Gomez is the CFO.", page, count=1)
+
+    assert "Chief Financial Officer" in found and "conference" not in found
+
+
+def test_a_figure_in_millions_finds_its_row_in_a_table_in_thousands():
+    # RAG part A: financial tables print "401,305" (thousands) for "$401.3 million".
+    page = (
+        "| Cash and cash equivalents | $ | 401,305 |\n"
+        f"{FILLER}\nCash and cash equivalents are explained in note 4."
+    )
+
+    [found] = passages("Cash and cash equivalents were $401.3 million.", page, count=1)
+
+    assert "401,305" in found
+
+
+def test_a_figure_in_billions_finds_its_row_in_a_table_in_millions():
+    # Duolingo's guidance table: "$1.28 billion" in a claim, "$1,280" in the source.
+    page = (
+        "(in millions) Q2 2026 FY 2026 Bookings $283.5 $1,280\n"
+        f"{FILLER}\nBookings are explained in the notes for FY 2026."
+    )
+
+    [found] = passages("Duolingo expects FY 2026 bookings of $1.28 billion.", page, count=1)
+
+    assert "$1,280" in found

@@ -965,11 +965,12 @@ function hideTip() {
 const tipTargetOf = (event) => event.target.closest?.(".citation, [data-tip]");
 
 // How previews open and close:
-// - hover: opens after 1 second, closes when the mouse leaves;
+// - hover: opens after 0.4 seconds (1 second felt slow, the owner 2026-10-27), closes when the
+//   mouse leaves;
 // - click: opens at once and stays open ("pinned") until a click elsewhere, Escape, or
 //   scrolling. A click never closes a preview, so clicking again always shows it;
 // - keyboard focus (Tab): opens at once, closes when focus moves on.
-const HOVER_DELAY_MS = 1000;
+const HOVER_DELAY_MS = 400;
 let hoverTimer = null;
 let pinned = false;
 

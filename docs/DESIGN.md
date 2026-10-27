@@ -244,9 +244,9 @@ Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in 
 
 Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
 
-## RAG (planned, 2026-10-18)
+## RAG (part A built 2026-10-27; part B planned)
 
-The pipeline already writes only from what it retrieves from the web. Planned: (A) retrieval within a brief: pages split into chunks instead of cut at 6,000 characters, embedded with Gemini's free embedding model, and ranked by meaning combined with the existing word matching, for the analysts, the fact-checker, and hover quotes, with word matching as the fallback; kept only if it measures at least as well as today. (B) Ask your briefs: saved briefs' chunks in Supabase with pgvector, for a question box and MCP tool that answer only from the user's saved sources, with citations and a fact check.
+The pipeline already writes only from what it retrieves from the web. (A) Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts and the reviewer read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (`evals/retrieval.py`, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures). (B) Ask your briefs: saved briefs' chunks in Supabase with pgvector, for a question box that answers only from the user's saved sources, with citations and a fact check.
 
 ## Agent memory (planned, 2026-10-18)
 
@@ -261,9 +261,9 @@ Short notes the agents write for their next run, never cited as sources. A per-u
 | Prototype step 3 ✅ | Local web page: research and discovery with live progress; added: website lookup, hover previews, sorting, location and size estimates | ~1.5 h planned, ~5 h actual |
 | Milestone 2 (mostly ✅) | ✅ LLM fact-checker; ✅ "Research this" button; ✅ trust and edge-case work (titles, dates, contact emails and phone numbers, other countries, misspelled names); fix loop acting on the expert review on hold (the owner chose to keep the fixed workflow) | ~3 h planned, ~8 h actual |
 | Milestone 3 ✅ (v2.0) | ✅ Switch the AI to UIUC Lumen, version 1.0; ✅ online on Render; ✅ database and sign-in (Supabase) with uses per hour; ✅ renamed FirmFinds and code regrouped; ✅ test and quality round; ✅ phones and accessibility | ~14 h planned |
-| Milestone 4 | Smarter briefs and chat access: timeline of developments and deals, local MCP server, retrieval within a brief (RAG part A), remote MCP server | ~8 h |
+| Milestone 4 | Smarter briefs: retrieval within a brief (RAG part A) | ~3 h |
 | Milestone 5 | History and memory: saved briefs and history, Ask your briefs (RAG part B), agent memory company notebook, comparison heatmap | ~13 h |
-| Milestone 6 | More features: revenue trend chart, export, discovery shortlist and map, Stripe test-mode billing, quality dashboard, agent memory lessons from reviews | ~15 h |
+| Milestone 6 | More features: revenue trend chart, timeline of developments and deals, export, discovery shortlist and map, Stripe test-mode billing, quality dashboard, agent memory lessons from reviews | ~15 h |
 | Long term | Running it as a product | — |
 
 The order and reasons are in `PLAN.md` under Next (the owner's roadmap, 2026-10-16).

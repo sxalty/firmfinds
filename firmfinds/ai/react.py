@@ -10,6 +10,11 @@ arguments are the final structured answer. The loop always ends:
 3. too little time is left                      -> the same forced finish turn
 4. the forced finish fails too                  -> the caller's fallback runs
 
+A forced final answer with a few malformed items (one fact missing its section) keeps
+its valid items: rejecting the whole answer once threw away 13 good facts and left a
+Datadog brief with no deals (2026-10-27). Before the forced turn, the model is asked to
+fix the mistake instead.
+
 Repeated actions and replies with no tool call are refused and still count toward
 the limit, and a tool that runs out of budget reports that as its observation
 instead of crashing the loop.
@@ -19,7 +24,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
+from typing import Any, get_args, get_origin
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.messages.tool import ToolCall
@@ -92,10 +97,21 @@ def react_loop[T: BaseModel](
                 try:
                     answer = finish.model_validate(call["args"])
                 except ValidationError as error:
-                    if forced:
+                    if not forced:
+                        messages.append(
+                            _observation(call, f"Invalid answer, fix and retry: {error}")
+                        )
+                        continue
+                    answer, dropped = valid_items(finish, call["args"])
+                    if answer is None:
                         raise AgentGaveUp(f"invalid final answer: {error}") from error
-                    messages.append(_observation(call, f"Invalid answer, fix and retry: {error}"))
-                    continue
+                    step.trace.append(
+                        {
+                            "turn": len(step.trace) + 1,
+                            "action": "dropped invalid items",
+                            "observation": preview(f"{dropped} dropped: {error}"),
+                        }
+                    )
                 step.stop_reason = (
                     "finished"
                     if not forced
@@ -123,6 +139,34 @@ def react_loop[T: BaseModel](
             tool_calls_used += 1
             step.trace.append({"turn": len(step.trace) + 1, "action": "no_tool_call"})
             messages.append(HumanMessage("Call a tool or finish."))
+
+
+def valid_items[T: BaseModel](schema: type[T], args: dict) -> tuple[T | None, int]:
+    """The answer without its malformed list items, and how many were dropped; None if
+    it is still invalid (a missing or wrong field outside the lists)."""
+    kept, dropped = dict(args), 0
+    for name, field in schema.model_fields.items():
+        item_type = next(iter(get_args(field.annotation)), None)
+        items = args.get(name)
+        if get_origin(field.annotation) is not list or not isinstance(items, list):
+            continue
+        if not (isinstance(item_type, type) and issubclass(item_type, BaseModel)):
+            continue
+        good = [item for item in items if is_valid(item_type, item)]
+        dropped += len(items) - len(good)
+        kept[name] = good
+    try:
+        return schema.model_validate(kept), dropped
+    except ValidationError:
+        return None, dropped
+
+
+def is_valid(schema: type[BaseModel], item: Any) -> bool:
+    try:
+        schema.model_validate(item)
+    except ValidationError:
+        return False
+    return True
 
 
 def _run_action(

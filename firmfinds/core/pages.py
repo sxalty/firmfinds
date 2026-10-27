@@ -9,8 +9,10 @@ links are kept even on short lines, so the People analyst can cite them. For
 company lists (discovery), links to other websites can be kept too: menus link
 within their own site, while a list of companies links out to each one.
 
-Repeated paragraphs are dropped: Datadog's About page printed every bio twice, which
-used half of the reading limit and cut off the later leaders. A short line right under
+The whole clean page is kept (up to MAX_PAGE_CHARS); readers see the part that matters
+to them through core/chunks.py. Repeated paragraphs are dropped: Datadog's About page
+printed every bio twice, which used half of the reading limit and cut off the later
+leaders. A short line right under
 a heading is kept, because that is where pages put a person's title ("## Sara Varni",
 then "Chief Marketing Officer"); dropping it as a menu hid every leader's title.
 Short lines with a date or a phone number are kept for the same reason: a press
@@ -31,8 +33,11 @@ IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 LINK = re.compile(r"\[([^\]]*+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
 MIN_WORDS_PER_LINE = 8
 LIST_MARKERS = ("*", "-", "+", "#", "|", "[")
-# How much of each page the analysts and reviewer read.
+# How much of each page an analyst or the reviewer reads at once (its best chunks).
 MAX_SOURCE_CHARS = 6000
+# How much of a page is kept: whole pages, but a 1.4-million-character SEC filing is
+# capped so one source can't slow every search through the sources.
+MAX_PAGE_CHARS = 100_000
 # "April 2, 2026", "Mar 05, 2026", "25 May 2023", "2026-04-02". Press releases put their
 # date on a short line of its own, which the menu filter used to drop.
 MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
@@ -48,8 +53,6 @@ CONTACT_HINTS = ("@", "linkedin.com/in/")
 # validates every number before it is shown.
 PHONE = re.compile(r"\+?\(?\d[\d ()./-]{6,}\d")
 MIN_PHONE_DIGITS = 8
-# Room after the reading limit for contact lines from the rest of a long page.
-MAX_CONTACT_CHARS = 600
 
 
 EXTERNAL_LINK_MARK = " ↗ "
@@ -113,23 +116,7 @@ def readable_text(markdown: str, limit: int, page_url: str | None = None) -> str
             kept.append(line)
             seen.add(line)
         previous = line
-    return cut_to_limit(kept, limit)
-
-
-def cut_to_limit(lines: list[str], limit: int) -> str:
-    """The first `limit` characters, plus lines with an email or phone number from the
-    part cut off: partner emails are often in the last lines (Datadog's partner guide
-    gave partners@ at character 9,272 of 10,555)."""
-    text = "\n".join(lines)
-    if len(text) <= limit:
-        return text
-    position, extra = 0, []
-    for line in lines:
-        position += len(line) + 1
-        if position > limit and is_contact_line(line):
-            extra.append(line)
-    tail = "\n".join(extra)[:MAX_CONTACT_CHARS]
-    return text[:limit] + ("\n" + tail if tail else "")
+    return "\n".join(kept)[:limit]
 
 
 def is_label(line: str) -> bool:

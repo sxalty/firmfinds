@@ -11,7 +11,7 @@ import string
 from hypothesis import given
 from hypothesis import strategies as st
 
-from firmfinds.core.pages import MAX_CONTACT_CHARS, cut_to_limit, readable_text
+from firmfinds.core.pages import readable_text
 from firmfinds.core.urls import domain_of, is_official, same_page
 
 label = st.text(alphabet=string.ascii_lowercase + string.digits, min_size=1, max_size=12)
@@ -55,22 +55,18 @@ def test_page_text_only_keeps_lines_from_the_page_and_respects_the_limit(lines, 
 
     text = readable_text(page, limit)
 
-    assert len(text) <= limit + 1 + MAX_CONTACT_CHARS
+    assert len(text) <= limit
     kept = text[:limit].splitlines()
     original = {line.strip() for line in lines}
     # Every kept line is a line of the page (the last one may be cut at the limit).
     assert all(line in original for line in kept[:-1])
 
 
-@given(st.lists(st.text(max_size=80), max_size=30), st.integers(min_value=0, max_value=500))
-def test_cutting_keeps_the_start_of_the_text(lines, limit):
-    joined = "\n".join(lines)
+@given(plain_lines, st.integers(min_value=0, max_value=3000))
+def test_a_higher_limit_only_adds_text_at_the_end(lines, limit):
+    page = "\n".join(lines)
 
-    cut = cut_to_limit(lines, limit)
-
-    assert cut.startswith(joined[:limit])
-    if len(joined) <= limit:
-        assert cut == joined
+    assert readable_text(page, limit * 2).startswith(readable_text(page, limit))
 
 
 @given(st.text())

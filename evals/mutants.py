@@ -117,9 +117,9 @@ FAKE_BUGS = [
         "true TL;DR summaries are removed for lack of evidence",
     ),
     (
-        "firmfinds/research/evidence.py",
-        "sum(1 / frequency[word] for word in shared)",
-        "len(shared)",
+        "firmfinds/core/chunks.py",
+        "rarity = math.log(1 + ",
+        "rarity = 1 + 0 * math.log(1 + ",
         "a CEO claim is checked against other people's bios",
     ),
     (
@@ -141,10 +141,34 @@ FAKE_BUGS = [
         "press-release dates are dropped",
     ),
     (
-        "firmfinds/core/pages.py",
-        "        if position > limit and is_contact_line(line):",
+        "firmfinds/ai/react.py",
+        "        good = [item for item in items if is_valid(item_type, item)]",
+        "        good = []",
+        "one malformed fact throws away an analyst's good facts",
+    ),
+    (
+        "firmfinds/core/chunks.py",
+        "        if i not in chosen and cost <= budget:",
         "        if False:",
-        "a partner email at the end of a long page is lost",
+        "a long page's best parts past its opening are never read",
+    ),
+    (
+        "firmfinds/research/graph.py",
+        '            if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):',
+        '            if text := readable_text(texts.get(source.url, ""), MAX_SOURCE_CHARS):',
+        "long pages are cut at 6,000 characters again",
+    ),
+    (
+        "firmfinds/core/chunks.py",
+        "            found += TITLES[word].split()",
+        "            pass",
+        "a claim about the CFO misses 'Chief Financial Officer' in its source",
+    ),
+    (
+        "firmfinds/core/chunks.py",
+        "    found += figures(text)",
+        "    pass",
+        "'$401.3 million' misses '401,305' in a financial table",
     ),
     (
         "firmfinds/core/budget.py",
@@ -351,7 +375,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/evidence.py",
-        "if len(claim_words & words(sentence)) > 1 and score > best_score:",
+        "if len(claim_words & meaningful(sentence)) > 1 and score > best_score:",
         "if score > best_score:",
         "a hover quote can be a sentence sharing one word",
     ),
