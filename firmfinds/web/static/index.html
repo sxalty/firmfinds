@@ -10,18 +10,35 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to the form</a>
-  <header class="page-header">
-    <div class="title-row">
-      <h1>FirmFinds</h1>
-      <div class="account" id="account">
-        <span class="account-email" id="account-email" hidden></span>
-        <button type="button" class="small" id="sign-in-button" hidden>Sign in</button>
-        <button type="button" class="small" id="sign-out-button" hidden>Sign out</button>
-      </div>
+  <!-- Top bar (2026-10-28). The menu icon is a placeholder. -->
+  <header class="top-bar">
+    <span class="top-bar-menu" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </span>
+    <h1 class="top-bar-name">FirmFinds</h1>
+    <div class="top-bar-actions account" id="account">
+      <button type="button" class="icon-button" id="find-button" aria-label="Find on this page" aria-expanded="false" aria-controls="find-bar">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <span class="account-name" id="account-name" hidden></span>
+      <button type="button" class="small" id="sign-in-button" hidden>Sign in</button>
+      <button type="button" class="small" id="sign-out-button" hidden>Log out</button>
     </div>
+    <!-- Find on this page, like Ctrl+F: highlights matches; Enter goes to the next one. -->
+    <form class="find-bar" id="find-bar" role="search" hidden>
+      <label class="visually-hidden" for="find-input">Find on this page</label>
+      <input id="find-input" type="search" placeholder="Find on this page" autocomplete="off">
+      <span class="find-count" id="find-count" aria-live="polite"></span>
+      <button type="button" class="icon-button" id="find-previous" aria-label="Previous match">↑</button>
+      <button type="submit" class="icon-button" aria-label="Next match">↓</button>
+      <button type="button" class="icon-button" id="find-close" aria-label="Close find">✕</button>
+    </form>
+  </header>
+
+  <section class="page-header" aria-label="About FirmFinds">
     <p class="tagline">Free company research before a sales call or an interview: a one-page brief where every fact links to its source.</p>
     <p class="uses" id="uses" aria-live="polite"></p>
-  </header>
+  </section>
 
   <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
     <form method="dialog" class="dialog-close-row">
@@ -108,6 +125,7 @@
             <p class="field-hint">Makes sure we research the right company when names are similar.</p>
           </div>
           <p class="form-error" id="research-form-error" role="alert" hidden></p>
+          <div class="notice recent-brief" id="recent-brief" role="status" hidden></div>
           <div class="actions">
             <button type="submit" class="primary" id="research-button">Research</button>
             <button type="button" class="link-button" id="research-example">Try an example: Datadog</button>
@@ -227,9 +245,10 @@
 
   <aside class="side-panel saved-briefs" id="saved-briefs" aria-labelledby="saved-briefs-title">
     <h2 class="side-title" id="saved-briefs-title">Your past briefs</h2>
-    <p class="side-note">Saved in this browser only. Opening one doesn't use a brief.</p>
+    <p class="side-note" id="saved-briefs-where">Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a brief.</p>
     <ul class="side-list" id="saved-briefs-list"></ul>
-    <p class="side-note" id="saved-briefs-empty">Briefs you research appear here.</p>
+    <p class="side-note" id="saved-briefs-empty" role="status">Briefs you research appear here.</p>
+    <button type="button" class="link-button" id="saved-briefs-delete-all" hidden>Delete all</button>
   </aside>
 
   <!-- Each tab gets its own copy (app.js), so a run in one tab never replaces another's result. -->
@@ -247,7 +266,7 @@
 
   <footer class="page-footer">
     <p>Briefs are written by AI from public web pages. Check anything important using the linked sources.</p>
-    <p>A brief or a company search is one use. Guests get 3 an hour; signed in, you get 6. Your account only records when you used the app, never which companies you looked up.</p>
+    <p>A brief or a company search is one use. Guests get 3 an hour; signed in, you get 6. Signed in, your briefs are saved to your account so they open on any device; you can delete one or all of them at any time.</p>
     <p>Job offers come from <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a> and companies' own careers pages.</p>
   </footer>
 </body>

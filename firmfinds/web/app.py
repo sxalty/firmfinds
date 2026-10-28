@@ -28,6 +28,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from firmfinds.accounts.briefs import BriefStore, briefs_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
 from firmfinds.core.budget import Budget, BudgetExceeded
@@ -60,6 +61,7 @@ from firmfinds.research.graph import (
     research_input,
     save_research_run,
 )
+from firmfinds.research.history import research_record
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -127,6 +129,10 @@ class RunSlots:
     def busy(self) -> bool:
         return bool(self.running)
 
+
+SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
+BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
+BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
 
 USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
@@ -385,7 +391,10 @@ def stream_run(
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
-def research_work(start: ResearchState) -> Callable:
+def research_work(start: ResearchState, save: Callable[[dict], None] | None = None) -> Callable:
+    """`save` keeps a finished brief for a signed-in account; a failed save is logged and
+    never stops the brief."""
+
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         check_website_belongs(start, services)
         state: ResearchState = start
@@ -399,14 +408,20 @@ def research_work(start: ResearchState) -> Callable:
                 sent = True
             elif not sent and state.get("markdown"):
                 contents = {source.url: source.content for source in all_sources(state)}
-                emit(
-                    "brief",
-                    {
-                        "company": state["company"],
-                        "markdown": state["markdown"],
-                        **brief_html(state["markdown"], contents),
-                    },
-                )
+                brief = {
+                    "company": state["company"],
+                    "markdown": state["markdown"],
+                    **brief_html(state["markdown"], contents),
+                }
+                if save:
+                    with services.log.step("save to account", state["company"]) as step:
+                        try:
+                            # The page never needs the research record; only later runs do.
+                            save(brief | {"research": research_record(state)})
+                            step.output = "saved"
+                        except Exception as error:
+                            step.error = f"{type(error).__name__}: {error}"
+                emit("brief", brief)
                 emit("finished", {})  # the page is done; the review continues here
                 sent = True
         if not sent:
@@ -473,12 +488,14 @@ def create_app(  # noqa: C901
     salt: str | None = None,
     find_jobs: FindJobs | None = None,
     jobs_on_site: JobsOnSite | None = None,
+    briefs: BriefStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
     # The page asks for uses left a few times per brief; 30 a minute is far more than that.
     limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
     usage = app.state.usage = usage or usage_from_env()
+    briefs = app.state.briefs = briefs or briefs_for(usage.store)
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
     find_jobs = find_jobs or find_jobs_online
@@ -518,6 +535,61 @@ def create_app(  # noqa: C901
         """What the page needs to offer sign-in (nothing secret)."""
         return page_settings()
 
+    # ----- Briefs saved to the signed-in account (accounts/briefs.py) -----
+
+    def account(request: Request) -> str | Response:
+        """The signed-in account's id, or the response to send instead."""
+        visitor = person(request)
+        if not visitor.user_id:
+            return JSONResponse({"error": SIGN_IN_FOR_BRIEFS}, status_code=401)
+        if not limits_rate.allow(visitor.key):
+            return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
+        return visitor.user_id
+
+    def from_briefs(answer: Callable[[], Response]) -> Response:
+        try:
+            return answer()
+        except Exception:
+            return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
+
+    @app.get("/api/briefs")
+    def saved_briefs(request: Request) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        return from_briefs(
+            lambda: JSONResponse({"briefs": [b.as_json() for b in briefs.recent(user_id)]})
+        )
+
+    @app.get("/api/briefs/{brief_id}")
+    def saved_brief(request: Request, brief_id: int) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+
+        def answer() -> Response:
+            brief = briefs.get(user_id, brief_id)
+            if brief is None:
+                return JSONResponse({"error": BRIEF_NOT_FOUND}, status_code=404)
+            brief.pop("research", None)  # for later runs, not the page
+            return JSONResponse(brief)
+
+        return from_briefs(answer)
+
+    @app.delete("/api/briefs/{brief_id}")
+    def delete_saved_brief(request: Request, brief_id: int) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        return from_briefs(lambda: JSONResponse({"deleted": int(briefs.delete(user_id, brief_id))}))
+
+    @app.delete("/api/briefs")
+    def delete_all_saved_briefs(request: Request) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        return from_briefs(lambda: JSONResponse({"deleted": briefs.delete_all(user_id)}))
+
     @app.get("/api/limits")
     def uses_left(request: Request) -> Response:
         visitor = person(request)
@@ -535,13 +607,15 @@ def create_app(  # noqa: C901
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         visitor = person(request)
+        user_id = visitor.user_id
+        save = (lambda brief: briefs.save(user_id, brief["company"], brief)) if user_id else None
         return stream_run(
             runs,
             visitor.key,
             make_services,
             start["company"],
             None,
-            research_work(start),
+            research_work(start, save),
             start_use(visitor, "research"),
         )
 
