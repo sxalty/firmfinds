@@ -40,6 +40,8 @@ from firmfinds.core.urls import domain_of, host_of, is_official, is_public_host
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
+    check_financial_summary,
+    missing_headlines,
     published_phones,
     published_team_emails,
 )
@@ -489,7 +491,8 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # clutter to readers, unlike a removed claim (no blank or noisy lines).
         step.output = (
             f"removed {len(removed)}: {removed}; contacts not shown: {removed_contacts}; "
-            f"kept {len(contacts)} people's contacts, {len(channels)} channels"
+            f"kept {len(contacts)} people's contacts, {len(channels)} channels; "
+            f"headline figures found but not shown: {missing_headlines(facts, brief)}"
         )
     return {"brief": brief, "removed_claims": removed, "contacts": contacts, "channels": channels}
 
@@ -517,6 +520,9 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
             step.error = f"{type(error).__name__}: {error}"
             return {"errors": [f"The fact check couldn't run: {plain_error(error)}"]}
         brief, removed = apply_checks(brief, claims, answer.checks)
+        # A removed figure may be one the "What this means" line relied on.
+        brief, note = check_financial_summary(brief)
+        removed += [note] if note else []
         step.output = answer.model_dump_json()
     return {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}
 

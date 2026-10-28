@@ -38,6 +38,8 @@ SIZES = {
     "phone-dark": (390, 844, "dark"),
     "tablet": (768, 1024, "light"),
     "desktop": (1280, 900, "light"),
+    # Wide enough for the side panels: sections left, past briefs right (2026-10-28).
+    "wide": (1440, 900, "light"),
 }
 MIN_TAP = 44
 SHOTS = Path("runs/page_check")
@@ -154,6 +156,11 @@ def screens(page, base: str):
         page.fill("#website", "acme.example")
         page.click("#research-button")
         page.wait_for_selector(".brief", timeout=30_000)
+        if "Acme" not in page.inner_text("#saved-briefs-list"):
+            raise AssertionError("the brief is missing from Your past briefs")
+        wide = page.viewport_size["width"] >= 1320
+        if page.is_visible("#brief-outline") != wide:
+            raise AssertionError(f"the section list should show only on wide screens ({wide})")
 
     yield "finished brief", brief
 

@@ -14,12 +14,21 @@ ANALYST_FOCUS = {
     ),
     "financials": (
         "section 'financials'. Check every source for each of these and record each one "
-        "found, with the period it covers: revenue and its growth rate; GAAP operating "
-        "income or loss; GAAP net income or loss; non-GAAP operating income; free cash flow; "
-        "funding rounds (amount, the date the source gives, lead investors); valuation, or "
-        "market capitalization for a public company. "
+        "found as its own fact, with the period it covers and its currency: revenue for "
+        "the latest full fiscal year AND the latest quarter, each with its year-over-year "
+        "growth rate (and the same quarter's growth a year or a quarter earlier, if "
+        "stated, to show whether growth is speeding up or slowing); GAAP operating income "
+        "or loss and margin; non-GAAP operating income and margin; net income or loss; "
+        "free cash flow; cash and cash equivalents (and debt, if stated); guidance or "
+        "outlook for the next quarter or year; the company's own key metric (e.g. "
+        "customers above a spending level, users, paid subscribers, ARR); funding rounds "
+        "(amount, the date the source gives, lead investors) and total raised; valuation, "
+        "or market capitalization for a public company. Say 'GAAP' or 'non-GAAP' "
+        "whenever the source does. "
         "Mark officially reported figures (filings, earnings releases) as kind 'reported' "
-        "and third-party figures as kind 'estimate'."
+        "and third-party figures as kind 'estimate'. Only this company's figures: leave "
+        "out companies that merely share or contain its name or stock ticker (Ramp's "
+        "sources included LiveRamp, ticker RAMP)."
     ),
     "news_deals": (
         "section 'developments': major news, product launches, and strategic changes; and "
@@ -108,19 +117,50 @@ Rules:
 - tldr: 3-5 bullets, one each for what the company does, its products, its customers, and
   its business model. Write plainly, without self-praise such as "leading" unless the fact
   says who calls it that.
-- financials: at most 6 bullets, tagged 'reported' or 'estimate' to match the fact. Use the
-  most recent periods: the latest full fiscal year and the latest quarter. Skip older
-  periods when newer figures exist; if only figures older than 2 years exist, tag them
-  'outdated'. For each of revenue, profitability, funding, and valuation (or market cap for
-  a public company) that has no fact, add a bullet like "Valuation: not found in the
-  sources checked" with tag 'unavailable' and no source ids. Never say information is
-  "not publicly available": it may exist in sources we did not read. Never invent or
-  estimate a figure yourself. For a public company (it reports earnings or has a market
-  cap), leave out private funding rounds from before it went public; for others, give each
-  funding round's date, or say the date is not stated.
+- financials: what someone about to pitch, sell to, or work with this company needs: how
+  big it is, whether it is growing, whether it can afford them, and where it is heading.
+  One bullet per item below that has facts, in this order, each starting with its label:
+    1. "Revenue:" the latest full fiscal year and the latest quarter, each with its
+       year-over-year growth. The latest quarter is the newest one any fact gives
+       (Q2 2026 is newer than Q4 2025), even if it comes from another source. For a
+       private company, annualized revenue or a revenue run rate counts: say
+       "annualized". Only the latest figures here; earlier ones go in "Growth trend:".
+    2. "Growth trend:" whether growth is speeding up or slowing, only if the facts give
+       the same measure for two comparable periods (e.g. this quarter's growth and the
+       same quarter's a year earlier).
+    3. "Profitability:" operating income or loss and its margin, saying GAAP or
+       non-GAAP; net income or loss if no operating figure; for a private company, a
+       stated "profitable" or "cash-flow positive" counts.
+    4. "Free cash flow:" the latest period's.
+    5. "Cash:" a cash balance (cash and cash equivalents, and debt if stated); for a
+       private company, total raised. Never cash flow or purchase volume.
+    6. "Market cap:" for a public company; "Funding:" for a private one: the latest
+       round's amount, date, and lead investors, and its valuation.
+    7. "Outlook:" management's own forecast or guidance for the next quarter or year,
+       nothing else (not expansions or launches, which belong in developments).
+    8. "Key metric:" the company's own measure of health (customers above a spending
+       level, users, paid subscribers, ARR).
+  Every figure states its period and currency. Compare only the same measure for the same
+  kind of period. Never repeat a figure in two bullets. Tag each bullet 'reported' or
+  'estimate' to match its facts. Use the most recent periods; skip older ones when newer
+  figures exist; if only figures older than 2 years exist, tag them 'outdated'. For each
+  of revenue, profitability, funding, and valuation (or market cap for a public company)
+  that has no fact, add a bullet like "Valuation: not found in the sources checked" with
+  tag 'unavailable' and no source ids. Never say information is "not publicly available":
+  it may exist in sources we did not read. Never invent or estimate a figure yourself. For
+  a public company (it reports earnings or has a market cap), leave out private funding
+  rounds from before it went public; for others, give each funding round's date, or say
+  the date is not stated.
 - Leave the tag empty ('') unless one of these rules gives a label.
 - Tag a bullet 'conflicting' if its sources disagree, and 'outdated' if its information is
   more than 12 months old.
+- financial_summary: one sentence under 30 words on what the financial figures mean for
+  someone about to pitch, sell to, or work with this company, e.g. "Growing 28% a year
+  with positive free cash flow: likely has budget for new tools." Use only figures and
+  measures that appear in your financials bullets (no valuation unless one is shown),
+  never a new number, and hedge ("likely", "may").
+  Write it whenever the financials have two or more figures, estimates included; leave
+  it empty ('') only when they have fewer.
 - growth: 3-5 bullets on opportunities, competitive advantages, and risks. This is your
   analysis, so tag every growth bullet 'analysis' and cite the facts it builds on.
 - people: exactly one bullet per person, "Name, Title" and nothing else. Combine every

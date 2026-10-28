@@ -379,6 +379,30 @@ FAKE_BUGS += [
         "if score > best_score:",
         "a hover quote can be a sentence sharing one word",
     ),
+    (
+        "firmfinds/research/checks.py",
+        "    extra = numbers_in(brief.financial_summary) - shown",
+        "    extra = set()",
+        "the 'What this means' line can cite a figure the brief doesn't show",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "    if len(figures) < 2:\n        return cleaned, None",
+        "    if False:\n        return cleaned, None",
+        "a 'What this means' line is written from a single figure",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "        if pattern.search(reported) and not pattern.search(shown)",
+        "        if pattern.search(reported) and not pattern.search(reported)",
+        "free cash flow left out of a brief goes unnoticed in the run log",
+    ),
+    (
+        "firmfinds/research/render.py",
+        "        if label.lower() not in labels",
+        "        if False",
+        "a skipped profitability figure gets no 'not found' line",
+    ),
 ]
 
 
