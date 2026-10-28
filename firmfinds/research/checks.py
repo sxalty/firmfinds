@@ -118,13 +118,19 @@ OTHER_TEAMS = {
 
 
 def numbers_in(text: str) -> set[str]:
-    """Numbers in text with thousands separators and leading zeros removed: '$1,234.5' ->
-    {'1234.5'}, '2025-09-08' -> {'2025', '9', '8'}. Regression (Rappi brief): a fact dated
-    2025-09-08 didn't count as support for "September 8", so a true bullet was removed."""
-    return {
-        match.replace(",", "").lstrip("0") or "0" if "." not in match else match.replace(",", "")
-        for match in NUMBER_PATTERN.findall(text)
-    }
+    """Numbers in text with thousands separators, leading zeros, and trailing decimal
+    zeros removed: '$1,234.50' -> {'1234.5'}, '$5.0 billion' -> {'5'}, '2025-09-08' ->
+    {'2025', '9', '8'}. Regressions: a fact dated 2025-09-08 didn't count as support for
+    "September 8" (Rappi); a summary's "$5 billion" didn't match "$5.0 billion" shown
+    above it, so a true summary was removed (Datadog, 2026-10-28)."""
+    return {plain_number(match) for match in NUMBER_PATTERN.findall(text)}
+
+
+def plain_number(number: str) -> str:
+    number = number.replace(",", "")
+    if "." in number:
+        number = number.rstrip("0").rstrip(".")
+    return number.lstrip("0") or "0" if "." not in number else number
 
 
 def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple[Brief, list[str]]:
@@ -163,7 +169,81 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
         bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
 
     cleaned.people = merge_people(cleaned.people)
+    cleaned.financial_summary = TYPED_CITATION.sub("", cleaned.financial_summary).strip()
+    cleaned, note = check_financial_summary(cleaned)
+    if note:
+        removed.append(note)
     return cleaned, removed
+
+
+# The figures someone preparing for a call needs first (the owner, as analyst and startup CEO,
+# 2026-10-28). Free cash flow was found in all 9 test briefs and shown in only 5.
+HEADLINE_FIGURES = {
+    "revenue": re.compile(r"\brevenues?\b", re.IGNORECASE),
+    "profitability": re.compile(r"operating (?:income|loss|margin)|net (?:income|loss)", re.I),
+    "free cash flow": re.compile(r"free cash flow", re.IGNORECASE),
+    # "cash and cash equivalents" or "Cash, cash equivalents, and …" (Datadog).
+    "cash": re.compile(r"cash(?:,| and) (?:cash )?equivalents|cash on hand", re.IGNORECASE),
+    "outlook": re.compile(r"\b(?:guidance|outlook)\b", re.IGNORECASE),
+}
+
+
+def missing_headlines(facts: list[Fact], brief: Brief) -> list[str]:
+    """Headline figures an analyst reported that the brief's financials leave out, for
+    the run log: how often the writer drops what matters."""
+    reported = " ".join(f.claim for f in facts if f.section == "financials")
+    shown = " ".join(b.text for b in brief.financials if b.tag != "unavailable")
+    missing = [
+        name
+        for name, pattern in HEADLINE_FIGURES.items()
+        if pattern.search(reported) and not pattern.search(shown)
+    ]
+    # Datadog (2026-10-28): the writer showed Q4 2025 though the facts had Q2 2026.
+    if (newest := latest_quarter(reported)) and newest not in quarters_named(shown):
+        missing.append(f"latest quarter ({newest[1]} {newest[0]})")
+    return missing
+
+
+QUARTER = re.compile(r"\b(Q[1-4]) (20\d\d)\b")
+
+
+def quarters_named(text: str) -> set[tuple[str, str]]:
+    """(year, "Q2") for each quarter named like "Q2 2026"."""
+    return {(year, quarter) for quarter, year in QUARTER.findall(text)}
+
+
+def latest_quarter(text: str) -> tuple[str, str] | None:
+    return max(quarters_named(text), default=None)
+
+
+# "(reported)" or "Tag: 'reported'" typed into a bullet next to its label (2026-10-28).
+# One optional space, not "\s*": a leading \s* made this slow on long runs of spaces
+# (tests/security/test_round2.py).
+TYPED_TAG = re.compile(
+    r" ?\((?:reported|estimated?)\)| ?tag: ['\"]?(?:reported|estimate)['\"]?\.?"
+    r"| (?:reported|estimate)\.?$",
+    re.IGNORECASE,
+)
+
+
+def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
+    """Keep the "What this means" line only if it uses figures shown in the financials
+    and there are at least two of them; it is the AI's reading, so it may not add any.
+    Returns the brief and a removal note when a figure didn't match."""
+    if not brief.financial_summary:
+        return brief, None
+    figures = [b for b in brief.financials if b.tag != "unavailable"]
+    shown = set().union(*(numbers_in(b.text) for b in figures)) if figures else set()
+    extra = numbers_in(brief.financial_summary) - shown
+    cleaned = brief.model_copy(update={"financial_summary": ""})
+    if extra:
+        return cleaned, (
+            f"financials: the summary “{brief.financial_summary}” used "
+            f"{', '.join(sorted(extra))}, not among the figures shown"
+        )
+    if len(figures) < 2:
+        return cleaned, None
+    return brief, None
 
 
 def tidy_bullet(section: str, bullet: Bullet, valid_ids: set[int]) -> None:
@@ -174,6 +254,8 @@ def tidy_bullet(section: str, bullet: Bullet, valid_ids: set[int]) -> None:
         bullet.text = readable_date(bullet.text)
     if section != "financials" and bullet.tag in FINANCIAL_ONLY_TAGS:
         bullet.tag = ""
+    if section == "financials":
+        bullet.text = TYPED_TAG.sub("", bullet.text)  # the label already says it
 
 
 Verdict = Literal["keep", "leave out", "remove"]

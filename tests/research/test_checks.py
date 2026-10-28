@@ -5,6 +5,8 @@ from firmfinds.core.pages import readable_text
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
+    check_financial_summary,
+    missing_headlines,
     phone_region,
     published_phones,
     published_team_emails,
@@ -861,3 +863,113 @@ def test_the_date_check_skips_an_unknown_source_and_reads_the_next():
     bullet = Bullet(text="May 2025: Acme launched Acme AI.", source_ids=[99, 1])
 
     assert year_in_sources(bullet, {1: SOURCE})
+
+
+FIGURES = [
+    Bullet(text="Revenue: $3.43 billion in fiscal 2025, up 28% year over year.", tag="reported"),
+    Bullet(text="Free cash flow: $279 million in Q2 2026.", tag="reported"),
+    Bullet(text="Valuation: not found in the sources checked", tag="unavailable"),
+]
+
+
+def test_the_financial_summary_stays_when_it_uses_only_figures_shown():
+    brief = brief_with(
+        financials=FIGURES,
+        financial_summary="Growing 28% with positive cash flow: likely has budget.",
+    )
+
+    kept, note = check_financial_summary(brief)
+
+    assert kept.financial_summary == brief.financial_summary and note is None
+
+
+def test_a_financial_summary_with_a_figure_not_shown_is_removed_and_explained():
+    # The summary is the AI's reading of the figures, so it may not bring its own.
+    brief = brief_with(financials=FIGURES, financial_summary="Growing 35% a year: has budget.")
+
+    kept, note = check_financial_summary(brief)
+
+    assert kept.financial_summary == ""
+    assert note and "35" in note
+
+
+def test_no_financial_summary_from_a_single_figure():
+    brief = brief_with(financials=FIGURES[:1], financial_summary="Growing 28%: likely has budget.")
+
+    kept, note = check_financial_summary(brief)
+
+    assert kept.financial_summary == "" and note is None
+
+
+def test_headline_figures_the_writer_left_out_are_named_for_the_run_log():
+    # Regression (3 tuned RAG briefs): free cash flow was found every time, shown never.
+    facts = [
+        Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1]),
+        Fact(section="financials", claim="Free cash flow was $279 million.", source_ids=[1]),
+    ]
+    brief = brief_with(
+        financials=[Bullet(text="Revenue: $1.12 billion in Q2 2026.", tag="reported")]
+    )
+
+    assert missing_headlines(facts, brief) == ["free cash flow"]
+
+
+def test_a_label_typed_into_a_financial_bullet_is_removed():
+    # Runs 3 and 6 (2026-10-28): "(reported)" and "Tag: 'reported'" next to the label.
+    fact = Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1])
+    text = "Revenue: $1.12 billion in Q2 2026."
+    typed = [
+        Bullet(text=f"{text} (reported)", source_ids=[1], tag="reported"),
+        Bullet(text=f"{text} Tag: 'reported'", source_ids=[1], tag="reported"),
+        Bullet(text=f"{text} reported", source_ids=[1], tag="reported"),
+    ]
+
+    cleaned, _ = check_brief(brief_with(financials=typed), [fact], [SOURCE])
+
+    assert [b.text for b in cleaned.financials] == [text, text, text]
+
+
+def test_an_older_quarter_shown_instead_of_the_newest_is_named_for_the_run_log():
+    # Datadog (2026-10-28): the facts had Q2 2026, the brief showed Q4 2025.
+    facts = [
+        Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1]),
+        Fact(section="financials", claim="Q4 2025 revenue was $953 million.", source_ids=[1]),
+    ]
+    brief = brief_with(
+        financials=[Bullet(text="Revenue: $953 million in Q4 2025.", tag="reported")]
+    )
+
+    assert missing_headlines(facts, brief) == ["latest quarter (Q2 2026)"]
+
+
+def test_a_summary_figure_matches_the_same_figure_written_with_a_trailing_zero():
+    # Regression (Datadog, 2026-10-28): "$5 billion in cash" was removed because the
+    # section showed "$5.0 billion".
+    shown = [
+        Bullet(text="Revenue: $1.12 billion in Q2 2026, up 36%.", tag="reported"),
+        Bullet(text="Cash: cash and equivalents were $5.0 billion.", tag="reported"),
+    ]
+    brief = brief_with(financials=shown, financial_summary="Growing 36% with $5 billion in cash.")
+
+    kept, note = check_financial_summary(brief)
+
+    assert kept.financial_summary == brief.financial_summary and note is None
+
+
+def test_cash_written_with_a_comma_counts_as_shown():
+    facts = [
+        Fact(
+            section="financials",
+            claim="Cash and cash equivalents were $5.0 billion.",
+            source_ids=[1],
+        )
+    ]
+    brief = brief_with(
+        financials=[
+            Bullet(
+                text="Cash: Cash, cash equivalents, and securities: $5.0 billion.", tag="reported"
+            )
+        ]
+    )
+
+    assert missing_headlines(facts, brief) == []

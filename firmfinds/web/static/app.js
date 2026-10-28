@@ -19,6 +19,7 @@ function showTab(name) {
     panels[key].hidden = !selected;
   }
   if (outputs[name].note.textContent === " · done") setTabNote(name, "");
+  showOutline();
 }
 
 // A short note after a tab's name, so a run in another tab can be followed from here.
@@ -101,6 +102,7 @@ class RunOutput {
   }
 
   start(title) {
+    if (this.name === "research") briefOutlineSections = [];
     this.stages.clear();
     this.progress.replaceChildren();
     this.showSteps(true);
@@ -108,6 +110,7 @@ class RunOutput {
     this.status.hidden = false;
     this.error.hidden = true;
     this.result.hidden = true;
+    showOutline();
     this.started = Date.now();
     const tick = () => {
       this.title.textContent = `${title} (${this.seconds()}s)`;
@@ -656,9 +659,17 @@ $("#discover-example").addEventListener("click", () => {
 
 // ----- Results -----
 
-function showBrief({ company, html, markdown, sources }) {
+// `savedAt` is set when a past brief is reopened from this browser: it isn't saved again.
+function showBrief({ company, html, markdown, sources, savedAt = null }) {
   briefSources = sources;
   const result = outputs.research.freshResult();
+  if (savedAt) {
+    outputs.research.status.hidden = true;
+    outputs.research.error.hidden = true;
+    result.append(element("p", "notice", `Saved brief from ${savedDate(savedAt)}. Research ${company} again for the latest.`));
+  } else {
+    saveBrief({ company, html, markdown, sources });
+  }
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   const download = document.createElement("a");
@@ -674,13 +685,143 @@ function showBrief({ company, html, markdown, sources }) {
     copy.textContent = "Copied ✓";
     setTimeout(() => (copy.textContent = "Copy text"), 2000);
   });
-  toolbar.append(download, copy);
   const brief = document.createElement("div");
   brief.className = "brief";
   brief.innerHTML = html; // sanitized on the server: escaped text, https links only
+  toolbar.append(download, copy);
   result.append(toolbar, brief);
+  briefOutlineSections = [...brief.querySelectorAll(":scope > h2")];
+  showOutline();
   outputs.research.scrollToResult();
 }
+
+// ----- Side panels: the brief's sections (left) and past briefs (right) -----
+// (2026-10-28): on wide screens the brief's section headings
+// sit on the left and past briefs on the right. Past briefs stay in this browser only,
+// so the account still never records which companies someone looked up.
+
+const SAVED_KEY = "firmfinds.savedBriefs";
+const MAX_SAVED = 12;
+let briefOutlineSections = [];
+
+function showOutline() {
+  const outline = $("#brief-outline");
+  const list = $("#brief-outline-list");
+  const sections = briefOutlineSections.filter((section) => section.isConnected);
+  outline.hidden = currentTab !== "research" || outputs.research.result.hidden || !sections.length;
+  if (outline.hidden) return;
+  const buttons = sections.map((section) => {
+    const button = element("button", "link-button", section.textContent);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+      section.tabIndex = -1; // so keyboard users continue reading from that heading
+      section.focus({ preventScroll: true });
+      // Near the end of a short brief the page can't scroll that section to the top, so
+      // the clicked one is marked directly; scrolling by hand takes over from here.
+      markedByClickAt = Date.now();
+      markCurrentSection(section);
+    });
+    return button;
+  });
+  list.replaceChildren(...buttons.map((button) => {
+    const item = element("li");
+    item.append(button);
+    return item;
+  }));
+  markCurrentSection();
+}
+
+// The section being read is the last one whose heading has passed the top third of the
+// screen, or the last section once the page is scrolled to its end (the last headings
+// can't reach the top: the owner saw the list stop at Growth potential); it is shown in bold.
+function markCurrentSection(chosen = null) {
+  const sections = briefOutlineSections.filter((section) => section.isConnected);
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  const current =
+    chosen ||
+    (atEnd && sections.at(-1)) ||
+    sections.findLast((s) => s.getBoundingClientRect().top < window.innerHeight / 3);
+  $("#brief-outline-list").querySelectorAll("button").forEach((button, i) => {
+    button.setAttribute("aria-current", String(sections[i] === (current || sections[0])));
+  });
+}
+
+let markScheduled = false;
+let markedByClickAt = 0;
+window.addEventListener("scroll", () => {
+  if (markScheduled || $("#brief-outline").hidden || Date.now() - markedByClickAt < 1000) return;
+  markScheduled = true;
+  requestAnimationFrame(() => {
+    markScheduled = false;
+    markCurrentSection();
+  });
+}, { passive: true });
+
+function savedBriefs() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_KEY)) || [];
+  } catch {
+    return []; // storage blocked (private window) or unreadable: nothing saved
+  }
+}
+
+function storeBriefs(briefs) {
+  if (!briefs.length) {
+    try {
+      localStorage.removeItem(SAVED_KEY);
+    } catch {
+      // storage blocked: nothing was saved
+    }
+    return;
+  }
+  // A full browser storage drops the oldest briefs until the rest fit.
+  for (let kept = briefs; kept.length; kept = kept.slice(0, -1)) {
+    try {
+      localStorage.setItem(SAVED_KEY, JSON.stringify(kept));
+      return;
+    } catch {
+      // too big or blocked: try with one fewer
+    }
+  }
+}
+
+function saveBrief(brief) {
+  const others = savedBriefs().filter((saved) => saved.company !== brief.company);
+  storeBriefs([{ ...brief, savedAt: new Date().toISOString() }, ...others].slice(0, MAX_SAVED));
+  showSavedBriefs();
+}
+
+function savedDate(iso) {
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+function showSavedBriefs() {
+  const briefs = savedBriefs();
+  $("#saved-briefs-empty").hidden = briefs.length > 0;
+  $("#saved-briefs-list").replaceChildren(...briefs.map((saved) => {
+    const item = element("li");
+    const open = element("button", "link-button", saved.company);
+    open.type = "button";
+    open.append(element("span", "when", savedDate(saved.savedAt)));
+    open.addEventListener("click", () => {
+      showTab("research");
+      showBrief(saved);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    const forget = element("button", "link-button forget", "×");
+    forget.type = "button";
+    forget.setAttribute("aria-label", `Remove ${saved.company} from past briefs`);
+    forget.addEventListener("click", () => {
+      storeBriefs(savedBriefs().filter((other) => other.company !== saved.company));
+      showSavedBriefs();
+    });
+    item.append(open, forget);
+    return item;
+  }));
+}
+
+showSavedBriefs();
 
 function element(tag, className, text) {
   const node = document.createElement(tag);

@@ -220,6 +220,18 @@
     </div>
   </main>
 
+  <nav class="side-panel brief-outline" id="brief-outline" aria-labelledby="brief-outline-title" hidden>
+    <h2 class="side-title" id="brief-outline-title">In this brief</h2>
+    <ol class="side-list" id="brief-outline-list"></ol>
+  </nav>
+
+  <aside class="side-panel saved-briefs" id="saved-briefs" aria-labelledby="saved-briefs-title">
+    <h2 class="side-title" id="saved-briefs-title">Your past briefs</h2>
+    <p class="side-note">Saved in this browser only. Opening one doesn't use a brief.</p>
+    <ul class="side-list" id="saved-briefs-list"></ul>
+    <p class="side-note" id="saved-briefs-empty">Briefs you research appear here.</p>
+  </aside>
+
   <!-- Each tab gets its own copy (app.js), so a run in one tab never replaces another's result. -->
   <template id="run-output">
     <section class="status" aria-live="polite" hidden>

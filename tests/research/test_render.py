@@ -144,3 +144,91 @@ def test_a_cited_bullet_is_never_labelled_not_found():
 
     assert cited.tag == ""
     assert missing.tag == "unavailable"
+
+
+def test_the_financial_summary_opens_financial_transparency_labeled_as_analysis():
+    brief = Brief(
+        tldr=[],
+        financials=[Bullet(text="Revenue: $3.43 billion in 2025.", source_ids=[1], tag="reported")],
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[],
+        questions=[],
+        financial_summary="Growing fast: likely has budget.",
+    )
+    sources = [Source(id=1, url="https://s1.example", title="S1", groups=["financials"])]
+
+    markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [])
+
+    section = markdown.split("## Financial transparency")[1].split("##")[0]
+    assert section.lstrip().startswith("**What this means (analysis):** Growing fast")
+    assert section.index("What this means") < section.index("Revenue:")
+
+
+def financials_shown(financials):
+    brief = Brief(
+        tldr=[],
+        financials=financials,
+        developments=[],
+        deals=[],
+        growth=[],
+        people=[],
+        questions=[],
+    )
+    markdown = render_markdown("Acme", "https://acme.example", brief, SOURCES, [], [])
+    return markdown.split("## Financial transparency")[1].split("##")[0]
+
+
+SOURCES = [Source(id=1, url="https://s1.example", title="S1", groups=["financials"])]
+
+
+def test_core_figures_the_writer_skipped_say_not_found():
+    # Regression (Ramp, 2026-10-28): the brief had no profitability line at all.
+    section = financials_shown(
+        [Bullet(text="Revenue: past $1.5 billion annualized.", source_ids=[1], tag="estimate")]
+    )
+
+    assert "- **Not found in sources:** Profitability: not found in the sources checked" in section
+    assert "Funding: not found" in section and "Valuation: not found" in section
+    assert "Revenue: not found" not in section
+
+
+def test_a_public_company_is_not_asked_for_funding_rounds():
+    section = financials_shown(
+        [Bullet(text="Market cap: $78 billion.", source_ids=[1], tag="estimate")]
+    )
+
+    assert "Funding: not found" not in section and "Valuation: not found" not in section
+    assert "Revenue: not found" in section
+
+
+def test_an_empty_financials_section_stays_empty():
+    assert "_No sourced information found._" in financials_shown([])
+
+
+def test_empty_slots_other_than_core_figures_are_left_out():
+    # Ramp (2026-10-28): six "not found" lines for growth trend, cash, outlook… was clutter.
+    section = financials_shown(
+        [
+            Bullet(text="Revenue: $2 billion annualized.", source_ids=[1], tag="reported"),
+            Bullet(text="Outlook: not found in the sources checked", tag="unavailable"),
+            Bullet(text="Valuation: not found in the sources checked", tag="unavailable"),
+        ]
+    )
+
+    assert "Outlook" not in section and "Valuation: not found" in section
+
+
+def test_a_figure_named_in_another_line_gets_no_not_found_line():
+    # Ramp (2026-10-28): "Funding: … at a $60 billion valuation" and "Valuation: not found".
+    section = financials_shown(
+        [
+            Bullet(text="Funding: $1.85 billion, valuing it at $60 billion.", source_ids=[1]),
+            Bullet(text="Growth trend: annualized revenue doubled.", source_ids=[1]),
+        ]
+    )
+
+    assert "Valuation: not found" not in section
+    # Ramp (2026-10-28): revenue named in another line is not a revenue figure.
+    assert "Revenue: not found" in section

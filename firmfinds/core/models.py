@@ -165,6 +165,11 @@ class Brief(BaseModel):
     caveats: list[str] = Field(
         default_factory=list, description="Conflicting sources and other uncertainty to flag."
     )
+    financial_summary: str = Field(
+        default="",
+        description="One sentence of analysis: what the financial figures mean for someone "
+        "about to pitch or work with this company, using only figures in financials.",
+    )
 
 
 # ----- What the Fact-checker returns -----

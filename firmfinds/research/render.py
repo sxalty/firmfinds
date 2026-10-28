@@ -34,6 +34,11 @@ TAG_LABELS = {
 }
 
 STALE_AFTER = timedelta(days=365)
+# Always shown, found or not, so readers see what is missing instead of guessing (on
+# 2026-10-28; Ramp's brief had no profitability line at all). Funding and valuation only
+# for companies without a market cap: a public company's private rounds are old news.
+CORE_FIGURES = ("Revenue", "Profitability")
+PRIVATE_FIGURES = ("Funding", "Valuation")
 CHANNEL_TITLES = {
     "partnerships": "Partnerships",
     "sales": "Sales",
@@ -84,6 +89,33 @@ def render_bullet(bullet: Bullet, cite: Citer) -> str:
     return f"- {label}{bullet.text} {cite(bullet.source_ids)}".rstrip()
 
 
+def with_core_figures(financials: list[Bullet]) -> list[Bullet]:
+    """Financials plus a "not found" line for each core figure they don't cover. An
+    empty section stays empty: the writer failed, and the page says so instead."""
+    if not financials:
+        return financials
+    # "Not found" only for core figures: Ramp's brief listed six empty slots (clutter).
+    core = {label.lower() for label in (*CORE_FIGURES, *PRIVATE_FIGURES, "Market cap")}
+    financials = [b for b in financials if b.tag != "unavailable" or label_of(b) in core]
+    labels = {label_of(b) for b in financials}
+    # A Funding line may give the valuation ("valuing the company at $60 billion"), and
+    # then a "Valuation: not found" line under it would contradict it (Ramp).
+    funding = " ".join(b.text.lower() for b in financials if label_of(b) == "funding")
+    if "valu" in funding:
+        labels.add("valuation")
+    wanted = CORE_FIGURES + (PRIVATE_FIGURES if "market cap" not in labels else ())
+    return financials + [
+        Bullet(text=f"{label}: not found in the sources checked", tag="unavailable")
+        for label in wanted
+        if label.lower() not in labels
+    ]
+
+
+def label_of(bullet: Bullet) -> str:
+    """ "Revenue: $3.43 billion…" -> "revenue"."""
+    return bullet.text.partition(":")[0].strip().lower()
+
+
 def shared_sources(bullets: list[Bullet]) -> list[int] | None:
     """The source ids, if two or more bullets all cite exactly the same ones."""
     cited = {tuple(b.source_ids) for b in bullets}
@@ -126,6 +158,30 @@ def render_channels(channels: list[CompanyChannel], cite: Citer) -> list[str]:
     return lines or [NO_CHANNELS]
 
 
+def render_section(
+    section: str, brief: Brief, contacts: list[PersonContact], cite: Citer
+) -> list[str]:
+    """One section's lines: its bullets, or a line saying nothing was found."""
+    lines: list[str] = []
+    bullets = getattr(brief, section)
+    if section == "financials":
+        bullets = with_core_figures(bullets)
+        if brief.financial_summary:
+            lines += [f"**What this means (analysis):** {brief.financial_summary}", ""]
+    if shared := shared_sources(bullets):
+        # Every item has the same source: cite it once instead of on every line.
+        lines += [f"_All from {cite(shared)}_", ""]
+        bullets = [b.model_copy(update={"source_ids": []}) for b in bullets]
+    for bullet in bullets:
+        if section == "people":
+            lines.append(render_person(bullet, contacts, cite))
+        else:
+            lines.append(render_bullet(bullet, cite))
+    if not bullets:
+        lines.append("_No sourced information found._")
+    return lines
+
+
 def render_markdown(
     company: str,
     website: str,
@@ -145,20 +201,7 @@ def render_markdown(
     lines = [f"# {company}", "", f"{website} · Brief generated {now:%Y-%m-%d}", ""]
 
     for section, title in SECTION_TITLES.items():
-        lines += [f"## {title}", ""]
-        bullets = getattr(brief, section)
-        if shared := shared_sources(bullets):
-            # Every item has the same source: cite it once instead of on every line.
-            lines += [f"_All from {cite(shared)}_", ""]
-            bullets = [b.model_copy(update={"source_ids": []}) for b in bullets]
-        for bullet in bullets:
-            if section == "people":
-                lines.append(render_person(bullet, contacts, cite))
-            else:
-                lines.append(render_bullet(bullet, cite))
-        if not bullets:
-            lines.append("_No sourced information found._")
-        lines.append("")
+        lines += [f"## {title}", ""] + render_section(section, brief, contacts, cite) + [""]
 
     lines += ["## How to reach them", ""] + render_channels(channels, cite) + [""]
 
