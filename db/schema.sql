@@ -32,3 +32,24 @@ alter table usage_events enable row level security;
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
   check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs'));
+
+-- Briefs saved to an account (2026-10-28: signed-in briefs are saved automatically, the owner:
+-- "it is a SaaS not a top secret build"; anyone can delete one or all of theirs). One row
+-- per company per account, the latest; the server keeps at most 50 per account.
+create table if not exists saved_briefs (
+  id bigint generated always as identity primary key,
+  -- Deleting the account deletes its briefs.
+  user_id uuid not null references auth.users (id) on delete cascade,
+  company text not null,
+  -- What the page shows: the brief's HTML, its Markdown, and its numbered sources.
+  brief jsonb not null,
+  saved_at timestamptz not null default now()
+);
+
+create unique index if not exists saved_briefs_one_per_company
+  on saved_briefs (user_id, lower(company));
+create index if not exists saved_briefs_recent on saved_briefs (user_id, saved_at desc);
+
+-- Like usage_events: the page's public key can't read or change this table; only the
+-- server, connected as the database owner, can.
+alter table saved_briefs enable row level security;

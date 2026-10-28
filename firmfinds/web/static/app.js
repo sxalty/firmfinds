@@ -263,12 +263,78 @@ $("#research-form").addEventListener("submit", async (event) => {
     await lookUpWebsite(" Then press Research again.");
     return;
   }
-  const params = new URLSearchParams({ company: form.company.value, website: form.website.value });
   const company = form.company.value.trim();
+  // A brief from the last 24 hours opens for free instead (2026-10-28: use less
+  // Tavily and tokens); "Research again anyway" skips this check once.
+  if (form.dataset.researchAgain !== company.toLowerCase()) {
+    const recent = await recentBrief(company);
+    if (recent) {
+      offerRecentBrief(recent);
+      return;
+    }
+  }
+  delete form.dataset.researchAgain;
+  $("#recent-brief").hidden = true;
+  const params = new URLSearchParams({ company: form.company.value, website: form.website.value });
   run(outputs.research, form, `/api/research?${params}`, `Researching ${company}`, `Brief for ${company} is ready`, {
     brief: showBrief,
   });
 });
+
+const RECENT_HOURS = 24;
+
+async function recentBrief(company) {
+  try {
+    const items = await pastBriefs().list();
+    const age = (item) => Date.now() - new Date(item.savedAt);
+    return (
+      items.find((i) => i.company.toLowerCase() === company.toLowerCase() && age(i) < RECENT_HOURS * 3600e3) || null
+    );
+  } catch {
+    return null; // past briefs unreachable: research as usual
+  }
+}
+
+function timeAgo(iso) {
+  const minutes = Math.max(1, Math.round((Date.now() - new Date(iso)) / 60000));
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+}
+
+function offerRecentBrief(recent) {
+  const offer = $("#recent-brief");
+  const open = element("button", "primary small", "Open it (free)");
+  open.type = "button";
+  open.addEventListener("click", async () => {
+    offer.hidden = true;
+    try {
+      const brief = await pastBriefs().open(recent);
+      if (!brief) throw new Error("That brief isn't saved anymore. Press Research to research it again.");
+      showBrief(brief);
+    } catch (error) {
+      formError($("#research-form"), error.message);
+    }
+  });
+  const again = element("button", "small", "Research again anyway");
+  again.type = "button";
+  again.addEventListener("click", () => {
+    offer.hidden = true;
+    const form = $("#research-form");
+    form.dataset.researchAgain = recent.company.toLowerCase();
+    form.requestSubmit();
+  });
+  const actions = element("div", "job-actions");
+  actions.append(open, again);
+  offer.replaceChildren(
+    element("p", "", `You researched ${recent.company} ${timeAgo(recent.savedAt)}. Open that brief for free, or research again (one use and new searches).`),
+    actions,
+  );
+  offer.hidden = false;
+  open.focus();
+}
+
+$("#company").addEventListener("input", () => ($("#recent-brief").hidden = true));
 
 $("#discover-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -667,6 +733,8 @@ function showBrief({ company, html, markdown, sources, savedAt = null }) {
     outputs.research.status.hidden = true;
     outputs.research.error.hidden = true;
     result.append(element("p", "notice", `Saved brief from ${savedDate(savedAt)}. Research ${company} again for the latest.`));
+  } else if (accessToken) {
+    showSavedBriefs(); // the server saved it to the account before sending it
   } else {
     saveBrief({ company, html, markdown, sources });
   }
@@ -697,8 +765,8 @@ function showBrief({ company, html, markdown, sources, savedAt = null }) {
 
 // ----- Side panels: the brief's sections (left) and past briefs (right) -----
 // (2026-10-28): on wide screens the brief's section headings
-// sit on the left and past briefs on the right. Past briefs stay in this browser only,
-// so the account still never records which companies someone looked up.
+// sit on the left and past briefs on the right: a signed-in account's (any device), or
+// this browser's for guests.
 
 const SAVED_KEY = "firmfinds.savedBriefs";
 const MAX_SAVED = 12;
@@ -796,32 +864,96 @@ function savedDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-function showSavedBriefs() {
-  const briefs = savedBriefs();
-  $("#saved-briefs-empty").hidden = briefs.length > 0;
-  $("#saved-briefs-list").replaceChildren(...briefs.map((saved) => {
-    const item = element("li");
-    const open = element("button", "link-button", saved.company);
-    open.type = "button";
-    open.append(element("span", "when", savedDate(saved.savedAt)));
-    open.addEventListener("click", () => {
-      showTab("research");
-      showBrief(saved);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
-    const forget = element("button", "link-button forget", "×");
-    forget.type = "button";
-    forget.setAttribute("aria-label", `Remove ${saved.company} from past briefs`);
-    forget.addEventListener("click", () => {
-      storeBriefs(savedBriefs().filter((other) => other.company !== saved.company));
-      showSavedBriefs();
-    });
-    item.append(open, forget);
-    return item;
-  }));
+// Where past briefs live: the signed-in account (saved by the server after each brief, on
+// any device; 2026-10-28), or else this browser. Both answer the same four questions.
+async function briefsRequest(path, method = "GET") {
+  const response = await fetch(path, { method, headers: signedInHeaders() });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Couldn't reach your saved briefs. Please try again.");
+  return body;
 }
 
-showSavedBriefs();
+const accountBriefs = {
+  where: "Saved to your account, on any device. Opening one doesn't use a brief.",
+  list: async () =>
+    (await briefsRequest("/api/briefs")).briefs.map((b) => ({ key: b.id, company: b.company, savedAt: b.saved_at })),
+  open: async (item) => ({ ...(await briefsRequest(`/api/briefs/${item.key}`)), savedAt: item.savedAt }),
+  remove: (item) => briefsRequest(`/api/briefs/${item.key}`, "DELETE"),
+  removeAll: () => briefsRequest("/api/briefs", "DELETE"),
+};
+
+const browserBriefs = {
+  where: "Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a brief.",
+  list: async () => savedBriefs().map((b) => ({ key: b.company, company: b.company, savedAt: b.savedAt })),
+  open: async (item) => savedBriefs().find((b) => b.company === item.key),
+  remove: async (item) => storeBriefs(savedBriefs().filter((b) => b.company !== item.key)),
+  removeAll: async () => storeBriefs([]),
+};
+
+const pastBriefs = () => (accessToken ? accountBriefs : browserBriefs);
+let pastBriefsRequest = 0;
+
+async function showSavedBriefs() {
+  const place = pastBriefs();
+  const request = ++pastBriefsRequest;
+  const empty = $("#saved-briefs-empty");
+  $("#saved-briefs-where").textContent = place.where;
+  empty.textContent = "Loading…";
+  empty.hidden = false;
+  let items;
+  try {
+    items = await place.list();
+  } catch (error) {
+    if (request === pastBriefsRequest) empty.textContent = error.message;
+    return;
+  }
+  if (request !== pastBriefsRequest) return; // signed in or out meanwhile: a newer list is coming
+  empty.textContent = "Briefs you research appear here.";
+  empty.hidden = items.length > 0;
+  $("#saved-briefs-delete-all").hidden = items.length < 2;
+  $("#saved-briefs-list").replaceChildren(...items.map((item) => pastBriefItem(place, item)));
+}
+
+function pastBriefItem(place, item) {
+  const row = element("li");
+  const open = element("button", "link-button", item.company);
+  open.type = "button";
+  open.append(element("span", "when", savedDate(item.savedAt)));
+  open.addEventListener("click", async () => {
+    try {
+      const brief = await place.open(item);
+      if (!brief) throw new Error("That brief isn't saved anymore.");
+      showTab("research");
+      showBrief(brief);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      $("#saved-briefs-empty").textContent = error.message;
+      $("#saved-briefs-empty").hidden = false;
+    }
+  });
+  const forget = element("button", "link-button forget", "×");
+  forget.type = "button";
+  forget.setAttribute("aria-label", `Delete the brief on ${item.company}`);
+  forget.addEventListener("click", async () => {
+    forget.disabled = true;
+    try {
+      await place.remove(item);
+    } finally {
+      showSavedBriefs();
+    }
+  });
+  row.append(open, forget);
+  return row;
+}
+
+$("#saved-briefs-delete-all").addEventListener("click", async () => {
+  if (!confirm("Delete all your past briefs? This can't be undone.")) return;
+  try {
+    await pastBriefs().removeAll();
+  } finally {
+    showSavedBriefs();
+  }
+});
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -1177,6 +1309,102 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// ----- Find on this page -----
+// The top bar's search icon works like Ctrl+F (2026-10-28): every match on the page
+// is highlighted, Enter or ↓ goes to the next one, Shift+Enter or ↑ to the previous one.
+// Browsers don't let a page open their own find bar, so this is the page's own.
+
+const FIND_ROOTS = ["main", "#brief-outline", "#saved-briefs", ".page-header", ".page-footer"];
+let findMatches = [];
+let findIndex = -1;
+
+function visibleTextNodes(root) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.textContent.trim() && node.parentElement.checkVisibility()
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_REJECT,
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
+function findOnPage(query) {
+  findMatches = [];
+  const needle = query.trim().toLowerCase();
+  if (needle) {
+    for (const root of FIND_ROOTS.map((selector) => $(selector)).filter(Boolean)) {
+      for (const node of visibleTextNodes(root)) {
+        const text = node.textContent.toLowerCase();
+        for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+          const range = new Range();
+          range.setStart(node, at);
+          range.setEnd(node, at + needle.length);
+          findMatches.push(range);
+        }
+      }
+    }
+  }
+  findIndex = findMatches.length ? 0 : -1;
+  showFindMatch();
+}
+
+function showFindMatch() {
+  const count = $("#find-count");
+  const query = $("#find-input").value.trim();
+  count.textContent = !query ? "" : findMatches.length ? `${findIndex + 1} of ${findMatches.length}` : "No matches";
+  if (!window.CSS?.highlights) return; // older browsers: the count still works
+  CSS.highlights.set("find-match", new Highlight(...findMatches));
+  const current = findMatches[findIndex];
+  CSS.highlights.set("find-current", new Highlight(...(current ? [current] : [])));
+  if (!current) return;
+  const box = current.getBoundingClientRect();
+  if (box.top < 80 || box.bottom > window.innerHeight - 20) {
+    window.scrollBy({ top: box.top - window.innerHeight / 3, behavior: "smooth" });
+  }
+}
+
+function stepFind(direction) {
+  // The page may have changed (a brief finished): search again if a match went away.
+  if (findMatches.some((range) => !range.startContainer.isConnected)) findOnPage($("#find-input").value);
+  if (!findMatches.length) return;
+  findIndex = (findIndex + direction + findMatches.length) % findMatches.length;
+  showFindMatch();
+}
+
+function openFind(open) {
+  $("#find-bar").hidden = !open;
+  $("#find-button").setAttribute("aria-expanded", String(open));
+  if (open) {
+    $("#find-input").focus();
+    $("#find-input").select();
+    findOnPage($("#find-input").value);
+  } else {
+    findMatches = [];
+    window.CSS?.highlights?.clear();
+    $("#find-button").focus();
+  }
+}
+
+$("#find-button").addEventListener("click", () => openFind($("#find-bar").hidden));
+$("#find-close").addEventListener("click", () => openFind(false));
+$("#find-previous").addEventListener("click", () => stepFind(-1));
+$("#find-input").addEventListener("input", (event) => findOnPage(event.target.value));
+$("#find-bar").addEventListener("submit", (event) => {
+  event.preventDefault();
+  stepFind(1);
+});
+$("#find-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && event.shiftKey) {
+    event.preventDefault();
+    stepFind(-1);
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    openFind(false);
+  }
+});
+
 // ----- Accounts and uses left -----
 // Sign-in happens between the page and Supabase; the server only checks the token we send.
 
@@ -1250,8 +1478,10 @@ async function refreshUses() {
 
 function showAccount(session) {
   const email = session?.user?.email;
-  $("#account-email").textContent = email ? `Signed in as ${email}` : "";
-  $("#account-email").hidden = !email;
+  // The part before the @ fits in the top bar; the full address shows on hover.
+  $("#account-name").textContent = email ? email.split("@")[0] : "";
+  $("#account-name").title = email ? `Signed in as ${email}` : "";
+  $("#account-name").hidden = !email;
   $("#sign-in-button").hidden = !auth || Boolean(session);
   $("#sign-out-button").hidden = !session;
 }
@@ -1428,11 +1658,15 @@ async function setUpAccounts() {
       accessToken = session?.access_token ?? null;
       showAccount(session);
       if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
-      if (event !== "TOKEN_REFRESHED") refreshUses();
+      if (event !== "TOKEN_REFRESHED") {
+        refreshUses();
+        showSavedBriefs(); // the account's briefs when signed in, this browser's when not
+      }
     });
   } else {
     showAccount(null);
     refreshUses();
+    showSavedBriefs();
   }
 }
 

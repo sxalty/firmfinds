@@ -137,6 +137,12 @@ def start_app() -> str:
     return f"http://127.0.0.1:{port}"
 
 
+def forget_past_briefs(page) -> None:
+    """Start as a first-time visitor: a past Acme brief would be offered instead of a new one."""
+    page.evaluate("localStorage.clear()")
+    page.reload()
+
+
 def screens(page, base: str):
     """Each screen to check: (name, how to get there)."""
     yield "research form", lambda: page.goto(base)
@@ -152,6 +158,7 @@ def screens(page, base: str):
 
     def brief():
         page.goto(base)
+        forget_past_briefs(page)
         page.fill("#company", "Acme")
         page.fill("#website", "acme.example")
         page.click("#research-button")
@@ -163,6 +170,20 @@ def screens(page, base: str):
             raise AssertionError(f"the section list should show only on wide screens ({wide})")
 
     yield "finished brief", brief
+
+    # Researching the same company within 24 hours offers the saved brief for free
+    # instead of spending credits again (2026-10-28).
+    def recent_brief_offer():
+        page.click("#research-button")
+        page.wait_for_selector("#recent-brief:not([hidden])", timeout=10_000)
+
+    yield "recent brief offer", recent_brief_offer
+
+    def recent_brief_opened():
+        page.click("text=Open it (free)")
+        page.wait_for_selector(".notice:has-text('Saved brief from')", timeout=10_000)
+
+    yield "recent brief opened", recent_brief_opened
 
     def companies():
         page.goto(base)
@@ -193,6 +214,7 @@ def screens(page, base: str):
     # the brief. Each tab now keeps its own result.
     def brief_after_jobs():
         page.goto(base)
+        forget_past_briefs(page)
         page.fill("#company", "Acme")
         page.fill("#website", "acme.example")
         page.click("#research-button")
@@ -219,6 +241,10 @@ def main() -> int:
             page = browser.new_page(
                 viewport={"width": width, "height": height}, color_scheme=scheme
             )
+            # Regression (2026-10-28): a script error on load (past briefs read the sign-in
+            # token before it existed) left the page half working.
+            script_errors: list[str] = []
+            page.on("pageerror", lambda error, found=script_errors: found.append(str(error)))
             for name, go_there in screens(page, base):
                 go_there()
                 page.wait_for_timeout(300)
@@ -227,10 +253,13 @@ def main() -> int:
                 axe = Axe().run(page).response["violations"]
                 shot = SHOTS / f"{size}-{name.replace(' ', '-')}.png"
                 page.screenshot(path=str(shot), full_page=True)
-                found = (overflow > 0) + len(small) + len(axe)
+                found = (overflow > 0) + len(small) + len(axe) + len(script_errors)
                 problems += found
                 counts = f"sideways {overflow:3}px  small taps {len(small):2}  axe {len(axe)}"
                 print(f"{size:10} {name:22} {counts}")
+                for error in script_errors:
+                    print(f"           script error: {error}")
+                script_errors.clear()
                 for item in small:
                     print(f"           small: {item}")
                 for violation in axe:

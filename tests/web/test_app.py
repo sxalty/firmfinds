@@ -26,6 +26,7 @@ def make_client(
     search=None,
     find_jobs=None,
     jobs_on_site=None,
+    briefs=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -49,6 +50,7 @@ def make_client(
             lambda criteria: Found([job("Graduate Data Analyst")], "Himalayas", "https://x.example")
         ),
         jobs_on_site=jobs_on_site,
+        briefs=briefs,
     )
     return app, TestClient(app)
 
