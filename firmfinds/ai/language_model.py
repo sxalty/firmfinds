@@ -44,12 +44,15 @@ OUT_OF_REQUESTS = ("429", "RESOURCE_EXHAUSTED", "rate_limit_exceeded")
 # Lumen: the account's coins are spent. Waiting a minute won't help; they refill on a
 # schedule, so this is never retried.
 OUT_OF_COINS = ("insufficient_quota",)
+# Lumen: the model itself is down (2026-10-28 outage). Waiting doesn't help; the next model
+# in the job's list is tried instead (ai/lumen.py).
+MODEL_DOWN = ("No healthy endpoints",)
 MIN_SECONDS_AFTER_WAIT = 20
 
 
 def is_busy(error: Exception) -> bool:
     text = str(error)
-    if any(word in text for word in OUT_OF_COINS):
+    if any(word in text for word in OUT_OF_COINS + MODEL_DOWN):
         return False
     return any(word in text for word in OVERLOADED + OUT_OF_REQUESTS)
 

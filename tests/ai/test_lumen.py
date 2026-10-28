@@ -87,6 +87,24 @@ def test_a_busy_model_is_retried_not_skipped():
     assert chats["second"].calls == 0
 
 
+def test_a_model_that_is_down_is_skipped_at_once_not_waited_for():
+    # Regression (2026-10-28, Lumen outage): "No healthy endpoints" was read as busy, so
+    # the writer waited 50 s on qwen3.6-35b-a3b, never tried qwen3.8-27b, and failed.
+    down = Exception(
+        "Error code: 503 - {'error': {'message': \"No healthy endpoints for model "
+        "'qwen3.6-35b-a3b'\", 'type': 'service_unavailable'}}"
+    )
+    chats = {"first": FakeChat([down]), "second": FakeChat()}
+    step = fact_check_step()
+
+    answer = lumen(chats).structured(ClaimChecks, "system", "user", step)
+
+    assert answer == ANSWER
+    assert step.model == "second"
+    assert step.retries == 0 and chats["first"].calls == 1
+    assert not is_busy(down)
+
+
 def test_other_errors_stop_instead_of_trying_another_model():
     chats = {"first": FakeChat([ValueError("bad request")]), "second": FakeChat()}
 
