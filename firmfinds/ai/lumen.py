@@ -17,7 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, SecretStr
 
-from firmfinds.ai.language_model import MAX_ANSWER_TOKENS, ask_structured
+from firmfinds.ai.language_model import MAX_ANSWER_TOKENS, MODEL_DOWN, ask_structured
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
 
@@ -36,7 +36,14 @@ DEFAULT_MODELS = {
 CAREFUL_STEPS = ("7 write_brief", "9 fact_check", "11 expert_review")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
 # answer that still doesn't fit our format counts too: a different model may manage it.
-UNAVAILABLE = ("model_not_found", "consent_required", "does not exist", "404", "unreadable answer")
+UNAVAILABLE = (
+    "model_not_found",
+    "consent_required",
+    "does not exist",
+    "404",
+    "unreadable answer",
+    *MODEL_DOWN,  # "No healthy endpoints": the model is down (2026-10-28 outage)
+)
 
 
 class ModelUnavailableError(Exception):

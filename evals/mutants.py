@@ -141,6 +141,12 @@ FAKE_BUGS = [
         "press-release dates are dropped",
     ),
     (
+        "firmfinds/ai/lumen.py",
+        "    *MODEL_DOWN,",
+        "",
+        "a Lumen model that is down stops the brief instead of the next model answering",
+    ),
+    (
         "firmfinds/ai/react.py",
         "        good = [item for item in items if is_valid(item_type, item)]",
         "        good = []",
