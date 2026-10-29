@@ -71,6 +71,8 @@ class Source(BaseModel):
     published_date: str | None = None
     official: bool = False
     content: str = ""
+    # From the last brief's research record (update mode): only its cited passages.
+    reused: bool = False
 
 
 # ----- What the Analyst returns (structured LLM output) -----
@@ -254,6 +256,8 @@ class ResearchState(TypedDict, total=False):
     # Given when a run starts; every other field is filled in by the workflow's steps.
     company: Required[str]
     website: Required[str]
+    # The last brief's research record, when this run updates it (research/update.py).
+    previous: dict
     profile_pages: dict[str, str]
     queries: list[SearchQuery]
     # Parallel steps append to these lists instead of overwriting each other.

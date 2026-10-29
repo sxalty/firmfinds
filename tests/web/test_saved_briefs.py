@@ -83,6 +83,29 @@ def test_a_saved_brief_keeps_its_research_for_later_runs_but_not_for_the_page(tm
     assert record["facts"] and all(f["source_ids"] for f in record["facts"])
     assert any(e["text"] for f in record["facts"] for e in f["evidence"])  # quotes kept
     cited = {i for f in record["facts"] for i in f["source_ids"]}
-    assert {s["id"] for s in record["sources"]} <= cited
+    cited |= {i for c in record["contacts"] + record["channels"] for i in c["source_ids"]}
+    assert {s["id"] for s in record["sources"]} <= cited  # only sources the brief cited
     assert all("content" not in s for s in record["sources"])  # no full pages
     assert "research" not in shown and shown["html"]
+
+
+def test_a_second_brief_on_a_company_says_what_changed_since_the_first(tmp_path):
+    briefs = MemoryBriefs()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+
+    first = dict(events(client.get("/api/research", params=ACME, headers=SIGNED_IN)))["brief"]
+    [(_, saved_at)] = [briefs.latest("user-1", "Acme")]
+    second = dict(events(client.get("/api/research", params=ACME, headers=SIGNED_IN)))["brief"]
+
+    assert "changes" not in first  # nothing to compare with yet
+    assert second["changes"]["since"] == saved_at.isoformat()
+    assert second["changes"]["sections"] == []  # the same facts: no changes
+
+
+def test_a_guest_brief_has_no_changes(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs())
+
+    events(client.get("/api/research", params=ACME))
+    again = dict(events(client.get("/api/research", params=ACME)))["brief"]
+
+    assert "changes" not in again

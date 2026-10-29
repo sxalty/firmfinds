@@ -53,6 +53,14 @@ from firmfinds.research.prompts import (
     analyst_system,
 )
 from firmfinds.research.render import Citer, render_markdown, render_review
+from firmfinds.research.update import (
+    UPDATE_SOURCES_PER_GROUP,
+    UPDATE_TOOL_CALLS,
+    UPDATED_GROUPS,
+    reused_findings,
+    reused_sources,
+    update_queries,
+)
 from firmfinds.services import Services
 
 MAX_WEB_SOURCES = 10
@@ -127,6 +135,9 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
     services = runtime.context
     urls = [f"{state['website']}/{path}".rstrip("/") for path in PROFILE_PATHS]
     with services.log.step("1 fetch_profile", urls) as step:
+        if state.get("previous"):
+            step.output = "skipped: updating the last brief, its contacts are reused"
+            return {"profile_pages": {}}
         try:
             pages = services.search.extract(urls, step)
         except Exception as error:
@@ -157,8 +168,12 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # Partner emails are often on a partner portal rather than the contact page.
         SearchQuery(group="people", query=f"{name} partners email partner program contact"),
     ]
+    if previous := state.get("previous"):
+        queries = update_queries(name, previous)
     with runtime.context.log.step("2 plan_queries", name) as step:
         step.output = "; ".join(q.query for q in queries)
+    if previous:
+        return {"queries": queries, "findings": [reused_findings(previous)]}
     return {"queries": queries}
 
 
@@ -227,9 +242,10 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
             chosen.append(entry)
     chosen = chosen[:MAX_WEB_SOURCES]
 
-    sources = [
+    sources = reused_sources(state["previous"]) if state.get("previous") else []
+    sources += [
         Source(
-            id=n,
+            id=len(sources) + n,
             url=url,
             title="Company website",
             groups=["people"] if url.endswith(PEOPLE_ONLY_PATHS) else list(RESEARCH_GROUPS),
@@ -261,7 +277,9 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     services = runtime.context
     sources = [source.model_copy() for source in state["sources"]]
     services.sources.seed(sources)  # agents' new sources are numbered after these
-    to_fetch = [s.url for s in sources if s.url not in state.get("profile_pages", {})]
+    # Reused sources (update mode) keep their cited passages and aren't read again.
+    fresh = [s for s in sources if not s.reused]
+    to_fetch = [s.url for s in fresh if s.url not in state.get("profile_pages", {})]
     with services.log.step("5 extract_sources", to_fetch) as step:
         try:
             texts = services.search.extract(to_fetch, step) if to_fetch else {}
@@ -270,11 +288,12 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
             return {
                 "errors": [f"Couldn't read full pages, using search snippets: {plain_error(error)}"]
             }
-        for source in sources:
+        for source in fresh:
             if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):
                 source.content = text
-            if source.url not in state.get("profile_pages", {}):
-                # The company's own pages are already routed by path in step 4.
+            if source.url not in state.get("profile_pages", {}) and not state.get("previous"):
+                # The company's own pages are already routed by path in step 4; an update's
+                # pages go only to the analyst whose search found them (fewer tokens).
                 source.groups = groups_for(source)
         step.output = (
             f"{sum(1 for url in to_fetch if texts.get(url))}/{len(to_fetch)} pages read; "
@@ -295,8 +314,12 @@ def groups_for(source: Source) -> list[ResearchGroup]:
 def send_analysts(state: ResearchState) -> list[Send]:
     """Start one analyst per group that has sources; they run in parallel."""
     tasks = []
-    for group in RESEARCH_GROUPS:
-        group_sources = [s for s in state["sources"] if group in s.groups]
+    # Updating: only the fast-changing groups, from the new pages; the rest is reused.
+    updating = bool(state.get("previous"))
+    for group in UPDATED_GROUPS if updating else RESEARCH_GROUPS:
+        group_sources = [s for s in state["sources"] if group in s.groups and not s.reused]
+        if updating:
+            group_sources = group_sources[:UPDATE_SOURCES_PER_GROUP]
         if group_sources:
             tasks.append(
                 Send(
@@ -306,6 +329,7 @@ def send_analysts(state: ResearchState) -> list[Send]:
                         "company": state["company"],
                         "website": state["website"],
                         "sources": group_sources,
+                        "tool_calls": UPDATE_TOOL_CALLS if updating else MAX_ANALYST_TOOL_CALLS,
                     },
                 )
             )
@@ -317,6 +341,7 @@ class AnalystTask(TypedDict):
     company: str
     website: str
     sources: list[Source]
+    tool_calls: int  # searches and page reads allowed: fewer in an update
 
 
 def format_sources(sources: list[Source], about: str | list[str] | None = None) -> str:
@@ -384,7 +409,8 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
                     f"Skipped the {SECTION_NAMES[group]} section to stay within the time limit."
                 ]
             }
-        system = analyst_system(group, date.today().isoformat(), MAX_ANALYST_TOOL_CALLS)
+        tool_calls = task.get("tool_calls", MAX_ANALYST_TOOL_CALLS)
+        system = analyst_system(group, date.today().isoformat(), tool_calls)
         user = (
             f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"
             f"{format_sources(task['sources'], GROUP_QUESTIONS[group])}"
@@ -392,9 +418,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
         pools = ("people", "analysts") if group == "people" else ("analysts",)
         tools = web_tools(services, pools, group=group, touched=touched)
         try:
-            findings = run_expert(
-                services, step, system, user, tools, AnalystFindings, MAX_ANALYST_TOOL_CALLS
-            )
+            findings = run_expert(services, step, system, user, tools, AnalystFindings, tool_calls)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
             return {
@@ -504,6 +528,15 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     services = runtime.context
     brief = state["brief"].model_copy(deep=True)
     claims = claims_to_check(brief)
+    if state.get("previous"):
+        # An update checks only claims citing a new source. The rest rest on the last
+        # brief's sources, already checked against their whole pages; the short passages
+        # kept since often lack a leader's title, so checking again removed 5 true leaders
+        # from a Datadog update (2026-10-28).
+        reused = {source.id for source in all_sources(state) if source.reused}
+        claims = [
+            (section, bullet) for section, bullet in claims if set(bullet.source_ids) - reused
+        ]
     with services.log.step("9 fact_check", f"{len(claims)} claims") as step:
         if not claims:
             step.output = "skipped: no claims"
@@ -621,6 +654,9 @@ def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
     with services.log.step("11 expert_review", f"{len(state['markdown'])} characters") as step:
         if brief_problem(state):
             step.output = "skipped: no brief to review"
+            return {"review": None}
+        if state.get("previous"):
+            step.output = "skipped: an update reuses the last brief, which was reviewed"
             return {"review": None}
         if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
             step.error = "skipped: time limit"

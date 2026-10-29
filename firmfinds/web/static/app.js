@@ -276,10 +276,41 @@ $("#research-form").addEventListener("submit", async (event) => {
   delete form.dataset.researchAgain;
   $("#recent-brief").hidden = true;
   const params = new URLSearchParams({ company: form.company.value, website: form.website.value });
+  if (form.dataset.fullResearch === company.toLowerCase()) params.set("full", "true");
+  delete form.dataset.fullResearch;
   run(outputs.research, form, `/api/research?${params}`, `Researching ${company}`, `Brief for ${company} is ready`, {
     brief: showBrief,
   });
 });
+
+// An update reuses the last brief's overview and people and searches only for what changes
+// fast (research/update.py); "Full research" researches everything again.
+// Says what an update did and didn't check, so "nothing new" isn't read as "all checked"
+// (2026-10-29: "No changes" under it made Full research look pointless).
+function updateNotice(company, { since }, nothingNew) {
+  const notice = element("div", "notice update-notice");
+  const found = nothingNew
+    ? "no new results, news, or deals since then."
+    : "new results, news, and deals were searched for, and what changed is marked below.";
+  const text = element("p");
+  text.append(
+    `Updated from your brief of ${savedDate(since)}: ${found}`,
+    " The overview and people were reused from that brief, not checked again; Full research checks everything (one use).",
+  );
+  notice.append(text);
+  const full = element("button", "small", "Full research");
+  full.type = "button";
+  full.addEventListener("click", () => {
+    const form = $("#research-form");
+    form.company.value = company;
+    form.dataset.fullResearch = company.toLowerCase();
+    form.dataset.researchAgain = company.toLowerCase(); // no "open the saved brief" offer
+    form.requestSubmit();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
+  notice.append(full);
+  return notice;
+}
 
 const RECENT_HOURS = 24;
 
@@ -726,7 +757,7 @@ $("#discover-example").addEventListener("click", () => {
 // ----- Results -----
 
 // `savedAt` is set when a past brief is reopened from this browser: it isn't saved again.
-function showBrief({ company, html, markdown, sources, savedAt = null }) {
+function showBrief({ company, html, markdown, sources, changes = null, update = null, savedAt = null }) {
   briefSources = sources;
   const result = outputs.research.freshResult();
   if (savedAt) {
@@ -738,6 +769,8 @@ function showBrief({ company, html, markdown, sources, savedAt = null }) {
   } else {
     saveBrief({ company, html, markdown, sources });
   }
+  const nothingNew = changes && !changes.sections.some((section) => section.lines.length);
+  if (update && !savedAt) result.append(updateNotice(company, update, nothingNew));
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
   const download = document.createElement("a");
@@ -757,10 +790,87 @@ function showBrief({ company, html, markdown, sources, savedAt = null }) {
   brief.className = "brief";
   brief.innerHTML = html; // sanitized on the server: escaped text, https links only
   toolbar.append(download, copy);
-  result.append(toolbar, brief);
+  result.append(toolbar);
+  // An update's note already says when nothing is new.
+  if (changes && !(update && nothingNew && !savedAt)) result.append(markChanges(brief, changes, result));
+  result.append(brief);
   briefOutlineSections = [...brief.querySelectorAll(":scope > h2")];
   showOutline();
   outputs.research.scrollToResult();
+}
+
+// What changed since the last brief on this company, marked like a git diff right in the
+// sections that changed: new lines tinted green with +, the lines they replaced (or
+// leaders no longer listed) inserted in red with −. A checkbox above the brief turns the
+// marks on and off (2026-10-28). The server decides what changed
+// (research/changes.py), never the AI. Returns the bar to show above the brief.
+function markChanges(brief, { since, sections }, result) {
+  const bar = element("div", "changes-bar");
+  const count = sections.reduce((total, section) => total + section.lines.length, 0);
+  if (!count) {
+    bar.append(element("p", "muted", `No changes since ${savedDate(since)}: nothing new since your last brief on this company.`));
+    return bar;
+  }
+  for (const section of sections) markSection(brief, section);
+  const toggle = element("input");
+  toggle.type = "checkbox";
+  toggle.checked = true;
+  toggle.id = "show-changes";
+  const label = element("label", "", ` Show changes since ${savedDate(since)} (${count})`);
+  label.htmlFor = toggle.id;
+  label.prepend(toggle);
+  toggle.addEventListener("change", () => result.classList.toggle("changes-hidden", !toggle.checked));
+  result.classList.remove("changes-hidden");
+  const legend = element("span", "changes-legend");
+  legend.append(element("span", "change-added", "+ new"), " ", element("span", "change-removed", "− before"));
+  bar.append(label, legend);
+  return bar;
+}
+
+const plainText = (text) => text.toLowerCase().replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+
+// Marks one section's changes in place. A changed line's old version goes right above
+// its new one; anything not found in the brief is added at the end of the section.
+function markSection(brief, { title, lines }) {
+  const heading = [...brief.querySelectorAll(":scope > h2")].find((h) => h.textContent.trim() === title);
+  if (!heading) return;
+  let list = heading.nextElementSibling;
+  while (list && list.tagName !== "UL" && list.tagName !== "OL" && list.tagName !== "H2") list = list.nextElementSibling;
+  if (!list || list.tagName === "H2") {
+    list = element("ul");
+    heading.after(list);
+  }
+  let waiting = []; // old versions to place above the next new line
+  for (const line of lines) {
+    if (line.kind === "removed") {
+      waiting.push(changeItem("removed", line.text));
+      continue;
+    }
+    const key = plainText(line.text).slice(0, 60);
+    let item = [...list.children].find((li) => plainText(li.textContent).includes(key));
+    if (!item) {
+      item = element("li", "", line.text);
+      list.append(item);
+    }
+    markItem(item, "added");
+    for (const old of waiting) item.before(old);
+    waiting = [];
+  }
+  for (const old of waiting) list.append(old); // no longer listed
+}
+
+function changeItem(kind, text) {
+  const item = element("li", "", text);
+  markItem(item, kind);
+  return item;
+}
+
+function markItem(item, kind) {
+  item.classList.add(`change-${kind}`);
+  const sign = element("span", "change-sign", kind === "added" ? "+" : "−");
+  sign.setAttribute("aria-hidden", "true");
+  // Screen readers hear a word, since they can't see the color or the sign.
+  item.prepend(sign, element("span", "visually-hidden change-word", kind === "added" ? "New: " : "Before: "));
 }
 
 // ----- Side panels: the brief's sections (left) and past briefs (right) -----

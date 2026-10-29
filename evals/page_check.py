@@ -137,6 +137,80 @@ def start_app() -> str:
     return f"http://127.0.0.1:{port}"
 
 
+SAMPLE_CHANGED_BRIEF = {
+    "company": "Acme",
+    "html": (
+        "<h1>Acme</h1><h2>TL;DR</h2><ul><li>Sells software.</li></ul>"
+        "<h2>Financial transparency</h2><ul>"
+        "<li><strong>Reported:</strong> Revenue: Q3 2026 revenue was $1.21 billion. [1]</li>"
+        "<li><strong>Reported:</strong> Free cash flow: $279 million. [1]</li></ul>"
+        "<h2>People to know</h2><ul><li>Jane Doe, CEO [2]</li><li>Sam Roe, CTO [2]</li></ul>"
+    ),
+    "markdown": "# Acme",
+    "sources": {},
+    "changes": {
+        "since": "2026-10-21T10:00:00+00:00",
+        "sections": [
+            {
+                "title": "Financial transparency",
+                "lines": [
+                    {"kind": "removed", "text": "Revenue: Q2 2026 revenue was $1.12 billion."},
+                    {"kind": "added", "text": "Revenue: Q3 2026 revenue was $1.21 billion."},
+                ],
+            },
+            {"title": "People to know", "lines": [{"kind": "added", "text": "Sam Roe, CTO"}]},
+        ],
+    },
+}
+
+
+# The old revenue line sits in its own section, right above the line that replaced it.
+OLD_LINE_IN_PLACE = """() => {
+  const old = document.querySelector('.brief li.change-removed');
+  const section = old.parentElement.previousElementSibling.textContent;
+  return section === 'Financial transparency'
+    && old.nextElementSibling.classList.contains('change-added');
+}"""
+
+
+def show_sample_changes(page) -> None:
+    """ "What changed since …" marked green and red in each changed section, like a git
+    diff (2026-10-28). Shown on a signed-in account's repeat brief, so the page draws a
+    sample here."""
+    page.evaluate("brief => showBrief(brief)", SAMPLE_CHANGED_BRIEF)
+    page.locator(".brief li.change-removed").first.wait_for()
+    if not page.evaluate(OLD_LINE_IN_PLACE):
+        raise AssertionError("the old line isn't right above its new one in its section")
+
+
+def turn_changes_off(page) -> None:
+    page.click("#show-changes")
+    if page.locator(".brief li.change-removed").first.is_visible():
+        raise AssertionError("unticking 'Show changes' left the old lines showing")
+
+
+def show_updated_brief(page) -> None:
+    """An update's note with its Full research button (2026-10-28)."""
+    brief = SAMPLE_CHANGED_BRIEF | {"update": {"since": "2026-10-21T10:00:00+00:00"}}
+    page.evaluate("brief => showBrief(brief)", brief)
+    page.get_by_role("button", name="Full research").wait_for()
+
+
+def show_update_with_nothing_new(page) -> None:
+    """One note saying what an update did and didn't check, not "No changes" under it,
+    which made Full research look pointless (2026-10-29)."""
+    since = "2026-10-25T10:00:00+00:00"
+    brief = SAMPLE_CHANGED_BRIEF | {
+        "update": {"since": since},
+        "changes": {"since": since, "sections": []},
+    }
+    page.evaluate("brief => showBrief(brief)", brief)
+    page.get_by_role("button", name="Full research").wait_for()
+    shown = page.inner_text("#research-result")
+    if "No changes since" in shown or "not checked again" not in shown:
+        raise AssertionError("an update with nothing new should say only what wasn't checked")
+
+
 def forget_past_briefs(page) -> None:
     """Start as a first-time visitor: a past Acme brief would be offered instead of a new one."""
     page.evaluate("localStorage.clear()")
@@ -184,6 +258,11 @@ def screens(page, base: str):
         page.wait_for_selector(".notice:has-text('Saved brief from')", timeout=10_000)
 
     yield "recent brief opened", recent_brief_opened
+
+    yield "what changed", lambda: show_sample_changes(page)
+    yield "what changed, marks off", lambda: turn_changes_off(page)
+    yield "updated brief note", lambda: show_updated_brief(page)
+    yield "update, nothing new", lambda: show_update_with_nothing_new(page)
 
     def companies():
         page.goto(base)
