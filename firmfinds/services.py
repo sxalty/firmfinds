@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from dotenv import load_dotenv
 
 from firmfinds.ai.language_model import GeminiLLM, LanguageModel
-from firmfinds.core.budget import WAIT_STEP_NAME, Budget, RateLimiter, gemini_rate
+from firmfinds.core.budget import Budget
 from firmfinds.core.models import SiteResult
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.search import SearchService, TavilyService
@@ -51,21 +51,9 @@ def discovery_budget() -> Budget:
     return Budget(max_credits=6, max_llm_calls=4, max_seconds=90, pool_credits={})
 
 
-def wait_for_gemini(log: RunLog, limiter: RateLimiter = gemini_rate) -> None:
-    """Take a slot under the per-minute limit; a noticeable wait is logged as a step, so the
-    web page can show "Waiting for the AI's per-minute limit"."""
-    if limiter.seconds_until_free() < 1:
-        limiter.acquire()
-        return
-    with log.step(WAIT_STEP_NAME, f"{limiter.seconds_until_free():.0f}s") as step:
-        limiter.acquire()
-        step.output = "slot free"
-
-
 def real_services(label: str, budget: Budget | None = None, log: RunLog | None = None) -> Services:
     budget = budget or Budget()
     log = log or RunLog(label)
-    budget.before_llm_call = lambda: wait_for_gemini(log)
     return Services(
         search=TavilyService(read_api_key("TAVILY_API_KEY"), budget),
         llm=language_model(budget),

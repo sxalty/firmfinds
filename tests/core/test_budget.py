@@ -1,10 +1,10 @@
-"""Per-run limits and the AI's per-minute limit. Aimed at mutants that survived
+"""Per-run limits. Aimed at mutants that survived
 mutation testing (Meta's mutation-guided method): each test fails if the money
 arithmetic is changed."""
 
 import pytest
 
-from firmfinds.core.budget import Budget, BudgetExceeded, RateLimiter
+from firmfinds.core.budget import Budget, BudgetExceeded
 
 
 def test_reserved_credits_add_up_and_the_cap_counts_them_all():
@@ -42,15 +42,3 @@ def test_time_left_shrinks_as_time_passes(monkeypatch):
     now[0] += 100
 
     assert budget.time_left() == pytest.approx(50)
-
-
-def test_old_calls_leave_the_rate_window():
-    now = [1000.0]
-    limiter = RateLimiter(2, 60, clock=lambda: now[0], sleep=lambda seconds: None)
-    limiter.acquire()
-    limiter.acquire()
-    assert limiter.seconds_until_free() == pytest.approx(60)
-
-    now[0] += 60
-
-    assert limiter.seconds_until_free() == 0

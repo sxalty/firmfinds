@@ -193,8 +193,10 @@ def render_markdown(
     contacts: list[PersonContact] | None = None,
     channels: list[CompanyChannel] | None = None,
     cite: Citer | None = None,
+    model_notes: list[str] | None = None,
 ) -> str:
-    """Pass a Citer to learn which display number each source got (for the run log)."""
+    """Pass a Citer to learn which display number each source got (for the run log).
+    `model_notes` say which steps a backup AI model wrote; they come first in the notes."""
     contacts, channels = contacts or [], channels or []
     cite = cite or Citer()
     now = now or datetime.now().astimezone()
@@ -211,7 +213,11 @@ def render_markdown(
     ]
     lines.append("")
 
-    notes = brief.caveats + [f"Removed by fact check: {claim}" for claim in removed_claims]
+    notes = (
+        (model_notes or [])
+        + brief.caveats
+        + [f"Removed by fact check: {claim}" for claim in removed_claims]
+    )
     notes += [f"Step problem: {error}" for error in errors]
     if notes:
         lines += ["## Reliability notes", ""] + [f"- {note}" for note in notes] + [""]

@@ -564,6 +564,8 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[10] Render the brief with its source list and freshness warnings."""
     with runtime.context.log.step("10 finalize", "") as step:
         cite = Citer()
+        # Only Lumen has backup models; Gemini alone (AI_PROVIDER=gemini) has none.
+        backup_note = getattr(runtime.context.llm, "backup_note", lambda: None)()
         markdown = render_markdown(
             state["company"],
             state["website"],
@@ -574,6 +576,7 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
             contacts=state.get("contacts", []),
             channels=state.get("channels", []),
             cite=cite,
+            model_notes=[backup_note] if backup_note else [],
         )
         # The brief shows display numbers; this records which source each one is.
         numbers = {number: source_id for source_id, number in cite.numbers.items()}

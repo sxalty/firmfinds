@@ -232,3 +232,18 @@ def test_a_figure_named_in_another_line_gets_no_not_found_line():
     assert "Valuation: not found" not in section
     # Ramp (2026-10-28): revenue named in another line is not a revenue figure.
     assert "Revenue: not found" in section
+
+
+def test_a_backup_model_note_comes_first_in_reliability_notes():
+    brief = Brief(
+        tldr=[], financials=[], developments=[], deals=[], growth=[], people=[], questions=[]
+    )
+    brief.caveats = ["Revenue is from a press report."]
+    note = "The main AI model was down, so we downgraded to a backup model: beam-1.0."
+
+    markdown = render_markdown(
+        "Acme", "https://acme.example", brief, [], [], [], model_notes=[note]
+    )
+
+    notes = markdown.split("## Reliability notes\n\n")[1]
+    assert notes.startswith(f"- {note}\n- Revenue is from a press report.")

@@ -823,7 +823,7 @@ function markChanges(brief, { since, sections }, result) {
   result.classList.remove("changes-hidden");
   const legend = element("span", "changes-legend");
   legend.append(element("span", "change-added", "+ new"), " ", element("span", "change-removed", "− before"));
-  bar.append(label, legend);
+  bar.append(legend, label); // the key left, the checkbox right
   return bar;
 }
 
@@ -1264,7 +1264,6 @@ const STAGE_TIPS = {
   "Collecting companies": "An AI lists every company the sources name.",
   "Shortlisting": "Removing duplicates and obvious consultancies, keeping the most promising.",
   "Estimating location and size": "An AI estimates where each company is based and how big it is, where the sources didn't say.",
-  "Waiting for the AI's per-minute limit": "The free AI plan allows a limited number of requests per minute, so this waits a few seconds instead of failing.",
   "Checking what each company does": "An AI checks whether each one sells its own software or provides services.",
   "Finding websites": "An AI suggests homepages for companies that have none.",
   "Visiting websites": "Opening each website to confirm it's the right company.",

@@ -49,6 +49,9 @@ def lumen(chats: dict[str, FakeChat], careful=("first", "second")) -> LumenLLM:
     )
 
 
+DOWN = Exception("Error code: 503 - No healthy endpoints for model 'first'")
+
+
 def fact_check_step() -> StepRecord:
     return StepRecord(name="9 fact_check", started_at="", input="")
 
@@ -129,6 +132,51 @@ def test_running_out_of_coins_is_explained_and_not_retried():
     assert not is_busy(error)
     assert "coins" in plain_error(error)
     assert "acknowledgement" in plain_error(Exception("403 consent_required"))
+
+
+def test_an_answer_that_ran_out_of_room_is_tried_on_the_next_model():
+    # Regression (2026-10-29): beam-1.0 thought through all 8,000 tokens as the writer,
+    # and the brief failed instead of trying deepseek-v4-flash.
+    too_long = Exception("Could not parse response content as the length limit was reached")
+    llm = lumen({"first": FakeChat([too_long]), "second": FakeChat()})
+    step = fact_check_step()
+
+    assert llm.structured(ClaimChecks, "system", "user", step) == ANSWER
+    assert step.model == "second"
+
+
+def test_models_are_asked_for_minimal_reasoning_unless_thinking_is_on():
+    from firmfinds.ai.lumen import lumen_chat
+
+    assert lumen_chat("sk-test", "beam-1.0").reasoning_effort == "minimal"
+    assert lumen_chat("sk-test", "beam-1.0", thinking=True).reasoning_effort is None
+
+
+def test_a_backup_model_is_noted_for_the_brief():
+    # 2026-10-29: say the main model is down and the brief was downgraded.
+    llm = lumen({"first": FakeChat([DOWN]), "second": FakeChat()})
+
+    assert llm.backup_note() is None
+    llm.structured(ClaimChecks, "system", "user", fact_check_step())
+
+    note = llm.backup_note()
+    assert note is not None and "main AI model was down" in note
+    assert "second (fact check)" in note
+
+
+def test_the_main_model_answering_adds_no_note():
+    llm = lumen({"first": FakeChat(), "second": FakeChat()})
+    llm.structured(ClaimChecks, "system", "user", fact_check_step())
+
+    assert llm.backup_note() is None
+
+
+def test_backups_are_sorted_by_fact_check_results_and_skip_unacknowledgeable_models():
+    from firmfinds.ai.lumen import DEFAULT_MODELS
+
+    for models in DEFAULT_MODELS.values():
+        assert models[-2:] == ("beam-1.0", "deepseek-v4-flash")  # 40/40, then 39/40
+        assert not {"ornith-1.0-35b", "nemotron-3-super-120b-a12b"} & set(models)
 
 
 def test_model_lists_can_be_changed_in_env(monkeypatch):
