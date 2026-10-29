@@ -12,7 +12,8 @@ from firmfinds.jobs.sources import JobSearchUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import brief_html, create_app, stage_label
-from tests.fakes import FakeLLM, FakeSearch, site_result
+from tests.ask.test_answer import DATADOG, RAMP
+from tests.fakes import FakeLLM, FakeSearch, run_slot_freed, site_result
 from tests.jobs.test_finder import job
 
 
@@ -386,7 +387,7 @@ def test_a_guest_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
     assert response.status_code == 429
     assert "Guests get 3 uses an hour" in response.json()["error"]
     assert CountingLLM.calls == calls_before > 0  # the 4th never started
-    assert not app.state.runs.busy()
+    assert run_slot_freed(app)
 
 
 class OneAccount:
@@ -491,7 +492,7 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
     assert response.status_code == 503
     assert "Couldn't check your remaining uses" in response.json()["error"]
     assert client.get("/api/limits").status_code == 503
-    assert not app.state.runs.busy()
+    assert run_slot_freed(app)
 
 
 def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
@@ -541,7 +542,7 @@ def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
     received = events(research(client))
 
     assert ("error", {"message": "The brief couldn't be written. Please try again."}) in received
-    assert not app.state.runs.busy()
+    assert run_slot_freed(app)
 
 
 @pytest.mark.parametrize(
@@ -689,3 +690,61 @@ def test_a_job_search_that_cannot_reach_the_job_sources_says_so(tmp_path):
 
     assert response.status_code == 503
     assert "Couldn't reach the job listings" in response.json()["error"]
+
+
+# ----- Ask your briefs -----
+
+
+def ask(client, question, signed_in=True):
+    headers = {"Authorization": "Bearer good-token"} if signed_in else {}
+    return client.get("/api/ask", params={"question": question}, headers=headers)
+
+
+def test_asking_needs_sign_in_a_saved_brief_and_a_real_question(tmp_path):
+    from firmfinds.accounts.briefs import MemoryBriefs
+
+    briefs = MemoryBriefs()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+
+    assert ask(client, "Who runs Ramp?", signed_in=False).status_code == 401
+    assert "Sign in" in ask(client, "Who runs Ramp?", signed_in=False).json()["error"]
+    no_briefs = ask(client, "Who runs Ramp?")
+    assert no_briefs.status_code == 404 and "no saved briefs" in no_briefs.json()["error"]
+    briefs.save("user-1", "Ramp", RAMP.brief)
+    assert ask(client, "hi").status_code == 400
+
+
+def test_a_signed_in_question_gets_a_cited_answer_from_its_briefs(tmp_path):
+    from firmfinds.accounts.briefs import MemoryBriefs
+    from firmfinds.ask.answer import Answer, AnswerSentence, SearchWords
+    from firmfinds.core.models import ClaimCheck, ClaimChecks
+    from tests.ask.test_answer import ScriptedLLM, passage_id
+
+    llm = ScriptedLLM(
+        SearchWords(companies=["Ramp"], words=["CEO"]),
+        lambda sent: Answer(
+            sentences=[
+                AnswerSentence(
+                    text="Ramp's CEO is Eric Glyman.", passage_ids=[passage_id(sent, "Eric")]
+                )
+            ]
+        ),
+        ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="States it.", verdict="supported")]),
+    )
+    briefs = MemoryBriefs()
+    briefs.save("user-1", "Ramp", RAMP.brief)
+    briefs.save("someone-else", "Datadog", DATADOG.brief)  # never read for user-1
+    app, client = make_client(tmp_path, llm=llm, sign_in=OneAccount(), briefs=briefs)
+
+    response = ask(client, "Who runs Ramp?")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["question"] == "Who runs Ramp?"
+    assert body["sentences"] == [
+        {"text": "Ramp's CEO is Eric Glyman.", "sources": [1, 2], "unconfirmed": False}
+    ]
+    assert body["sources"][0]["url"] == "https://ramp.example/2"
+    assert body["sources"][0]["company"] == "Ramp"
+    assert "Olivier" not in json.dumps(llm.calls)
+    assert not app.state.asking.busy()

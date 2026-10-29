@@ -4,6 +4,8 @@ Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of 
 
     fast     many calls that read and extract: the analysts, discovery, website lookup
     careful  calls whose mistakes reach the reader: the writer, fact-checker, reviewer
+    answer   Ask your briefs' answer and its check, which must trust the briefs over the
+             model's own memory
 
 Each kind has an ordered list of models, best first. If a model is down, removed, not yet
 acknowledged in the user's Lumen profile, or missing, the next one is used, so a change on
@@ -36,9 +38,16 @@ BACKUP_MODELS = ("beam-1.0", "deepseek-v4-flash")
 DEFAULT_MODELS = {
     "fast": ("qwen3.8-flash", "qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     "careful": ("qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
+    # Ask your briefs' answer and its check, measured 2026-10-29 on 5 briefs: asked
+    # each company's CEO, qwen3.8-27b and beam-1.0 named all three in 2 of 2 runs;
+    # qwen3.6-35b-a3b left out Apple's new CEO in 3 of 3, and as the checker removed
+    # "Apple CEO: John Ternus" once ("John Ternus, CEO" in the brief): its memory of Tim
+    # Cook won. About 4 s each.
+    "answer": ("qwen3.8-27b", "beam-1.0", "qwen3.6-35b-a3b", "deepseek-v4-flash"),
 }
 # Steps whose name starts with one of these are careful; every other step is fast.
 CAREFUL_STEPS = ("7 write_brief", "9 fact_check", "11 expert_review")
+ANSWER_STEPS = ("A2 answer", "A3 fact_check")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
 # answer that still doesn't fit our format counts too: a different model may manage it.
 UNAVAILABLE = (
@@ -59,6 +68,8 @@ class ModelUnavailableError(Exception):
 
 
 def job_of(step_name: str) -> str:
+    if step_name.startswith(ANSWER_STEPS):
+        return "answer"
     return "careful" if step_name.startswith(CAREFUL_STEPS) else "fast"
 
 

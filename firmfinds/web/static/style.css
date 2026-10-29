@@ -158,6 +158,10 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
 }
 .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 .tab-note { font-weight: 400; color: var(--muted); }
+/* Four tabs on a phone: less padding, so each name wraps onto at most two lines. */
+@media (max-width: 560px) {
+  .tab { padding: 10px 6px; flex: 1 1 0; }
+}
 
 .panel, .status, .result, .error-box {
   margin-top: 20px;
@@ -469,3 +473,15 @@ button.copy {
   text-underline-offset: 3px;
 }
 button.copy:hover { color: var(--accent, inherit); }
+
+/* Ask your briefs: the answer, its numbered sources, and the quote each one gives. */
+.answer { padding-left: 20px; }
+.answer li { margin: 6px 0; }
+.answer-cite { margin-left: 2px; font-size: 0.85em; }
+.answer-none { font-weight: 600; }
+.answer-sources { padding-left: 24px; }
+.answer-sources li { margin: 10px 0; overflow-wrap: anywhere; }
+.answer-quote {
+  margin: 4px 0 0; padding: 4px 10px;
+  border-left: 3px solid var(--border); color: var(--muted); font-size: 0.92rem;
+}

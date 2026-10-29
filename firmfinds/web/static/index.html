@@ -108,6 +108,9 @@
       <button class="tab" role="tab" id="tab-jobs" aria-controls="panel-jobs" aria-selected="false" tabindex="-1">
         Find jobs
       </button>
+      <button class="tab" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">
+        Ask your briefs
+      </button>
     </div>
 
     <div class="tab-page" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
@@ -233,6 +236,26 @@
             <button type="button" class="link-button" id="jobs-example">Try an example: entry-level remote data analyst</button>
           </div>
           <p class="hint">Takes a few seconds, a little longer when we look on the company's own website. Doesn't use your hourly uses.</p>
+        </form>
+      </section>
+    </div>
+
+    <div class="tab-page" id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
+      <section class="panel">
+        <p class="panel-intro">Ask a question across the briefs saved to your account. Answers come only from what your briefs say, with links to their sources, and are fact-checked like a brief.</p>
+        <p class="notice" id="ask-sign-in" hidden>Asking needs briefs saved to your account. <button type="button" class="link-button" id="ask-sign-in-button">Sign in</button>, then research a company: its brief is saved, and you can ask about it here.</p>
+        <form id="ask-form" novalidate>
+          <div class="field">
+            <label for="question">Your question</label>
+            <input id="question" name="question" maxlength="300" placeholder="e.g. Which of my companies raised money in 2026?">
+            <p class="field-hint">About one company or several. Questions nothing in your briefs answers get “Not found in your briefs”, not a guess.</p>
+          </div>
+          <p class="form-error" id="ask-form-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="submit" class="primary" id="ask-button">Ask</button>
+            <button type="button" class="link-button" id="ask-example">Try: Which of my companies raised money or made a deal in 2026?</button>
+          </div>
+          <p class="hint">Takes about 10 to 20 seconds. Doesn't use your hourly briefs or search credits.</p>
         </form>
       </section>
     </div>

@@ -5,8 +5,8 @@ const $ = (selector) => document.querySelector(selector);
 
 // ----- Tabs -----
 
-const tabs = { research: $("#tab-research"), discover: $("#tab-discover"), jobs: $("#tab-jobs") };
-const panels = { research: $("#panel-research"), discover: $("#panel-discover"), jobs: $("#panel-jobs") };
+const tabs = { research: $("#tab-research"), discover: $("#tab-discover"), jobs: $("#tab-jobs"), ask: $("#tab-ask") };
+const panels = { research: $("#panel-research"), discover: $("#panel-discover"), jobs: $("#panel-jobs"), ask: $("#panel-ask") };
 const tabOrder = Object.keys(tabs);
 let currentTab = "research";
 
@@ -482,6 +482,118 @@ $("#jobs-form").addEventListener("submit", async (event) => {
     output.setBusy(false);
   }
 });
+
+// ----- Ask your briefs -----
+// Answers come from the lines of the account's saved briefs only (ask/answer.py), so it
+// needs sign-in.
+
+function showAskSignIn() {
+  const signedIn = Boolean(accessToken);
+  $("#ask-sign-in").hidden = signedIn || !auth;
+  $("#ask-button").disabled = !signedIn && Boolean(auth);
+}
+
+$("#ask-sign-in-button").addEventListener("click", () => openSignIn());
+
+$("#ask-example").addEventListener("click", () => {
+  $("#question").value = "Which of my companies raised money or made a deal in 2026?";
+  $("#ask-form").requestSubmit();
+});
+
+$("#ask-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  const question = form.question.value.trim();
+  if (auth && !accessToken) {
+    openSignIn(); // the example link submits too, while the Ask button is off
+    return;
+  }
+  if (question.length < 3) {
+    formError(form, "Please type a question.", form.question);
+    form.question.focus();
+    return;
+  }
+  formError(form, "");
+  const output = outputs.ask;
+  output.setBusy(true);
+  output.status.hidden = true;
+  output.error.hidden = true;
+  output.result.hidden = true;
+  try {
+    const response = await fetch(`/api/ask?${new URLSearchParams({ question })}`, { headers: signedInHeaders() });
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 400) formError(form, body.error);
+    else if (!response.ok) output.showError(body.error || "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.");
+    else showAnswer(body);
+  } catch {
+    output.showError("Couldn't reach FirmFinds. Check your connection, then try again.");
+  } finally {
+    output.setBusy(false);
+  }
+});
+
+function showAnswer({ question, sentences, sources, removed, searched }) {
+  const result = outputs.ask.freshResult();
+  result.append(element("h2", "", question));
+  if (!sentences.length) {
+    result.append(
+      element("p", "answer-none", "Not found in your briefs."),
+      element("p", "muted", `Searched ${searched.briefs} saved ${searched.briefs === 1 ? "brief" : "briefs"}. Nothing in their sources answers this, so there is no guess. Research the company again, or ask another way.`),
+    );
+    outputs.ask.scrollToResult();
+    return;
+  }
+  const answer = element("ul", "answer");
+  for (const sentence of sentences) {
+    const item = element("li");
+    if (sentence.unconfirmed) item.append(element("strong", "", "⚠ Not fully confirmed by its source: "));
+    item.append(sentence.text, " ");
+    for (const number of sentence.sources) {
+      const source = sources.find((s) => s.number === number);
+      const link = element("a", "answer-cite", `[${number}]`);
+      link.href = source.url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.title = source.title;
+      item.append(link);
+    }
+    answer.append(item);
+  }
+  result.append(answer);
+  if (removed) {
+    result.append(element("p", "muted", `The fact check removed ${removed} ${removed === 1 ? "sentence" : "sentences"} its sources didn't state.`));
+  }
+  result.append(element("h3", "", "Sources"));
+  const list = element("ol", "answer-sources");
+  for (const source of sources) {
+    const item = element("li");
+    item.value = source.number;
+    const link = element("a", "", source.title || source.url);
+    link.href = source.url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    const open = element("button", "link-button", `Open your ${source.company} brief`);
+    open.type = "button";
+    open.addEventListener("click", () => openAnswerBrief(source));
+    item.append(link, element("span", "muted", ` · ${source.company} · `), open);
+    // The brief lines this source backs: what the answer was written from.
+    for (const line of source.lines) item.append(element("blockquote", "answer-quote", `Your brief: ${line}`));
+    list.append(item);
+  }
+  result.append(list);
+  outputs.ask.scrollToResult();
+}
+
+async function openAnswerBrief(source) {
+  try {
+    const brief = await accountBriefs.open({ key: source.brief_id, savedAt: source.brief_saved_at });
+    showTab("research");
+    showBrief(brief);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (error) {
+    outputs.ask.showError(error.message);
+  }
+}
 
 const JOBS_AT_ONCE = 30;
 
@@ -1766,6 +1878,7 @@ async function setUpAccounts() {
       // Fires on page load, sign-in, sign-out, and each automatic token refresh.
       accessToken = session?.access_token ?? null;
       showAccount(session);
+      showAskSignIn();
       if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
       if (event !== "TOKEN_REFRESHED") {
         refreshUses();
