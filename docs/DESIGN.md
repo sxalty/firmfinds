@@ -191,9 +191,9 @@ Up to 12 companies are sent to the page, local ones first. A **Sort by** menu re
 
 Sourced facts show their source numbers ("201-500 [2]"); AI estimates start with a quiet "≈" ("≈ 11-50") that explains itself on hover, and one line above the results says what ≈ means. This replaced an "AI estimate, not from a source" label on every value, which the owner found demotivating for an AI product while keeping every estimate marked. Mouse hovers wait 1 second and close when the mouse leaves; clicking shows a preview at once and pins it open until a click elsewhere, Escape, or scrolling, and never closes it; keyboard focus shows it at once. Previews use the normal pointer cursor, not a "?". Citations on discovery cards preview the source's title and site.
 
-## Gemini rate limit
+## Gemini rate limit (removed 2026-10-29)
 
-The free tier allows 15 Gemini calls a minute; one brief used up to 14 in a minute (measured across all runs), so back-to-back runs could exceed it and lose a section. Every Gemini call passes through `Budget.start_llm_call`, which now waits on one app-wide `RateLimiter` (14 calls per rolling 60 s, shared by research, discovery, and website lookups, because the quota is per API key). A noticeable wait appears as a progress step, "Waiting for the AI's per-minute limit". Tokens are not limited: the largest brief used 83k of the 250k-per-minute allowance. A long wait counts against a run's 150-second limit.
+On Gemini's free tier (15 calls a minute), every AI call waited on one app-wide limiter of 14 calls per rolling minute. On Lumen it only slowed briefs that ran close together (about 80 s on one, with the message "Waiting for the AI's per-minute limit"), so the owner removed it, along with Gemini as the last backup model. When Lumen says it is busy, calls still wait and retry (see Retries).
 
 ## Source numbers
 

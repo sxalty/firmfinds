@@ -69,8 +69,6 @@ def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord)
                 raise
             step.retries += 1
             time.sleep(wait)
-            if budget.before_llm_call:
-                budget.before_llm_call()  # retries count against the per-minute limit too
     raise AssertionError("unreachable")
 
 

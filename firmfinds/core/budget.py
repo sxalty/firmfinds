@@ -1,62 +1,12 @@
-"""Limits for one run: Tavily credits, AI calls, time, and the per-minute AI rate."""
+"""Limits for one run: Tavily credits, AI calls, and time."""
 
 import threading
 import time
-from collections import deque
-from collections.abc import Callable
 from dataclasses import dataclass, field
 
 
 class BudgetExceeded(Exception):
     """Raised when a run would go past its Tavily, AI call, or time limit."""
-
-
-# ----- Rate limit -----
-
-# Gemini's free tier allows 15 calls a minute (the owner's quota). One brief can use 14 in a
-# minute, so back-to-back runs could go over; extra calls wait instead of failing.
-GEMINI_CALLS_PER_MINUTE = 14
-RATE_WINDOW_SECONDS = 60
-WAIT_STEP_NAME = "0 waiting for the AI limit"
-
-
-class RateLimiter:
-    """Allows at most `max_calls` in any rolling window; acquire() waits for a free slot.
-    Shared by every run in the app, because the quota is per API key, not per run."""
-
-    def __init__(
-        self, max_calls: int, window_seconds: float, clock=time.monotonic, sleep=time.sleep
-    ):
-        self.max_calls = max_calls
-        self.window = window_seconds
-        self.clock = clock
-        self.sleep = sleep
-        self._calls: deque[float] = deque()
-        self._lock = threading.Lock()
-
-    def seconds_until_free(self) -> float:
-        with self._lock:
-            return self._wait_locked(self.clock())
-
-    def _wait_locked(self, now: float) -> float:
-        while self._calls and now - self._calls[0] >= self.window:
-            self._calls.popleft()
-        if len(self._calls) < self.max_calls:
-            return 0
-        return self._calls[0] + self.window - now
-
-    def acquire(self) -> None:
-        while True:
-            with self._lock:
-                now = self.clock()
-                wait = self._wait_locked(now)
-                if wait == 0:
-                    self._calls.append(now)
-                    return
-            self.sleep(wait)
-
-
-gemini_rate = RateLimiter(GEMINI_CALLS_PER_MINUTE, RATE_WINDOW_SECONDS)
 
 
 # ----- Budget -----
@@ -69,8 +19,6 @@ class Budget:
     max_credits: int = 15
     max_llm_calls: int = 25
     max_seconds: float = 150
-    # Runs before each AI call, e.g. to wait for the per-minute limit (real runs only).
-    before_llm_call: Callable[[], None] | None = field(default=None, repr=False)
     # Extra credits the ReAct agents may spend on their own searches and page reads. The
     # People analyst has one of its own, because the others once used up the shared pool
     # before it could look up leaders' titles.
@@ -117,8 +65,6 @@ class Budget:
             if self.llm_calls >= self.max_llm_calls:
                 raise BudgetExceeded(f"AI call limit reached ({self.max_llm_calls} calls)")
             self.llm_calls += 1
-        if self.before_llm_call:
-            self.before_llm_call()  # outside the lock, so parallel steps wait independently
 
     def add_tokens(self, tokens: int) -> None:
         with self._lock:

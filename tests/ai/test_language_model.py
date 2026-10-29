@@ -4,7 +4,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from firmfinds.ai import language_model
-from firmfinds.ai.language_model import GeminiLLM, ask_structured, call_patiently, plain_error
+from firmfinds.ai.language_model import GeminiLLM, ask_structured, plain_error
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import StepRecord
@@ -50,23 +50,6 @@ def test_an_unreadable_answer_is_an_error_but_its_tokens_still_count():
         ask_structured(FakeChat(None, "bad json"), ClaimChecks, "s", "u", record, budget)
 
     assert record.tokens == 7
-
-
-def test_each_retry_waits_its_turn_under_the_per_minute_limit(monkeypatch):
-    monkeypatch.setattr("time.sleep", lambda seconds: None)
-    turns = []
-    budget = Budget()
-    budget.before_llm_call = lambda: turns.append("slot")
-    attempts = iter([Exception("503 UNAVAILABLE"), "answer"])
-
-    def flaky():
-        result = next(attempts)
-        if isinstance(result, Exception):
-            raise result
-        return result
-
-    assert call_patiently(flaky, budget, step()) == "answer"
-    assert turns == ["slot"]
 
 
 def test_gemini_answers_through_the_same_helpers(monkeypatch):

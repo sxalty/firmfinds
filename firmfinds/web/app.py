@@ -145,7 +145,6 @@ USAGE_UNAVAILABLE = (
 # Plain-English progress, by run-log step name. Steps not listed (the internal expert
 # review) are never shown.
 STAGES = {
-    "0 waiting for the AI limit": "Waiting for the AI's per-minute limit",
     "1 fetch_profile": "Reading the company's website",
     "2 plan_queries": "Planning the searches",
     "3 search": "Searching the web",

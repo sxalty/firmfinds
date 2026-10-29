@@ -254,12 +254,6 @@ FAKE_BUGS += [
         "a brief spends more than its Tavily credit cap",
     ),
     (
-        "firmfinds/core/budget.py",
-        "        if len(self._calls) < self.max_calls:\n            return 0",
-        "        if True:\n            return 0",
-        "the per-minute AI limit never waits",
-    ),
-    (
         "firmfinds/web/app.py",
         "            if key in self.running:\n                return BUSY",
         "            if False:\n                return BUSY",
