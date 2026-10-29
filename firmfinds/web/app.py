@@ -14,6 +14,7 @@ import contextlib
 import html
 import ipaddress
 import json
+import os
 import queue
 import re
 import threading
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import markdown
+from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -70,9 +72,21 @@ from firmfinds.services import MissingKeyError, Services, discovery_budget, real
 STATIC_DIR = Path(__file__).parent / "static"
 BUSY = "Your other search is still running. Please wait for it to finish, then try again."
 FULL = "FirmFinds is busy with other people's searches. Please try again in a minute."
-# Runs mostly wait on Tavily and the AI, so a few at once are light for the server; what
-# they may spend is limited by the uses (accounts/usage.py).
-MAX_RUNS_AT_ONCE = 3
+# Runs mostly wait on Tavily and the AI, so several at once are light for the server; what
+# they may spend is limited by the uses (accounts/usage.py). MAX_RUNS_AT_ONCE in .env
+# changes it. Measured 2026-10-29 with evals/parallel.py: 5 real briefs at once took 81 s
+# in all (one alone takes 65-95 s) and raised memory from 209 to 286 MB (Render free: 512).
+MAX_RUNS_AT_ONCE = 5
+
+
+def max_runs_at_once() -> int:
+    """MAX_RUNS_AT_ONCE from the environment (1 to 50), else the default."""
+    load_dotenv()
+    try:
+        configured = int(os.environ.get("MAX_RUNS_AT_ONCE", ""))
+    except ValueError:
+        return MAX_RUNS_AT_ONCE
+    return min(max(configured, 1), 50)
 
 
 class RequestRate:
@@ -106,12 +120,13 @@ TOO_MANY_REQUESTS = "Too many requests. Please wait a minute, then try again."
 
 
 class RunSlots:
-    """Who has a brief or company search running: one run per person, so a double click
-    can't spend twice, and at most MAX_RUNS_AT_ONCE for everyone. Regression (attack
+    """Who has a brief or company search running: one run per person (an account across
+    all its devices and tabs, a guest by network), so a double click can't spend twice,
+    and at most MAX_RUNS_AT_ONCE for everyone. Regression (attack
     test, 2026-10-23): one app-wide lock let a single visitor's run block everyone."""
 
-    def __init__(self, size: int = MAX_RUNS_AT_ONCE):
-        self.size = size
+    def __init__(self, size: int | None = None):
+        self.size = size or max_runs_at_once()
         self.running: set[str] = set()
         self.lock = threading.Lock()
 

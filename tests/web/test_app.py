@@ -169,9 +169,9 @@ def test_someone_elses_search_does_not_block_mine(tmp_path):
     assert events(research(client))[-1][0] == "done"
 
 
-def test_when_three_searches_are_running_a_fourth_waits(tmp_path):
+def test_when_the_most_searches_are_running_another_waits(tmp_path):
     app, client = make_client(tmp_path)
-    for n in range(3):
+    for n in range(app.state.runs.size):
         app.state.runs.take(f"guest:other-{n}")
 
     response = research(client)
@@ -396,6 +396,47 @@ class OneAccount:
         if authorization == "Bearer good-token":
             return Person(user_id="user-1", email="pat@example.com")
         return None
+
+
+class PseudoAccounts:
+    """Sign-in where "Bearer account-N" is account N."""
+
+    def person(self, authorization):
+        if authorization and authorization.startswith("Bearer account-"):
+            return Person(user_id=authorization.removeprefix("Bearer "))
+        return None
+
+
+def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
+    # 2026-10-29: many accounts at once, one run at a time per account.
+    app, client = make_client(tmp_path, sign_in=PseudoAccounts())
+    app.state.runs.take("user:account-1")  # account 1's brief is running, on any device
+
+    def research_as(account):
+        return client.get(
+            "/api/research",
+            params={"company": "Acme", "website": "acme.example"},
+            headers={"Authorization": f"Bearer {account}"},
+        )
+
+    second_in_same_account = research_as("account-1")
+    other_account = events(research_as("account-2"))
+
+    assert second_in_same_account.status_code == 429
+    assert "Your other search is still running" in second_in_same_account.json()["error"]
+    assert other_account[-1][0] == "done"
+
+
+def test_the_cap_on_runs_at_once_is_a_setting(monkeypatch):
+    from firmfinds.web.app import MAX_RUNS_AT_ONCE, RunSlots
+
+    monkeypatch.setattr("firmfinds.web.app.load_dotenv", lambda: None)
+    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "8")
+    assert RunSlots().size == 8
+    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "lots")
+    assert RunSlots().size == MAX_RUNS_AT_ONCE
+    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "0")
+    assert RunSlots().size == 1
 
 
 def test_a_signed_in_research_uses_one_of_six_and_saves_its_cost(tmp_path):
