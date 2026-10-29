@@ -29,11 +29,22 @@ class SavedBrief:
         return {"id": self.id, "company": self.company, "saved_at": self.saved_at.isoformat()}
 
 
+@dataclass(frozen=True)
+class SavedBriefText:
+    """One saved brief with its contents, for Ask your briefs (ask/answer.py)."""
+
+    id: int
+    company: str
+    saved_at: datetime
+    brief: dict
+
+
 class BriefStore(Protocol):
     def save(self, user_id: str, company: str, brief: dict) -> None: ...
     def recent(self, user_id: str) -> list[SavedBrief]: ...
     def get(self, user_id: str, brief_id: int) -> dict | None: ...
     def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None: ...
+    def everything(self, user_id: str) -> list[SavedBriefText]: ...
     def delete(self, user_id: str, brief_id: int) -> bool: ...
     def delete_all(self, user_id: str) -> int: ...
 
@@ -102,6 +113,13 @@ class MemoryBriefs:
                 None,
             )
 
+    def everything(self, user_id: str) -> list[SavedBriefText]:
+        """All of the account's saved briefs with their contents, newest first."""
+        with self.lock:
+            mine = [r for r in self.rows if r["user_id"] == user_id]
+        mine.sort(key=lambda r: r["saved_at"], reverse=True)
+        return [SavedBriefText(r["id"], r["company"], r["saved_at"], r["brief"]) for r in mine]
+
     def delete(self, user_id: str, brief_id: int) -> bool:
         with self.lock:
             before = len(self.rows)
@@ -160,6 +178,16 @@ class PostgresBriefs:
             (user_id, company),
         )
         return (rows[0][0], rows[0][1]) if rows else None
+
+    def everything(self, user_id: str) -> list[SavedBriefText]:
+        """All of the account's saved briefs with their contents in one query (at most
+        MAX_SAVED, about 40 KB each), newest first."""
+        rows = self.store.run(
+            "SELECT id, company, saved_at, brief FROM saved_briefs WHERE user_id = %s"
+            " ORDER BY saved_at DESC",
+            (user_id,),
+        )
+        return [SavedBriefText(row[0], row[1], row[2], row[3]) for row in rows]
 
     def delete(self, user_id: str, brief_id: int) -> bool:
         rows = self.store.run(

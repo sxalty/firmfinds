@@ -34,6 +34,13 @@ from fastapi.staticfiles import StaticFiles
 from firmfinds.accounts.briefs import BriefStore, briefs_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
+from firmfinds.ask.answer import (
+    MAX_QUESTION_CHARS,
+    MIN_QUESTION_CHARS,
+    answer_question,
+    ask_budget,
+    clean_question,
+)
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import ResearchState, WebsiteLookup
 from firmfinds.core.run_log import RunLog, StepRecord
@@ -77,6 +84,8 @@ FULL = "FirmFinds is busy with other people's searches. Please try again in a mi
 # changes it. Measured 2026-10-29 with evals/parallel.py: 5 real briefs at once took 81 s
 # in all (one alone takes 65-95 s) and raised memory from 209 to 286 MB (Render free: 512).
 MAX_RUNS_AT_ONCE = 5
+# Questions are 3 quick AI calls, apart from briefs, so asking doesn't wait for a brief.
+ASKS_AT_ONCE = 10
 
 
 def max_runs_at_once() -> int:
@@ -151,6 +160,14 @@ class RunSlots:
 SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
 BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
 BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
+SIGN_IN_TO_ASK = "Sign in to ask your briefs: they need briefs saved to your account."
+BAD_QUESTION = f"Please ask a question of {MIN_QUESTION_CHARS} to {MAX_QUESTION_CHARS} characters."
+ASKING = "Your other question is still being answered. Please wait for it, then ask again."
+NO_BRIEFS_TO_ASK = (
+    "You have no saved briefs to ask yet. Research a company while signed in: "
+    "the brief is saved to your account, and then you can ask about it here."
+)
+ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
 
 USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
@@ -524,6 +541,7 @@ def create_app(  # noqa: C901
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
+    asking = app.state.asking = RunSlots(size=ASKS_AT_ONCE)
     # The page asks for uses left a few times per brief; 30 a minute is far more than that.
     limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
     usage = app.state.usage = usage or usage_from_env()
@@ -621,6 +639,42 @@ def create_app(  # noqa: C901
         if isinstance(user_id, Response):
             return user_id
         return from_briefs(lambda: JSONResponse({"deleted": briefs.delete_all(user_id)}))
+
+    @app.get("/api/ask")
+    def ask(request: Request, question: str = "") -> Response:
+        """An answer from the signed-in account's saved briefs only (ask/answer.py): one
+        question at a time per account, from its own hourly pool, no search credits."""
+        visitor = person(request)
+        if not visitor.user_id:
+            return JSONResponse({"error": SIGN_IN_TO_ASK}, status_code=401)
+        if not (cleaned := clean_question(question)):
+            return JSONResponse({"error": BAD_QUESTION}, status_code=400)
+        try:
+            saved = briefs.everything(visitor.user_id)
+        except Exception:
+            return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
+        if not saved:
+            return JSONResponse({"error": NO_BRIEFS_TO_ASK}, status_code=404)
+        if asking.take(visitor.key):
+            return JSONResponse({"error": ASKING}, status_code=429)
+        try:
+            try:
+                started = usage.try_start(visitor, "ask")
+            except Exception:
+                return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
+            if isinstance(started, str):
+                return JSONResponse({"error": started}, status_code=429)
+            budget, log = ask_budget(), RunLog("ask", echo=lambda _: None)
+            try:
+                answer = answer_question(cleaned, saved, make_services("ask", budget, log))
+            except Exception:
+                return JSONResponse({"error": ASK_FAILED}, status_code=503)
+            finally:
+                with contextlib.suppress(Exception):
+                    log.save(budget, {})
+            return JSONResponse(answer | {"question": cleaned})
+        finally:
+            asking.give_back(visitor.key)
 
     @app.get("/api/limits")
     def uses_left(request: Request) -> Response:

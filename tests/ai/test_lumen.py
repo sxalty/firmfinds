@@ -58,6 +58,7 @@ def fact_check_step() -> StepRecord:
 
 def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
     assert job_of("9 fact_check") == job_of("7 write_brief") == "careful"
+    assert job_of("A2 answer") == job_of("A3 fact_check") == "answer"
     assert job_of("6 analyst (people)") == job_of("D4 discovery_expert") == "fast"
     assert job_of("website lookup") == "fast"
 
@@ -174,8 +175,9 @@ def test_the_main_model_answering_adds_no_note():
 def test_backups_are_sorted_by_fact_check_results_and_skip_unacknowledgeable_models():
     from firmfinds.ai.lumen import DEFAULT_MODELS
 
+    for job in ("fast", "careful"):
+        assert DEFAULT_MODELS[job][-2:] == ("beam-1.0", "deepseek-v4-flash")  # 40/40, 39/40
     for models in DEFAULT_MODELS.values():
-        assert models[-2:] == ("beam-1.0", "deepseek-v4-flash")  # 40/40, then 39/40
         assert not {"ornith-1.0-35b", "nemotron-3-super-120b-a12b"} & set(models)
 
 

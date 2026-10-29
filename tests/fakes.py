@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 
 from pydantic import BaseModel
 
@@ -389,3 +390,13 @@ def fake_services(tmp_path, search=None, llm=None, sites=None) -> tuple[Services
         check_site=lambda url, name: site_result(url, sites.get(name, "confirmed")),
     )
     return services, printed
+
+
+def run_slot_freed(app, seconds: float = 2) -> bool:
+    """Whether the run gave its slot back. The page gets the brief before the hidden
+    review ends, and the run keeps its slot until then, so this waits a moment.
+    Regression (2026-10-29): checking at once failed about 1 run in 50."""
+    deadline = time.monotonic() + seconds
+    while app.state.runs.busy() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return not app.state.runs.busy()

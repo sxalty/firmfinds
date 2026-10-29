@@ -306,6 +306,12 @@ def screens(page, base: str):
 
     yield "brief kept after jobs", brief_after_jobs
 
+    def ask_tab():
+        page.goto(base)
+        page.click("#tab-ask")
+
+    yield "ask your briefs tab", ask_tab
+
 
 def main() -> int:
     from axe_playwright_python.sync_playwright import Axe

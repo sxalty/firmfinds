@@ -36,7 +36,7 @@ from dotenv import load_dotenv
 
 from firmfinds.accounts.limits import in_words, int_setting
 
-UseKind = Literal["research", "discover", "lookup", "lookup_search", "jobs"]
+UseKind = Literal["research", "discover", "lookup", "lookup_search", "jobs", "ask"]
 WINDOW = timedelta(hours=1)
 DAY = timedelta(days=1)
 TAVILY_USAGE_URL = "https://api.tavily.com/usage"
@@ -133,6 +133,17 @@ def pools_from_env() -> dict[str, Pool]:
             all_guests=int_setting("JOB_SEARCHES_PER_HOUR_ALL_GUESTS", 30),
             everyone=int_setting("JOB_SEARCHES_PER_HOUR_ALL", 60),
             everyone_per_day=int_setting("JOB_SEARCHES_PER_DAY_ALL", 200),
+            spends_credits=False,
+        ),
+        # Ask your briefs: signed-in only (2026-10-29), 3 AI calls and no credits.
+        "questions": Pool(
+            "questions",
+            ("ask",),
+            per_account=int_setting("QUESTIONS_PER_HOUR_SIGNED_IN", 20),
+            per_guest=0,
+            all_guests=0,
+            everyone=int_setting("QUESTIONS_PER_HOUR_ALL", 100),
+            everyone_per_day=int_setting("QUESTIONS_PER_DAY_ALL", 400),
             spends_credits=False,
         ),
     }
