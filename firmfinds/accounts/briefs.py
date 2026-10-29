@@ -33,6 +33,7 @@ class BriefStore(Protocol):
     def save(self, user_id: str, company: str, brief: dict) -> None: ...
     def recent(self, user_id: str) -> list[SavedBrief]: ...
     def get(self, user_id: str, brief_id: int) -> dict | None: ...
+    def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None: ...
     def delete(self, user_id: str, brief_id: int) -> bool: ...
     def delete_all(self, user_id: str) -> int: ...
 
@@ -89,6 +90,18 @@ class MemoryBriefs:
                 None,
             )
 
+    def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None:
+        """The account's saved brief on this company and when it was saved."""
+        with self.lock:
+            return next(
+                (
+                    (r["brief"], r["saved_at"])
+                    for r in self.rows
+                    if r["user_id"] == user_id and r["company"].lower() == company.lower()
+                ),
+                None,
+            )
+
     def delete(self, user_id: str, brief_id: int) -> bool:
         with self.lock:
             before = len(self.rows)
@@ -139,6 +152,14 @@ class PostgresBriefs:
             "SELECT brief FROM saved_briefs WHERE user_id = %s AND id = %s", (user_id, brief_id)
         )
         return rows[0][0] if rows else None
+
+    def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None:
+        rows = self.store.run(
+            "SELECT brief, saved_at FROM saved_briefs WHERE user_id = %s"
+            " AND lower(company) = lower(%s)",
+            (user_id, company),
+        )
+        return (rows[0][0], rows[0][1]) if rows else None
 
     def delete(self, user_id: str, brief_id: int) -> bool:
         rows = self.store.run(

@@ -20,6 +20,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -49,6 +50,7 @@ from firmfinds.jobs.careers_site import CHECK_UNAVAILABLE, JobsOnSite, jobs_on_c
 from firmfinds.jobs.finder import clean_job_criteria, jobs_result
 from firmfinds.jobs.sources import FindJobs, JobSearchUnavailable
 from firmfinds.jobs.sources import find_jobs as find_jobs_online
+from firmfinds.research.changes import changes_since
 from firmfinds.research.checks import EMAIL_PATTERN, PRESS
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
@@ -62,6 +64,7 @@ from firmfinds.research.graph import (
     save_research_run,
 )
 from firmfinds.research.history import research_record
+from firmfinds.research.update import can_update
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -391,9 +394,14 @@ def stream_run(
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
-def research_work(start: ResearchState, save: Callable[[dict], None] | None = None) -> Callable:
+def research_work(
+    start: ResearchState,
+    save: Callable[[dict], None] | None = None,
+    previous: tuple[dict, datetime] | None = None,
+) -> Callable:
     """`save` keeps a finished brief for a signed-in account; a failed save is logged and
-    never stops the brief."""
+    never stops the brief. `previous` is the account's last brief on the company, and its
+    differences from the new one are sent with it ("What changed since …")."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         check_website_belongs(start, services)
@@ -413,6 +421,16 @@ def research_work(start: ResearchState, save: Callable[[dict], None] | None = No
                     "markdown": state["markdown"],
                     **brief_html(state["markdown"], contents),
                 }
+                if record := start.get("previous"):
+                    brief["update"] = {"since": record["researched_at"]}
+                if previous:
+                    old_brief, saved_at = previous
+                    brief["changes"] = {
+                        "since": saved_at.isoformat(),
+                        "sections": changes_since(
+                            old_brief.get("markdown", ""), state["markdown"], saved_at
+                        ),
+                    }
                 if save:
                     with services.log.step("save to account", state["company"]) as step:
                         try:
@@ -601,7 +619,11 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
 
     @app.get("/api/research")
-    def research(request: Request, company: str = "", website: str = "") -> Response:
+    def research(
+        request: Request, company: str = "", website: str = "", full: bool = False
+    ) -> Response:
+        """A brief. For an account whose last brief on the company is 1 day to 2 weeks past
+        its last full research, an update (research/update.py) unless `full` is asked."""
         try:
             start = research_input(company, website)
         except InvalidInput as error:
@@ -609,13 +631,22 @@ def create_app(  # noqa: C901
         visitor = person(request)
         user_id = visitor.user_id
         save = (lambda brief: briefs.save(user_id, brief["company"], brief)) if user_id else None
+        previous = None
+        if user_id:
+            try:
+                previous = briefs.latest(user_id, start["company"])
+            except Exception:
+                previous = None  # no comparison this time; the brief itself still runs
+        record = previous[0].get("research") if previous else None
+        if record and not full and can_update(record, start["website"]):
+            start["previous"] = record
         return stream_run(
             runs,
             visitor.key,
             make_services,
             start["company"],
             None,
-            research_work(start, save),
+            research_work(start, save, previous),
             start_use(visitor, "research"),
         )
 

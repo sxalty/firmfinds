@@ -13,8 +13,8 @@ from datetime import UTC, datetime
 from firmfinds.core.models import ResearchState
 from firmfinds.research.evidence import passages
 from firmfinds.research.graph import all_sources
+from firmfinds.research.update import RECORD_VERSION
 
-RECORD_VERSION = 1
 MAX_PASSAGE_CHARS = 400
 SOURCES_PER_FACT = 2
 
@@ -32,11 +32,22 @@ def research_record(state: ResearchState, now: datetime | None = None) -> dict:
                     text = found[0][:MAX_PASSAGE_CHARS] if found else ""
                     evidence.append({"source_id": source_id, "text": text})
             facts.append(fact.model_dump() | {"evidence": evidence})
-    cited = sorted({source_id for fact in facts for source_id in fact["source_ids"]})
+    contacts = state.get("contacts", []) + state.get("channels", [])
+    cited = sorted(
+        {source_id for fact in facts for source_id in fact["source_ids"]}
+        | {source_id for contact in contacts for source_id in contact.source_ids}
+    )
+    now = now or datetime.now(UTC)
+    previous = state.get("previous") or {}
     return {
         "version": RECORD_VERSION,
         "website": state["website"],
-        "researched_at": (now or datetime.now(UTC)).isoformat(),
+        "researched_at": now.isoformat(),
+        # An update carries the last full research's date: after 2 weeks, research in full.
+        # Records from before this field: the last brief's own date is its last full research.
+        "full_research_at": previous.get("full_research_at")
+        or previous.get("researched_at")
+        or now.isoformat(),
         "facts": facts,
         "sources": [
             sources[i].model_dump(
