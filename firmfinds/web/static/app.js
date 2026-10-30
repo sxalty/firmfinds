@@ -1368,7 +1368,8 @@ const tip = element("div", "tip");
 tip.id = "tip";
 tip.setAttribute("role", "tooltip");
 tip.hidden = true;
-document.body.append(tip);
+// Inside <main>, so it belongs to a landmark (the page check's accessibility rules).
+$("#main").append(tip);
 let tipTarget = null;
 let briefSources = {};
 
@@ -1701,6 +1702,7 @@ async function refreshUses() {
     uses = { error: "Couldn't load your remaining uses." };
   }
   showUses();
+  showDashboardButton();
   // Keep "in N min" current, and fetch again when the next use comes back.
   clearInterval(usesTimer);
   if (uses.next_back_at) {
@@ -1711,6 +1713,26 @@ async function refreshUses() {
   }
 }
 
+// The quality dashboard has no page of its own: admins get a button here, which the
+// server's "admin" field turns on for them only, and dashboard.js loads when it's clicked.
+function showDashboardButton() {
+  const admin = Boolean(accessToken && uses?.admin);
+  let button = $("#dashboard-button");
+  if (!admin) {
+    button?.remove();
+    return;
+  }
+  if (button) return;
+  button = element("button", "small", "Dashboard");
+  button.type = "button";
+  button.id = "dashboard-button";
+  button.addEventListener("click", async () => {
+    const { openDashboard } = await import("/static/dashboard.js");
+    openDashboard(signedInHeaders());
+  });
+  $("#sign-out-button").before(button);
+}
+
 function showAccount(session) {
   const email = session?.user?.email;
   // The part before the @ fits in the top bar; the full address shows on hover.
@@ -1719,6 +1741,7 @@ function showAccount(session) {
   $("#account-name").hidden = !email;
   $("#sign-in-button").hidden = !auth || Boolean(session);
   $("#sign-out-button").hidden = !session;
+  if (!session) $("#dashboard-button")?.remove();
 }
 
 function signInMessage(text, isError = false) {

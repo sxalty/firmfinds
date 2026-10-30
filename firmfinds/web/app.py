@@ -21,7 +21,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -42,7 +42,7 @@ from firmfinds.ask.answer import (
     clean_question,
 )
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.core.models import ResearchState, WebsiteLookup
+from firmfinds.core.models import REVIEW_CRITERIA, ResearchState, WebsiteLookup
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.discovery.graph import (
     clean_criteria,
@@ -73,6 +73,12 @@ from firmfinds.research.graph import (
     save_research_run,
 )
 from firmfinds.research.history import research_record
+from firmfinds.research.run_stats import (
+    RunStatsStore,
+    dashboard_data,
+    run_stats_for,
+    run_summary,
+)
 from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
 from firmfinds.research.update import can_update
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
@@ -87,6 +93,12 @@ FULL = "FirmFinds is busy with other people's searches. Please try again in a mi
 MAX_RUNS_AT_ONCE = 5
 # Questions are 3 quick AI calls, apart from briefs, so asking doesn't wait for a brief.
 ASKS_AT_ONCE = 10
+
+
+def admin_ids() -> set[str]:
+    """Accounts that may see /dashboard: ADMIN_USER_IDS, comma-separated Supabase ids."""
+    load_dotenv()
+    return {id.strip() for id in os.environ.get("ADMIN_USER_IDS", "").split(",") if id.strip()}
 
 
 def max_runs_at_once() -> int:
@@ -168,6 +180,7 @@ NO_BRIEFS_TO_ASK = (
     "You have no saved briefs to ask yet. Research a company while signed in: "
     "the brief is saved to your account, and then you can ask about it here."
 )
+DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
 ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
 
 USAGE_UNAVAILABLE = (
@@ -449,11 +462,25 @@ def save_shared_links(state: ResearchState, shared: LinkStore, services: Service
             step.error = f"{type(error).__name__}: {error}"
 
 
+def save_run_summary(state: ResearchState, services: Services, stats: RunStatsStore | None) -> None:
+    """One line for the quality dashboard (research/run_stats.py); never stops a brief."""
+    if stats is None:
+        return
+    try:
+        review = state.get("review")
+        scores = {name: getattr(review, name).score for name in REVIEW_CRITERIA} if review else {}
+        log = services.log.as_dict(services.budget)
+        stats.add(run_summary(log, state.get("markdown", ""), scores))
+    except Exception as error:  # the brief is already shown; this is bookkeeping
+        services.log.echo(f"run summary not saved: {type(error).__name__}: {error}")
+
+
 def research_work(
     start: ResearchState,
     save: Callable[[dict], None] | None = None,
     previous: tuple[dict, datetime] | None = None,
     shared: LinkStore | None = None,
+    stats: RunStatsStore | None = None,
 ) -> Callable:
     """`save` keeps a finished brief for a signed-in account; a failed save is logged and
     never stops the brief. `previous` is the account's last brief on the company, and its
@@ -507,6 +534,7 @@ def research_work(
         if not sent:
             emit("error", {"message": "The brief couldn't be written. Please try again."})
         save_research_run(state, services)
+        save_run_summary(state, services, stats)
 
     return work
 
@@ -570,6 +598,8 @@ def create_app(  # noqa: C901
     jobs_on_site: JobsOnSite | None = None,
     briefs: BriefStore | None = None,
     shared_links: LinkStore | None = None,
+    run_stats: RunStatsStore | None = None,
+    admin_user_ids: set[str] | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
@@ -579,6 +609,8 @@ def create_app(  # noqa: C901
     usage = app.state.usage = usage or usage_from_env()
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
     shared_links = app.state.shared_links = shared_links or links_for(usage.store)
+    run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
+    admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
     find_jobs = find_jobs or find_jobs_online
@@ -709,15 +741,37 @@ def create_app(  # noqa: C901
         finally:
             asking.give_back(visitor.key)
 
+    @app.get("/api/dashboard")
+    def dashboard(request: Request) -> Response:
+        """Cost and quality of recent runs (research/run_stats.py), for the accounts in
+        ADMIN_USER_IDS only; anyone else is told there is no such page. There is no
+        /dashboard address (2026-10-30: even a page saying "Not found." told visitors
+        a dashboard existed): admins open it from a Dashboard button that /api/limits's
+        "admin" field reveals to them only."""
+        visitor = person(request)
+        if not visitor.user_id or visitor.user_id not in admins:
+            return JSONResponse({"error": "Not found."}, status_code=404)
+        now = datetime.now(UTC)
+        try:
+            questions = usage.store.count_since(now - timedelta(days=7), ("ask",))
+            credits_left = usage.credits_left()
+            data = dashboard_data(run_stats, now, credits_left, questions)
+        except Exception:
+            return JSONResponse({"error": DASHBOARD_UNAVAILABLE}, status_code=503)
+        return JSONResponse(data)
+
     @app.get("/api/limits")
     def uses_left(request: Request) -> Response:
         visitor = person(request)
         if not limits_rate.allow(visitor.key):
             return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
         try:
-            return JSONResponse(usage.allowance(visitor).as_json())
+            allowance = usage.allowance(visitor).as_json()
         except Exception:
             return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
+        if visitor.user_id and visitor.user_id in admins:
+            allowance["admin"] = True  # shows the Dashboard button; absent for everyone else
+        return JSONResponse(allowance)
 
     @app.get("/api/research")
     def research(
@@ -747,7 +801,7 @@ def create_app(  # noqa: C901
             make_services,
             start["company"],
             None,
-            research_work(start, save, previous, shared_links),
+            research_work(start, save, previous, shared_links, run_stats),
             start_use(visitor, "research"),
         )
 

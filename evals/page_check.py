@@ -229,6 +229,95 @@ def show_as_pdf(page) -> None:
         raise AssertionError("contact details are missing from the PDF")
 
 
+def fake_dashboard() -> dict:
+    """Dashboard data like /api/dashboard's: 14 days, a few runs."""
+    days = [f"2026-10-{day:02d}" for day in range(17, 31)]
+    credits = [0, 0, 13, 27, 0, 14, 0, 0, 40, 26, 66, 11, 0, 3]
+    run = {
+        "started_at": "2026-10-30T10:19:32-05:00",
+        "company": "Qualcomm",
+        "mode": "saved links",
+        "seconds": 49.7,
+        "tavily_credits": 3,
+        "free_reads": 9,
+        "tokens": 191_889,
+        "ai_calls": 21,
+        "removed_claims": 1,
+        "bullets": 31,
+        "backup_models": [],
+        "errors": 0,
+        "accuracy": 4,
+        "completeness": 3,
+    }
+    week = {
+        "briefs": 9,
+        "credits": 10.6,
+        "tokens": 182_000,
+        "seconds": 71.2,
+        "removed_claims": 2.1,
+        "bullets": 29.5,
+        "accuracy": 3.8,
+        "backup_share": 0.11,
+    }
+    return {
+        "credits_left": 48,
+        "per_day": [
+            {"day": d, "briefs": (c + 10) // 11, "credits": c}
+            for d, c in zip(days, credits, strict=True)
+        ],
+        "this_week": week,
+        "last_week": week | {"briefs": 6, "credits": 13.3, "backup_share": 0.0},
+        "questions_week": 3,
+        "recent": [
+            run,
+            run
+            | {
+                "company": "Notion",
+                "mode": "full",
+                "tavily_credits": 11,
+                "backup_models": ["beam-1.0"],
+            },
+        ],
+        "today": "2026-10-30",
+    }
+
+
+def show_dashboard(page, base: str) -> None:
+    """The dashboard as an admin opens it: the Dashboard button, then the dialog. The
+    check's app has no sign-in, so a stand-in admin session and stand-in data are given
+    to this page only (test code, not the app's)."""
+    page.route(
+        "**/supabase.min.js", lambda route: route.fulfill(body="", content_type="text/javascript")
+    )
+    page.add_init_script(
+        "window.supabase = { createClient: () => ({ auth: {"
+        " onAuthStateChange: (callback) => { callback('SIGNED_IN', { access_token: 'admin',"
+        " user: { email: 'pat@example.com' } }); return { data: { subscription: {} } }; },"
+        " signOut: async () => ({}) } }) };"
+    )
+    settings = {"supabase_url": "https://auth.example", "supabase_key": "public"}
+    page.route("https://auth.example/**", lambda route: route.fulfill(json={"external": {}}))
+    page.route("**/api/settings", lambda route: route.fulfill(json=settings))
+    limits = {
+        "signed_in": True,
+        "email": "pat@example.com",
+        "allowed": 6,
+        "left": 6,
+        "next_back_at": None,
+        "signed_in_allowed": 6,
+        "admin": True,
+    }
+    page.route("**/api/limits", lambda route: route.fulfill(json=limits))
+    page.route("**/api/briefs", lambda route: route.fulfill(json={"briefs": []}))
+    page.route("**/api/dashboard", lambda route: route.fulfill(json=fake_dashboard()))
+    page.goto(base)
+    page.click("#dashboard-button")
+    page.wait_for_selector(".dashboard-dialog .chart-bar", timeout=10_000)
+    page.focus(".chart-hit >> nth=10")  # the tooltip for the busiest day
+    if "66 credits" not in page.inner_text(".dashboard-dialog .chart"):
+        raise AssertionError("the chart's tooltip doesn't show the day's credits")
+
+
 def back_to_screen(page) -> None:
     page.emulate_media(media="screen")
     page.evaluate("document.body.classList.remove('printing-brief')")
@@ -338,6 +427,9 @@ def screens(page, base: str):
         page.click("#tab-ask")
 
     yield "ask your briefs tab", ask_tab
+
+    # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
+    yield "dashboard", lambda: show_dashboard(page, base)
 
 
 def main() -> int:
