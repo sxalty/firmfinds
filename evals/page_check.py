@@ -229,6 +229,88 @@ def show_as_pdf(page) -> None:
         raise AssertionError("contact details are missing from the PDF")
 
 
+def open_briefs_panel(page, base: str) -> None:
+    page.goto(base)
+    tab_heights = page.eval_on_selector_all(".tab", "tabs => tabs.map(t => t.offsetHeight)")
+    if max(tab_heights) > 60:
+        raise AssertionError(f"a tab label wraps onto several lines: heights {tab_heights}")
+    # One place for past briefs at each size: beside the page on wide screens (no
+    # button), through the button's panel on others (not at the bottom of the page).
+    if page.viewport_size["width"] >= 1320:
+        if page.is_visible("#briefs-button") or not page.is_visible("#saved-briefs-list li"):
+            raise AssertionError(
+                "wide screens show past briefs beside the page, without the button"
+            )
+        return
+    if page.is_visible("#saved-briefs"):
+        raise AssertionError("past briefs shouldn't also sit at the bottom of the page")
+    page.click("#briefs-button")
+    page.wait_for_selector("#briefs-drawer[open] #saved-briefs-list li", timeout=10_000)
+
+
+def open_brief_from_panel(page) -> None:
+    page.click("#saved-briefs-list li .link-button")
+    page.wait_for_selector("#research-result .brief", timeout=10_000)
+    if page.is_visible("#briefs-drawer"):
+        raise AssertionError("the panel should close when a brief is opened from it")
+
+
+def open_jump_list(page) -> None:
+    """Menu → Jump to spot lists the open brief's sections (narrower screens only)."""
+    if page.viewport_size["width"] >= 1320:
+        return  # the sections show beside the page there
+    page.click("#briefs-button")
+    page.click("#jump-toggle")
+    page.wait_for_selector("#jump-list li", timeout=5_000)
+    if "People to know" not in page.inner_text("#jump-list"):
+        raise AssertionError("Jump to spot doesn't list the brief's sections")
+
+
+def jump_to_section(page) -> None:
+    if page.viewport_size["width"] >= 1320:
+        return
+    page.click("#jump-list >> text=People to know")
+    page.wait_for_timeout(800)  # the smooth scroll
+    if page.is_visible("#briefs-drawer"):
+        raise AssertionError("the menu should close after jumping")
+    top = page.eval_on_selector(
+        "#research-result .brief h2 >> text=People to know", "h => h.getBoundingClientRect().top"
+    )
+    if not 0 <= top < page.viewport_size["height"] / 2:
+        raise AssertionError(f"People to know isn't near the top after jumping (top {top})")
+
+
+def fill_report(page) -> None:
+    page.click("#research-result .toolbar >> text=Report a problem")
+    page.wait_for_selector(".report-dialog[open]")
+    page.check(".report-lines input >> nth=1")
+    page.check("input[value=outdated]")
+    page.fill("#report-note", "This person left in 2025.")
+
+
+def send_report(page) -> None:
+    page.click(".report-dialog >> text=Send report")
+    page.wait_for_selector(".report-thanks", timeout=10_000)
+
+
+def show_backup_note(page) -> None:
+    """A brief written partly by a backup model. The models are up, so the note's line is
+    added the way the server writes it (ai/lumen.py backup_note)."""
+    page.keyboard.press("Escape")
+    page.evaluate(
+        """() => {
+          const brief = document.querySelector('#research-result .brief');
+          const line = document.createElement('li');
+          line.textContent = 'The main AI model was down, so we downgraded to a backup '
+            + 'model: beam-1.0 (write brief), beam-1.0 (fact check).';
+          brief.querySelector('ul').append(line);
+          showBackupNote(brief);
+        }"""
+    )
+    if not page.is_visible("#research-result .brief .backup-note"):
+        raise AssertionError("the backup-model note isn't at the top of the brief")
+
+
 def fake_dashboard() -> dict:
     """Dashboard data like /api/dashboard's: 14 days, a few runs."""
     days = [f"2026-10-{day:02d}" for day in range(17, 31)]
@@ -279,6 +361,16 @@ def fake_dashboard() -> dict:
             },
         ],
         "today": "2026-10-30",
+        "reports_week": 1,
+        "reports": [
+            {
+                "created_at": "2026-10-30T11:02:00-05:00",
+                "company": "Datadog",
+                "line": "Olivier Pomel, CEO & Co-Founder [1]",
+                "reason": "outdated",
+                "note": "Check the leadership page.",
+            }
+        ],
     }
 
 
@@ -311,7 +403,23 @@ def show_dashboard(page, base: str) -> None:
     page.route("**/api/briefs", lambda route: route.fulfill(json={"briefs": []}))
     page.route("**/api/dashboard", lambda route: route.fulfill(json=fake_dashboard()))
     page.goto(base)
-    page.click("#dashboard-button")
+    page.wait_for_selector("#sign-out-button:not([hidden])")
+    # Regressions (2026-10-30): signed in, "Log out" wrapped and grew taller than the bar;
+    # then, at phone width, it was pushed off the right edge.
+    bar = page.eval_on_selector(".top-bar", "b => b.offsetHeight")
+    tallest = max(page.eval_on_selector_all(".top-bar button", "bs => bs.map(b => b.offsetHeight)"))
+    if bar > 61 or tallest > 48:
+        raise AssertionError(
+            f"the signed-in top bar wraps (bar {bar}px, tallest button {tallest}px)"
+        )
+    right = page.eval_on_selector("#sign-out-button", "b => b.getBoundingClientRect().right")
+    if right > page.viewport_size["width"]:
+        raise AssertionError(f"Log out is off the screen (its right edge at {right}px)")
+    if page.is_visible("#dashboard-button"):
+        page.click("#dashboard-button")
+    else:  # narrow screens: in the menu
+        page.click("#briefs-button")
+        page.click("#menu-dashboard button")
     page.wait_for_selector(".dashboard-dialog .chart-bar", timeout=10_000)
     page.focus(".chart-hit >> nth=10")  # the tooltip for the busiest day
     if "66 credits" not in page.inner_text(".dashboard-dialog .chart"):
@@ -427,6 +535,15 @@ def screens(page, base: str):
         page.click("#tab-ask")
 
     yield "ask your briefs tab", ask_tab
+
+    # 2026-10-30: the "Your briefs" panel, reporting a problem, and the backup-model note.
+    yield "your briefs panel", lambda: open_briefs_panel(page, base)
+    yield "brief from the panel", lambda: open_brief_from_panel(page)
+    yield "menu jump list", lambda: open_jump_list(page)
+    yield "jumped to a section", lambda: jump_to_section(page)
+    yield "report a problem", lambda: fill_report(page)
+    yield "report sent", lambda: send_report(page)
+    yield "backup model note", lambda: show_backup_note(page)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)

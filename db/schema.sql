@@ -85,3 +85,16 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
+
+-- Readers' problem reports on a line of a brief (2026-10-30): the company, the line, a
+-- reason, an optional note. Never who sent it. Shown on the quality dashboard.
+create table if not exists brief_reports (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  company text not null,
+  line text not null,
+  reason text not null,
+  note text not null default ''
+);
+create index if not exists brief_reports_recent on brief_reports (created_at desc);
+alter table brief_reports enable row level security;

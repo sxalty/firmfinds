@@ -10,11 +10,14 @@
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to the form</a>
-  <!-- Top bar (2026-10-28). The menu icon is a placeholder. -->
+  <!-- Top bar (2026-10-28). "Menu" is a labeled button, not a
+       bare icon: hidden navigation is found less and slows people down (Nielsen Norman
+       Group; 2026-10-30). Wide screens show its contents beside the page instead. -->
   <header class="top-bar">
-    <span class="top-bar-menu" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="24" height="24"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    </span>
+    <button type="button" class="top-bar-menu" id="briefs-button" aria-haspopup="dialog" aria-controls="briefs-drawer">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Menu
+    </button>
     <h1 class="top-bar-name">FirmFinds</h1>
     <div class="top-bar-actions account" id="account">
       <button type="button" class="icon-button" id="find-button" aria-label="Find on this page" aria-expanded="false" aria-controls="find-bar">
@@ -39,6 +42,26 @@
     <p class="tagline">Free company research before a sales call or an interview: a one-page brief where every fact links to its source.</p>
     <p class="uses" id="uses" aria-live="polite"></p>
   </section>
+
+  <!-- The menu (narrower screens): jump to a spot in the open brief, or open a past one. -->
+  <dialog class="drawer" id="briefs-drawer" aria-labelledby="briefs-drawer-title">
+    <div class="dialog-close-row">
+      <h2 id="briefs-drawer-title">Menu</h2>
+      <button type="button" class="link-button" id="briefs-drawer-close">Close</button>
+    </div>
+    <section class="menu-section">
+      <button type="button" class="menu-toggle" id="jump-toggle" aria-expanded="false" aria-controls="jump-list">
+        Jump to spot <span class="menu-toggle-sign" aria-hidden="true">▸</span>
+      </button>
+      <ol class="side-list" id="jump-list" hidden></ol>
+      <p class="side-note" id="jump-empty" hidden>Open a brief to jump to one of its sections.</p>
+    </section>
+    <section class="menu-section menu-dashboard" id="menu-dashboard" hidden></section>
+    <section class="menu-section" aria-labelledby="menu-briefs-title">
+      <h3 class="menu-heading" id="menu-briefs-title">Past briefs</h3>
+      <div id="briefs-drawer-list"></div>
+    </section>
+  </dialog>
 
   <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
     <form method="dialog" class="dialog-close-row">
@@ -100,16 +123,16 @@
   <main id="main" tabindex="-1">
     <div class="tabs" role="tablist" aria-label="What do you want to do?">
       <button class="tab" role="tab" id="tab-research" aria-controls="panel-research" aria-selected="true">
-        Research a company
+        <span class="label-long">Research a company</span><span class="label-short">Research</span>
       </button>
       <button class="tab" role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" tabindex="-1">
-        Find companies
+        <span class="label-long">Find companies</span><span class="label-short">Companies</span>
       </button>
       <button class="tab" role="tab" id="tab-jobs" aria-controls="panel-jobs" aria-selected="false" tabindex="-1">
-        Find jobs
+        <span class="label-long">Find jobs</span><span class="label-short">Jobs</span>
       </button>
       <button class="tab" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">
-        Ask your briefs
+        <span class="label-long">Ask your briefs</span><span class="label-short">Ask</span>
       </button>
     </div>
 

@@ -36,7 +36,7 @@ function tile(label, value, last, digits = 1, note = "") {
   return box;
 }
 
-function tiles({ credits_left: creditsLeft, this_week: now, last_week: before, questions_week: questions }) {
+function tiles({ credits_left: creditsLeft, this_week: now, last_week: before, questions_week: questions, reports_week: reports }) {
   const share = (value) => (value === null ? null : value * 100);
   const box = element("div", "stat-tiles");
   box.append(
@@ -50,6 +50,7 @@ function tiles({ credits_left: creditsLeft, this_week: now, last_week: before, q
     tile("Reviewer accuracy (of 5)", now.accuracy, before.accuracy),
     tile("Briefs using a backup model (%)", share(now.backup_share), share(before.backup_share), 0),
     tile("Questions asked (Ask your briefs)", questions, undefined, 0, "this week"),
+    tile("Problem reports from readers", reports, undefined, 0, "this week"),
   );
   return box;
 }
@@ -162,6 +163,41 @@ function runsTable(runs) {
   return scroll;
 }
 
+const REASONS = {
+  wrong: "The fact is wrong",
+  outdated: "It's outdated",
+  other_company: "It's about another company",
+  source: "The source doesn't say this",
+  other: "Something else",
+};
+
+// Readers' problem reports (research/reports.py): what they flagged, newest first.
+function reportsTable(reports) {
+  if (!reports.length) return element("p", "muted", "No problem reports in the last 14 days.");
+  const table = element("table", "runs-table reports-table");
+  const head = element("tr");
+  for (const name of ["When", "Company", "What's wrong", "Line", "Note"]) {
+    const cell = element("th", "", name);
+    cell.scope = "col";
+    head.append(cell);
+  }
+  table.createTHead().append(head);
+  const body = table.createTBody();
+  for (const report of reports) {
+    const row = body.insertRow();
+    const when = new Date(report.created_at).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    for (const text of [when, report.company, REASONS[report.reason] || report.reason, report.line, report.note || "–"]) {
+      row.append(element("td", "", text));
+    }
+  }
+  const scroll = element("div", "table-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "Problem reports table (scrolls sideways)");
+  scroll.append(table);
+  return scroll;
+}
+
 function section(title, content) {
   const box = element("section");
   box.append(element("h2", "", title), content);
@@ -206,5 +242,6 @@ export async function openDashboard(headers) {
     section("This week", tiles(body)),
     section("Tavily credits per day", chart(body.per_day)),
     section("Latest runs", runsTable(body.recent)),
+    section("Problem reports", reportsTable(body.reports || [])),
   );
 }

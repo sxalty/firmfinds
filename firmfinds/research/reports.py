@@ -1,0 +1,98 @@
+"""Problem reports on a brief's lines: a wrong fact, an outdated one, another company.
+
+2026-10-30: FirmFinds asks readers to trust its briefs, so a reader who spots a
+mistake needs a quick way to say so. Readers who already trust a system flag problems
+less, so reporting is one short form (the line, a reason, an optional note). Reports
+show on the quality dashboard. They name the company and the line, never who sent them.
+Stored in the brief_reports table (db/schema.sql) when DATABASE_URL is set, else memory.
+"""
+
+import threading
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Protocol
+
+from firmfinds.accounts.usage import PostgresStore
+
+REASONS = {
+    "wrong": "The fact is wrong",
+    "outdated": "It's outdated",
+    "other_company": "It's about another company",
+    "source": "The source doesn't say this",
+    "other": "Something else",
+}
+MAX_COMPANY = 100
+MAX_LINE = 1000
+MAX_NOTE = 500
+
+
+class BadReport(ValueError):
+    """A report the page shouldn't have sent: the message says what to fix."""
+
+
+def clean_report(company: str, line: str, reason: str, note: str) -> dict:
+    company, line, note = (" ".join(text.split()) for text in (company, line, note))
+    if not company or len(company) > MAX_COMPANY:
+        raise BadReport("Which brief is this about? Please reopen it and try again.")
+    if not line or len(line) > MAX_LINE:
+        raise BadReport("Please choose the line that has the problem.")
+    if reason not in REASONS:
+        raise BadReport("Please choose what's wrong.")
+    if len(note) > MAX_NOTE:
+        raise BadReport(f"Please keep the note under {MAX_NOTE} characters.")
+    return {"company": company, "line": line, "reason": reason, "note": note}
+
+
+class ReportStore(Protocol):
+    def add(self, report: dict) -> None: ...
+    def since(self, start: datetime) -> list[dict]: ...
+
+
+@dataclass
+class MemoryReports:
+    rows: list[dict] = field(default_factory=list)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def add(self, report: dict) -> None:
+        with self.lock:
+            self.rows.append(report | {"created_at": datetime.now(UTC).isoformat()})
+
+    def since(self, start: datetime) -> list[dict]:
+        with self.lock:
+            rows = [r for r in self.rows if datetime.fromisoformat(r["created_at"]) >= start]
+        return sorted(rows, key=lambda r: r["created_at"], reverse=True)
+
+
+class PostgresReports:
+    def __init__(self, store: PostgresStore):
+        self.store = store
+
+    def add(self, report: dict) -> None:
+        self.store.run(
+            "INSERT INTO brief_reports (company, line, reason, note) VALUES (%s, %s, %s, %s)",
+            (report["company"], report["line"], report["reason"], report["note"]),
+        )
+
+    def since(self, start: datetime) -> list[dict]:
+        rows = self.store.run(
+            "SELECT created_at, company, line, reason, note FROM brief_reports"
+            " WHERE created_at >= %s ORDER BY created_at DESC",
+            (start,),
+        )
+        return [
+            {
+                "created_at": r[0].isoformat(),
+                "company": r[1],
+                "line": r[2],
+                "reason": r[3],
+                "note": r[4],
+            }
+            for r in rows
+        ]
+
+
+def reports_for(usage_store: object) -> ReportStore:
+    """The database when the usage counts are in it, else memory."""
+    if isinstance(usage_store, PostgresStore):
+        return PostgresReports(usage_store)
+    return MemoryReports()

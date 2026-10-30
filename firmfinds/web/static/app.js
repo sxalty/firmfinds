@@ -868,6 +868,137 @@ $("#discover-example").addEventListener("click", () => {
 
 // ----- Results -----
 
+// "Report a problem" (2026-10-30): one short form, since readers who already trust a
+// system report problems less. The line, a reason, an optional note; never who sent it.
+const REPORT_REASONS = {
+  wrong: "The fact is wrong",
+  outdated: "It's outdated",
+  other_company: "It's about another company",
+  source: "The source doesn't say this",
+  other: "Something else",
+};
+
+function choice(name, value, text) {
+  const label = element("label", "report-choice");
+  const input = element("input");
+  input.type = "radio";
+  input.name = name;
+  input.value = value;
+  label.append(input, element("span", "", text));
+  return label;
+}
+
+function openReport(company, brief) {
+  const lines = [...brief.querySelectorAll("li")]
+    .filter((item) => !item.closest("ol.sources") && !item.classList.contains("change-removed"))
+    .map((item) => item.textContent.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const dialog = element("dialog", "report-dialog");
+  dialog.setAttribute("aria-labelledby", "report-title");
+  const form = element("form");
+  const top = element("div", "dialog-close-row");
+  const title = element("h2", "", "Report a problem");
+  title.id = "report-title";
+  const cancel = element("button", "link-button", "Close");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => dialog.close());
+  top.append(title, cancel);
+  const which = element("fieldset", "report-lines");
+  which.append(element("legend", "", "Which line?"), ...lines.map((line) => choice("line", line, line)));
+  const why = element("fieldset");
+  why.append(element("legend", "", "What's wrong?"), ...Object.entries(REPORT_REASONS).map(([value, text]) => choice("reason", value, text)));
+  const noteLabel = element("label", "report-note-label", "Anything else? ");
+  noteLabel.append(element("span", "optional", "(optional)"));
+  const note = element("textarea");
+  note.name = "note";
+  note.maxLength = 500;
+  note.rows = 3;
+  noteLabel.htmlFor = note.id = "report-note";
+  const error = element("p", "form-error");
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+  const send = element("button", "primary", "Send report");
+  send.type = "submit";
+  const privacy = element("p", "hint", `About the brief on ${company}. We don't record who sent it.`);
+  form.append(top, which, why, noteLabel, note, error, send, privacy);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const line = form.querySelector("input[name=line]:checked")?.value;
+    const reason = form.querySelector("input[name=reason]:checked")?.value;
+    error.hidden = Boolean(line && reason);
+    if (!line || !reason) {
+      error.textContent = line ? "Please choose what's wrong." : "Please choose the line that has the problem.";
+      return;
+    }
+    send.disabled = true;
+    send.textContent = "Sending…";
+    try {
+      const response = await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ company, line, reason, note: note.value }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Couldn't send your report. Please try again.");
+      const thanks = element("p", "report-thanks", "Thanks. Your report helps us check this brief.");
+      thanks.setAttribute("role", "status");
+      const done = element("button", "primary", "Close");
+      done.type = "button";
+      done.addEventListener("click", () => dialog.close());
+      form.replaceChildren(top, thanks, done);
+      done.focus();
+    } catch (problem) {
+      error.textContent = problem.message;
+      error.hidden = false;
+      send.disabled = false;
+      send.textContent = "Send report";
+    }
+  });
+  dialog.append(form);
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+// When a backup AI model wrote part of the brief, say so at its top, not only in the
+// Reliability notes at its end (2026-10-30). A warning with an icon, a signal word,
+// and a warning color is noticed far more (Ebert et al. 2022: about 65% more protective
+// action); it shows only when it happened, which is rare, so people don't learn to skip it.
+const BACKUP_NOTE = "The main AI model was down";
+
+function showBackupNote(brief) {
+  const line = [...brief.querySelectorAll("li")].find((item) => item.textContent.startsWith(BACKUP_NOTE));
+  if (!line) return;
+  const note = element("p", "backup-note");
+  note.setAttribute("role", "note");
+  const message = element("span");
+  message.append(element("strong", "", "Note: "), `${line.textContent.trim()} Check its facts against the linked sources with extra care.`);
+  const icon = element("span", "backup-icon", "⚠");
+  icon.setAttribute("aria-hidden", "true"); // "Note:" says it in words
+  note.append(icon, message);
+  const firstSection = brief.querySelector(":scope > h2");
+  brief.insertBefore(note, firstSection);
+}
+
+// The brief as readable text for an email or a doc: no "**" or "##" (2026-10-30).
+// Headings stay on lines of their own, bullets become "•", citations [1] and the source
+// list stay, so every fact can still be checked.
+function briefAsText(markdown) {
+  return markdown
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^#{1,6}\s+/, "")
+        .replace(/^(\s*)[-*]\s+/, "$1• ")
+        .replace(/\*\*([^*]+)\*\*/g, "$1")
+        .replace(/(^|\s)_([^_]+)_(?=\s|$|[.,;:])/g, "$1$2")
+        .replace(/\s+$/, ""),
+    )
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // Prints only the brief (style.css, "@media print"); browsers name the PDF after the page
 // title, so it is "FirmFinds_<Company>" while printing ("FirmFinds_Notion.pdf").
 function printBrief(company) {
@@ -908,14 +1039,19 @@ function showBrief({ company, html, markdown, sources, changes = null, update = 
   copy.type = "button";
   copy.textContent = "Copy text";
   copy.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(markdown);
+    await navigator.clipboard.writeText(briefAsText(markdown));
     copy.textContent = "Copied ✓";
     setTimeout(() => (copy.textContent = "Copy text"), 2000);
   });
   const brief = document.createElement("div");
   brief.className = "brief";
   brief.innerHTML = html; // sanitized on the server: escaped text, https links only
-  toolbar.append(download, copy);
+  showBackupNote(brief);
+  const report = document.createElement("button");
+  report.type = "button";
+  report.textContent = "Report a problem";
+  report.addEventListener("click", () => openReport(company, brief));
+  toolbar.append(download, copy, report);
   result.append(toolbar);
   // An update's note already says when nothing is new.
   if (changes && !(update && nothingNew && !savedAt)) result.append(markChanges(brief, changes, result));
@@ -1008,6 +1144,17 @@ const SAVED_KEY = "firmfinds.savedBriefs";
 const MAX_SAVED = 12;
 let briefOutlineSections = [];
 
+// Scrolls to one of the brief's sections (from the side list, or the menu's Jump to spot).
+function jumpTo(section) {
+  section.scrollIntoView({ behavior: "smooth", block: "start" });
+  section.tabIndex = -1; // so keyboard users continue reading from that heading
+  section.focus({ preventScroll: true });
+  // Near the end of a short brief the page can't scroll that section to the top, so
+  // the clicked one is marked directly; scrolling by hand takes over from here.
+  markedByClickAt = Date.now();
+  markCurrentSection(section);
+}
+
 function showOutline() {
   const outline = $("#brief-outline");
   const list = $("#brief-outline-list");
@@ -1017,15 +1164,7 @@ function showOutline() {
   const buttons = sections.map((section) => {
     const button = element("button", "link-button", section.textContent);
     button.type = "button";
-    button.addEventListener("click", () => {
-      section.scrollIntoView({ behavior: "smooth", block: "start" });
-      section.tabIndex = -1; // so keyboard users continue reading from that heading
-      section.focus({ preventScroll: true });
-      // Near the end of a short brief the page can't scroll that section to the top, so
-      // the clicked one is marked directly; scrolling by hand takes over from here.
-      markedByClickAt = Date.now();
-      markCurrentSection(section);
-    });
+    button.addEventListener("click", () => jumpTo(section));
     return button;
   });
   list.replaceChildren(...buttons.map((button) => {
@@ -1159,6 +1298,7 @@ function pastBriefItem(place, item) {
     try {
       const brief = await place.open(item);
       if (!brief) throw new Error("That brief isn't saved anymore.");
+      if (briefsDrawer.open) briefsDrawer.close();
       showTab("research");
       showBrief(brief);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1181,6 +1321,52 @@ function pastBriefItem(place, item) {
   row.append(open, forget);
   return row;
 }
+
+// "Menu" in the top bar (narrower screens; wide ones show the same beside the page) opens
+// a panel with two parts (2026-10-30): Jump to spot, the open brief's sections, and
+// Past briefs. The past-briefs list itself moves into the panel while it's open, so there
+// is one list, and goes back when the panel closes.
+const briefsDrawer = $("#briefs-drawer");
+const savedBriefsHome = document.createComment("past briefs go back here");
+$("#saved-briefs").before(savedBriefsHome);
+
+$("#briefs-button").addEventListener("click", () => {
+  $("#briefs-drawer-list").append($("#saved-briefs"));
+  showJumpList(false);
+  briefsDrawer.showModal();
+  showSavedBriefs();
+});
+
+// The open brief's sections, under "Jump to spot"; choosing one closes the menu and goes.
+function showJumpList(open) {
+  const sections = currentTab === "research" && !outputs.research.result.hidden
+    ? briefOutlineSections.filter((section) => section.isConnected)
+    : [];
+  $("#jump-toggle").setAttribute("aria-expanded", String(open));
+  $("#jump-list").hidden = !open || !sections.length;
+  $("#jump-empty").hidden = !open || sections.length > 0;
+  $("#jump-list").replaceChildren(...sections.map((section) => {
+    const button = element("button", "link-button", section.textContent);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      briefsDrawer.close();
+      jumpTo(section);
+    });
+    const item = element("li");
+    item.append(button);
+    return item;
+  }));
+}
+
+$("#jump-toggle").addEventListener("click", () => {
+  showJumpList($("#jump-toggle").getAttribute("aria-expanded") !== "true");
+});
+$("#briefs-drawer-close").addEventListener("click", () => briefsDrawer.close());
+briefsDrawer.addEventListener("close", () => savedBriefsHome.after($("#saved-briefs")));
+// A click on the dimmed page beside the panel closes it, as people expect of a side panel.
+briefsDrawer.addEventListener("click", (event) => {
+  if (event.target === briefsDrawer) briefsDrawer.close();
+});
 
 $("#saved-briefs-delete-all").addEventListener("click", async () => {
   if (!confirm("Delete all your past briefs? This can't be undone.")) return;
@@ -1715,22 +1901,32 @@ async function refreshUses() {
 
 // The quality dashboard has no page of its own: admins get a button here, which the
 // server's "admin" field turns on for them only, and dashboard.js loads when it's clicked.
+// On narrow screens the top bar has no room for it, so it sits in the menu instead
+// (2026-10-30: at phone width "Log out" was pushed off the screen).
 function showDashboardButton() {
   const admin = Boolean(accessToken && uses?.admin);
-  let button = $("#dashboard-button");
+  const inMenu = $("#menu-dashboard");
+  inMenu.hidden = !admin;
   if (!admin) {
-    button?.remove();
+    $("#dashboard-button")?.remove();
+    inMenu.replaceChildren();
     return;
   }
-  if (button) return;
-  button = element("button", "small", "Dashboard");
-  button.type = "button";
-  button.id = "dashboard-button";
-  button.addEventListener("click", async () => {
+  if ($("#dashboard-button")) return;
+  const open = async () => {
+    if (briefsDrawer.open) briefsDrawer.close();
     const { openDashboard } = await import("/static/dashboard.js");
     openDashboard(signedInHeaders());
-  });
+  };
+  const button = element("button", "small", "Dashboard");
+  button.type = "button";
+  button.id = "dashboard-button";
+  button.addEventListener("click", open);
   $("#sign-out-button").before(button);
+  const entry = element("button", "menu-toggle", "Dashboard");
+  entry.type = "button";
+  entry.addEventListener("click", open);
+  inMenu.replaceChildren(entry);
 }
 
 function showAccount(session) {
@@ -1741,7 +1937,10 @@ function showAccount(session) {
   $("#account-name").hidden = !email;
   $("#sign-in-button").hidden = !auth || Boolean(session);
   $("#sign-out-button").hidden = !session;
-  if (!session) $("#dashboard-button")?.remove();
+  if (!session) {
+    $("#dashboard-button")?.remove();
+    $("#menu-dashboard").hidden = true;
+  }
 }
 
 function signInMessage(text, isError = false) {
