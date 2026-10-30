@@ -155,10 +155,15 @@ def week_figures(rows: list[dict]) -> dict:
 
 
 def dashboard_data(
-    store: RunStatsStore, now: datetime, credits_left: int | None, questions_week: int
+    store: RunStatsStore,
+    now: datetime,
+    credits_left: int | None,
+    questions_week: int,
+    reports: list[dict] | None = None,
 ) -> dict:
     """What /dashboard shows: credits left, credits per day, this week against last,
-    and the latest runs."""
+    the latest runs, and readers' problem reports (research/reports.py)."""
+    reports = reports or []
     rows = store.since(now - timedelta(days=DAYS_SHOWN))
     today = now.date()
     days = [today - timedelta(days=n) for n in range(DAYS_SHOWN - 1, -1, -1)]
@@ -178,5 +183,9 @@ def dashboard_data(
         "last_week": week_figures([r for r in rows if started(r) < week_start]),
         "questions_week": questions_week,
         "recent": list(reversed(rows))[:RECENT_RUNS],
+        "reports_week": sum(
+            1 for r in reports if datetime.fromisoformat(r["created_at"]) >= week_start
+        ),
+        "reports": reports[:RECENT_RUNS],
         "today": today.isoformat(),
     }

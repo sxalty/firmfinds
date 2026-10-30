@@ -31,6 +31,7 @@ def make_client(
     shared_links=None,
     run_stats=None,
     admin_user_ids=None,
+    reports=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -58,6 +59,7 @@ def make_client(
         shared_links=shared_links,
         run_stats=run_stats,
         admin_user_ids=admin_user_ids if admin_user_ids is not None else set(),
+        reports=reports,
     )
     return app, TestClient(app)
 
@@ -830,3 +832,37 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
     assert client.get("/api/limits", headers=admin).json()["admin"] is True
     assert "admin" not in client.get("/api/limits").json()
     assert "admin" not in other.get("/api/limits", headers=admin).json()
+
+
+# ----- Problem reports -----
+
+
+def test_anyone_can_report_a_line_and_admins_see_it_on_the_dashboard(tmp_path):
+    from firmfinds.research.reports import MemoryReports
+
+    reports = MemoryReports()
+    _, client = make_client(
+        tmp_path, sign_in=OneAccount(), reports=reports, admin_user_ids={"user-1"}
+    )
+    sent = {"company": "Acme", "line": "Jane Doe, CEO [1]", "reason": "outdated", "note": "left"}
+
+    response = client.post("/api/report", json=sent)  # a guest
+    refused = client.post("/api/report", json=sent | {"reason": "hacked"})
+
+    assert response.status_code == 200 and response.json() == {"ok": True}
+    assert refused.status_code == 400 and "choose what's wrong" in refused.json()["error"]
+    assert len(reports.rows) == 1 and "testclient" not in str(reports.rows)  # not who sent it
+    data = client.get("/api/dashboard", headers={"Authorization": "Bearer good-token"}).json()
+    assert data["reports_week"] == 1
+    assert data["reports"][0]["line"] == "Jane Doe, CEO [1]"
+
+
+def test_reporting_has_its_own_limit_apart_from_page_loads(tmp_path):
+    # Regression (2026-10-30): reports shared the 30-a-minute limit with "uses left",
+    # which every page load asks for, so a reader was refused after a few loads.
+    _, client = make_client(tmp_path)
+    for _ in range(30):
+        client.get("/api/limits")
+    sent = {"company": "Acme", "line": "Jane Doe, CEO", "reason": "wrong", "note": ""}
+
+    assert client.post("/api/report", json=sent).status_code == 200

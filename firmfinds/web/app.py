@@ -30,6 +30,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
@@ -73,7 +74,9 @@ from firmfinds.research.graph import (
     save_research_run,
 )
 from firmfinds.research.history import research_record
+from firmfinds.research.reports import BadReport, ReportStore, clean_report, reports_for
 from firmfinds.research.run_stats import (
+    DAYS_SHOWN,
     RunStatsStore,
     dashboard_data,
     run_stats_for,
@@ -93,6 +96,15 @@ FULL = "FirmFinds is busy with other people's searches. Please try again in a mi
 MAX_RUNS_AT_ONCE = 5
 # Questions are 3 quick AI calls, apart from briefs, so asking doesn't wait for a brief.
 ASKS_AT_ONCE = 10
+
+
+class ProblemReport(BaseModel):
+    """What the page sends when a reader reports a problem with a line of a brief."""
+
+    company: str = ""
+    line: str = ""
+    reason: str = ""
+    note: str = ""
 
 
 def admin_ids() -> set[str]:
@@ -180,6 +192,7 @@ NO_BRIEFS_TO_ASK = (
     "You have no saved briefs to ask yet. Research a company while signed in: "
     "the brief is saved to your account, and then you can ask about it here."
 )
+REPORT_UNAVAILABLE = "Couldn't send your report right now. Please try again in a minute."
 DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
 ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
 
@@ -600,16 +613,21 @@ def create_app(  # noqa: C901
     shared_links: LinkStore | None = None,
     run_stats: RunStatsStore | None = None,
     admin_user_ids: set[str] | None = None,
+    reports: ReportStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
     asking = app.state.asking = RunSlots(size=ASKS_AT_ONCE)
     # The page asks for uses left a few times per brief; 30 a minute is far more than that.
     limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
+    # Reports have their own limit: sharing the one above, a reader who had loaded the page
+    # a few times was refused (found by the page check, 2026-10-30).
+    reports_rate = app.state.reports_rate = RequestRate(per_minute=10)
     usage = app.state.usage = usage or usage_from_env()
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
     shared_links = app.state.shared_links = shared_links or links_for(usage.store)
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
+    reports = app.state.reports = reports or reports_for(usage.store)
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
@@ -755,10 +773,28 @@ def create_app(  # noqa: C901
         try:
             questions = usage.store.count_since(now - timedelta(days=7), ("ask",))
             credits_left = usage.credits_left()
-            data = dashboard_data(run_stats, now, credits_left, questions)
+            recent_reports = reports.since(now - timedelta(days=DAYS_SHOWN))
+            data = dashboard_data(run_stats, now, credits_left, questions, recent_reports)
         except Exception:
             return JSONResponse({"error": DASHBOARD_UNAVAILABLE}, status_code=503)
         return JSONResponse(data)
+
+    @app.post("/api/report")
+    def report_problem(request: Request, sent: ProblemReport) -> Response:
+        """A reader's problem report on one line of a brief (research/reports.py): from
+        anyone, guests too, at most 10 a minute, never recording who sent it."""
+        visitor = person(request)
+        if not reports_rate.allow(visitor.key):
+            return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
+        try:
+            report = clean_report(sent.company, sent.line, sent.reason, sent.note)
+        except BadReport as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        try:
+            reports.add(report)
+        except Exception:
+            return JSONResponse({"error": REPORT_UNAVAILABLE}, status_code=503)
+        return JSONResponse({"ok": True})
 
     @app.get("/api/limits")
     def uses_left(request: Request) -> Response:

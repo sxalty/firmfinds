@@ -1,51 +1,103 @@
+/* Design (2026-10-30; see PLAN.md Decisions): a deep navy accent on cool slate
+   neutrals, one accent and no rainbow; status colors (ok, warn, error, added, removed)
+   only with a label. Every text color passes both WCAG 2 (4.5:1) and APCA (Lc 60)
+   against its background; dark mode has its own steps, not an inverted light mode. */
+
+/* Atkinson Hyperlegible Next (Braille Institute, 2025; SIL Open Font License, see
+   fonts/OFL.txt), served from FirmFinds itself: letters that look alike elsewhere
+   (I l 1, O 0) stay distinct, which matters in briefs full of names and figures. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fonts/atkinson-next-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fonts/atkinson-next-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fonts/atkinson-next-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("/static/fonts/atkinson-next-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
 :root {
-  --bg: #f7f7f5;
+  --font: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --bg: #f6f7f9;
   --surface: #ffffff;
-  --text: #1d1d1f;
-  --muted: #5f6368;
-  --border: #dadce0;
-  --accent: #1a56db;
+  --text: #111827;
+  --muted: #4b5563;
+  --border: #d7dbe2;
+  --accent: #1e3a8a;
   --accent-text: #ffffff;
-  --ok-bg: #e6f4ea;
-  --ok-text: #137333;
-  --warn-bg: #fef7e0;
-  --warn-text: #8a5300;
-  --error-bg: #fce8e6;
-  --error-text: #a50e0e;
-  --added-bg: #dafbe1;
-  --added-text: #116329;
-  --removed-bg: #ffebe9;
-  --removed-text: #82071e;
-  --find-match: #fde293;
-  --find-current: #f9ab00;
+  --link: #1d4ed8;
+  --ok-bg: #e7f5ec;
+  --ok-text: #166534;
+  --warn-bg: #fdf3dc;
+  --warn-text: #854d0e;
+  --error-bg: #fdeceb;
+  --error-text: #a61b1b;
+  --added-bg: #e3f6e9;
+  --added-text: #14532d;
+  --removed-bg: #fdecec;
+  --removed-text: #8a1c1c;
+  --find-match: #fde68a;
+  --find-current: #f59e0b;
   --bar-height: 60px;
   /* Chart bars (dashboard), checked with the dataviz validator against each surface. */
-  --chart-bar: #1a56db;
+  --chart-bar: #2f5bd3;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121212;
-    --surface: #1e1e1e;
-    --text: #e8eaed;
-    --muted: #a8acb1;
-    --border: #3c4043;
-    --accent: #8ab4f8;
+    --bg: #0f1218;
+    --surface: #171b23;
+    --text: #e5e7eb;
+    --muted: #b6bcc8;
+    --border: #2c3340;
+    --accent: #a3c0f8;
+    --accent-text: #0b1733;
+    --link: #9cbcf7;
     --chart-bar: #5f92ee;
-    --accent-text: #0b1b33;
-    --ok-bg: #0f2e1b;
-    --ok-text: #81c995;
-    --warn-bg: #3a2e05;
-    --warn-text: #fdd663;
-    --error-bg: #3c1412;
-    --error-text: #f6aea9;
-    --added-bg: #12261e;
-    --added-text: #7ee2a8;
-    --removed-bg: #2d1416;
-    --removed-text: #ffaba8;
-    --find-match: #5c4a00;
-    --find-current: #a87400;
+    --ok-bg: #0f2a1c;
+    --ok-text: #86d9a5;
+    --warn-bg: #2f2408;
+    --warn-text: #f2cc6b;
+    --error-bg: #35151a;
+    --error-text: #f5a3a3;
+    --added-bg: #11281c;
+    --added-text: #86e0a8;
+    --removed-bg: #301519;
+    --removed-text: #f8a9a9;
+    --find-match: #5b4a0f;
+    --find-current: #a16207;
     color-scheme: dark;
   }
 }
@@ -57,7 +109,8 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 17px/1.6 var(--font);
+  font-variant-numeric: lining-nums;
   padding-top: var(--bar-height); /* room for the fixed top bar */
 }
 
@@ -82,7 +135,12 @@ main, .page-header, .page-footer {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.top-bar-menu { display: flex; color: var(--muted); }
+.top-bar-menu {
+  display: inline-flex; align-items: center; gap: 8px; justify-self: start;
+  min-height: 44px; padding: 0 12px 0 8px; border: 0; border-radius: 8px;
+  background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
+}
+.top-bar-menu:hover { background: var(--bg); }
 .top-bar-name { margin: 0; font-size: 1.6rem; }
 .top-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .account-name { color: var(--muted); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
@@ -161,9 +219,14 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
 }
 .tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
 .tab-note { font-weight: 400; color: var(--muted); }
-/* Four tabs on a phone: less padding, so each name wraps onto at most two lines. */
+/* Tab names never wrap or get cut off (Material guidance: cut-off labels hurt
+   understanding): short names on phones, full ones on wider screens. The hidden one is
+   display: none, so screen readers hear one name too. */
+.label-short { display: none; }
 @media (max-width: 560px) {
-  .tab { padding: 10px 6px; flex: 1 1 0; }
+  .tab { padding: 10px 6px; flex: 1 1 0; white-space: nowrap; }
+  .label-long { display: none; }
+  .label-short { display: inline; }
 }
 
 .panel, .status, .result, .error-box {
@@ -314,7 +377,8 @@ p .link-button, li .link-button { min-height: 0; display: inline; }
 .brief h1 { margin-top: 0; }
 .brief h2 { scroll-margin-top: calc(var(--bar-height) + 16px); } /* room above a heading the section list jumps to */
 .brief h2 { margin-top: 28px; padding-bottom: 4px; border-bottom: 1px solid var(--border); font-size: 1.25rem; }
-.brief a { color: var(--accent); overflow-wrap: anywhere; }
+a, a:visited { color: var(--link); }
+.brief a { color: var(--link); overflow-wrap: anywhere; }
 .brief a.citation { text-decoration: none; font-size: 0.85em; vertical-align: super; }
 .sources { padding-left: 0; list-style: none; font-size: 0.95rem; }
 .sources li { margin-bottom: 8px; }
@@ -569,4 +633,107 @@ button.copy:hover { color: var(--accent, inherit); }
 .runs-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 .runs-table th, .runs-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
 .runs-table .number { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* A tap target at least 44px wide whatever the font (the sign-in dialog's "Close" was 43px
+   in Atkinson Hyperlegible Next). */
+.dialog-close-row .link-button { min-width: 44px; }
+
+/* "The main AI model was down…" at the top of a brief: icon, signal word, warning colors. */
+.brief .backup-note {
+  display: flex; gap: 8px; align-items: baseline;
+  margin: 12px 0 4px; padding: 10px 14px; border-radius: 8px;
+  background: var(--warn-bg); color: var(--warn-text); border: 1px solid currentColor;
+}
+.backup-icon { font-size: 1.1em; }
+
+/* "Your briefs" panel: slides in from the left, full height, over a dimmed page. The
+   past-briefs list inside it keeps its own styles, laid out in the panel's flow. */
+dialog.drawer {
+  margin: 0; inset: 0 auto 0 0; width: min(360px, 90vw); max-width: 90vw;
+  height: 100dvh; max-height: 100dvh; border: 0; border-right: 1px solid var(--border);
+  padding: 16px; background: var(--surface); color: var(--text); overflow-y: auto;
+}
+dialog.drawer::backdrop { background: rgb(0 0 0 / 0.45); }
+dialog.drawer .side-panel {
+  position: static; width: auto; max-width: none; max-height: none; margin: 0; padding: 0;
+}
+dialog.drawer .saved-briefs .side-title { display: none; } /* the panel's own title says it */
+
+/* "Report a problem": a short form in a dialog. Lines are radio choices, not a select,
+   so long lines wrap instead of being cut off on phones. */
+dialog.report-dialog {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  background: var(--surface); color: var(--text); overflow-y: auto;
+}
+dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.report-dialog fieldset { border: 0; margin: 0 0 16px; padding: 0; }
+.report-dialog legend { font-weight: 600; margin-bottom: 6px; }
+.report-lines { max-height: 40vh; overflow-y: auto; }
+.report-choice {
+  display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 8px;
+  border-radius: 8px; cursor: pointer;
+}
+.report-choice:hover { background: var(--bg); }
+/* A 44px tap area around a 20px round button drawn inside it, like the Show changes box. */
+.report-choice input {
+  appearance: none; position: relative; flex: none; width: 44px; height: 44px;
+  margin: -10px -6px -10px -12px; cursor: pointer; border-radius: 8px;
+}
+.report-choice input::before {
+  content: ""; position: absolute; inset: 12px; border: 2px solid var(--muted);
+  border-radius: 50%; background: var(--surface);
+}
+.report-choice input:checked::before { border-color: var(--accent); border-width: 6px; }
+.report-choice input:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.report-note-label { display: block; font-weight: 600; margin-bottom: 6px; }
+.report-dialog textarea {
+  width: 100%; font: inherit; padding: 8px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--bg); color: var(--text); margin-bottom: 12px;
+}
+.report-thanks { font-weight: 600; }
+.reports-table td:nth-child(4), .reports-table td:nth-child(5) { white-space: normal; min-width: 240px; }
+
+/* One place for past briefs at each size (2026-10-30: the right-side list and the
+   button were redundant): beside the page on wide screens, where the button is hidden;
+   on narrower ones only through the button's panel, not at the bottom of the page. */
+@media (min-width: 1320px) {
+  #briefs-button { visibility: hidden; }
+}
+@media (max-width: 1319px) {
+  .saved-briefs { display: none; }
+  dialog.drawer .saved-briefs { display: block; }
+}
+
+/* The menu's two parts: Jump to spot (opens the brief's sections) and Past briefs. */
+.menu-section { margin: 8px 0 20px; }
+.menu-toggle, .menu-heading {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--text);
+}
+.menu-toggle {
+  min-height: 44px; padding: 8px; border: 0; border-radius: 8px; background: none;
+  font: inherit; font-weight: 600; cursor: pointer; text-align: left;
+}
+.menu-toggle:hover { background: var(--bg); }
+.menu-toggle-sign { transition: transform 0.15s; }
+.menu-toggle[aria-expanded="true"] .menu-toggle-sign { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .menu-toggle-sign { transition: none; } }
+.menu-heading { padding: 0 8px; }
+
+/* The top bar stays one line when signed in (2026-10-30: "Log out" wrapped and grew
+   taller than the bar): buttons never wrap, the name hides sooner, and on narrow screens
+   the title moves aside to make room. */
+.top-bar-actions button { white-space: nowrap; }
+@media (max-width: 900px) {
+  .account-name { display: none !important; }
+}
+@media (max-width: 700px) {
+  #dashboard-button { display: none; } /* in the menu instead */
+  .top-bar { grid-template-columns: auto 1fr auto; gap: 8px; }
+  .top-bar-name { font-size: 1.3rem; justify-self: center; }
+  .top-bar-actions { gap: 6px; }
+  .top-bar-actions .small { padding-left: 10px; padding-right: 10px; }
+}
+@media (min-width: 701px) { .menu-dashboard { display: none !important; } }
 
