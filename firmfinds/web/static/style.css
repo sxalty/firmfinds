@@ -859,6 +859,9 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   font: inherit; font-weight: 600; cursor: pointer; text-align: left;
 }
 .menu-toggle:hover { background: var(--bg); }
+/* Menu entries with an icon (Dashboard, Settings, About): icon, then the name. */
+.menu-toggle:has(.menu-icon) { justify-content: flex-start; gap: 10px; }
+.menu-icon { flex: none; color: var(--muted); }
 .menu-toggle-sign { transition: transform 0.15s; }
 .menu-toggle[aria-expanded="true"] .menu-toggle-sign { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .menu-toggle-sign { transition: none; } }
@@ -908,4 +911,34 @@ dialog.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
 .searching-paused p { margin: 0; }
 .searching-paused-still { margin-top: 6px !important; font-weight: 400; }
 .searching-paused .link-button { min-height: 44px; font-weight: 600; }
+
+/* About FirmFinds: a readable page in a dialog, with an example brief whose parts are
+   numbered and explained below it. */
+dialog.help-dialog {
+  width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--border); border-radius: 12px; padding: 20px 24px;
+  background: var(--surface); color: var(--text); overflow-y: auto;
+}
+dialog.help-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.help-dialog h3 { margin: 24px 0 6px; }
+.help-steps li, .help-parts li { margin: 4px 0; }
+.help-sample {
+  border: 1px dashed var(--border); border-radius: 8px; padding: 4px 16px 12px;
+  background: var(--bg);
+}
+.help-sample h2 {
+  font-size: 1.05rem; margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+}
+.help-sample ul { padding-left: 1.3em; margin: 0; }
+.help-sample li { margin: 4px 0; }
+.help-cite { color: var(--link); font-size: 0.85em; vertical-align: super; }
+.help-sources { list-style: none; padding-left: 0; }
+.help-marker {
+  display: inline-grid; place-items: center; width: 1.6em; height: 1.6em; margin-left: 4px;
+  border-radius: 50%; background: var(--accent); color: var(--accent-text);
+  font-size: 0.8em; font-weight: 700; vertical-align: middle;
+}
+.help-parts { padding-left: 1.6em; }
+.help-labels dt { font-weight: 700; margin-top: 8px; }
+.help-labels dd { margin: 2px 0 0; }
 

@@ -42,7 +42,12 @@ def secure(url: str) -> str:
 
 
 def domain_of(url: str) -> str:
-    return host_of(url).removeprefix("www.")
+    """The host without a leading "www.", unless that is the whole name: "www.com" is a
+    website of its own (found by the property test, 2026-10-30: is_official said
+    https://www.com/about wasn't www.com's own page)."""
+    host = host_of(url)
+    without = host.removeprefix("www.")
+    return without if "." in without else host
 
 
 def is_official(url: str, official_domain: str) -> bool:
