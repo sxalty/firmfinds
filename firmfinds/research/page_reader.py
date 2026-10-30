@@ -32,7 +32,7 @@ from firmfinds.core.urls import host_of
 from firmfinds.discovery.websites import GetText, SiteReader, get_text
 
 # A page with less readable text than this is probably built in the browser (or a
-# cookie wall): Tavily reads it instead.
+# cookie wall): it keeps its search snippet.
 MIN_READABLE_CHARS = 400
 MAX_SITES_AT_ONCE = 8
 # The paths step 1 reads on the company's own site (research/graph.py PROFILE_PATHS).

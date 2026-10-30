@@ -868,6 +868,19 @@ $("#discover-example").addEventListener("click", () => {
 
 // ----- Results -----
 
+// Prints only the brief (style.css, "@media print"); browsers name the PDF after the page
+// title, so it is "FirmFinds_<Company>" while printing ("FirmFinds_Notion.pdf").
+function printBrief(company) {
+  const title = document.title;
+  document.title = `FirmFinds_${company.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "")}`;
+  document.body.classList.add("printing-brief");
+  window.addEventListener("afterprint", () => {
+    document.title = title;
+    document.body.classList.remove("printing-brief");
+  }, { once: true });
+  window.print();
+}
+
 // `savedAt` is set when a past brief is reopened from this browser: it isn't saved again.
 function showBrief({ company, html, markdown, sources, changes = null, update = null, savedAt = null }) {
   briefSources = sources;
@@ -885,11 +898,12 @@ function showBrief({ company, html, markdown, sources, changes = null, update = 
   if (update && !savedAt) result.append(updateNotice(company, update, nothingNew));
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
-  const download = document.createElement("a");
-  download.className = "button";
-  download.textContent = "Download brief";
-  download.download = `${company.replace(/[^a-z0-9]+/gi, "-")}-brief.md`;
-  download.href = URL.createObjectURL(new Blob([markdown], { type: "text/markdown" }));
+  // One download, as a PDF (2026-10-30): the browser's own "Save as PDF".
+  const download = document.createElement("button");
+  download.type = "button";
+  download.className = "primary";
+  download.textContent = "Download PDF";
+  download.addEventListener("click", () => printBrief(company));
   const copy = document.createElement("button");
   copy.type = "button";
   copy.textContent = "Copy text";
