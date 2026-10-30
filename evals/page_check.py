@@ -211,6 +211,29 @@ def show_update_with_nothing_new(page) -> None:
         raise AssertionError("an update with nothing new should say only what wasn't checked")
 
 
+def show_as_pdf(page) -> None:
+    """The brief as "Download PDF" prints it: the brief alone, no menus or buttons."""
+    toolbar = page.inner_text("#research-result .toolbar")
+    if "Download PDF" not in toolbar or "Download brief" in toolbar:
+        raise AssertionError(f"the toolbar should offer only a PDF download: {toolbar!r}")
+    page.evaluate("document.body.classList.add('printing-brief')")
+    page.emulate_media(media="print")
+    for hidden in (".top-bar", ".tabs", "#research-form", ".page-footer", ".toolbar"):
+        if page.is_visible(hidden):
+            raise AssertionError(f"{hidden} shows in the PDF")
+    if not page.is_visible("#research-result .brief"):
+        raise AssertionError("the brief is missing from the PDF")
+    # Regression (2026-10-30): emails and phone numbers are copy buttons on screen, and
+    # hiding the brief's buttons left "Email: [2]" with no address.
+    if not page.is_visible("#research-result .brief button.copy"):
+        raise AssertionError("contact details are missing from the PDF")
+
+
+def back_to_screen(page) -> None:
+    page.emulate_media(media="screen")
+    page.evaluate("document.body.classList.remove('printing-brief')")
+
+
 def forget_past_briefs(page) -> None:
     """Start as a first-time visitor: a past Acme brief would be offered instead of a new one."""
     page.evaluate("localStorage.clear()")
@@ -245,9 +268,13 @@ def screens(page, base: str):
 
     yield "finished brief", brief
 
+    # "Download PDF" (2026-10-30): the only download; printing shows the brief alone.
+    yield "brief as pdf", lambda: show_as_pdf(page)
+
     # Researching the same company within 24 hours offers the saved brief for free
     # instead of spending credits again (2026-10-28).
     def recent_brief_offer():
+        back_to_screen(page)
         page.click("#research-button")
         page.wait_for_selector("#recent-brief:not([hidden])", timeout=10_000)
 
@@ -334,7 +361,9 @@ def main() -> int:
                 go_there()
                 page.wait_for_timeout(300)
                 overflow = page.evaluate(OVERFLOW)
-                small = page.evaluate(SMALL_TARGETS) if size.startswith("phone") else []
+                # Paper has nothing to tap: the PDF view skips the tap-size check.
+                tappable = size.startswith("phone") and name != "brief as pdf"
+                small = page.evaluate(SMALL_TARGETS) if tappable else []
                 axe = Axe().run(page).response["violations"]
                 shot = SHOTS / f"{size}-{name.replace(' ', '-')}.png"
                 page.screenshot(path=str(shot), full_page=True)

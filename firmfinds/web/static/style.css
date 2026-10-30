@@ -485,3 +485,47 @@ button.copy:hover { color: var(--accent, inherit); }
   margin: 4px 0 0; padding: 4px 10px;
   border-left: 3px solid var(--border); color: var(--muted); font-size: 0.92rem;
 }
+
+/* "Download PDF": only the brief, in black on white, through the browser's "Save as PDF".
+   Links print their addresses, since paper can't be clicked; change marks are left out.
+   No page margins, so browsers have no room for their own header and footer (the page
+   title, date, and address in the corners; the owner); the brief keeps its margin on every
+   page instead, with box-decoration-break. */
+@page { margin: 0; }
+@media print {
+  body.printing-brief :is(.skip-link, .top-bar, .page-header, .tabs, .panel, .side-panel,
+    .page-footer, dialog, .status, .error-box, .toolbar, .changes-bar, .notice, .tab-note) {
+    display: none !important;
+  }
+  body.printing-brief .tab-page:not(#panel-research) { display: none !important; }
+  body.printing-brief,
+  body.printing-brief * {
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  body.printing-brief,
+  body.printing-brief main { max-width: none; margin: 0; padding: 0; }
+  body.printing-brief .result {
+    border: 0;
+    margin: 0;
+    padding: 16mm;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  /* Emails and phone numbers are copy buttons on screen: plain text on paper. */
+  body.printing-brief .brief button.copy {
+    border: 0; padding: 0; min-height: 0; font: inherit; text-decoration: none;
+  }
+  body.printing-brief .brief li.change-removed { display: none; }
+  body.printing-brief .brief :is(.change-sign, .change-word) { display: none; }
+  body.printing-brief .brief li.change-added { padding: 0; }
+  body.printing-brief .sources a::after {
+    content: " " attr(href);
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+  body.printing-brief .brief :is(li, p) { break-inside: avoid; }
+  body.printing-brief .brief :is(h1, h2) { break-after: avoid; }
+}
+
