@@ -69,7 +69,7 @@ class RunLog:
         self.runs_dir = runs_dir
         self.echo = echo
         self.watch = watch
-        self.started = datetime.now()
+        self.started = datetime.now().astimezone()  # with its time zone (the dashboard)
         self.steps: list[StepRecord] = []
         self._lock = threading.Lock()
 
@@ -113,13 +113,9 @@ class RunLog:
         status = f"FAILED {record.error}" if record.error else record.stop_reason or "ok"
         return f"  {record.name:<28} {', '.join(parts):<40} {status}"
 
-    def save(self, budget: Budget, extra_files: dict[str, str]) -> Path:
-        """Write the log as JSON, plus extra files (sources, brief) next to it."""
-        self.runs_dir.mkdir(parents=True, exist_ok=True)
-        slug = re.sub(r"[^a-z0-9]+", "-", self.label.lower()).strip("-")[:40] or "run"
-        stem = f"{self.started:%Y-%m-%d_%H-%M-%S}_{slug}"
-        log_path = self.runs_dir / f"{stem}.json"
-        log = {
+    def as_dict(self, budget: Budget) -> dict:
+        """The log as saved: label, start, totals, and every step."""
+        return {
             "label": self.label,
             "started": self.started.isoformat(timespec="seconds"),
             "totals": {
@@ -130,7 +126,14 @@ class RunLog:
             },
             "steps": [asdict(step) for step in self.steps],
         }
-        log_path.write_text(json.dumps(log, indent=2))
+
+    def save(self, budget: Budget, extra_files: dict[str, str]) -> Path:
+        """Write the log as JSON, plus extra files (sources, brief) next to it."""
+        self.runs_dir.mkdir(parents=True, exist_ok=True)
+        slug = re.sub(r"[^a-z0-9]+", "-", self.label.lower()).strip("-")[:40] or "run"
+        stem = f"{self.started:%Y-%m-%d_%H-%M-%S}_{slug}"
+        log_path = self.runs_dir / f"{stem}.json"
+        log_path.write_text(json.dumps(self.as_dict(budget), indent=2))
         for suffix, content in extra_files.items():
             (self.runs_dir / f"{stem}_{suffix}").write_text(content)
         return log_path

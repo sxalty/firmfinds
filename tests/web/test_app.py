@@ -29,6 +29,8 @@ def make_client(
     jobs_on_site=None,
     briefs=None,
     shared_links=None,
+    run_stats=None,
+    admin_user_ids=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -54,6 +56,8 @@ def make_client(
         jobs_on_site=jobs_on_site,
         briefs=briefs,
         shared_links=shared_links,
+        run_stats=run_stats,
+        admin_user_ids=admin_user_ids if admin_user_ids is not None else set(),
     )
     return app, TestClient(app)
 
@@ -794,3 +798,35 @@ def test_a_second_persons_brief_reuses_the_first_ones_links_until_a_month_passes
 
     assert "Acme leadership team CEO CFO executives" in third
     assert shared.get("Acme", "acme.example").saved_at > month_ago
+
+
+# ----- Quality dashboard -----
+
+
+def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    stats = MemoryRunStats()
+    _, client = make_client(
+        tmp_path, sign_in=OneAccount(), run_stats=stats, admin_user_ids={"user-1"}
+    )
+    events(research(client))  # a guest's brief: its summary is saved, without who ran it
+    admin = {"Authorization": "Bearer good-token"}
+
+    assert client.get("/api/dashboard").status_code == 404  # a guest
+    _, other = make_client(tmp_path, sign_in=OneAccount(), run_stats=stats)
+    assert other.get("/api/dashboard", headers=admin).status_code == 404  # not an admin
+    data = client.get("/api/dashboard", headers=admin).json()
+
+    assert data["this_week"]["briefs"] == 1
+    run = data["recent"][0]
+    assert run["company"] == "Acme" and run["mode"] == "full"
+    assert "user" not in json.dumps(run).lower() and "testclient" not in json.dumps(run)
+    # No dashboard address: it answers exactly like one that never existed (2026-10-30).
+    missing = client.get("/no-such-page")
+    page = client.get("/dashboard")
+    assert (page.status_code, page.text) == (missing.status_code, missing.text) == (404, page.text)
+    # Only an admin's "uses left" says so, which shows them the Dashboard button.
+    assert client.get("/api/limits", headers=admin).json()["admin"] is True
+    assert "admin" not in client.get("/api/limits").json()
+    assert "admin" not in other.get("/api/limits", headers=admin).json()

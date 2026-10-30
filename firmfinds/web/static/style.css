@@ -19,6 +19,8 @@
   --find-match: #fde293;
   --find-current: #f9ab00;
   --bar-height: 60px;
+  /* Chart bars (dashboard), checked with the dataviz validator against each surface. */
+  --chart-bar: #1a56db;
   color-scheme: light;
 }
 
@@ -30,6 +32,7 @@
     --muted: #a8acb1;
     --border: #3c4043;
     --accent: #8ab4f8;
+    --chart-bar: #5f92ee;
     --accent-text: #0b1b33;
     --ok-bg: #0f2e1b;
     --ok-text: #81c995;
@@ -528,4 +531,42 @@ button.copy:hover { color: var(--accent, inherit); }
   body.printing-brief .brief :is(li, p) { break-inside: avoid; }
   body.printing-brief .brief :is(h1, h2) { break-after: avoid; }
 }
+
+/* Quality dashboard (dashboard.js, admins only): a full-screen dialog over the app, with
+   stat tiles, a bar chart, and a runs table. */
+.dashboard-dialog {
+  width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0;
+  padding: 24px max(16px, calc((100vw - 1100px) / 2)) 48px;
+  background: var(--bg); color: var(--text);
+  overflow-y: auto; /* fixed to the window: the dashboard scrolls inside it */
+}
+.dashboard-dialog::backdrop { background: var(--bg); }
+.dashboard-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.dashboard-top h1 { margin: 0; }
+.dashboard-dialog h2 { margin-top: 32px; }
+.dashboard-status { padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.stat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.stat-tile { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; }
+.stat-tile p { margin: 0; }
+.stat-label { color: var(--muted); font-size: 0.9rem; }
+.stat-value { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat-note { color: var(--muted); font-size: 0.85rem; }
+.chart { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart-bar { fill: var(--chart-bar); }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-axis { fill: var(--muted); font-size: 11px; }
+/* The chart shrinks to fit a phone, so its labels are drawn larger there. */
+@media (max-width: 560px) { .chart-axis { font-size: 22px; } }
+.chart-hit { fill: transparent; cursor: default; }
+.chart-hit:focus-visible { outline: 2px solid var(--accent); }
+.chart-tip {
+  position: absolute; top: 4px; transform: translateX(-50%);
+  background: var(--text); color: var(--bg); padding: 4px 8px; border-radius: 4px;
+  font-size: 0.85rem; white-space: nowrap; pointer-events: none;
+}
+.table-scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.runs-table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+.runs-table th, .runs-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.runs-table .number { text-align: right; font-variant-numeric: tabular-nums; }
 

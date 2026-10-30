@@ -69,3 +69,19 @@ create table if not exists shared_links (
 
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table shared_links enable row level security;
+
+-- One summary per research run, for the quality dashboard (2026-10-30): cost (Tavily
+-- credits, tokens, time) and quality (claims removed, bullets, backup models, errors,
+-- the hidden reviewer's scores). The company, never who ran it. Shown only to the
+-- accounts in ADMIN_USER_IDS.
+create table if not exists run_stats (
+  id bigint generated always as identity primary key,
+  started_at timestamptz not null,
+  company text not null,
+  summary jsonb not null,
+  unique (started_at, company)
+);
+create index if not exists run_stats_recent on run_stats (started_at desc);
+
+-- Like the tables above: only the server, connected as the database owner, can use it.
+alter table run_stats enable row level security;
