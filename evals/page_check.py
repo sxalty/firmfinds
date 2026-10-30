@@ -234,17 +234,24 @@ def open_briefs_panel(page, base: str) -> None:
     tab_heights = page.eval_on_selector_all(".tab", "tabs => tabs.map(t => t.offsetHeight)")
     if max(tab_heights) > 60:
         raise AssertionError(f"a tab label wraps onto several lines: heights {tab_heights}")
-    # One place for past briefs at each size: beside the page on wide screens (no
-    # button), through the button's panel on others (not at the bottom of the page).
+    # The menu is on every screen. Past briefs: beside the page on wide screens; on others
+    # in the menu, collapsed until opened (not at the bottom of the page).
+    if not page.is_visible("#briefs-button"):
+        raise AssertionError("the Menu button should be on every screen")
     if page.viewport_size["width"] >= 1320:
-        if page.is_visible("#briefs-button") or not page.is_visible("#saved-briefs-list li"):
-            raise AssertionError(
-                "wide screens show past briefs beside the page, without the button"
-            )
+        if not page.is_visible("#saved-briefs-list li"):
+            raise AssertionError("wide screens show past briefs beside the page")
+        page.click("#briefs-button")
+        if page.is_visible("#briefs-toggle") or not page.is_visible("#menu-settings-button"):
+            raise AssertionError("on wide screens the menu has Settings, not past briefs")
+        page.keyboard.press("Escape")
         return
     if page.is_visible("#saved-briefs"):
         raise AssertionError("past briefs shouldn't also sit at the bottom of the page")
     page.click("#briefs-button")
+    if page.is_visible("#saved-briefs-list"):
+        raise AssertionError("past briefs should start collapsed in the menu")
+    page.click("#briefs-toggle")
     page.wait_for_selector("#briefs-drawer[open] #saved-briefs-list li", timeout=10_000)
 
 
@@ -278,6 +285,49 @@ def jump_to_section(page) -> None:
     )
     if not 0 <= top < page.viewport_size["height"] / 2:
         raise AssertionError(f"People to know isn't near the top after jumping (top {top})")
+
+
+def open_settings(page, base: str) -> None:
+    """Settings as a guest (Menu → Settings): display choices only, kept in this browser."""
+    page.goto(base)
+    page.click("#briefs-button")
+    page.click("#menu-settings-button")
+    page.wait_for_selector("#settings-dialog[open] #settings-display fieldset")
+    if page.is_visible("#settings-account") or not page.is_visible("#settings-guest-note"):
+        raise AssertionError("guests should see display settings only, with the sign-in note")
+
+
+def apply_settings(page) -> None:
+    """Dark, largest text, Lato, compact: they change the page at once and stay after a
+    reload (the browser's copy, applied before the page is drawn)."""
+    for name, value in (
+        ("theme", "dark"),
+        ("text_size", "largest"),
+        ("font", "lato"),
+        ("spacing", "compact"),
+    ):
+        page.check(f"input[name=setting-{name}][value={value}]")
+    page.keyboard.press("Escape")
+    page.reload()
+    root = page.eval_on_selector(
+        "html", "h => [h.dataset.theme, h.dataset.text, h.dataset.font, h.dataset.spacing]"
+    )
+    if root != ["dark", "largest", "lato", "compact"]:
+        raise AssertionError(f"settings didn't stay after a reload: {root}")
+    size = page.eval_on_selector("body", "b => getComputedStyle(b).fontSize")
+    if size != "21px":
+        raise AssertionError(f"Largest text should be 21px, not {size}")
+    page.evaluate("localStorage.removeItem('firmfinds-settings')")
+
+
+def confirm_delete_briefs(page, base: str) -> None:
+    """Delete all briefs (in Settings, and the past briefs' Delete all) opens a confirm
+    screen saying what will be deleted, here as a guest."""
+    page.goto(base)
+    page.evaluate("confirmDeleteAllBriefs()")
+    page.wait_for_selector("#confirm-dialog[open]")
+    if "Delete all your briefs?" not in page.inner_text("#confirm-dialog"):
+        raise AssertionError("the confirm screen should say what will be deleted")
 
 
 def fill_report(page) -> None:
@@ -415,11 +465,19 @@ def show_dashboard(page, base: str) -> None:
     right = page.eval_on_selector("#sign-out-button", "b => b.getBoundingClientRect().right")
     if right > page.viewport_size["width"]:
         raise AssertionError(f"Log out is off the screen (its right edge at {right}px)")
-    if page.is_visible("#dashboard-button"):
-        page.click("#dashboard-button")
-    else:  # narrow screens: in the menu
-        page.click("#briefs-button")
-        page.click("#menu-dashboard button")
+    # Signed in, Settings also has Account (the two deletes, each with a confirm screen).
+    page.route("**/api/account/settings", lambda route: route.fulfill(json={}))
+    page.click("#briefs-button")
+    page.click("#menu-settings-button")
+    if not page.is_visible("#settings-account") or page.is_visible("#settings-guest-note"):
+        raise AssertionError("signed in, Settings should show Account")
+    page.click("#settings-delete-account")
+    if not page.is_visible("#confirm-dialog[open] #confirm-input"):
+        raise AssertionError("deleting the account should ask to type the confirmation")
+    page.click("#confirm-cancel")
+    page.keyboard.press("Escape")
+    page.click("#briefs-button")
+    page.click("#dashboard-button")
     page.wait_for_selector(".dashboard-dialog .chart-bar", timeout=10_000)
     page.focus(".chart-hit >> nth=10")  # the tooltip for the busiest day
     if "66 credits" not in page.inner_text(".dashboard-dialog .chart"):
@@ -544,6 +602,9 @@ def screens(page, base: str):
     yield "report a problem", lambda: fill_report(page)
     yield "report sent", lambda: send_report(page)
     yield "backup model note", lambda: show_backup_note(page)
+    yield "settings", lambda: open_settings(page, base)
+    yield "settings applied", lambda: apply_settings(page)
+    yield "confirm deleting briefs", lambda: confirm_delete_briefs(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)

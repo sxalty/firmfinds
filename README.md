@@ -48,6 +48,10 @@ uv run python -m firmfinds discover --industry "B2B SaaS" --location "Minnesota 
 
 Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 4 Tavily credits and 4 AI calls.
 
+## Settings
+
+Menu → Settings: theme, text size, font (Atkinson Hyperlegible Next, Noto Sans, Lato; files and licences in `firmfinds/web/static/fonts/`), and spacing. Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Signed in, Settings can also delete all briefs or the whole account, each after a confirm screen.
+
 ## Quality dashboard
 
 `/dashboard` shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits left this month. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) can see its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it; `uv run python -m evals.import_runs` loads older runs from `runs/`.

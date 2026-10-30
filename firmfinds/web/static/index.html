@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FirmFinds</title>
+  <script src="/static/display-settings.js"></script>
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -23,7 +24,6 @@
       <button type="button" class="icon-button" id="find-button" aria-label="Find on this page" aria-expanded="false" aria-controls="find-bar">
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
-      <span class="account-name" id="account-name" hidden></span>
       <button type="button" class="small" id="sign-in-button" hidden>Sign in</button>
       <button type="button" class="small" id="sign-out-button" hidden>Log out</button>
     </div>
@@ -43,23 +43,67 @@
     <p class="uses" id="uses" aria-live="polite"></p>
   </section>
 
-  <!-- The menu (narrower screens): jump to a spot in the open brief, or open a past one. -->
+  <!-- Settings (2026-10-30): display for everyone; briefs and account when signed in.
+       Signed in, choices are kept with the account; guests' stay in their browser. -->
+  <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+    <div class="dialog-close-row">
+      <h2 id="settings-title">Settings</h2>
+      <button type="button" class="link-button" id="settings-close">Close</button>
+    </div>
+    <p class="hint" id="settings-status" role="status"></p>
+    <h3 class="settings-heading">Display</h3>
+    <div id="settings-display"></div>
+    <div id="settings-account" hidden>
+      <h3 class="settings-heading">Account</h3>
+      <div class="settings-actions">
+        <button type="button" id="settings-delete-briefs">Delete all my briefs…</button>
+        <button type="button" class="danger-link" id="settings-delete-account">Delete my account…</button>
+      </div>
+    </div>
+    <p class="hint" id="settings-guest-note">You're not signed in: these settings stay in this browser. Sign in to keep them on every device.</p>
+  </dialog>
+
+  <!-- A confirm screen before anything is deleted (2026-10-30). -->
+  <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+    <form id="confirm-form">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-message"></p>
+      <div id="confirm-typed" hidden>
+        <label for="confirm-input">Type <strong id="confirm-phrase"></strong> to confirm</label>
+        <input id="confirm-input" autocomplete="off">
+      </div>
+      <p class="form-error" id="confirm-error" role="alert" hidden></p>
+      <div class="confirm-actions">
+        <button type="button" id="confirm-cancel">Cancel</button>
+        <button type="submit" class="danger" id="confirm-ok">Delete</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- The menu, on every screen (2026-10-30): Settings, and Dashboard for admins.
+       When the screen is too small for the side panels, In this brief and Your past briefs
+       are here too, collapsed until opened. -->
   <dialog class="drawer" id="briefs-drawer" aria-labelledby="briefs-drawer-title">
     <div class="dialog-close-row">
       <h2 id="briefs-drawer-title">Menu</h2>
       <button type="button" class="link-button" id="briefs-drawer-close">Close</button>
     </div>
-    <section class="menu-section">
+    <section class="menu-section menu-narrow">
       <button type="button" class="menu-toggle" id="jump-toggle" aria-expanded="false" aria-controls="jump-list">
-        Jump to spot <span class="menu-toggle-sign" aria-hidden="true">▸</span>
+        In this brief <span class="menu-toggle-sign" aria-hidden="true">▸</span>
       </button>
       <ol class="side-list" id="jump-list" hidden></ol>
       <p class="side-note" id="jump-empty" hidden>Open a brief to jump to one of its sections.</p>
     </section>
-    <section class="menu-section menu-dashboard" id="menu-dashboard" hidden></section>
-    <section class="menu-section" aria-labelledby="menu-briefs-title">
-      <h3 class="menu-heading" id="menu-briefs-title">Past briefs</h3>
-      <div id="briefs-drawer-list"></div>
+    <section class="menu-section menu-narrow">
+      <button type="button" class="menu-toggle" id="briefs-toggle" aria-expanded="false" aria-controls="briefs-drawer-list">
+        Your past briefs <span class="menu-toggle-sign" aria-hidden="true">▸</span>
+      </button>
+      <div id="briefs-drawer-list" hidden></div>
+    </section>
+    <section class="menu-section" id="menu-dashboard" hidden></section>
+    <section class="menu-section">
+      <button type="button" class="menu-toggle" id="menu-settings-button">Settings</button>
     </section>
   </dialog>
 

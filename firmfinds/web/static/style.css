@@ -4,7 +4,7 @@
    against its background; dark mode has its own steps, not an inverted light mode. */
 
 /* Atkinson Hyperlegible Next (Braille Institute, 2025; SIL Open Font License, see
-   fonts/OFL.txt), served from FirmFinds itself: letters that look alike elsewhere
+   fonts/OFL-AtkinsonHyperlegibleNext.txt), served from FirmFinds itself: letters that look alike elsewhere
    (I l 1, O 0) stay distinct, which matters in briefs full of names and figures. */
 @font-face {
   font-family: "Atkinson Hyperlegible Next";
@@ -47,6 +47,109 @@
     U+FEFF, U+FFFD;
 }
 
+/* The other two fonts readers can choose in Settings (2026-10-30): both read fast in
+   Wallace et al.'s studies (SIL Open Font License, see fonts/OFL-*.txt). */
+@font-face {
+  font-family: "Noto Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/noto-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/noto-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/noto-sans-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Noto Sans";
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("/static/fonts/noto-sans-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/lato-400-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/lato-400-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/lato-700-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Lato";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/static/fonts/lato-700-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Lato";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/lato-400-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4,
+    U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Lato";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/static/fonts/lato-400-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215,
+    U+FEFF, U+FFFD;
+}
+
 :root {
   --font: "Atkinson Hyperlegible Next", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --bg: #f6f7f9;
@@ -75,8 +178,10 @@
   color-scheme: light;
 }
 
+/* Dark: when the device is dark and the reader didn't choose light, or when they chose dark
+   (Settings → Theme). The same tokens, written twice for the two cases. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f1218;
     --surface: #171b23;
     --text: #e5e7eb;
@@ -101,6 +206,44 @@
     color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+  --bg: #0f1218;
+  --surface: #171b23;
+  --text: #e5e7eb;
+  --muted: #b6bcc8;
+  --border: #2c3340;
+  --accent: #a3c0f8;
+  --accent-text: #0b1733;
+  --link: #9cbcf7;
+  --chart-bar: #5f92ee;
+  --ok-bg: #0f2a1c;
+  --ok-text: #86d9a5;
+  --warn-bg: #2f2408;
+  --warn-text: #f2cc6b;
+  --error-bg: #35151a;
+  --error-text: #f5a3a3;
+  --added-bg: #11281c;
+  --added-text: #86e0a8;
+  --removed-bg: #301519;
+  --removed-text: #f8a9a9;
+  --find-match: #5b4a0f;
+  --find-current: #a16207;
+  color-scheme: dark;
+}
+:root[data-theme="light"] { color-scheme: light; }
+
+/* Settings → Text size, Font, Spacing (data-text, data-font, data-spacing on <html>). */
+:root { --text-size: 17px; --line-height: 1.6; }
+:root[data-text="larger"] { --text-size: 19px; }
+:root[data-text="largest"] { --text-size: 21px; }
+:root[data-font="noto"] {
+  --font: "Noto Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+:root[data-font="lato"] { --font: Lato, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+:root[data-spacing="compact"] { --line-height: 1.4; }
+:root[data-spacing="compact"] .panel, :root[data-spacing="compact"] .result { padding: 14px; }
+:root[data-spacing="compact"] .brief li { margin: 1px 0; }
+:root[data-spacing="compact"] .brief h2 { margin-top: 18px; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -109,7 +252,7 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 17px/1.6 var(--font);
+  font: var(--text-size) / var(--line-height) var(--font);
   font-variant-numeric: lining-nums;
   padding-top: var(--bar-height); /* room for the fixed top bar */
 }
@@ -143,7 +286,6 @@ main, .page-header, .page-footer {
 .top-bar-menu:hover { background: var(--bg); }
 .top-bar-name { margin: 0; font-size: 1.6rem; }
 .top-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
-.account-name { color: var(--muted); font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
 .icon-button {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 44px; padding: 0; border: 0; background: none; color: var(--text);
@@ -171,9 +313,8 @@ main, .page-header, .page-footer {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
 }
-/* Phones: no room for the name, so only Log out stays. */
+/* Phones: a smaller title. */
 @media (max-width: 560px) {
-  .account-name { display: none !important; }
   .top-bar-name { font-size: 1.35rem; }
   .top-bar-actions { gap: 4px; }
 }
@@ -224,7 +365,9 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
    display: none, so screen readers hear one name too. */
 .label-short { display: none; }
 @media (max-width: 560px) {
-  .tab { padding: 10px 6px; flex: 1 1 0; white-space: nowrap; }
+  /* Capped by the screen's width so the four names fit even with Largest text (at 21px
+     "Ask" ran 3px past a 390px phone, found by the page check). */
+  .tab { padding: 10px 6px; flex: 1 1 0; white-space: nowrap; font-size: min(var(--text-size), 4.4vw); }
   .label-long { display: none; }
   .label-short { display: inline; }
 }
@@ -694,11 +837,11 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .report-thanks { font-weight: 600; }
 .reports-table td:nth-child(4), .reports-table td:nth-child(5) { white-space: normal; min-width: 240px; }
 
-/* One place for past briefs at each size (2026-10-30: the right-side list and the
-   button were redundant): beside the page on wide screens, where the button is hidden;
-   on narrower ones only through the button's panel, not at the bottom of the page. */
+/* One place for past briefs at each size (2026-10-30): beside the page on wide
+   screens; on narrower ones in the menu (collapsed), not at the bottom of the page. The
+   menu itself is on every screen, for Settings and Dashboard. */
 @media (min-width: 1320px) {
-  #briefs-button { visibility: hidden; }
+  .menu-narrow { display: none; }
 }
 @media (max-width: 1319px) {
   .saved-briefs { display: none; }
@@ -721,19 +864,42 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 @media (prefers-reduced-motion: reduce) { .menu-toggle-sign { transition: none; } }
 .menu-heading { padding: 0 8px; }
 
-/* The top bar stays one line when signed in (2026-10-30: "Log out" wrapped and grew
-   taller than the bar): buttons never wrap, the name hides sooner, and on narrow screens
-   the title moves aside to make room. */
+/* The top bar stays one line (2026-10-30: "Log out" wrapped and grew taller than the
+   bar): buttons never wrap, and on narrow screens the title moves aside to make room. The
+   account's name isn't shown, and Settings and Dashboard are in the menu. */
 .top-bar-actions button { white-space: nowrap; }
-@media (max-width: 900px) {
-  .account-name { display: none !important; }
-}
 @media (max-width: 700px) {
-  #dashboard-button { display: none; } /* in the menu instead */
   .top-bar { grid-template-columns: auto 1fr auto; gap: 8px; }
   .top-bar-name { font-size: 1.3rem; justify-self: center; }
   .top-bar-actions { gap: 6px; }
   .top-bar-actions .small { padding-left: 10px; padding-right: 10px; }
 }
-@media (min-width: 701px) { .menu-dashboard { display: none !important; } }
+
+/* Settings (a dialog): choice groups like the report form's, and account actions. */
+dialog.settings-dialog {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  border: 1px solid var(--border); border-radius: 12px; padding: 20px;
+  background: var(--surface); color: var(--text); overflow-y: auto;
+}
+dialog.settings-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.settings-heading { margin: 16px 0 4px; font-size: 1.05rem; }
+.settings-group { border: 0; margin: 0 0 8px; padding: 0; }
+.settings-group legend { font-weight: 600; color: var(--muted); font-size: 0.95rem; margin-bottom: 2px; }
+.settings-group .report-choice { min-height: 44px; padding: 4px 8px; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.danger-link {
+  min-height: 44px; border: 0; background: none; padding: 0 4px; font: inherit;
+  color: var(--error-text); text-decoration: underline; cursor: pointer;
+}
+button.danger { background: var(--error-text); color: var(--surface); border-color: var(--error-text); }
+
+/* The confirm screen before deleting (2026-10-30). */
+dialog.confirm-dialog {
+  width: min(460px, calc(100vw - 32px)); border: 1px solid var(--border); border-radius: 12px;
+  padding: 20px; background: var(--surface); color: var(--text);
+}
+dialog.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
+.confirm-dialog h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.confirm-dialog input { width: 100%; margin: 6px 0 4px; }
+.confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 16px; }
 

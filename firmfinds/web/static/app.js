@@ -868,6 +868,184 @@ $("#discover-example").addEventListener("click", () => {
 
 // ----- Results -----
 
+// ----- Settings -----
+// Display (theme, text size, font, spacing) for everyone; "Save my briefs" and account
+// actions when signed in (2026-10-30). Changes apply at once and are kept in this
+// browser; signed in, also with the account (accounts/settings.py), so devices match.
+// display-settings.js applies the browser's copy before the page is first drawn.
+
+const SETTING_CHOICES = [
+  ["theme", "Theme", [["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]]],
+  ["text_size", "Text size", [["normal", "Normal"], ["larger", "Larger"], ["largest", "Largest"]]],
+  ["font", "Font", [["atkinson", "Atkinson Hyperlegible Next"], ["noto", "Noto Sans"], ["lato", "Lato"]]],
+  ["spacing", "Spacing", [["comfortable", "Comfortable"], ["compact", "Compact"]]],
+];
+const FONT_PREVIEW = { atkinson: "Atkinson Hyperlegible Next", noto: "Noto Sans", lato: "Lato" };
+let readerSettings = storedSettings();
+let settingsSaveTimer = null;
+
+function storedSettings() {
+  try {
+    return JSON.parse(localStorage.getItem("firmfinds-settings") || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function keepSettings() {
+  try {
+    localStorage.setItem("firmfinds-settings", JSON.stringify(readerSettings));
+  } catch {
+    // Private windows: the settings last until the page closes.
+  }
+}
+
+function settingsStatus(text) {
+  $("#settings-status").textContent = text;
+}
+
+function changeSetting(name, value) {
+  readerSettings = { ...readerSettings, [name]: value };
+  applyDisplaySettings(readerSettings);
+  keepSettings();
+  settingsStatus(""); // no "Saved" message: the page changing says it; errors do show
+  if (!accessToken) return;
+  clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = setTimeout(saveSettingsToAccount, 300);
+}
+
+async function saveSettingsToAccount() {
+  try {
+    const response = await fetch("/api/account/settings", {
+      method: "PUT",
+      headers: { ...signedInHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify(readerSettings),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "Couldn't save your settings.");
+    readerSettings = body;
+    keepSettings();
+  } catch (error) {
+    settingsStatus(`${error.message} They still apply in this browser.`);
+  }
+}
+
+// After signing in: the account's settings win, so every device looks the same.
+async function loadAccountSettings() {
+  if (!accessToken) return;
+  try {
+    const response = await fetch("/api/account/settings", { headers: signedInHeaders() });
+    if (!response.ok) return;
+    readerSettings = await response.json();
+    applyDisplaySettings(readerSettings);
+    keepSettings();
+  } catch {
+    // Offline or busy: this browser's copy stays in use.
+  }
+}
+
+function showSettings() {
+  const groups = SETTING_CHOICES.map(([name, title, options]) => {
+    const group = element("fieldset", "settings-group");
+    group.append(element("legend", "", title));
+    const chosen = readerSettings[name] || options[0][0];
+    for (const [value, text] of options) {
+      const label = choice(`setting-${name}`, value, text);
+      const input = label.querySelector("input");
+      input.checked = value === chosen;
+      input.addEventListener("change", () => changeSetting(name, value));
+      if (name === "font") label.lastChild.style.fontFamily = `"${FONT_PREVIEW[value]}", system-ui, sans-serif`;
+      group.append(label);
+    }
+    return group;
+  });
+  $("#settings-display").replaceChildren(...groups);
+  const signedIn = Boolean(accessToken);
+  $("#settings-account").hidden = !signedIn;
+  $("#settings-guest-note").hidden = signedIn;
+  settingsStatus("");
+  if (briefsDrawer.open) briefsDrawer.close();
+  $("#settings-dialog").showModal();
+}
+
+$("#menu-settings-button").addEventListener("click", showSettings);
+$("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
+
+// A confirm screen before deleting (2026-10-30). `action` runs on Confirm and may
+// throw: its message shows on the screen, which stays open to try again or cancel. With
+// `phrase`, Confirm works only once it's typed.
+function confirmScreen({ title, message, confirmLabel, phrase = "", action }) {
+  const dialog = $("#confirm-dialog");
+  $("#confirm-title").textContent = title;
+  $("#confirm-message").textContent = message;
+  $("#confirm-ok").textContent = confirmLabel;
+  $("#confirm-typed").hidden = !phrase;
+  $("#confirm-phrase").textContent = phrase;
+  $("#confirm-input").value = "";
+  $("#confirm-error").hidden = true;
+  $("#confirm-ok").disabled = false;
+  $("#confirm-form").onsubmit = async (event) => {
+    event.preventDefault();
+    if (phrase && $("#confirm-input").value.trim().toLowerCase() !== phrase) {
+      $("#confirm-error").textContent = `Please type "${phrase}" to confirm.`;
+      $("#confirm-error").hidden = false;
+      return;
+    }
+    $("#confirm-ok").disabled = true;
+    try {
+      await action($("#confirm-input").value);
+      dialog.close();
+    } catch (problem) {
+      $("#confirm-error").textContent = problem.message;
+      $("#confirm-error").hidden = false;
+      $("#confirm-ok").disabled = false;
+    }
+  };
+  dialog.showModal();
+  (phrase ? $("#confirm-input") : $("#confirm-cancel")).focus();
+}
+$("#confirm-cancel").addEventListener("click", () => $("#confirm-dialog").close());
+
+function confirmDeleteAllBriefs() {
+  confirmScreen({
+    title: "Delete all your briefs?",
+    message: accessToken
+      ? "Every brief saved to your account will be deleted, on all your devices. This can't be undone."
+      : "Every brief saved in this browser will be deleted. This can't be undone.",
+    confirmLabel: "Delete all briefs",
+    action: async () => {
+      try {
+        await pastBriefs().removeAll();
+      } finally {
+        showSavedBriefs();
+      }
+    },
+  });
+}
+
+$("#settings-delete-briefs").addEventListener("click", confirmDeleteAllBriefs);
+
+$("#settings-delete-account").addEventListener("click", () => {
+  confirmScreen({
+    title: "Delete your account?",
+    message: "This deletes your account, your saved briefs, your settings, and your usage history. It can't be undone.",
+    confirmLabel: "Delete my account",
+    phrase: "delete my account",
+    action: async (typed) => {
+      const response = await fetch("/api/account/delete", {
+        method: "POST",
+        headers: { ...signedInHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: typed }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Couldn't delete your account. Please try again.");
+      $("#settings-dialog").close();
+      await auth?.auth.signOut();
+      alert("Your account and everything kept about it were deleted.");
+    },
+  });
+});
+
 // "Report a problem" (2026-10-30): one short form, since readers who already trust a
 // system report problems less. The line, a reason, an optional note; never who sent it.
 const REPORT_REASONS = {
@@ -1330,11 +1508,24 @@ const briefsDrawer = $("#briefs-drawer");
 const savedBriefsHome = document.createComment("past briefs go back here");
 $("#saved-briefs").before(savedBriefsHome);
 
+// Too small for the side panels: In this brief and Your past briefs are in the menu.
+const sidePanelsHidden = window.matchMedia("(max-width: 1319px)");
+
 $("#briefs-button").addEventListener("click", () => {
-  $("#briefs-drawer-list").append($("#saved-briefs"));
+  if (sidePanelsHidden.matches) $("#briefs-drawer-list").append($("#saved-briefs"));
   showJumpList(false);
+  showBriefsInMenu(false);
   briefsDrawer.showModal();
-  showSavedBriefs();
+});
+
+function showBriefsInMenu(open) {
+  $("#briefs-toggle").setAttribute("aria-expanded", String(open));
+  $("#briefs-drawer-list").hidden = !open;
+  if (open) showSavedBriefs();
+}
+
+$("#briefs-toggle").addEventListener("click", () => {
+  showBriefsInMenu($("#briefs-toggle").getAttribute("aria-expanded") !== "true");
 });
 
 // The open brief's sections, under "Jump to spot"; choosing one closes the menu and goes.
@@ -1368,14 +1559,7 @@ briefsDrawer.addEventListener("click", (event) => {
   if (event.target === briefsDrawer) briefsDrawer.close();
 });
 
-$("#saved-briefs-delete-all").addEventListener("click", async () => {
-  if (!confirm("Delete all your past briefs? This can't be undone.")) return;
-  try {
-    await pastBriefs().removeAll();
-  } finally {
-    showSavedBriefs();
-  }
-});
+$("#saved-briefs-delete-all").addEventListener("click", confirmDeleteAllBriefs);
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -1899,48 +2083,33 @@ async function refreshUses() {
   }
 }
 
-// The quality dashboard has no page of its own: admins get a button here, which the
-// server's "admin" field turns on for them only, and dashboard.js loads when it's clicked.
-// On narrow screens the top bar has no room for it, so it sits in the menu instead
-// (2026-10-30: at phone width "Log out" was pushed off the screen).
+// The quality dashboard has no page of its own: admins get a Dashboard entry in the menu
+// (2026-10-30), which the server's "admin" field turns on for them only, and
+// dashboard.js loads when it's clicked.
 function showDashboardButton() {
   const admin = Boolean(accessToken && uses?.admin);
   const inMenu = $("#menu-dashboard");
   inMenu.hidden = !admin;
   if (!admin) {
-    $("#dashboard-button")?.remove();
     inMenu.replaceChildren();
     return;
   }
-  if ($("#dashboard-button")) return;
-  const open = async () => {
+  if (inMenu.firstChild) return;
+  const entry = element("button", "menu-toggle", "Dashboard");
+  entry.type = "button";
+  entry.id = "dashboard-button";
+  entry.addEventListener("click", async () => {
     if (briefsDrawer.open) briefsDrawer.close();
     const { openDashboard } = await import("/static/dashboard.js");
     openDashboard(signedInHeaders());
-  };
-  const button = element("button", "small", "Dashboard");
-  button.type = "button";
-  button.id = "dashboard-button";
-  button.addEventListener("click", open);
-  $("#sign-out-button").before(button);
-  const entry = element("button", "menu-toggle", "Dashboard");
-  entry.type = "button";
-  entry.addEventListener("click", open);
+  });
   inMenu.replaceChildren(entry);
 }
 
 function showAccount(session) {
-  const email = session?.user?.email;
-  // The part before the @ fits in the top bar; the full address shows on hover.
-  $("#account-name").textContent = email ? email.split("@")[0] : "";
-  $("#account-name").title = email ? `Signed in as ${email}` : "";
-  $("#account-name").hidden = !email;
   $("#sign-in-button").hidden = !auth || Boolean(session);
   $("#sign-out-button").hidden = !session;
-  if (!session) {
-    $("#dashboard-button")?.remove();
-    $("#menu-dashboard").hidden = true;
-  }
+  if (!session) $("#menu-dashboard").hidden = true;
 }
 
 function signInMessage(text, isError = false) {
@@ -2117,6 +2286,7 @@ async function setUpAccounts() {
       showAskSignIn();
       if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
       if (event !== "TOKEN_REFRESHED") {
+        loadAccountSettings();
         refreshUses();
         showSavedBriefs(); // the account's briefs when signed in, this browser's when not
       }
