@@ -2038,6 +2038,10 @@ function showUses() {
     line.textContent = uses.error;
     return;
   }
+  if (uses.searching_paused) {
+    line.textContent = ""; // uses left this hour don't matter while research is paused
+    return;
+  }
   const who = uses.signed_in ? "" : "Guest: ";
   const next = uses.next_back_at;
   let text;
@@ -2073,6 +2077,7 @@ async function refreshUses() {
   }
   showUses();
   showDashboardButton();
+  showSearchingPaused(Boolean(uses?.searching_paused));
   // Keep "in N min" current, and fetch again when the next use comes back.
   clearInterval(usesTimer);
   if (uses.next_back_at) {
@@ -2080,6 +2085,32 @@ async function refreshUses() {
       if (Date.now() >= new Date(uses.next_back_at)) refreshUses();
       else showUses();
     }, 30000);
+  }
+}
+
+// When the month's web searches are used up, Research and Find companies say so before
+// anyone tries, their buttons are off, and the note points to what still works (on
+// 2026-10-30): Find jobs and Ask your briefs don't search the web.
+function showSearchingPaused(paused) {
+  for (const name of ["research", "discover"]) {
+    const panel = panels[name].querySelector(".panel");
+    panel.querySelector(".searching-paused")?.remove();
+    panels[name].querySelector("button[type=submit]").disabled = paused;
+    $(`#${name}-example`).disabled = paused; // "Try an example" would only be refused
+    if (!paused) continue;
+    const note = element("div", "notice searching-paused");
+    note.setAttribute("role", "status");
+    note.append(element("p", "", "New research is paused: FirmFinds has used this month's free web searches. It works again when the monthly allowance resets."));
+    const still = element("p", "searching-paused-still", "These still work: ");
+    for (const [tab, label] of [["jobs", "Find jobs"], ["ask", "Ask your briefs"]]) {
+      const go = element("button", "link-button", label);
+      go.type = "button";
+      go.addEventListener("click", () => showTab(tab));
+      still.append(go, " ");
+    }
+    still.append("and your past briefs.");
+    note.append(still);
+    panel.prepend(note);
   }
 }
 

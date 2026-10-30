@@ -903,3 +903,9 @@ dialog.confirm-dialog::backdrop { background: rgb(0 0 0 / 0.55); }
 .confirm-dialog input { width: 100%; margin: 6px 0 4px; }
 .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 16px; }
 
+/* "New research is paused" at the top of Research and Find companies (2026-10-30). */
+.searching-paused { margin-bottom: 16px; }
+.searching-paused p { margin: 0; }
+.searching-paused-still { margin-top: 6px !important; font-weight: 400; }
+.searching-paused .link-button { min-height: 44px; font-weight: 600; }
+

@@ -330,6 +330,30 @@ def confirm_delete_briefs(page, base: str) -> None:
         raise AssertionError("the confirm screen should say what will be deleted")
 
 
+def show_searching_paused(page, base: str) -> None:
+    """The month's web searches used up: Research says so up front, its button is off, and
+    the note points to what still works."""
+    limits = {
+        "signed_in": False,
+        "email": None,
+        "allowed": 3,
+        "left": 3,
+        "next_back_at": None,
+        "signed_in_allowed": 6,
+        "searching_paused": True,
+    }
+    page.route("**/api/limits", lambda route: route.fulfill(json=limits))
+    page.goto(base)
+    page.wait_for_selector("#panel-research .searching-paused")
+    if not page.is_disabled("#research-button") or not page.is_disabled("#research-example"):
+        raise AssertionError("Research and its example should be off while searching is paused")
+    if page.inner_text("#uses").strip():
+        raise AssertionError("uses left this hour shouldn't show while searching is paused")
+    if "Find jobs" not in page.inner_text("#panel-research .searching-paused"):
+        raise AssertionError("the note should point to what still works")
+    page.unroute("**/api/limits")
+
+
 def fill_report(page) -> None:
     page.click("#research-result .toolbar >> text=Report a problem")
     page.wait_for_selector(".report-dialog[open]")
@@ -605,6 +629,8 @@ def screens(page, base: str):
     yield "settings", lambda: open_settings(page, base)
     yield "settings applied", lambda: apply_settings(page)
     yield "confirm deleting briefs", lambda: confirm_delete_briefs(page, base)
+
+    yield "searching paused", lambda: show_searching_paused(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)
