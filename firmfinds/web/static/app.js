@@ -603,7 +603,7 @@ function appendJobs(list, jobs) {
   for (const job of shown) list.append(jobCard(job));
   const rest = jobs.slice(JOBS_AT_ONCE);
   if (rest.length) {
-    const item = element("li", "show-more");
+    const item = element("li");
     const more = element("button", "small", `Show ${Math.min(rest.length, JOBS_AT_ONCE)} more of ${rest.length}`);
     more.type = "button";
     more.addEventListener("click", () => {
@@ -777,10 +777,10 @@ function setLookup(text, tone = "", choices = [], onChoose = (match) => useWebsi
   box.className = `lookup ${tone}`;
   if (text) box.append(element("span", "", text));
   for (const match of choices) {
-    const choice = element("button", "choice", `${match.company} · ${match.website}`);
-    choice.type = "button";
-    choice.addEventListener("click", () => onChoose(match));
-    box.append(choice);
+    const button = element("button", "choice", `${match.company} · ${match.website}`);
+    button.type = "button";
+    button.addEventListener("click", () => onChoose(match));
+    box.append(button);
   }
 }
 
@@ -869,8 +869,8 @@ $("#discover-example").addEventListener("click", () => {
 // ----- Results -----
 
 // ----- Settings -----
-// Display (theme, text size, font, spacing) for everyone; "Save my briefs" and account
-// actions when signed in (2026-10-30). Changes apply at once and are kept in this
+// Display (theme, text size, font, spacing) for everyone; account actions when signed
+// in (2026-10-30). Changes apply at once and are kept in this
 // browser; signed in, also with the account (accounts/settings.py), so devices match.
 // display-settings.js applies the browser's copy before the page is first drawn.
 
@@ -2083,9 +2083,13 @@ async function refreshUses() {
   showUses();
   showDashboardButton();
   showSearchingPaused(Boolean(uses?.searching_paused));
-  // Keep "in N min" current, and fetch again when the next use comes back.
+  // Keep "in N min" current, and fetch again when the next use comes back. A refused or
+  // failed check is tried again in 30 seconds, or Dashboard would stay hidden until the
+  // next sign-in.
   clearInterval(usesTimer);
-  if (uses.next_back_at) {
+  if (uses.error) {
+    usesTimer = setInterval(refreshUses, 30000);
+  } else if (uses.next_back_at) {
     usesTimer = setInterval(() => {
       if (Date.now() >= new Date(uses.next_back_at)) refreshUses();
       else showUses();
@@ -2121,8 +2125,10 @@ function showSearchingPaused(paused) {
 
 // The quality dashboard has no page of its own: admins get a Dashboard entry in the menu
 // (2026-10-30), which the server's "admin" field turns on for them only, and
-// dashboard.js loads when it's clicked.
+// dashboard.js loads when it's clicked. A refused or failed check (such as "too many
+// requests" from several open tabs) leaves the entry as it was; signing out hides it.
 function showDashboardButton() {
+  if (uses?.error) return;
   const admin = Boolean(accessToken && uses?.admin);
   const inMenu = $("#menu-dashboard");
   inMenu.hidden = !admin;
@@ -2317,17 +2323,21 @@ async function setUpAccounts() {
   if (settings.supabase_url && settings.supabase_key && window.supabase) {
     auth = window.supabase.createClient(settings.supabase_url, settings.supabase_key);
     showSwitchedOnProviders(settings);
+    let signedInAs; // whose settings, uses, and briefs are showing (undefined: nobody's yet)
     auth.auth.onAuthStateChange((event, session) => {
-      // Fires on page load, sign-in, sign-out, and each automatic token refresh.
+      // Fires on page load (twice), sign-in, sign-out, each token refresh, and each time
+      // the tab comes back into view. Only a different account reloads what's shown: the
+      // repeats once asked for "uses left" so often it was refused, hiding Dashboard.
       accessToken = session?.access_token ?? null;
       showAccount(session);
       showAskSignIn();
       if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
-      if (event !== "TOKEN_REFRESHED") {
-        loadAccountSettings();
-        refreshUses();
-        showSavedBriefs(); // the account's briefs when signed in, this browser's when not
-      }
+      const account = session?.user?.id ?? null;
+      if (account === signedInAs) return;
+      signedInAs = account;
+      loadAccountSettings();
+      refreshUses();
+      showSavedBriefs(); // the account's briefs when signed in, this browser's when not
     });
   } else {
     showAccount(null);

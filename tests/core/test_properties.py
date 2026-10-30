@@ -88,4 +88,3 @@ def test_www_alone_is_a_name_not_a_prefix():
     assert domain_of("https://www.com/about") == "www.com"
     assert is_official("https://www.com/about", "www.com")
     assert domain_of("https://www.datadoghq.com") == "datadoghq.com"
-

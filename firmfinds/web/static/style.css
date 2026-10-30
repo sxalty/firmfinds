@@ -367,7 +367,7 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
 @media (max-width: 560px) {
   /* Capped by the screen's width so the four names fit even with Largest text (at 21px
      "Ask" ran 3px past a 390px phone, found by the page check). */
-  .tab { padding: 10px 6px; flex: 1 1 0; white-space: nowrap; font-size: min(var(--text-size), 4.4vw); }
+  .tab { padding: 10px 12px; flex: 1 1 0; white-space: nowrap; font-size: min(var(--text-size), 4.4vw); }
   .label-long { display: none; }
   .label-short { display: inline; }
 }
@@ -555,7 +555,6 @@ a, a:visited { color: var(--link); }
 @media (max-width: 560px) {
   .facts { grid-template-columns: 1fr; }
   .facts dd { margin-bottom: 6px; }
-  .tab { padding: 10px 12px; }
   /* Phones: the main button spans the form, and sign-in takes the whole screen. */
   .actions > button.primary, dialog.sign-in button.primary { width: 100%; }
   dialog.sign-in {
@@ -848,15 +847,14 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   dialog.drawer .saved-briefs { display: block; }
 }
 
-/* The menu's two parts: Jump to spot (opens the brief's sections) and Past briefs. */
+/* The menu's entries: In this brief and Your past briefs (they open in place), then
+   Dashboard, Settings, and About. */
 .menu-section { margin: 8px 0 20px; }
-.menu-toggle, .menu-heading {
-  display: flex; align-items: center; justify-content: space-between; width: 100%;
-  margin: 0 0 4px; font-size: 1rem; font-weight: 600; color: var(--text);
-}
 .menu-toggle {
-  min-height: 44px; padding: 8px; border: 0; border-radius: 8px; background: none;
-  font: inherit; font-weight: 600; cursor: pointer; text-align: left;
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  min-height: 44px; margin: 0 0 4px; padding: 8px; border: 0; border-radius: 8px;
+  background: none; font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
+  text-align: left;
 }
 .menu-toggle:hover { background: var(--bg); }
 /* Menu entries with an icon (Dashboard, Settings, About): icon, then the name. */
@@ -865,7 +863,6 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .menu-toggle-sign { transition: transform 0.15s; }
 .menu-toggle[aria-expanded="true"] .menu-toggle-sign { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .menu-toggle-sign { transition: none; } }
-.menu-heading { padding: 0 8px; }
 
 /* The top bar stays one line (2026-10-30: "Log out" wrapped and grew taller than the
    bar): buttons never wrap, and on narrow screens the title moves aside to make room. The

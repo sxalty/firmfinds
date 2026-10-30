@@ -470,8 +470,10 @@ def show_dashboard(page, base: str) -> None:
     )
     page.add_init_script(
         "window.supabase = { createClient: () => ({ auth: {"
-        " onAuthStateChange: (callback) => { callback('SIGNED_IN', { access_token: 'admin',"
-        " user: { email: 'pat@example.com' } }); return { data: { subscription: {} } }; },"
+        " onAuthStateChange: (callback) => { window.authCallback = callback;"
+        " callback('SIGNED_IN', { access_token: 'admin',"
+        " user: { id: 'admin-id', email: 'pat@example.com' } });"
+        " return { data: { subscription: {} } }; },"
         " signOut: async () => ({}) } }) };"
     )
     settings = {"supabase_url": "https://auth.example", "supabase_key": "public"}
@@ -486,11 +488,36 @@ def show_dashboard(page, base: str) -> None:
         "signed_in_allowed": 6,
         "admin": True,
     }
-    page.route("**/api/limits", lambda route: route.fulfill(json=limits))
+    limits_asked = []
+
+    def answer_limits(route):
+        limits_asked.append(route.request.url)
+        if len(limits_asked) == 1:  # the first check is refused, as with too many requests
+            route.fulfill(status=429, json={"error": "Too many requests."})
+        else:
+            route.fulfill(json=limits)
+
+    page.route("**/api/limits", answer_limits)
     page.route("**/api/briefs", lambda route: route.fulfill(json={"briefs": []}))
     page.route("**/api/dashboard", lambda route: route.fulfill(json=fake_dashboard()))
+    page.clock.install()
     page.goto(base)
     page.wait_for_selector("#sign-out-button:not([hidden])")
+    # Regression (2026-10-30): a refused check hid Dashboard until the next sign-in; it's
+    # now asked again 30 seconds later.
+    page.wait_for_function("document.querySelector('#uses').textContent.includes('Too many')")
+    page.clock.run_for(31_000)
+    page.wait_for_selector("#dashboard-button", state="attached")
+    # Regression (2026-10-30): the same sign-in repeats each time the tab comes back into
+    # view; each repeat asked for "uses left" until it was refused, hiding Dashboard.
+    asked = len(limits_asked)
+    page.evaluate(
+        "window.authCallback('SIGNED_IN', { access_token: 'admin2',"
+        " user: { id: 'admin-id', email: 'pat@example.com' } })"
+    )
+    page.wait_for_timeout(300)
+    if len(limits_asked) != asked:
+        raise AssertionError("a repeated sign-in asked for the uses left again")
     # Regressions (2026-10-30): signed in, "Log out" wrapped and grew taller than the bar;
     # then, at phone width, it was pushed off the right edge.
     bar = page.eval_on_selector(".top-bar", "b => b.offsetHeight")
