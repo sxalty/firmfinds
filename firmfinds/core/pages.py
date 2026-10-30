@@ -22,6 +22,8 @@ their own.
 
 import re
 from functools import partial
+from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 from firmfinds.core.urls import domain_of
 
@@ -141,3 +143,75 @@ def is_name_heading(line: str) -> bool:
         and all(word[0].isupper() for word in words)
         and not any(char.isdigit() for char in line)
     )
+
+
+# ----- Pages read directly (research/page_reader.py) -----
+
+SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template", "iframe", "head"}
+BLOCK_TAGS = {
+    "p", "div", "section", "article", "main", "header", "footer", "nav", "aside", "ul",
+    "ol", "table", "tr", "blockquote", "address", "figure", "figcaption", "dl", "dt", "dd",
+    "form", "details", "summary",
+}  # fmt: skip
+
+
+class MarkdownWriter(HTMLParser):
+    """HTML as the Markdown Tavily returns: headings as "#", list items as "-", links as
+    [text](url), table cells split by "|", one block per line. Menus and footers are kept,
+    as in Tavily's pages: readable_text drops menus, and footers hold contact details."""
+
+    def __init__(self, base_url: str):
+        super().__init__(convert_charrefs=True)
+        self.base_url = base_url
+        self.lines: list[str] = []
+        self.line: list[str] = []
+        self.skipping = 0
+        self.link: str | None = None
+        self.link_text: list[str] = []
+
+    def end_line(self, prefix: str = "") -> None:
+        text = " ".join("".join(self.line).split())
+        if text:
+            self.lines.append(text)
+        self.line = [prefix] if prefix else []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in SKIPPED_TAGS:
+            self.skipping += 1
+        elif self.skipping:
+            return
+        elif tag in {"h1", "h2", "h3", "h4", "h5", "h6"}:
+            self.end_line("#" * int(tag[1]) + " ")
+        elif tag == "li":
+            self.end_line("- ")
+        elif tag in BLOCK_TAGS or tag == "br":
+            self.end_line()
+        elif tag in {"td", "th"}:
+            self.line.append(" | ")
+        elif tag == "a" and (href := dict(attrs).get("href")):
+            self.link, self.link_text = urljoin(self.base_url, href), []
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in SKIPPED_TAGS:
+            self.skipping = max(0, self.skipping - 1)
+        elif self.skipping:
+            return
+        elif tag == "a" and self.link is not None:
+            text = " ".join("".join(self.link_text).split())
+            self.line.append(f"[{text}]({self.link})" if text else "")
+            self.link = None
+        elif tag in BLOCK_TAGS or tag in {"h1", "h2", "h3", "h4", "h5", "h6", "li"}:
+            self.end_line()
+
+    def handle_data(self, data: str) -> None:
+        if self.skipping:
+            return
+        (self.link_text if self.link is not None else self.line).append(data)
+
+
+def html_to_markdown(html: str, base_url: str) -> str:
+    writer = MarkdownWriter(base_url)
+    writer.feed(html)
+    writer.close()
+    writer.end_line()
+    return "\n".join(writer.lines)

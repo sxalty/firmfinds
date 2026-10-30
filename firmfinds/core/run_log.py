@@ -33,6 +33,8 @@ class StepRecord:
     llm_calls: int = 0
     retries: int = 0
     cache_hits: int = 0
+    # Pages read directly instead of through Tavily, for free (research/page_reader.py).
+    free_reads: int = 0
     # Which AI model answered this step (with Lumen, it can differ between steps).
     model: str = ""
     error: str = ""

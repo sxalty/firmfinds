@@ -258,6 +258,9 @@ class ResearchState(TypedDict, total=False):
     website: Required[str]
     # The last brief's research record, when this run updates it (research/update.py).
     previous: dict
+    # Links any user's brief on this company cited in the last month, by search group;
+    # those groups aren't searched again (research/shared_links.py).
+    shared_links: list[SearchResult]
     profile_pages: dict[str, str]
     queries: list[SearchQuery]
     # Parallel steps append to these lists instead of overwriting each other.

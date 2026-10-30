@@ -54,3 +54,18 @@ create index if not exists saved_briefs_recent on saved_briefs (user_id, saved_a
 -- Like usage_events: the page's public key can't read or change this table; only the
 -- server, connected as the database owner, can.
 alter table saved_briefs enable row level security;
+
+-- Useful links shared by everyone's briefs (2026-10-29, "Reuse everyone's useful
+-- links and update it everytime someone run the same company and it is more than a month
+-- apart"). One row per company and website: the links its latest brief cited, by search
+-- group. Only public web links; never who researched the company.
+create table if not exists shared_links (
+  company_key text not null,
+  domain text not null,
+  links jsonb not null,
+  saved_at timestamptz not null default now(),
+  primary key (company_key, domain)
+);
+
+-- Like the tables above: only the server, connected as the database owner, can use it.
+alter table shared_links enable row level security;

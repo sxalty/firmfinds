@@ -17,6 +17,8 @@ import socket
 import ssl
 import urllib.error
 import urllib.request
+from collections.abc import Callable
+from urllib.robotparser import RobotFileParser
 
 from firmfinds.core.models import SiteResult
 from firmfinds.core.urls import domain_of, host_of, is_public_host
@@ -156,3 +158,53 @@ def verify_website(url: str | None, name: str) -> SiteResult:
     if lands_elsewhere(site, final_url):
         return SiteResult(status="redirected", redirected_to=domain_of(final_url))
     return SiteResult(status="confirmed" if name_on_page(name, page) else "name_not_on_page")
+
+
+# ----- Reading other sites' pages as FirmFinds (careers pages, research pages) -----
+
+ROBOT_NAME = "FirmFinds"
+ROBOT_USER_AGENT = "FirmFinds/1.0 (+https://firmfinds.com)"
+MAX_PAGE_BYTES = 1_000_000
+STAY_AWAY = ["User-agent: *", "Disallow: /"]
+
+GetText = Callable[[str], tuple[str, str]]  # url -> (address after redirects, text)
+
+
+def get_text(url: str) -> tuple[str, str]:
+    """A public https page's text, asked for as FirmFinds."""
+    request = urllib.request.Request(url, headers={"User-Agent": ROBOT_USER_AGENT})
+    with open_public_page(request, TIMEOUT_SECONDS) as response:
+        return response.geturl(), response.read(MAX_PAGE_BYTES).decode("utf-8", errors="ignore")
+
+
+class SiteReader:
+    """Reads at most `max_pages` pages, each only if its site's robots.txt allows it."""
+
+    def __init__(self, get: "GetText | None" = None, max_pages: int = 6):
+        self.get = get or get_text
+        self.pages_left = max_pages
+        self.robots: dict[str, RobotFileParser] = {}
+
+    def allowed(self, url: str) -> bool:
+        origin = f"https://{host_of(url)}"
+        if origin not in self.robots:
+            rules = RobotFileParser()
+            try:
+                rules.parse(self.get(f"{origin}/robots.txt")[1].splitlines())
+            except urllib.error.HTTPError as error:
+                # As robots.txt asks: none (404) allows everything; a refusal allows nothing.
+                missing = 400 <= error.code < 500 and error.code not in (401, 403)
+                rules.parse([] if missing else STAY_AWAY)
+            except Exception:
+                rules.parse(STAY_AWAY)  # rules we couldn't read: stay away
+            self.robots[origin] = rules
+        return self.robots[origin].can_fetch(ROBOT_NAME, url)
+
+    def read(self, url: str) -> tuple[str, str] | None:
+        if self.pages_left <= 0 or not self.allowed(url):
+            return None
+        self.pages_left -= 1
+        try:
+            return self.get(url)
+        except Exception:
+            return None

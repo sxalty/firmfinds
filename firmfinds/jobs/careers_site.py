@@ -14,20 +14,16 @@ are visited (the same checks as the website check in discovery/websites.py).
 """
 
 import re
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from html import unescape
 from urllib.parse import urljoin
-from urllib.robotparser import RobotFileParser
 
 from firmfinds.core.models import WebsiteLookup
 from firmfinds.core.urls import domain_of, host_of, is_official
-from firmfinds.discovery.websites import homepage, open_public_page
+from firmfinds.discovery.websites import SiteReader, homepage
 from firmfinds.jobs.finder import Found, Job, JobCriteria
 from firmfinds.jobs.sources import (
     SLUG,
-    USER_AGENT,
     FetchJson,
     JobSearchUnavailable,
     NotFound,
@@ -37,10 +33,7 @@ from firmfinds.jobs.sources import (
     workday_jobs,
 )
 
-ROBOT_NAME = "FirmFinds"
 MAX_PAGES = 6
-MAX_PAGE_BYTES = 1_000_000
-TIMEOUT_SECONDS = 6
 CHECK_UNAVAILABLE = "Couldn't check that company right now. Please try again in a minute."
 
 LINK = re.compile(r"<a\b[^>]*?href=[\"']([^\"'#]+)[\"'][^>]*>(.*?)</a>", re.I | re.S)
@@ -63,51 +56,9 @@ WORKDAY_LINK = re.compile(
 )
 MAX_LINK_WORDS = 30  # characters
 NOT_A_WORKDAY_SITE = {"wday", "login", "en", "job"}
-STAY_AWAY = ["User-agent: *", "Disallow: /"]
 
-GetText = Callable[[str], tuple[str, str]]  # url -> (address after redirects, text)
 LookUp = Callable[[str], WebsiteLookup]
 JobsOnSite = Callable[[JobCriteria, LookUp], Found]
-
-
-def get_text(url: str) -> tuple[str, str]:
-    """A public https page's text, asked for as FirmFinds."""
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with open_public_page(request, TIMEOUT_SECONDS) as response:
-        return response.geturl(), response.read(MAX_PAGE_BYTES).decode("utf-8", errors="ignore")
-
-
-class SiteReader:
-    """Reads at most MAX_PAGES pages, each only if its site's robots.txt allows it."""
-
-    def __init__(self, get: GetText = get_text, max_pages: int = MAX_PAGES):
-        self.get = get
-        self.pages_left = max_pages
-        self.robots: dict[str, RobotFileParser] = {}
-
-    def allowed(self, url: str) -> bool:
-        origin = f"https://{host_of(url)}"
-        if origin not in self.robots:
-            rules = RobotFileParser()
-            try:
-                rules.parse(self.get(f"{origin}/robots.txt")[1].splitlines())
-            except urllib.error.HTTPError as error:
-                # As robots.txt asks: none (404) allows everything; a refusal allows nothing.
-                missing = 400 <= error.code < 500 and error.code not in (401, 403)
-                rules.parse([] if missing else STAY_AWAY)
-            except Exception:
-                rules.parse(STAY_AWAY)  # rules we couldn't read: stay away
-            self.robots[origin] = rules
-        return self.robots[origin].can_fetch(ROBOT_NAME, url)
-
-    def read(self, url: str) -> tuple[str, str] | None:
-        if self.pages_left <= 0 or not self.allowed(url):
-            return None
-        self.pages_left -= 1
-        try:
-            return self.get(url)
-        except Exception:
-            return None
 
 
 def careers_links(page_url: str, page: str, domain: str) -> list[str]:
