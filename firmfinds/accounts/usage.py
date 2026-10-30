@@ -311,6 +311,12 @@ class TavilyCreditsLeft:
             return None
 
 
+SEARCHING_PAUSED = (
+    "New research is paused: FirmFinds has used this month's free web searches. It works "
+    "again when the monthly allowance resets."
+)
+
+
 @dataclass(frozen=True)
 class Allowance:
     """What the page shows: uses left this hour and when the next one comes back."""
@@ -321,6 +327,9 @@ class Allowance:
     used: int
     next_back_at: datetime | None  # when the oldest use this hour comes back
     signed_in_allowed: int  # shown to guests: "sign in for 6"
+    # The month's search credits are down to the reserve: research and company searches
+    # wait for the reset, so the page says so before anyone tries (2026-10-30).
+    searching_paused: bool = False
 
     @property
     def left(self) -> int:
@@ -334,6 +343,7 @@ class Allowance:
             "left": self.left,
             "next_back_at": self.next_back_at.isoformat() if self.next_back_at else None,
             "signed_in_allowed": self.signed_in_allowed,
+            "searching_paused": self.searching_paused,
         }
 
 
@@ -375,7 +385,14 @@ class Usage:
             used=len(starts),
             next_back_at=starts[0] + WINDOW if starts else None,
             signed_in_allowed=pool.per_account,
+            searching_paused=self.searching_paused(),
         )
+
+    def searching_paused(self) -> bool:
+        """Whether Tavily's free credits this month are down to the reserve. Unknown (its
+        counter can't be read) counts as not paused, as in the check before each search."""
+        left = self.credits_left()
+        return left is not None and left < self.credit_reserve
 
     def try_start(self, person: Person, kind: UseKind) -> str | Callable[[float], None]:
         """Record one use and return a function that saves its credits when it finishes, or
@@ -420,15 +437,8 @@ class Usage:
                 f"The app allows {pool.everyone_per_day} {what} a day for everyone together, "
                 "and they're used up. Please try again tomorrow."
             )
-        if (
-            pool.spends_credits
-            and (left := self.credits_left()) is not None
-            and (left < self.credit_reserve)
-        ):
-            return (
-                "The app has used this month's free search credits. It works again when "
-                "they reset next month."
-            )
+        if pool.spends_credits and self.searching_paused():
+            return SEARCHING_PAUSED
         return None
 
 

@@ -4,7 +4,14 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from firmfinds.accounts.usage import MemoryStore, Person, TavilyCreditsLeft, Usage, guest
+from firmfinds.accounts.usage import (
+    SEARCHING_PAUSED,
+    MemoryStore,
+    Person,
+    TavilyCreditsLeft,
+    Usage,
+    guest,
+)
 
 PAT = Person(user_id="0b6f…", email="pat@example.com")
 GUEST = guest("203.0.113.7", salt="test-salt")
@@ -111,9 +118,7 @@ def test_everyone_together_gets_15_an_hour(clock):
 
 
 def test_nothing_starts_when_the_credit_reserve_is_reached(clock):
-    assert usage_refusal(clock, credits_left=99).startswith(
-        "The app has used this month's free search credits."
-    )
+    assert usage_refusal(clock, credits_left=99) == SEARCHING_PAUSED
     assert usage_refusal(clock, credits_left=100) is None
     assert usage_refusal(clock, credits_left=None) is None  # Tavily's counter unreadable
 
@@ -230,5 +235,5 @@ def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
 
     assert sum(callable(started) for started in searches) == 2
     broke = make_usage(clock, credits_left=50)
-    assert broke.try_start(PAT, "lookup_search").startswith("The app has used this month")
+    assert broke.try_start(PAT, "lookup_search") == SEARCHING_PAUSED
     assert callable(broke.try_start(PAT, "lookup"))  # the free AI guess still works

@@ -487,6 +487,7 @@ def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
         "left": 3,
         "next_back_at": None,
         "signed_in_allowed": 6,
+        "searching_paused": False,
     }
 
 
@@ -909,3 +910,13 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
     assert deleted.json() == {"deleted": True}
     assert briefs.recent("user-1") == [] and preferences.deleted == ["user-1"]
     assert "user-1" not in preferences.rows
+
+
+def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
+    # 2026-10-30: visitors should see it before they try, not after.
+    usage = Usage(MemoryStore(), lambda: 50)  # 50 credits left, under the 100 reserve
+    _, client = make_client(tmp_path, usage=usage)
+
+    assert client.get("/api/limits").json()["searching_paused"] is True
+    refused = research(client)
+    assert refused.status_code == 429 and "New research is paused" in refused.json()["error"]
