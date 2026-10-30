@@ -32,6 +32,7 @@ def make_client(
     run_stats=None,
     admin_user_ids=None,
     reports=None,
+    preferences=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -60,6 +61,7 @@ def make_client(
         run_stats=run_stats,
         admin_user_ids=admin_user_ids if admin_user_ids is not None else set(),
         reports=reports,
+        preferences=preferences,
     )
     return app, TestClient(app)
 
@@ -866,3 +868,44 @@ def test_reporting_has_its_own_limit_apart_from_page_loads(tmp_path):
     sent = {"company": "Acme", "line": "Jane Doe, CEO", "reason": "wrong", "note": ""}
 
     assert client.post("/api/report", json=sent).status_code == 200
+
+
+# ----- Settings and deleting an account -----
+
+
+def test_settings_belong_to_the_signed_in_account(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+
+    assert client.get("/api/account/settings").status_code == 401  # guests: browser only
+    saved = client.put(
+        "/api/account/settings", json={"theme": "dark", "font": "lato"}, headers=signed_in
+    )
+    bad = client.put("/api/account/settings", json={"theme": "neon"}, headers=signed_in)
+
+    assert saved.status_code == 200 and bad.status_code == 400
+    settings = client.get("/api/account/settings", headers=signed_in).json()
+    assert (settings["theme"], settings["font"]) == ("dark", "lato")
+
+
+def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
+    from firmfinds.accounts.briefs import MemoryBriefs
+    from firmfinds.accounts.settings import MemorySettings
+
+    briefs, preferences = MemoryBriefs(), MemorySettings()
+    briefs.save("user-1", "Acme", {"company": "Acme", "markdown": "# Acme"})
+    preferences.save("user-1", {"theme": "dark"})
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs, preferences=preferences)
+    signed_in = {"Authorization": "Bearer good-token"}
+
+    refused = client.post("/api/account/delete", json={"confirm": "delete"}, headers=signed_in)
+    assert refused.status_code == 400 and "delete my account" in refused.json()["error"]
+    assert client.post("/api/account/delete", json={"confirm": "x"}).status_code == 401
+
+    deleted = client.post(
+        "/api/account/delete", json={"confirm": " Delete my account "}, headers=signed_in
+    )
+
+    assert deleted.json() == {"deleted": True}
+    assert briefs.recent("user-1") == [] and preferences.deleted == ["user-1"]
+    assert "user-1" not in preferences.rows

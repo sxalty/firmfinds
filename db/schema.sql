@@ -98,3 +98,12 @@ create table if not exists brief_reports (
 );
 create index if not exists brief_reports_recent on brief_reports (created_at desc);
 alter table brief_reports enable row level security;
+
+-- A reader's settings (2026-10-30): theme, text size, font, spacing, and whether briefs
+-- are saved, so every device looks the same. Deleting the account deletes them.
+create table if not exists user_settings (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  settings jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table user_settings enable row level security;

@@ -33,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
+from firmfinds.accounts.settings import BadSettings, SettingsStore, clean_settings, settings_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
 from firmfinds.ask.answer import (
@@ -96,6 +97,10 @@ FULL = "FirmFinds is busy with other people's searches. Please try again in a mi
 MAX_RUNS_AT_ONCE = 5
 # Questions are 3 quick AI calls, apart from briefs, so asking doesn't wait for a brief.
 ASKS_AT_ONCE = 10
+
+
+class AccountDeletion(BaseModel):
+    confirm: str = ""
 
 
 class ProblemReport(BaseModel):
@@ -192,6 +197,9 @@ NO_BRIEFS_TO_ASK = (
     "You have no saved briefs to ask yet. Research a company while signed in: "
     "the brief is saved to your account, and then you can ask about it here."
 )
+SETTINGS_UNAVAILABLE = "Couldn't reach your settings right now. Please try again in a minute."
+DELETE_CONFIRMATION = "delete my account"
+TYPE_TO_DELETE = f'To delete your account, type "{DELETE_CONFIRMATION}".'
 REPORT_UNAVAILABLE = "Couldn't send your report right now. Please try again in a minute."
 DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
 ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
@@ -614,6 +622,7 @@ def create_app(  # noqa: C901
     run_stats: RunStatsStore | None = None,
     admin_user_ids: set[str] | None = None,
     reports: ReportStore | None = None,
+    preferences: SettingsStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
@@ -628,6 +637,7 @@ def create_app(  # noqa: C901
     shared_links = app.state.shared_links = shared_links or links_for(usage.store)
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
     reports = app.state.reports = reports or reports_for(usage.store)
+    preferences = app.state.preferences = preferences or settings_for(usage.store)
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
@@ -684,6 +694,47 @@ def create_app(  # noqa: C901
             return answer()
         except Exception:
             return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
+
+    @app.get("/api/account/settings")
+    def account_settings(request: Request) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        try:
+            return JSONResponse(preferences.get(user_id))
+        except Exception:
+            return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
+
+    @app.put("/api/account/settings")
+    def save_account_settings(request: Request, sent: dict[str, Any]) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        try:
+            cleaned = clean_settings(sent)
+        except BadSettings as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        try:
+            preferences.save(user_id, cleaned)
+        except Exception:
+            return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
+        return JSONResponse(cleaned)
+
+    @app.post("/api/account/delete")
+    def delete_account(request: Request, sent: AccountDeletion) -> Response:
+        """Deletes the signed-in account and everything kept about it, once the reader has
+        typed the confirmation; the page then signs out."""
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        if sent.confirm.strip().lower() != DELETE_CONFIRMATION:
+            return JSONResponse({"error": TYPE_TO_DELETE}, status_code=400)
+        try:
+            briefs.delete_all(user_id)
+            preferences.delete_account(user_id)
+        except Exception:
+            return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
+        return JSONResponse({"deleted": True})
 
     @app.get("/api/briefs")
     def saved_briefs(request: Request) -> Response:
