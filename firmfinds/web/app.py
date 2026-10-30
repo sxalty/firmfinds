@@ -21,7 +21,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -73,6 +73,7 @@ from firmfinds.research.graph import (
     save_research_run,
 )
 from firmfinds.research.history import research_record
+from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
 from firmfinds.research.update import can_update
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
@@ -425,17 +426,45 @@ def stream_run(
     return StreamingResponse(stream(), media_type="text/event-stream")
 
 
+def reuse_shared_links(start: ResearchState, shared: LinkStore, services: Services) -> None:
+    """Start with the company's saved links if a brief cited them in the last month."""
+    with services.log.step("shared links", start["company"]) as step:
+        try:
+            links = fresh_links(shared, start["company"], start["website"], datetime.now(UTC))
+            start["shared_links"] = links
+            step.output = f"{len(links)} saved links under a month old"
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+
+
+def save_shared_links(state: ResearchState, shared: LinkStore, services: Services) -> None:
+    """Save the links this brief cited for everyone's next brief on the company."""
+    with services.log.step("save shared links", state["company"]) as step:
+        try:
+            links = useful_links(state)
+            if links:
+                shared.save(state["company"], state["website"], links)
+            step.output = f"{len(links)} links saved"
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+
+
 def research_work(
     start: ResearchState,
     save: Callable[[dict], None] | None = None,
     previous: tuple[dict, datetime] | None = None,
+    shared: LinkStore | None = None,
 ) -> Callable:
     """`save` keeps a finished brief for a signed-in account; a failed save is logged and
     never stops the brief. `previous` is the account's last brief on the company, and its
-    differences from the new one are sent with it ("What changed since …")."""
+    differences from the new one are sent with it ("What changed since …"). `shared` holds
+    everyone's useful links (research/shared_links.py): reused when under a month old,
+    replaced by this brief's otherwise; failures there only cost credits."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         check_website_belongs(start, services)
+        if shared and not start.get("previous"):  # an update reuses even more
+            reuse_shared_links(start, shared, services)
         state: ResearchState = start
         sent = False
         for update in build_research_graph().stream(start, context=services, stream_mode="values"):
@@ -462,6 +491,8 @@ def research_work(
                             old_brief.get("markdown", ""), state["markdown"], saved_at
                         ),
                     }
+                if shared and not start.get("previous") and not start.get("shared_links"):
+                    save_shared_links(state, shared, services)
                 if save:
                     with services.log.step("save to account", state["company"]) as step:
                         try:
@@ -538,6 +569,7 @@ def create_app(  # noqa: C901
     find_jobs: FindJobs | None = None,
     jobs_on_site: JobsOnSite | None = None,
     briefs: BriefStore | None = None,
+    shared_links: LinkStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
@@ -546,6 +578,7 @@ def create_app(  # noqa: C901
     limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
     usage = app.state.usage = usage or usage_from_env()
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
+    shared_links = app.state.shared_links = shared_links or links_for(usage.store)
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
     find_jobs = find_jobs or find_jobs_online
@@ -714,7 +747,7 @@ def create_app(  # noqa: C901
             make_services,
             start["company"],
             None,
-            research_work(start, save, previous),
+            research_work(start, save, previous, shared_links),
             start_use(visitor, "research"),
         )
 

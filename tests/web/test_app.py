@@ -28,6 +28,7 @@ def make_client(
     find_jobs=None,
     jobs_on_site=None,
     briefs=None,
+    shared_links=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -52,6 +53,7 @@ def make_client(
         ),
         jobs_on_site=jobs_on_site,
         briefs=briefs,
+        shared_links=shared_links,
     )
     return app, TestClient(app)
 
@@ -748,3 +750,47 @@ def test_a_signed_in_question_gets_a_cited_answer_from_its_briefs(tmp_path):
     assert body["sources"][0]["company"] == "Ramp"
     assert "Olivier" not in json.dumps(llm.calls)
     assert not app.state.asking.busy()
+
+
+# ----- Everyone's useful links -----
+
+
+def test_a_second_persons_brief_reuses_the_first_ones_links_until_a_month_passes(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from firmfinds.research.shared_links import MemoryLinks, SavedLinks, key_of
+
+    shared = MemoryLinks()
+    search = FakeSearch()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), search=search, shared_links=shared)
+
+    def brief_by(visitor):
+        search.queries.clear()
+        headers = {"Authorization": "Bearer good-token"} if visitor == "account" else {}
+        received = events(
+            client.get(
+                "/api/research",
+                params={"company": "Acme", "website": "acme.example", "full": "true"},
+                headers=headers,
+            )
+        )
+        assert received[-1][0] == "done"
+        return list(search.queries)
+
+    first = brief_by("guest")
+    saved = shared.get("Acme", "acme.example")
+    second = brief_by("account")  # someone else, the same day
+
+    assert saved and saved.links
+    assert "Acme leadership team CEO CFO executives" in first
+    assert "Acme leadership team CEO CFO executives" not in second
+    assert "Acme news" in second  # news is always searched fresh
+    assert shared.get("Acme", "acme.example").saved_at == saved.saved_at  # not replaced
+
+    # A month later the links are searched again, and replaced.
+    month_ago = datetime.now(UTC) - timedelta(days=31)
+    shared.rows[key_of("Acme", "acme.example")] = SavedLinks(saved.links, month_ago)
+    third = brief_by("guest")
+
+    assert "Acme leadership team CEO CFO executives" in third
+    assert shared.get("Acme", "acme.example").saved_at > month_ago

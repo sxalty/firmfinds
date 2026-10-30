@@ -168,12 +168,21 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # Partner emails are often on a partner portal rather than the contact page.
         SearchQuery(group="people", query=f"{name} partners email partner program contact"),
     ]
+    shared = state.get("shared_links", [])
+    # Groups with links from a brief in the last month aren't searched again.
+    covered = {link.group for link in shared}
     if previous := state.get("previous"):
         queries = update_queries(name, previous)
+    elif shared:
+        queries = [q for q in queries if q.group not in covered]
     with runtime.context.log.step("2 plan_queries", name) as step:
         step.output = "; ".join(q.query for q in queries)
+        if shared and not previous:
+            step.output += f"; reused {len(shared)} saved links for {sorted(covered)}"
     if previous:
         return {"queries": queries, "findings": [reused_findings(previous)]}
+    if shared:
+        return {"queries": queries, "search_results": shared}
     return {"queries": queries}
 
 

@@ -16,6 +16,7 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.search import SearchService, TavilyService
 from firmfinds.core.sources import SourceRegistry
 from firmfinds.discovery.websites import verify_website
+from firmfinds.research.page_reader import OwnPageReader
 
 
 class MissingKeyError(Exception):
@@ -55,7 +56,8 @@ def real_services(label: str, budget: Budget | None = None, log: RunLog | None =
     budget = budget or Budget()
     log = log or RunLog(label)
     return Services(
-        search=TavilyService(read_api_key("TAVILY_API_KEY"), budget),
+        # Tavily searches; pages are read by the app itself, never by Tavily.
+        search=OwnPageReader(TavilyService(read_api_key("TAVILY_API_KEY"), budget)),
         llm=language_model(budget),
         budget=budget,
         log=log,

@@ -28,13 +28,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from firmfinds.core.urls import host_of
+from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
 from firmfinds.jobs.finder import SENIORITY_LEVELS, Found, Job, JobCriteria, Level
 
 HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search"
 HIMALAYAS_PAGES = 2  # 20 jobs a page
 WORKDAY_PAGES = 3  # 20 jobs a page, the most Workday gives at once
 SMARTRECRUITERS_JOBS = 100  # the most SmartRecruiters gives at once
-USER_AGENT = "FirmFinds/1.0 (+https://firmfinds.com)"
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 20_000_000  # a large company's careers page with descriptions is ~6 MB
 CACHE_SECONDS = 30 * 60
