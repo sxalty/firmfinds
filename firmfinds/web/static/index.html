@@ -63,6 +63,84 @@
     <p class="hint" id="settings-guest-note">You're not signed in: these settings stay in this browser. Sign in to keep them on every device.</p>
   </dialog>
 
+  <!-- About FirmFinds (2026-10-30; first called "How FirmFinds works"): how a brief
+       is made, an example brief with its parts explained, the labels, and what's stored.
+       The label wording matches the hover explanations in briefs (web/app.py TAG_TIPS). -->
+  <dialog class="help-dialog" id="help-dialog" aria-labelledby="help-title">
+    <div class="dialog-close-row">
+      <h2 id="help-title">About FirmFinds</h2>
+      <button type="button" class="link-button" id="help-close">Close</button>
+    </div>
+    <p>FirmFinds turns a company's name into a one-page brief before a sales call or an interview. An AI reads public web pages and writes only what those pages say, with a link to the source of every fact.</p>
+
+    <h3>How a brief is made</h3>
+    <ol class="help-steps">
+      <li>It reads the company's own website: its homepage, about, partners, and contact pages.</li>
+      <li>It searches the web for the company's finances, news, deals, and leaders, and reads the best pages.</li>
+      <li>Four AI analysts each pull facts from those pages: the business, the finances, news and deals, and the people.</li>
+      <li>A writer turns the facts into the brief. Every line must cite the page it came from.</li>
+      <li>A fact-checker compares each claim with its source and removes what the source doesn't say. What it removed is listed under Reliability notes.</li>
+      <li>Signed in, the brief is saved to Your past briefs, so it opens on any device without searching again.</li>
+    </ol>
+
+    <h3>An example, part by part</h3>
+    <p class="hint">A made-up company, Acme, to show what each part of a brief means.</p>
+    <div class="help-sample" aria-label="Example brief for a made-up company">
+      <h2>Financial transparency</h2>
+      <ul>
+        <li><strong>Reported:</strong> Revenue: $3.43 billion in fiscal 2025. <span class="help-cite">[1]</span> <span class="help-marker" aria-label="part 1">1</span></li>
+        <li><strong>Estimate:</strong> Valuation: about $60 billion (2026). <span class="help-cite">[2]</span> <span class="help-marker" aria-label="part 2">2</span></li>
+        <li><strong>Not found in sources:</strong> Profitability: not found in the sources checked <span class="help-marker" aria-label="part 3">3</span></li>
+      </ul>
+      <h2>People to know</h2>
+      <ul>
+        <li>Jane Doe, CEO <span class="help-cite">[3]</span> · Email: jane.doe@acme.example <span class="help-cite">[3]</span> <span class="help-marker" aria-label="part 4">4</span></li>
+      </ul>
+      <h2>Reliability notes</h2>
+      <ul>
+        <li>Removed by fact check: “Acme is the market leader”: no source says so. <span class="help-marker" aria-label="part 5">5</span></li>
+      </ul>
+      <h2>Sources</h2>
+      <ol class="help-sources">
+        <li>[1] Acme reports fourth-quarter and full-year results — acme.example <span class="help-marker" aria-label="part 6">6</span></li>
+      </ol>
+    </div>
+    <ol class="help-parts">
+      <li><strong>Reported</strong>: officially reported by the company, for example in an earnings release or a filing. The [1] is its source.</li>
+      <li><strong>Estimate</strong>: a third-party estimate, not a figure the company reported.</li>
+      <li><strong>Not found in sources</strong>: we looked for it but didn't find it in the sources we read. It may still exist elsewhere. Missing figures are shown so you don't have to guess.</li>
+      <li>Contact details appear only when a source published them. Click one to copy it.</li>
+      <li><strong>Reliability notes</strong>: what the fact-checker removed, and anything else to be careful about.</li>
+      <li><strong>Sources</strong>: each number in the brief is a page here. Hover over a number in a brief (or tap it on a phone) to see the passage it comes from.</li>
+    </ol>
+
+    <h3>Other labels</h3>
+    <dl class="help-labels">
+      <dt>⚠ Sources conflict</dt><dd>The sources disagree. Compare the cited sources before relying on it.</dd>
+      <dt>⚠ May be outdated</dt><dd>This information is more than 12 months old.</dd>
+      <dt>Analysis</dt><dd>The AI's interpretation of the cited facts, not an established fact. "Growth potential" is all analysis.</dd>
+      <dt>⚠ Not fully confirmed by its source</dt><dd>The fact-checker found the main point in the cited source, but not every detail (such as a date or figure). Check the source.</dd>
+      <dt>⚠ Note at the top</dt><dd>The main AI model was down, so a backup model wrote part of the brief. Check its facts with extra care.</dd>
+    </dl>
+
+    <h3>When you research a company again</h3>
+    <p>Signed in, a new brief shows what changed since your last one: new lines in green with +, the lines they replace in red with −. "Show changes" turns the marks off.</p>
+
+    <h3>If something looks wrong</h3>
+    <p>Use <strong>Report a problem</strong> on the brief: pick the line and what's wrong. Reports help us check briefs, and don't record who sent them.</p>
+
+    <h3>What's stored</h3>
+    <ul>
+      <li><strong>Not signed in:</strong> your past briefs and settings stay in this browser. To apply the hourly limits, uses are counted by a scrambled form of your network address, never the address itself.</li>
+      <li><strong>Signed in:</strong> your briefs, your settings, and your uses (for the hourly limits) are kept with your account. Settings can delete all your briefs, or your whole account.</li>
+      <li><strong>Without who you are:</strong> problem reports, each brief's cost and quality figures, and the public web links a brief cited (so the next brief on that company needs fewer searches).</li>
+      <li>The AI runs on the University of Illinois' Lumen service; web searches use Tavily. FirmFinds reads web pages itself, as "FirmFinds", and only where a site's robots.txt allows it.</li>
+    </ul>
+
+    <h3>Limits</h3>
+    <p>A brief or a company search is one use: 3 an hour for guests, 6 signed in. FirmFinds has a free monthly allowance of web searches; when it runs out, new research pauses until it resets, while Find jobs, Ask your briefs, and past briefs keep working.</p>
+  </dialog>
+
   <!-- A confirm screen before anything is deleted (2026-10-30). -->
   <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
     <form id="confirm-form">
@@ -80,7 +158,9 @@
     </form>
   </dialog>
 
-  <!-- The menu, on every screen (2026-10-30): Settings, and Dashboard for admins.
+  <!-- The menu, on every screen (2026-10-30): Dashboard for admins, Settings, About.
+       Their icons are Material Design icons (assignment, settings, info; Apache License
+       2.0), drawn in the text's color.
        When the screen is too small for the side panels, In this brief and Your past briefs
        are here too, collapsed until opened. -->
   <dialog class="drawer" id="briefs-drawer" aria-labelledby="briefs-drawer-title">
@@ -103,7 +183,10 @@
     </section>
     <section class="menu-section" id="menu-dashboard" hidden></section>
     <section class="menu-section">
-      <button type="button" class="menu-toggle" id="menu-settings-button">Settings</button>
+      <button type="button" class="menu-toggle" id="menu-settings-button"><svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span class="menu-label">Settings</span></button>
+    </section>
+    <section class="menu-section">
+      <button type="button" class="menu-toggle" id="menu-help-button"><svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg><span class="menu-label">About</span></button>
     </section>
   </dialog>
 

@@ -969,6 +969,11 @@ function showSettings() {
 }
 
 $("#menu-settings-button").addEventListener("click", showSettings);
+$("#menu-help-button").addEventListener("click", () => {
+  if (briefsDrawer.open) briefsDrawer.close();
+  $("#help-dialog").showModal();
+});
+$("#help-close").addEventListener("click", () => $("#help-dialog").close());
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
 
 // A confirm screen before deleting (2026-10-30). `action` runs on Confirm and may
@@ -2126,7 +2131,9 @@ function showDashboardButton() {
     return;
   }
   if (inMenu.firstChild) return;
-  const entry = element("button", "menu-toggle", "Dashboard");
+  const entry = element("button", "menu-toggle");
+  // Material Design's "assignment" (clipboard) icon, like the menu's others (index.html).
+  entry.innerHTML = '<svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg><span class="menu-label">Dashboard</span>';
   entry.type = "button";
   entry.id = "dashboard-button";
   entry.addEventListener("click", async () => {

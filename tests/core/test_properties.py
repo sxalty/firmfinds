@@ -23,7 +23,8 @@ def test_domain_of_never_crashes_and_is_lowercase_without_www(url):
     domain = domain_of(url)
 
     assert domain == domain.lower()
-    assert not domain.startswith("www.")
+    # No leading "www.", unless that is the whole name, like "www.com".
+    assert not domain.startswith("www.") or domain.count(".") == 1
 
 
 @given(domains, label)
@@ -79,3 +80,12 @@ def test_unreadable_addresses_give_an_empty_domain_instead_of_crashing():
     for broken in ("http://[", "https://[::1", "http://a]b"):
         assert domain_of(broken) == ""
         assert not same_page(broken, "https://example.com")
+
+
+def test_www_alone_is_a_name_not_a_prefix():
+    # Regression (2026-10-30): Hypothesis found that https://www.com/about wasn't counted
+    # as www.com's own page, since "www." was removed and left only "com".
+    assert domain_of("https://www.com/about") == "www.com"
+    assert is_official("https://www.com/about", "www.com")
+    assert domain_of("https://www.datadoghq.com") == "datadoghq.com"
+

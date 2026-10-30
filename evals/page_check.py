@@ -330,6 +330,19 @@ def confirm_delete_briefs(page, base: str) -> None:
         raise AssertionError("the confirm screen should say what will be deleted")
 
 
+def open_about(page, base: str) -> None:
+    """Menu → About: how a brief is made, an example brief with its parts numbered and
+    explained, the labels, and what's stored."""
+    page.goto(base)
+    page.click("#briefs-button")
+    page.click("#menu-help-button")
+    page.wait_for_selector("#help-dialog[open] .help-sample")
+    text = page.inner_text("#help-dialog")
+    for part in ("How a brief is made", "An example, part by part", "What's stored", "Estimate"):
+        if part not in text:
+            raise AssertionError(f"About is missing {part!r}")
+
+
 def show_searching_paused(page, base: str) -> None:
     """The month's web searches used up: Research says so up front, its button is off, and
     the note points to what still works."""
@@ -631,6 +644,7 @@ def screens(page, base: str):
     yield "confirm deleting briefs", lambda: confirm_delete_briefs(page, base)
 
     yield "searching paused", lambda: show_searching_paused(page, base)
+    yield "about", lambda: open_about(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)
