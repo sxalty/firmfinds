@@ -33,6 +33,7 @@ def make_client(
     admin_user_ids=None,
     reports=None,
     preferences=None,
+    saved_jobs=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -62,6 +63,7 @@ def make_client(
         admin_user_ids=admin_user_ids if admin_user_ids is not None else set(),
         reports=reports,
         preferences=preferences,
+        saved_jobs=saved_jobs,
     )
     return app, TestClient(app)
 
@@ -920,3 +922,45 @@ def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
     assert client.get("/api/limits").json()["searching_paused"] is True
     refused = research(client)
     assert refused.status_code == 429 and "New research is paused" in refused.json()["error"]
+
+
+def test_a_saved_job_is_listed_newest_first_kept_once_and_can_be_removed(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+    analyst = {
+        "title": "Data Analyst",
+        "company": "Acme",
+        "location": "Remote",
+        "url": "https://jobs.example/1",
+    }
+    engineer = analyst | {"title": "Engineer", "url": "https://jobs.example/2"}
+
+    assert client.get("/api/saved-jobs").status_code == 401  # guests keep theirs in the browser
+    client.post("/api/saved-jobs", json=analyst, headers=signed_in)
+    client.post("/api/saved-jobs", json=engineer, headers=signed_in)
+    client.post("/api/saved-jobs", json=analyst, headers=signed_in)  # saved again: still one
+    jobs = client.get("/api/saved-jobs", headers=signed_in).json()["jobs"]
+
+    assert [job["title"] for job in jobs] == ["Data Analyst", "Engineer"]
+    assert jobs[0]["url"] == "https://jobs.example/1" and "user_id" not in jobs[0]
+    removed = client.delete(f"/api/saved-jobs/{jobs[1]['id']}", headers=signed_in)
+    assert removed.json() == {"deleted": 1}
+    assert [
+        j["title"] for j in client.get("/api/saved-jobs", headers=signed_in).json()["jobs"]
+    ] == ["Data Analyst"]
+
+
+def test_a_job_without_a_title_or_a_web_address_is_refused(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+    good = {
+        "title": "Data Analyst",
+        "company": "Acme",
+        "location": "",
+        "url": "https://jobs.example/1",
+    }
+
+    for bad in ({"title": "  "}, {"url": "javascript:alert(1)"}, {"url": "jobs.example/1"}):
+        refused = client.post("/api/saved-jobs", json=good | bad, headers=signed_in)
+        assert refused.status_code == 400
+    assert client.get("/api/saved-jobs", headers=signed_in).json() == {"jobs": []}

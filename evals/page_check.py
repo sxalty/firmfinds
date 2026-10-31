@@ -559,6 +559,27 @@ def forget_past_briefs(page) -> None:
     page.reload()
 
 
+def save_a_job(page) -> None:
+    page.locator("#jobs-result .save-job").first.click()
+    page.wait_for_function(
+        "document.querySelector('#jobs-result .save-job').textContent === 'Saved ✓'"
+    )
+    page.click("#briefs-button")
+    page.click("#saved-jobs-toggle")
+    links = page.locator("#saved-jobs-list a")
+    if links.count() != 1 or not links.first.get_attribute("href").startswith("http"):
+        raise AssertionError("the saved job isn't listed with a link to its page")
+
+
+def remove_saved_job(page) -> None:
+    page.click("#saved-jobs-list .forget")
+    page.wait_for_selector("#saved-jobs-empty:not([hidden])")
+    page.keyboard.press("Escape")
+    if page.inner_text("#jobs-result .save-job") != "Save job":
+        raise AssertionError("the job card still says Saved after removing it")
+    page.evaluate("localStorage.removeItem('firmfinds.savedJobs')")
+
+
 def screens(page, base: str):
     """Each screen to check: (name, how to get there)."""
     yield "research form", lambda: page.goto(base)
@@ -634,6 +655,11 @@ def screens(page, base: str):
         page.wait_for_selector("#jobs-result:not([hidden]) .job", timeout=30_000)
 
     yield "job results", jobs
+
+    # 2026-10-31: Save job → Menu → Saved jobs lists it, linking to the job's page; then
+    # it's removed there. A guest here, so they're kept in this browser.
+    yield "saved jobs", lambda: save_a_job(page)
+    yield "saved job removed", lambda: remove_saved_job(page)
 
     # Regression (2026-10-27): all tabs shared one result area, so a job search replaced
     # the brief. Each tab now keeps its own result.

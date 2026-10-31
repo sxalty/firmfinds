@@ -55,6 +55,21 @@ create index if not exists saved_briefs_recent on saved_briefs (user_id, saved_a
 -- server, connected as the database owner, can.
 alter table saved_briefs enable row level security;
 
+-- Jobs saved from Find jobs (2026-10-31): one row per job page per account, for the
+-- Menu's Saved jobs. Deleting the account deletes them.
+create table if not exists saved_jobs (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  title text not null,
+  company text not null default '',
+  location text not null default '',
+  url text not null,
+  saved_at timestamptz not null default now(),
+  unique (user_id, url)
+);
+create index if not exists saved_jobs_recent on saved_jobs (user_id, saved_at desc);
+alter table saved_jobs enable row level security;
+
 -- Useful links shared by everyone's briefs (2026-10-29, "Reuse everyone's useful
 -- links and update it everytime someone run the same company and it is more than a month
 -- apart"). One row per company and website: the links its latest brief cited, by search
