@@ -22,6 +22,22 @@ SECTION_TITLES = {
     "growth": "Growth potential (analysis, not established fact)",
     "people": "People to know",
 }
+# The sections whose bullets are sourced facts: all but the analysis.
+FACT_SECTIONS = tuple(title for key, title in SECTION_TITLES.items() if key != "growth")
+CHANNELS_TITLE = "How to reach them"
+
+
+def section_bullets(markdown: str) -> dict[str, list[str]]:
+    """Each "## " section's top-level bullets, without their "- "."""
+    found: dict[str, list[str]] = {}
+    bullets = None
+    for line in markdown.splitlines():
+        if line.startswith("## "):
+            bullets = found.setdefault(line[3:].strip(), [])
+        elif bullets is not None and line.startswith("- "):
+            bullets.append(line[2:])
+    return found
+
 
 TAG_LABELS = {
     "reported": "Reported",
@@ -205,7 +221,7 @@ def render_markdown(
     for section, title in SECTION_TITLES.items():
         lines += [f"## {title}", ""] + render_section(section, brief, contacts, cite) + [""]
 
-    lines += ["## How to reach them", ""] + render_channels(channels, cite) + [""]
+    lines += [f"## {CHANNELS_TITLE}", ""] + render_channels(channels, cite) + [""]
 
     lines += ["## Questions to ask", ""]
     lines += [f"{n}. {question}" for n, question in enumerate(brief.questions, start=1)] or [

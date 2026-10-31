@@ -32,6 +32,7 @@ from firmfinds.core.models import (
     PersonContact,
     Source,
 )
+from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import is_official, path_of, same_page
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
@@ -50,7 +51,6 @@ DATE_PATTERNS = ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "
 DATED_SECTIONS = ("developments", "deals")
 # "Reported" and "Estimate" describe figures, so they only belong in Financial transparency.
 FINANCIAL_ONLY_TAGS = ("reported", "estimate")
-EMAIL_PATTERN = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
 PHONE_PATTERN = re.compile(r"\+?\(?\d{1,4}\)?(?:[\s.-]\(?\d{2,4}\)?){2,4}")
 MIN_PHONE_DIGITS = 9
 # How close a person's surname must be to an email for it to count as theirs.

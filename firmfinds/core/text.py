@@ -1,6 +1,10 @@
-"""Checks on text that visitors type."""
+"""Checks on text that visitors type, and finding emails in text."""
 
+import re
 import unicodedata
+
+# Bounded, so a hostile page can't make matching slow (each part has a length limit).
+EMAIL_PATTERN = re.compile(r"[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
 
 # Characters that make the text after them read in the other direction, so a name on
 # the dashboard could pretend to be something else ("Acme" + U+202E + "gnp.exe" shows as

@@ -27,13 +27,6 @@ class FakeClient:
             "usage": {"credits": 1},
         }
 
-    def extract(self, **params):
-        self.calls += 1
-        return {
-            "results": [{"url": url, "raw_content": f"text of {url}"} for url in params["urls"]],
-            "usage": {"credits": 1},
-        }
-
 
 def tavily(tmp_path, client, cache_hours=24, budget=None) -> TavilyService:
     service = TavilyService("tvly-test", budget or Budget(), tmp_path / "cache", cache_hours)
@@ -124,20 +117,7 @@ def test_a_call_over_the_runs_credit_limit_is_refused_before_it_is_made(tmp_path
     assert client.calls == 1
 
 
-def test_extract_reserves_one_credit_per_five_pages_and_settles_the_real_cost(tmp_path):
-    client = FakeClient()
-    service = tavily(tmp_path, client)
-    urls = [f"https://acme.example/{n}" for n in range(7)]
-    record = step()
-
-    pages = service.extract(urls, record)
-
-    assert pages[urls[6]] == f"text of {urls[6]}"
-    assert record.credits == 1  # Tavily reported 1, though 2 were reserved
-    assert service.budget.credits_used == 1
-
-
-def test_a_busy_gemini_is_retried_after_waiting():
+def test_a_busy_ai_is_retried_after_waiting():
     # Regression (2026-10-16): "503: high demand" made two briefs fail after their search
     # credits were spent; two quick retries weren't enough.
     from firmfinds.ai.language_model import call_patiently
@@ -154,7 +134,7 @@ def test_a_busy_gemini_is_retried_after_waiting():
     assert record.retries == 2
 
 
-def test_other_gemini_errors_are_not_retried():
+def test_other_ai_errors_are_not_retried():
     from firmfinds.ai.language_model import call_patiently
 
     calls = []
@@ -182,7 +162,7 @@ def test_no_waiting_when_the_run_is_almost_out_of_time():
     [
         (Exception("503 UNAVAILABLE. {'error': {'code': 503}}"), "the AI service was busy"),
         (Exception("429 RESOURCE_EXHAUSTED"), "free requests ran out"),
-        (TimeoutError("Gemini timed out"), "it took too long"),
+        (TimeoutError("The AI timed out"), "it took too long"),
         (KeyError("x"), "something unexpected went wrong"),
     ],
 )

@@ -263,7 +263,7 @@ def test_failed_classify_and_website_calls_keep_every_company(tmp_path):
     class Failing(FakeLLM):
         def structured(self, schema, system, user, step):
             if schema.__name__ in ("CompanyKinds", "Homepages"):
-                raise TimeoutError("Gemini timed out")
+                raise TimeoutError("The AI timed out")
             return super().structured(schema, system, user, step)
 
     llm = Failing(discovery_candidates=[company("A Co", "a.example"), company("B Co")])

@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 from firmfinds.research.run_stats import (
     MemoryRunStats,
     dashboard_data,
-    review_scores,
     run_summary,
 )
 
@@ -41,7 +40,7 @@ def log(started: datetime, **steps_output) -> dict:
         {"name": "7 write_brief", "model": steps_output.get("writer", "qwen3.6-35b-a3b")},
         {"name": "9 fact_check", "error": steps_output.get("error", "")},
     ]
-    totals = {"seconds": 61.5, "tavily_credits": 11, "gemini_calls": 18, "gemini_tokens": 150_000}
+    totals = {"seconds": 61.5, "tavily_credits": 11, "ai_calls": 18, "ai_tokens": 150_000}
     return {"label": "Acme", "started": started.isoformat(), "totals": totals, "steps": steps}
 
 
@@ -62,12 +61,6 @@ def test_the_mode_says_how_the_run_searched():
     saved = run_summary(log(NOW, plan="Acme news; reused 9 saved links for ['people']"), BRIEF)
 
     assert (update["mode"], saved["mode"]) == ("update", "saved links")
-
-
-def test_review_scores_are_read_from_a_saved_review():
-    review = "- **accuracy: 3/5** Some claims…\n- **source support: 4/5** Mostly…\n"
-
-    assert review_scores(review) == {"accuracy": 3, "source support": 4}
 
 
 def test_the_dashboard_compares_this_week_with_last_and_counts_each_day():

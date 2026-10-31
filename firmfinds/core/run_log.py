@@ -121,8 +121,8 @@ class RunLog:
             "totals": {
                 "seconds": round(budget.max_seconds - budget.time_left(), 1),
                 "tavily_credits": budget.credits_used,
-                "gemini_calls": budget.llm_calls,
-                "gemini_tokens": budget.tokens,
+                "ai_calls": budget.llm_calls,
+                "ai_tokens": budget.tokens,
             },
             "steps": [asdict(step) for step in self.steps],
         }

@@ -861,6 +861,7 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .menu-toggle:has(.menu-icon) { justify-content: flex-start; gap: 10px; }
 .menu-icon { flex: none; color: var(--muted); }
 .menu-toggle-sign { transition: transform 0.15s; }
+.menu-icon ~ .menu-toggle-sign { margin-left: auto; } /* the arrow stays at the right */
 .menu-toggle[aria-expanded="true"] .menu-toggle-sign { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .menu-toggle-sign { transition: none; } }
 

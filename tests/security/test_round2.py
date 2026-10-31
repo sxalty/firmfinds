@@ -15,9 +15,8 @@ from fastapi.testclient import TestClient
 import firmfinds
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
-from firmfinds.ai.language_model import MAX_ANSWER_TOKENS, GeminiLLM
+from firmfinds.ai.language_model import MAX_ANSWER_TOKENS
 from firmfinds.ai.lumen import lumen_chat
-from firmfinds.core.budget import Budget
 from firmfinds.web.app import create_app
 from tests.fakes import FakeLLM, FakeSearch
 from tests.security.harness import services_factory
@@ -167,9 +166,8 @@ def test_the_hourly_and_daily_windows_hold_at_their_exact_edges():
 # ----- Every AI answer is capped (Engorgio, ICLR 2025; OWASP LLM10:2025) -----
 
 
-def test_the_answer_cap_reaches_both_ai_connections():
+def test_the_answer_cap_reaches_the_ai_connection():
     assert lumen_chat("sk-test", "qwen3.8-flash").max_tokens == MAX_ANSWER_TOKENS
-    assert GeminiLLM("test-key", Budget()).chat.max_output_tokens == MAX_ANSWER_TOKENS
 
 
 # ----- Odd input never becomes a server error (OWASP API4:2023) -----

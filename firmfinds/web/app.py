@@ -5,9 +5,9 @@
 Each run streams Server-Sent Events to the page: "step" (progress in plain English),
 then "brief" or "companies" (the result), "error", and finally "done". The research
 stream ends as soon as the brief is sent; the internal review finishes in the
-background. Only one run happens at a time, so a second click can't spend the free
-credits twice. Job searches are a few quick requests to free job sources and answer with
-plain JSON.
+background. Each person has one run at a time, and at most MAX_RUNS_AT_ONCE run in
+all (RunSlots), so a second click can't spend the free credits twice. Job searches are a
+few quick requests to free job sources and answer with plain JSON.
 """
 
 import contextlib
@@ -47,6 +47,7 @@ from firmfinds.ask.answer import (
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import REVIEW_CRITERIA, ResearchState, WebsiteLookup
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.graph import (
     clean_criteria,
@@ -64,7 +65,7 @@ from firmfinds.jobs.finder import clean_job_criteria, jobs_result
 from firmfinds.jobs.sources import FindJobs, JobSearchUnavailable
 from firmfinds.jobs.sources import find_jobs as find_jobs_online
 from firmfinds.research.changes import changes_since
-from firmfinds.research.checks import EMAIL_PATTERN, PRESS
+from firmfinds.research.checks import PRESS
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
     InvalidInput,
@@ -122,7 +123,7 @@ class ProblemReport(BaseModel):
 
 
 def admin_ids() -> set[str]:
-    """Accounts that may see /dashboard: ADMIN_USER_IDS, comma-separated Supabase ids."""
+    """Accounts that may see the dashboard: ADMIN_USER_IDS, comma-separated Supabase ids."""
     load_dotenv()
     return {id.strip() for id in os.environ.get("ADMIN_USER_IDS", "").split(",") if id.strip()}
 
@@ -398,8 +399,13 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
 MakeServices = Callable[[str, Budget | None, RunLog], Services]
 
 
-def default_services(label: str, budget: Budget | None, log: RunLog) -> Services:
-    return real_services(label, budget, log)
+class Refused(Exception):
+    """A request that can't go on (sign-in needed, too many requests, no uses left): create_app
+    answers it with {"error": message} and the status code."""
+
+    def __init__(self, message: str, status_code: int):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 def sse(kind: str, data: dict[str, Any]) -> str:
@@ -417,21 +423,17 @@ def friendly_error(error: Exception) -> str:
 
 
 def begin_run(
-    slots: RunSlots, key: str, start_use: Callable[[], str | Callable[[float], None]]
-) -> JSONResponse | Callable[[float], None]:
+    slots: RunSlots, key: str, start_use: Callable[[], Callable[[float], None]]
+) -> Callable[[float], None]:
     """Take a run slot and record the use. Returns a function that saves the run's credits
-    when it ends, or the response that says why it can't start (slot given back)."""
+    when it ends, or raises Refused saying why it can't start (slot given back)."""
     if refusal := slots.take(key):
-        return JSONResponse({"error": refusal}, status_code=429)
+        raise Refused(refusal, 429)
     try:
-        started = start_use()
-    except Exception:
+        return start_use()
+    except Refused:
         slots.give_back(key)
-        return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
-    if isinstance(started, str):
-        slots.give_back(key)
-        return JSONResponse({"error": started}, status_code=429)
-    return started
+        raise
 
 
 def stream_run(
@@ -441,14 +443,12 @@ def stream_run(
     label: str,
     budget: Budget | None,
     work: Callable[[Services, Callable[[str, dict], None]], None],
-    start_use: Callable[[], str | Callable[[float], None]],
+    start_use: Callable[[], Callable[[float], None]],
 ) -> Response:
     """Run `work` in the background and stream its events; one run per person, and only
     within the usage limits. `start_use` records the use and returns a function that saves
-    the credits it cost, or returns why it can't start."""
+    the credits it cost, or raises Refused."""
     save_credits = begin_run(slots, key, start_use)
-    if isinstance(save_credits, JSONResponse):
-        return save_credits
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
 
     def emit(kind: str, data: dict) -> None:
@@ -693,7 +693,7 @@ def is_ip_address(text: str) -> bool:
 
 # Long only because FastAPI's routes live inside it; each route is a few lines.
 def create_app(  # noqa: C901
-    make_services: MakeServices = default_services,
+    make_services: MakeServices = real_services,
     usage: Usage | None = None,
     sign_in: SignIn | None = None,
     salt: str | None = None,
@@ -735,8 +735,20 @@ def create_app(  # noqa: C901
         signed_in = sign_in.person(request.headers.get("authorization"))
         return signed_in or guest(visitor_address(request), salt)
 
-    def start_use(visitor: Person, kind: UseKind) -> Callable[[], str | Callable[[float], None]]:
-        return lambda: usage.try_start(visitor, kind)
+    def use(visitor: Person, kind: UseKind) -> Callable[[float], None]:
+        """Record one use; returns the function that saves its credits. Refused when the
+        counts can't be read (503) or no use is left (429)."""
+        try:
+            started = usage.try_start(visitor, kind)
+        except Exception:
+            raise Refused(USAGE_UNAVAILABLE, 503) from None
+        if isinstance(started, str):
+            raise Refused(started, 429)
+        return started
+
+    @app.exception_handler(Refused)
+    async def refused(request: Request, error: Refused) -> JSONResponse:
+        return JSONResponse({"error": str(error)}, status_code=error.status_code)
 
     headers = security_headers(content_security_policy())
 
@@ -770,36 +782,30 @@ def create_app(  # noqa: C901
 
     # ----- Briefs saved to the signed-in account (accounts/briefs.py) -----
 
-    def account(request: Request) -> str | Response:
-        """The signed-in account's id, or the response to send instead."""
+    def account(request: Request) -> str:
+        """The signed-in account's id; Refused for guests and for too many requests."""
         visitor = person(request)
         if not visitor.user_id:
-            return JSONResponse({"error": SIGN_IN_FOR_BRIEFS}, status_code=401)
+            raise Refused(SIGN_IN_FOR_BRIEFS, 401)
         if not limits_rate.allow(visitor.key):
-            return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
+            raise Refused(TOO_MANY_REQUESTS, 429)
         return visitor.user_id
 
-    def from_briefs(answer: Callable[[], Response]) -> Response:
+    def or_unavailable(message: str, answer: Callable[[], Response]) -> Response:
+        """The answer, or `message` with 503 when the database can't be reached."""
         try:
             return answer()
         except Exception:
-            return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
+            return JSONResponse({"error": message}, status_code=503)
 
     @app.get("/api/account/settings")
     def account_settings(request: Request) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
-        try:
-            return JSONResponse(preferences.get(user_id))
-        except Exception:
-            return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
+        return or_unavailable(SETTINGS_UNAVAILABLE, lambda: JSONResponse(preferences.get(user_id)))
 
     @app.put("/api/account/settings")
     def save_account_settings(request: Request, sent: dict[str, Any]) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
         try:
             cleaned = clean_settings(sent)
         except BadSettings as error:
@@ -815,8 +821,6 @@ def create_app(  # noqa: C901
         """Deletes the signed-in account and everything kept about it, once the reader has
         typed the confirmation; the page then signs out."""
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
         if sent.confirm.strip().lower() != DELETE_CONFIRMATION:
             return JSONResponse({"error": TYPE_TO_DELETE}, status_code=400)
         try:
@@ -829,17 +833,14 @@ def create_app(  # noqa: C901
     @app.get("/api/briefs")
     def saved_briefs(request: Request) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
-        return from_briefs(
-            lambda: JSONResponse({"briefs": [b.as_json() for b in briefs.recent(user_id)]})
+        return or_unavailable(
+            BRIEFS_UNAVAILABLE,
+            lambda: JSONResponse({"briefs": [b.as_json() for b in briefs.recent(user_id)]}),
         )
 
     @app.get("/api/briefs/{brief_id}")
     def saved_brief(request: Request, brief_id: int) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
 
         def answer() -> Response:
             brief = briefs.get(user_id, brief_id)
@@ -848,54 +849,48 @@ def create_app(  # noqa: C901
             brief.pop("research", None)  # for later runs, not the page
             return JSONResponse(brief)
 
-        return from_briefs(answer)
+        return or_unavailable(BRIEFS_UNAVAILABLE, answer)
 
     @app.delete("/api/briefs/{brief_id}")
     def delete_saved_brief(request: Request, brief_id: int) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
-        return from_briefs(lambda: JSONResponse({"deleted": int(briefs.delete(user_id, brief_id))}))
+        return or_unavailable(
+            BRIEFS_UNAVAILABLE,
+            lambda: JSONResponse({"deleted": int(briefs.delete(user_id, brief_id))}),
+        )
 
     @app.delete("/api/briefs")
     def delete_all_saved_briefs(request: Request) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
-        return from_briefs(lambda: JSONResponse({"deleted": briefs.delete_all(user_id)}))
-
-    def from_saved_jobs(answer: Callable[[], Response]) -> Response:
-        try:
-            return answer()
-        except Exception:
-            return JSONResponse({"error": SAVED_JOBS_UNAVAILABLE}, status_code=503)
+        return or_unavailable(
+            BRIEFS_UNAVAILABLE, lambda: JSONResponse({"deleted": briefs.delete_all(user_id)})
+        )
 
     @app.get("/api/saved-jobs")
     def list_saved_jobs(request: Request) -> Response:
         """The account's saved jobs, newest first (accounts/saved_jobs.py)."""
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
-        return from_saved_jobs(lambda: JSONResponse({"jobs": saved_jobs.list(user_id)}))
+        return or_unavailable(
+            SAVED_JOBS_UNAVAILABLE, lambda: JSONResponse({"jobs": saved_jobs.list(user_id)})
+        )
 
     @app.post("/api/saved-jobs")
     def save_job(request: Request, sent: JobToSave) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
         try:
             job = clean_job(sent.title, sent.company, sent.location, sent.url)
         except BadJob as problem:
             return JSONResponse({"error": str(problem)}, status_code=400)
-        return from_saved_jobs(lambda: JSONResponse(saved_jobs.save(user_id, job)))
+        return or_unavailable(
+            SAVED_JOBS_UNAVAILABLE, lambda: JSONResponse(saved_jobs.save(user_id, job))
+        )
 
     @app.delete("/api/saved-jobs/{job_id}")
     def remove_saved_job(request: Request, job_id: int) -> Response:
         user_id = account(request)
-        if isinstance(user_id, Response):
-            return user_id
-        return from_saved_jobs(
-            lambda: JSONResponse({"deleted": int(saved_jobs.delete(user_id, job_id))})
+        return or_unavailable(
+            SAVED_JOBS_UNAVAILABLE,
+            lambda: JSONResponse({"deleted": int(saved_jobs.delete(user_id, job_id))}),
         )
 
     @app.get("/api/ask")
@@ -916,12 +911,7 @@ def create_app(  # noqa: C901
         if asking.take(visitor.key):
             return JSONResponse({"error": ASKING}, status_code=429)
         try:
-            try:
-                started = usage.try_start(visitor, "ask")
-            except Exception:
-                return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
-            if isinstance(started, str):
-                return JSONResponse({"error": started}, status_code=429)
+            use(visitor, "ask")
             budget, log = ask_budget(), RunLog("ask", echo=lambda _: None)
             try:
                 answer = answer_question(cleaned, saved, make_services("ask", budget, log))
@@ -1013,7 +1003,7 @@ def create_app(  # noqa: C901
             start["company"],
             None,
             research_work(start, save, previous, shared_links, run_stats),
-            start_use(visitor, "research"),
+            lambda: use(visitor, "research"),
         )
 
     @app.get("/api/website")
@@ -1055,7 +1045,7 @@ def create_app(  # noqa: C901
             label,
             discovery_budget(),
             discovery_work(criteria),
-            start_use(visitor, "discover"),
+            lambda: use(visitor, "discover"),
         )
 
     @app.get("/api/jobs")
@@ -1079,12 +1069,7 @@ def create_app(  # noqa: C901
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         visitor = person(request)
-        try:
-            started = usage.try_start(visitor, "jobs")
-        except Exception:
-            return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
-        if isinstance(started, str):
-            return JSONResponse({"error": started}, status_code=429)
+        use(visitor, "jobs")
 
         def look_up(name: str) -> WebsiteLookup:
             """Whether the company exists: 1 AI call, never a search credit (don't

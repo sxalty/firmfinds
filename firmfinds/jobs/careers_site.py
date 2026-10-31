@@ -160,7 +160,7 @@ def jobs_on_company_site(
     site = homepage(website)
     if not site:
         return Found([], "", "", found_company=False)
-    reader = reader or SiteReader()
+    reader = reader or SiteReader(max_pages=MAX_PAGES)
     domain = domain_of(site)
     to_read, seen = [site], {site}
     careers_url = ""

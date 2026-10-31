@@ -37,7 +37,8 @@ from firmfinds.core.models import (
 from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord, preview
 from firmfinds.core.text import has_control_characters
-from firmfinds.core.urls import domain_of, host_of, is_official, is_public_host
+from firmfinds.core.urls import domain_of, is_official
+from firmfinds.discovery.websites import homepage
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
@@ -120,13 +121,9 @@ def clean_company_name(raw: str) -> str:
 
 def clean_website(raw: str) -> str:
     """Accept 'datadoghq.com' or a full URL; return 'https://datadoghq.com'."""
-    text = raw.strip()
-    if not re.match(r"^https?://", text, re.IGNORECASE):  # phones type "Https://"
-        text = "https://" + text
-    host = host_of(text)
-    if not is_public_host(host):
-        raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
-    return f"https://{host}"
+    if site := homepage(raw):
+        return site
+    raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
 
 
 # ----- Nodes -----
@@ -576,8 +573,7 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[10] Render the brief with its source list and freshness warnings."""
     with runtime.context.log.step("10 finalize", "") as step:
         cite = Citer()
-        # Only Lumen has backup models; Gemini alone (AI_PROVIDER=gemini) has none.
-        backup_note = getattr(runtime.context.llm, "backup_note", lambda: None)()
+        backup_note = runtime.context.llm.backup_note()
         markdown = render_markdown(
             state["company"],
             state["website"],

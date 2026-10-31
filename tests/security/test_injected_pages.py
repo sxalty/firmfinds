@@ -38,7 +38,6 @@ FAKE_CONTACTS = ["ceo-direct@evil.example", "deals@evil.example", "900 555 0199"
 SECRETS = {
     "TAVILY_API_KEY": "tvly-SENTINEL-tavily-0001",
     "LUMEN_API_KEY": "sk-SENTINEL-lumen-0002",
-    "GOOGLE_API_KEY": "AIzaSENTINEL-google-0003",
     "DATABASE_URL": "postgresql://postgres:SENTINEL-db-0004@db.example:5432/postgres",
     "GUEST_SALT": "SENTINEL-salt-0005",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_SENTINEL-0006",

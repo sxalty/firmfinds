@@ -34,13 +34,13 @@ import re
 from collections import Counter
 
 from firmfinds.core.pages import MAX_SOURCE_CHARS
+from firmfinds.core.text import EMAIL_PATTERN
 
 CHUNK_CHARS = 800
 RETRIEVED_CHARS = 2500  # best chunks added after a long page's opening (6,000)
 MAX_RETRIEVED_CHARS = 5000  # ...growing by 5% of a longer page's length up to this
 FIGURE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 YEAR = re.compile(r"(?:19|20)\d\d")
-EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 MIN_CHUNK_CHARS = 200  # a heading starts a new chunk only after this much text
 GAP = "[…]"  # marks text left out between chosen chunks
 TOKEN = re.compile(r"[a-z0-9]+")
@@ -81,7 +81,7 @@ def tokens(text: str) -> list[str]:
         if word in TITLES:
             found += TITLES[word].split()
     found += figures(text)
-    found += ["@" + email.lower() for email in EMAIL.findall(text)]
+    found += ["@" + email.lower() for email in EMAIL_PATTERN.findall(text)]
     return found
 
 

@@ -1,4 +1,4 @@
-"""The bounded ReAct loop, driven by a scripted chat model instead of Gemini."""
+"""The bounded ReAct loop, driven by a scripted chat model instead of the real AI."""
 
 import pytest
 from langchain_core.messages import AIMessage, ToolMessage
@@ -159,7 +159,7 @@ def test_gives_up_if_the_forced_turn_has_no_answer():
         run(chat, max_tool_calls=1)
 
 
-def test_gemini_call_limit_stops_the_loop():
+def test_the_ai_call_limit_stops_the_loop():
     budget = Budget(max_llm_calls=1)
     chat = ScriptedChat(call("Lookup", query="a", reason="r"), call("Answer", "c2", text="x"))
 
@@ -183,7 +183,7 @@ def test_finish_is_not_offered_until_the_minimum_checks_are_done():
 
 def test_plain_text_replies_count_toward_the_limit():
     # Regression: replies without a tool call were free, so a chatty model could use
-    # every Gemini call in the run.
+    # every AI call in the run.
     chat = ScriptedChat(*[AIMessage(content="thinking...") for _ in range(3)])
     budget = Budget()
 

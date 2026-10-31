@@ -88,7 +88,7 @@ def problems(state: dict) -> list[str]:
 def main() -> int:
     limit = int(sys.argv[1]) if len(sys.argv) > 1 else 12
     runs = list(latest_runs().items())[-limit:]
-    totals = {"companies": 0, "problems": 0, "removed": 0, "gemini": 0}
+    totals = {"companies": 0, "problems": 0, "removed": 0, "ai_calls": 0}
     for company, log in runs:
         state = saved_state(log)
         if state is None:
@@ -111,7 +111,7 @@ def main() -> int:
         totals["companies"] += 1
         totals["problems"] += len(found)
         totals["removed"] += len(removed)
-        totals["gemini"] += services.budget.llm_calls
+        totals["ai_calls"] += services.budget.llm_calls
         brief = state["brief"]
         counts = ", ".join(f"{s} {len(getattr(brief, s))}" for s in SECTIONS)
         print(f"\n{company} ({log.name[:19]}): {counts}; removed {len(removed)}")
@@ -119,7 +119,7 @@ def main() -> int:
             print(f"    {line}")
     print(
         f"\n{totals['companies']} companies replayed, {totals['problems']} problems flagged, "
-        f"{totals['removed']} claims removed, {totals['gemini']} AI calls, 0 Tavily credits."
+        f"{totals['removed']} claims removed, {totals['ai_calls']} AI calls, 0 Tavily credits."
     )
     return 0
 

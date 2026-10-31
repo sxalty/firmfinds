@@ -41,7 +41,6 @@ SIZES = {
     # Wide enough for the side panels: sections left, past briefs right (2026-10-28).
     "wide": (1440, 900, "light"),
 }
-MIN_TAP = 44
 SHOTS = Path("runs/page_check")
 CANDIDATES = [
     Candidate(name=name, website=site, employees="150", location="Minneapolis", source_ids=[1])

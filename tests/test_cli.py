@@ -45,13 +45,13 @@ def test_research_refuses_another_companys_website(monkeypatch, tmp_path, capsys
 
 def test_missing_api_keys_are_explained(monkeypatch, tmp_path, capsys):
     def no_keys(label, budget=None):
-        raise MissingKeyError("Add GOOGLE_API_KEY to .env")
+        raise MissingKeyError("Add LUMEN_API_KEY to .env")
 
     monkeypatch.setattr(cli, "real_services", no_keys)
     monkeypatch.setattr(sys, "argv", ["firmfinds", "research", "Acme", "acme.example"])
 
     assert cli.main() == 1
-    assert "GOOGLE_API_KEY" in capsys.readouterr().err
+    assert "LUMEN_API_KEY" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("size", ["lots", "200-100"])
