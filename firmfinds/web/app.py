@@ -27,7 +27,7 @@ from typing import Any, cast
 
 import markdown
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -47,6 +47,7 @@ from firmfinds.ask.answer import (
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import REVIEW_CRITERIA, ResearchState, WebsiteLookup
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.urls import host_of
 from firmfinds.discovery.graph import (
     clean_criteria,
     describe_criteria,
@@ -285,6 +286,21 @@ def link(url: str, text: str | None = None) -> str:
     return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text or url}</a>'
 
 
+def link_addresses(fragment: str) -> str:
+    """Bare https:// addresses in the text become links; tags and the text of existing
+    links are left alone. Regression (pentest, 2026-10-31): linking the whole HTML also
+    rewrote addresses inside a Markdown link's href and title, so the inner link's quote
+    ended the attribute and the rest of the address became an event handler."""
+    parts = re.split(r"(<[^>]+>)", fragment)
+    in_link = False
+    for index, part in enumerate(parts):
+        if part.startswith("<"):
+            in_link = bool(re.match(r"<a\b", part)) or (in_link and part != "</a>")
+        elif part and not in_link:
+            parts[index] = URL.sub(lambda m: link(m.group(0)), part)
+    return "".join(parts)
+
+
 def safe_links(fragment: str) -> str:
     """Keep only https links, and drop images, whatever the text contained."""
     fragment = re.sub(r"<img[^>]*>", "", fragment)
@@ -358,7 +374,7 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
         return f"<{match.group(1)}>{inner}</{match.group(1)}>"
 
     body_html = markdown.markdown(html.escape(body, quote=False))
-    body_html = URL.sub(lambda m: link(m.group(0)), body_html)
+    body_html = link_addresses(body_html)
     body_html = copyable_contacts(body_html)
     body_html = BLOCK.sub(cite_block, body_html)
     for label, tip in TAG_TIPS.items():
@@ -591,6 +607,63 @@ def discovery_work(criteria) -> Callable:
 # ----- The app -----
 
 
+def content_security_policy() -> str:
+    """Scripts only from this site and the pinned Supabase script; no inline script or
+    style, so text that slips into the page's HTML still can't run (pentest, 2026-10-31).
+    The page talks only to this server and the Supabase project it signs in with."""
+    supabase = host_of(page_settings()["supabase_url"] or "")
+    connect = f"'self' https://{supabase}" if supabase else "'self'"
+    return (
+        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; "
+        f"img-src 'self' data:; font-src 'self'; connect-src {connect}; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
+    )
+
+
+def security_headers(policy: str) -> dict[str, str]:
+    return {
+        "Content-Security-Policy": policy,
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",  # older browsers' frame-ancestors
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    }
+
+
+# Every body the page sends (a report, settings, a saved job) is under 3 KB. Starlette reads
+# a whole body into memory, so without a limit a few 100 MB bodies could use up the free
+# server's 512 MB (pentest, 2026-10-31).
+MAX_BODY_BYTES = 64_000
+TOO_LARGE = "That request is too large."
+
+
+class BodyLimit:
+    """Refuses request bodies over MAX_BODY_BYTES, by their stated length or, without
+    one, as soon as more than that has arrived."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        stated = dict(scope["headers"]).get(b"content-length", b"0")
+        if not stated.isdigit() or int(stated) > MAX_BODY_BYTES:
+            too_large = JSONResponse({"error": TOO_LARGE}, status_code=413)
+            return await too_large(scope, receive, send)
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail=TOO_LARGE)
+            return message
+
+        return await self.app(scope, limited_receive, send)
+
+
 def visitor_address(request: Request) -> str:
     """The visitor's network address.
 
@@ -634,7 +707,9 @@ def create_app(  # noqa: C901
     preferences: SettingsStore | None = None,
     saved_jobs: SavedJobStore | None = None,
 ) -> FastAPI:
-    app = FastAPI(title="FirmFinds")
+    # No /docs, /redoc or /openapi.json: they would show visitors every route and its inputs.
+    app = FastAPI(title="FirmFinds", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(BodyLimit)
     runs = app.state.runs = RunSlots()
     asking = app.state.asking = RunSlots(size=ASKS_AT_ONCE)
     # The page asks for uses left a few times per brief; 30 a minute is far more than that.
@@ -663,14 +738,18 @@ def create_app(  # noqa: C901
     def start_use(visitor: Person, kind: UseKind) -> Callable[[], str | Callable[[float], None]]:
         return lambda: usage.try_start(visitor, kind)
 
+    headers = security_headers(content_security_policy())
+
     @app.middleware("http")
     async def always_fresh(request, call_next):
         """Browsers must re-check the page and its script on every load, so nobody keeps
         using an old copy after the app changes (an old copy is what scrolled to the
-        bottom on a citation click after that had been fixed)."""
+        bottom on a citation click after that had been fixed). Every response also carries
+        the security headers."""
         response = await call_next(request)
         if not request.url.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-cache"
+        response.headers.update(headers)
         return response
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Protocol
 
 from firmfinds.accounts.usage import PostgresStore
+from firmfinds.core.text import has_control_characters
 
 REASONS = {
     "wrong": "The fact is wrong",
@@ -40,6 +41,8 @@ def clean_report(company: str, line: str, reason: str, note: str) -> dict:
         raise BadReport("Please choose what's wrong.")
     if len(note) > MAX_NOTE:
         raise BadReport(f"Please keep the note under {MAX_NOTE} characters.")
+    if any(has_control_characters(text) for text in (company, line, note)):
+        raise BadReport("Please remove the unusual characters from the report.")
     return {"company": company, "line": line, "reason": reason, "note": note}
 
 

@@ -21,6 +21,7 @@ from firmfinds.discovery.websites import (
     is_public_address,
     verify_website,
 )
+from tests.security.conftest import connections_made
 
 
 @pytest.mark.parametrize(
@@ -61,28 +62,6 @@ def test_only_https_pages_are_opened():
 @pytest.mark.parametrize("address", ["93.184.215.14", "8.8.8.8", "2606:4700::6810:84e5"])
 def test_internet_addresses_are_public(address):
     assert is_public_address(address)
-
-
-@pytest.fixture
-def local_listener():
-    """A socket on localhost that records whether anyone connected to it."""
-    listener = socket.socket()
-    listener.bind(("127.0.0.1", 0))
-    listener.listen()
-    listener.setblocking(False)
-    yield listener
-    listener.close()
-
-
-def connections_made(listener: socket.socket) -> int:
-    count = 0
-    while True:
-        try:
-            connection, _ = listener.accept()
-        except BlockingIOError:
-            return count
-        connection.close()
-        count += 1
 
 
 def point_names_at(monkeypatch, port: int, ip: str = "127.0.0.1"):

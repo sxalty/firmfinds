@@ -122,3 +122,10 @@ create table if not exists user_settings (
   updated_at timestamptz not null default now()
 );
 alter table user_settings enable row level security;
+
+-- The page's public key (Postgres's anon and authenticated roles) gets no rights on any of
+-- these tables (pentest, 2026-10-31). Supabase grants both roles everything on new tables,
+-- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
+-- The server connects as the owner and needs none of these grants.
+revoke all on table usage_events, saved_briefs, saved_jobs, shared_links, run_stats,
+  brief_reports, user_settings from anon, authenticated;
