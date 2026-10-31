@@ -5,11 +5,9 @@ site's runs were lost. Each finished run now also saves a short summary in the r
 table (db/schema.sql): what it cost (Tavily credits, tokens, time), how much was read for
 free, and how good it was (claims the fact check removed, bullets filled, backup models,
 step errors, the hidden reviewer's scores). It names the company but never who ran it.
-The same summary is built from a saved runs/ log, so old laptop runs can be loaded too.
 """
 
 import json
-import re
 import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -17,23 +15,16 @@ from typing import Protocol
 
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.ai.lumen import BACKUP_MODELS
-from firmfinds.research.render import SECTION_TITLES
+from firmfinds.research.render import FACT_SECTIONS, section_bullets
 
-# Sections whose bullets are facts (not analysis): how full a brief is.
-FACT_SECTIONS = tuple(title for key, title in SECTION_TITLES.items() if key not in ("growth",))
-REVIEW_SCORE = re.compile(r"\*\*(\w[\w ]*): (\d)/5\*\*")
 DAYS_SHOWN = 14
 RECENT_RUNS = 20
 
 
 def bullets_filled(markdown: str) -> int:
-    count, section = 0, None
-    for line in markdown.splitlines():
-        if line.startswith("## "):
-            section = line[3:]
-        elif section in FACT_SECTIONS and line.startswith("- ") and "not found" not in line:
-            count += 1
-    return count
+    """How full a brief is: its fact bullets that aren't "not found"."""
+    sections = section_bullets(markdown)
+    return sum("not found" not in b for title in FACT_SECTIONS for b in sections.get(title, []))
 
 
 def mode_of(steps: list[dict]) -> str:
@@ -48,7 +39,7 @@ def mode_of(steps: list[dict]) -> str:
 
 
 def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) -> dict:
-    """The summary of one run from its log (RunLog.as_dict, or a saved runs/ file)."""
+    """The summary of one run from its log (RunLog.as_dict)."""
     steps, totals = log.get("steps", []), log.get("totals", {})
     review = review or {}
     return {
@@ -58,8 +49,8 @@ def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) 
         "seconds": totals.get("seconds", 0),
         "tavily_credits": totals.get("tavily_credits", 0),
         "free_reads": sum(step.get("free_reads", 0) for step in steps),
-        "tokens": totals.get("gemini_tokens", 0),
-        "ai_calls": totals.get("gemini_calls", 0),
+        "tokens": totals.get("ai_tokens", 0),
+        "ai_calls": totals.get("ai_calls", 0),
         "removed_claims": markdown.count("Removed by fact check"),
         "bullets": bullets_filled(markdown),
         "backup_models": sorted({s["model"] for s in steps if s.get("model") in BACKUP_MODELS}),
@@ -67,11 +58,6 @@ def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) 
         "accuracy": review.get("accuracy"),
         "completeness": review.get("completeness"),
     }
-
-
-def review_scores(review_markdown: str) -> dict[str, int]:
-    """Scores from a saved review.md ("**accuracy: 4/5**")."""
-    return {name: int(score) for name, score in REVIEW_SCORE.findall(review_markdown)}
 
 
 class RunStatsStore(Protocol):

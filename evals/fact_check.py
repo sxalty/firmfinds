@@ -2,10 +2,9 @@
 
     uv run python -m evals.fact_check [rounds]
 
-Uses the real AI model (Gemini, or Lumen with AI_PROVIDER=lumen; about one call per
-round, no Tavily). A planted error counts as caught if it is removed (not supported /
-contradicted) or flagged (partly). A true claim should come back "supported"; removing
-one is a false alarm.
+Uses the real AI model (Lumen; about one call per round, no Tavily). A planted error
+counts as caught if it is removed (not supported / contradicted) or flagged (partly). A
+true claim should come back "supported"; removing one is a false alarm.
 """
 
 import json

@@ -1,10 +1,10 @@
-"""Choosing the AI provider and Lumen's model per job, with fake models (no key, no coins)."""
+"""Lumen's model per job, with fake models (no key, no coins)."""
 
 import pytest
 from langchain_core.messages import AIMessage
 
 from firmfinds import services as services_module
-from firmfinds.ai.language_model import GeminiLLM, is_busy, plain_error
+from firmfinds.ai.language_model import is_busy, plain_error
 from firmfinds.ai.lumen import LumenLLM, ModelUnavailableError, job_of, model_lists
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimCheck, ClaimChecks
@@ -44,7 +44,7 @@ def lumen(chats: dict[str, FakeChat], careful=("first", "second")) -> LumenLLM:
     return LumenLLM(
         "sk-test",
         Budget(),
-        chat_for=lambda model, thinking: chats[model],
+        chat_for=lambda model: chats[model],
         models={"fast": ("fast-model",), "careful": careful},
     )
 
@@ -146,11 +146,13 @@ def test_an_answer_that_ran_out_of_room_is_tried_on_the_next_model():
     assert step.model == "second"
 
 
-def test_models_are_asked_for_minimal_reasoning_unless_thinking_is_on():
+def test_models_are_asked_for_minimal_reasoning_and_no_thinking():
     from firmfinds.ai.lumen import lumen_chat
 
-    assert lumen_chat("sk-test", "beam-1.0").reasoning_effort == "minimal"
-    assert lumen_chat("sk-test", "beam-1.0", thinking=True).reasoning_effort is None
+    chat = lumen_chat("sk-test", "beam-1.0")
+
+    assert chat.reasoning_effort == "minimal"
+    assert chat.extra_body == {"chat_template_kwargs": {"enable_thinking": False}}
 
 
 def test_a_backup_model_is_noted_for_the_brief():
@@ -191,37 +193,19 @@ def test_model_lists_can_be_changed_in_env(monkeypatch):
     assert lists["fast"][0] == "qwen3.8-flash"  # the default
 
 
-def test_the_provider_is_chosen_in_env(monkeypatch):
+def test_the_app_asks_lumen(monkeypatch):
     monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
-    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     monkeypatch.setenv("LUMEN_API_KEY", "sk-test")
 
-    monkeypatch.delenv("AI_PROVIDER", raising=False)
-    assert isinstance(language_model(Budget()), LumenLLM)  # the default since 2026-10-21
-    monkeypatch.setenv("AI_PROVIDER", "gemini")
-    assert isinstance(language_model(Budget()), GeminiLLM)
-    monkeypatch.setenv("AI_PROVIDER", "openai")
-    with pytest.raises(MissingKeyError, match='use "lumen" or "gemini"'):
-        language_model(Budget())
+    assert isinstance(language_model(Budget()), LumenLLM)
 
 
-def test_switching_to_lumen_without_a_key_explains_what_to_add(monkeypatch):
+def test_lumen_without_a_key_explains_what_to_add(monkeypatch):
     monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
-    monkeypatch.delenv("AI_PROVIDER", raising=False)
     monkeypatch.delenv("LUMEN_API_KEY", raising=False)
 
     with pytest.raises(MissingKeyError, match="LUMEN_API_KEY"):
         language_model(Budget())
-
-
-def test_thinking_is_off_unless_turned_on_per_job(monkeypatch):
-    from firmfinds.ai.lumen import thinking_for
-
-    monkeypatch.delenv("LUMEN_THINKING_FAST", raising=False)
-    monkeypatch.setenv("LUMEN_THINKING_CAREFUL", "on")
-
-    assert thinking_for("fast") is False
-    assert thinking_for("careful") is True
 
 
 def test_an_unreadable_answer_is_tried_on_the_next_model():

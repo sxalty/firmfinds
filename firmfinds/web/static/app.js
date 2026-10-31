@@ -39,14 +39,30 @@ for (const [name, tab] of Object.entries(tabs)) {
   });
 }
 
+// ----- Talking to the server -----
+
+const ASLEEP = "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.";
+const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
+
+// The server's refusal as an Error: its own message, else `fallback`, with the status.
+async function refusal(response, fallback) {
+  const body = await response.json().catch(() => ({}));
+  return Object.assign(new Error(body.error || fallback), { status: response.status });
+}
+
+// A signed-in request whose answer is JSON. A refused one throws refusal(); an error with
+// no status means the server couldn't be reached.
+async function requestJson(path, options = {}, fallback = ASLEEP) {
+  const response = await fetch(path, { ...options, headers: { ...signedInHeaders(), ...options.headers } });
+  if (!response.ok) throw await refusal(response, fallback);
+  return response.json().catch(() => ({}));
+}
+
 // ----- Streaming a run -----
 
 async function streamRun(url, handlers) {
   const response = await fetch(url, { headers: signedInHeaders() });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(body.error || "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.");
-  }
+  if (!response.ok) throw await refusal(response, ASLEEP);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -471,13 +487,10 @@ $("#jobs-form").addEventListener("submit", async (event) => {
   output.status.hidden = true;
   output.error.hidden = true;
   try {
-    const response = await fetch(`/api/jobs?${params}`, { headers: signedInHeaders() });
-    const body = await response.json().catch(() => ({}));
-    if (response.status === 400) formError(form, body.error);
-    else if (!response.ok) output.showError(body.error || "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.");
-    else showJobs(body);
-  } catch {
-    output.showError("Couldn't reach FirmFinds. Check your connection, then try again.");
+    showJobs(await requestJson(`/api/jobs?${params}`));
+  } catch (error) {
+    if (error.status === 400) formError(form, error.message);
+    else output.showError(error.status ? error.message : OFFLINE);
   } finally {
     output.setBusy(false);
   }
@@ -520,13 +533,10 @@ $("#ask-form").addEventListener("submit", async (event) => {
   output.error.hidden = true;
   output.result.hidden = true;
   try {
-    const response = await fetch(`/api/ask?${new URLSearchParams({ question })}`, { headers: signedInHeaders() });
-    const body = await response.json().catch(() => ({}));
-    if (response.status === 400) formError(form, body.error);
-    else if (!response.ok) output.showError(body.error || "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.");
-    else showAnswer(body);
-  } catch {
-    output.showError("Couldn't reach FirmFinds. Check your connection, then try again.");
+    showAnswer(await requestJson(`/api/ask?${new URLSearchParams({ question })}`));
+  } catch (error) {
+    if (error.status === 400) formError(form, error.message);
+    else output.showError(error.status ? error.message : OFFLINE);
   } finally {
     output.setBusy(false);
   }
@@ -766,22 +776,17 @@ function storeBrowserJobs(jobs) {
   }
 }
 
-async function savedJobsRequestTo(path, options = {}) {
-  const response = await fetch(path, { ...options, headers: { ...signedInHeaders(), ...options.headers } });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Couldn't reach your saved jobs. Please try again.");
-  return body;
-}
+const SAVED_JOBS_UNREACHABLE = "Couldn't reach your saved jobs. Please try again.";
 
 const accountJobs = {
   where: "Saved to your account, on any device.",
-  list: async () => (await savedJobsRequestTo("/api/saved-jobs")).jobs.map((job) => ({ ...job, key: job.id })),
-  save: (job) => savedJobsRequestTo("/api/saved-jobs", {
+  list: async () => (await requestJson("/api/saved-jobs", {}, SAVED_JOBS_UNREACHABLE)).jobs.map((job) => ({ ...job, key: job.id })),
+  save: (job) => requestJson("/api/saved-jobs", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(job),
-  }),
-  remove: (item) => savedJobsRequestTo(`/api/saved-jobs/${item.key}`, { method: "DELETE" }),
+  }, SAVED_JOBS_UNREACHABLE),
+  remove: (item) => requestJson(`/api/saved-jobs/${item.key}`, { method: "DELETE" }, SAVED_JOBS_UNREACHABLE),
 };
 
 const browserJobs = {
@@ -1063,14 +1068,11 @@ function changeSetting(name, value) {
 
 async function saveSettingsToAccount() {
   try {
-    const response = await fetch("/api/account/settings", {
+    readerSettings = await requestJson("/api/account/settings", {
       method: "PUT",
-      headers: { ...signedInHeaders(), "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(readerSettings),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || "Couldn't save your settings.");
-    readerSettings = body;
+    }, "Couldn't save your settings.");
     keepSettings();
   } catch (error) {
     settingsStatus(`${error.message} They still apply in this browser.`);
@@ -1081,9 +1083,7 @@ async function saveSettingsToAccount() {
 async function loadAccountSettings() {
   if (!accessToken) return;
   try {
-    const response = await fetch("/api/account/settings", { headers: signedInHeaders() });
-    if (!response.ok) return;
-    readerSettings = await response.json();
+    readerSettings = await requestJson("/api/account/settings");
     applyDisplaySettings(readerSettings);
     keepSettings();
   } catch {
@@ -1184,13 +1184,11 @@ $("#settings-delete-account").addEventListener("click", () => {
     confirmLabel: "Delete my account",
     phrase: "delete my account",
     action: async (typed) => {
-      const response = await fetch("/api/account/delete", {
+      await requestJson("/api/account/delete", {
         method: "POST",
-        headers: { ...signedInHeaders(), "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: typed }),
-      });
-      const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Couldn't delete your account. Please try again.");
+      }, "Couldn't delete your account. Please try again.");
       $("#settings-dialog").close();
       await auth?.auth.signOut();
       alert("Your account and everything kept about it were deleted.");
@@ -1571,12 +1569,8 @@ function savedDate(iso) {
 
 // Where past briefs live: the signed-in account (saved by the server after each brief, on
 // any device; 2026-10-28), or else this browser. Both answer the same four questions.
-async function briefsRequest(path, method = "GET") {
-  const response = await fetch(path, { method, headers: signedInHeaders() });
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || "Couldn't reach your saved briefs. Please try again.");
-  return body;
-}
+const BRIEFS_UNREACHABLE = "Couldn't reach your saved briefs. Please try again.";
+const briefsRequest = (path, method = "GET") => requestJson(path, { method }, BRIEFS_UNREACHABLE);
 
 const accountBriefs = {
   where: "Saved to your account, on any device. Opening one doesn't use a brief.",
@@ -2220,13 +2214,13 @@ function showUses() {
   }
 }
 
+const USES_UNREACHABLE = "Couldn't load your remaining uses.";
+
 async function refreshUses() {
   try {
-    const response = await fetch("/api/limits", { headers: signedInHeaders() });
-    const body = await response.json();
-    uses = response.ok ? body : { error: body.error || "Couldn't load your remaining uses." };
-  } catch {
-    uses = { error: "Couldn't load your remaining uses." };
+    uses = await requestJson("/api/limits", {}, USES_UNREACHABLE);
+  } catch (error) {
+    uses = { error: error.status ? error.message : USES_UNREACHABLE };
   }
   showUses();
   showDashboardButton();

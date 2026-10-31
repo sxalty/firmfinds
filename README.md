@@ -1,6 +1,6 @@
 # FirmFinds
 
-An agentic research tool that turns a company name and website into a cited one-page brief before a sales call or internship conversation. Built with LangGraph, Tavily, and UIUC Lumen's open models (Gemini `gemini-3.5-flash-lite` as a backup setting), all free. See `docs/DESIGN.md` for how the workflow works.
+An agentic research tool that turns a company name and website into a cited one-page brief before a sales call or internship conversation. Built with LangGraph, Tavily, and UIUC Lumen's open models, all free. See `docs/DESIGN.md` for how the workflow works.
 
 New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the folders, how one brief flows through them, and where to change what.
 
@@ -13,11 +13,10 @@ New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the
    - `LUMEN_API_KEY` from https://lumen.ncsa.illinois.edu (Profile → API keys; University
      of Illinois accounts). Acknowledge the models listed in `firmfinds/ai/lumen.py`
      in your Lumen profile. Use one key per place the app runs.
-4. The app uses UIUC Lumen's models. Gemini is kept as a backup: set `AI_PROVIDER=gemini`
-   and `GOOGLE_API_KEY` from https://aistudio.google.com/apikey to use it instead. Fast steps (analysts, discovery,
-   website lookup) and careful steps (writer, fact-checker, reviewer) each try an ordered
-   list of models; change them with `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS`. To
-   compare Lumen's models: `uv run python -m evals.models`.
+4. The app uses UIUC Lumen's models. Fast steps (analysts, discovery, website lookup) and
+   careful steps (writer, fact-checker, reviewer) each try an ordered list of models;
+   change them with `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS`. To compare Lumen's
+   models: `uv run python -m evals.models`.
 5. Optional, for accounts and uses that survive restarts: create a free Supabase project,
    run `db/schema.sql` in its SQL Editor, and set `SUPABASE_URL`,
    `SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL` (the session pooler address) and
@@ -30,7 +29,7 @@ New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the
 uv run python -m firmfinds serve
 ```
 
-Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress) and **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button), and **Find jobs** (a field or job title, a country, salary range and level → remote jobs from Himalayas; or a company → the jobs on its own Greenhouse, Lever or Ashby careers page, also from "Jobs at …" on each company card. Each job has Apply, LinkedIn and "Research" buttons. No keys needed, and a job search doesn't use an hourly use). If a name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?" and lets you keep the name as typed. Before any credits are spent, the website is opened to check it mentions the company. In a brief, click an email or phone number to copy it. Only one search runs at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, an email sign-in link, and password reset; the line under the title shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
+Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress) and **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button), and **Find jobs** (a field or job title, a country, salary range and level → remote jobs from Himalayas; or a company → the jobs on its own Greenhouse, Lever or Ashby careers page, also from "Jobs at …" on each company card. Each job has Apply, LinkedIn and "Research" buttons. No keys needed, and a job search doesn't use an hourly use). If a name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?" and lets you keep the name as typed. Before any credits are spent, the website is opened to check it mentions the company. In a brief, click an email or phone number to copy it. Each person runs one search at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, an email sign-in link, and password reset; the line under the title shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
 
 ## Run from the terminal
 
@@ -38,7 +37,7 @@ Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and
 uv run python -m firmfinds research "Datadog" datadoghq.com
 ```
 
-A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. The app keeps AI calls under 14 a minute (Gemini's free limit), so back-to-back runs wait briefly instead of failing. Tavily responses are cached for 24 hours in `.cache/`, so repeating a run mostly reuses them. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
+A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in `.cache/`, so repeating a run mostly reuses them. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
 
 ### Find companies to research
 
@@ -46,7 +45,7 @@ A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus u
 uv run python -m firmfinds discover --industry "B2B SaaS" --location "Minnesota Twin Cities" --size 100-200
 ```
 
-Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 4 Tavily credits and 4 AI calls.
+Returns up to 12 companies named in web sources: those in your area first, then elsewhere, then those whose website couldn't be confirmed. Each has its website check, location, distance, and size (from a source, or marked ≈ as an AI estimate), and the command to research it. Size is optional and only ranks results; it can be a range (`100-200`) or open-ended (`500+`, `under 50`). A search costs about 3 Tavily credits (its one page read is free) and 4 AI calls.
 
 ## Settings
 
@@ -54,7 +53,7 @@ Menu → Settings: theme, text size, font (Atkinson Hyperlegible Next, Noto Sans
 
 ## Quality dashboard
 
-`/dashboard` shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits left this month. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) can see its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it; `uv run python -m evals.import_runs` loads older runs from `runs/`.
+Admins open it from a **Dashboard** button next to Log out (there is no `/dashboard` address). It shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits left this month. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) see the button and its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it.
 
 ## Put it online (Render)
 
@@ -88,11 +87,10 @@ TEST_DATABASE_URL="<your DATABASE_URL>" uv run pytest tests/accounts/test_usage_
 Quality checks (each should report no problems):
 
 ```
-uv run pytest --cov=firmfinds --cov-branch      # line and branch coverage (98%)
+uv run pytest --cov=firmfinds --cov-branch      # line and branch coverage (95% with branches)
 uv run --with pyright pyright                    # type checker
 uv run --with bandit bandit -q -r firmfinds      # security check
 uv run --with vulture vulture firmfinds --min-confidence 80   # unused code
-uv run --with mutmut mutmut run                  # mutation testing (long; results in mutants/)
 ```
 
 To check the page in a real browser at phone, tablet, and desktop sizes (and dark mode): sideways scrolling, tap targets under 44 px, and accessibility problems found by axe. It uses the offline fakes, so it costs nothing; screenshots go to `runs/page_check/`:
@@ -108,7 +106,7 @@ To measure the fact-checker on real sources with 20 planted hallucinations and 1
 uv run python -m evals.fact_check 3
 ```
 
-To check contact details (emails and phone numbers) on real websites, using the app's own cleaning and checking code (about 10–17 Tavily credits per set, cached for 24 hours; no Gemini). `main` covers 27 countries; `emerging` covers 20 fast-growing tech countries from StartupBlink's 2026 index plus Latin America, Eastern Europe, and Africa:
+To check contact details (emails and phone numbers) on real websites, using the app's own cleaning and checking code (about 10–17 Tavily credits per set, cached for 24 hours; no AI calls). `main` covers 27 countries; `emerging` covers 20 fast-growing tech countries from StartupBlink's 2026 index plus Latin America, Eastern Europe, and Africa:
 
 ```
 uv run python -m evals.contacts main

@@ -88,7 +88,7 @@ def test_if_the_fact_check_fails_the_brief_is_kept_and_the_problem_noted(tmp_pat
     class NoChecker(FakeLLM):
         def structured(self, schema, system, user, step):
             if schema.__name__ == "ClaimChecks":
-                raise TimeoutError("Gemini timed out")
+                raise TimeoutError("The AI timed out")
             return super().structured(schema, system, user, step)
 
     services, _ = fake_services(tmp_path, llm=NoChecker())

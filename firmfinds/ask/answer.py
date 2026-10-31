@@ -35,6 +35,7 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.chunks import bm25, tokens
 from firmfinds.core.models import ClaimChecks
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM, SOURCE_SAFETY
+from firmfinds.research.render import CHANNELS_TITLE, FACT_SECTIONS
 from firmfinds.services import Services
 
 MAX_PASSAGES = 16
@@ -42,15 +43,7 @@ PER_COMPANY = 5
 MIN_QUESTION_CHARS = 3
 MAX_QUESTION_CHARS = 300
 REMOVE = {"not_supported", "contradicted"}
-# The sections whose lines are sourced facts (render.py's titles).
-ANSWERED_SECTIONS = (
-    "TL;DR",
-    "Financial transparency",
-    "Recent developments",
-    "Past business deals",
-    "People to know",
-    "How to reach them",
-)
+ANSWERED_SECTIONS = (*FACT_SECTIONS, CHANNELS_TITLE)  # whose lines are sourced facts
 CITATION = re.compile(r"\s*\[(\d+)\]")
 WORD_TAG = re.compile(r"\s*\[(?:reported|estimate|analysis)\]", re.IGNORECASE)  # "… [reported]"
 LABEL = re.compile(r"^\*\*([^*]+):\*\*\s*")  # "**Reported:** "

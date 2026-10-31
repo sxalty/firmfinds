@@ -7,7 +7,7 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 - **Fixed workflow, not a free-roaming agent.** The graph's shape is decided in advance. The LLM is used only where judgment is needed (reading sources, writing, checking). Everything else is ordinary Python. This keeps runs cheap, predictable, and testable.
 - **Facts before prose.** Analysts turn sources into structured, cited facts first. The writer may only use those facts.
 - **Never invent.** Claims without a source are removed. Financial figures must come from a sourced fact. Missing data is shown as "Not publicly available."
-- **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: Gemini `gemini-3.5-flash-lite` free tier, or UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
+- **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
 
 ## Code layout (2026-10-22)
 
@@ -16,21 +16,31 @@ firmfinds/
   __main__.py   terminal commands (python -m firmfinds research | discover | serve)
   services.py   wires the real services together: the bundle every step receives
   core/         shared pieces: data shapes (models), Tavily search (search), run limits
-                (budget), the run log, source numbering (sources), page text (pages), URLs
+                (budget), the run log, source numbering (sources), page text (pages),
+                retrieval within a page (chunks), URLs, checks on visitors' text (text)
   research/     the brief workflow: graph, prompts, code checks, fact-check, evidence
-                (hover quotes), and rendering the brief
+                (hover quotes), rendering the brief, reading pages ourselves (page_reader),
+                what changed since the last brief (changes), what a saved brief keeps
+                (history), update mode (update), shared links, problem reports (reports),
+                and the dashboard's run summaries (run_stats)
   discovery/    finding companies (graph), website lookup, and website checks
-  ai/           asking the AI (language_model: shared helpers and Gemini), Lumen (lumen),
+  jobs/         job offers (finder), job sources (sources), companies' careers pages
+                (careers_site)
+  ask/          Ask your briefs (answer)
+  ai/           asking the AI (language_model: shared helpers), Lumen (lumen),
                 the ReAct agent loop (react), and its tools
-  accounts/     sign-in tokens (sign_in), uses left per person (usage), app-wide limits
+  accounts/     sign-in tokens (sign_in), uses left per person (usage), reading limits from
+                the environment and waits in words (limits), saved briefs (briefs),
+                settings, saved jobs (saved_jobs)
   web/          the FastAPI server (app) and the page (static/)
 db/schema.sql   the database table, run once in Supabase
 ```
 
-Dependencies point one way: `core` and `accounts` use nothing else in the app; `ai` uses
-`core`; `research` uses `ai` and `core`; `discovery` also reuses `research`'s search step;
-`services.py` wires them; `web` uses everything. `docs/OVERVIEW.md` walks one brief
-through these folders and lists where to change what.
+`core` and `accounts` use nothing else in the app. The rest don't point one way:
+`research` and `discovery` use each other (website visits one way, the search step the
+other), `services.py` and `research` use each other, and `jobs` uses `discovery`.
+`docs/OVERVIEW.md` lists who uses whom, walks one brief through these folders, and lists
+where to change what.
 
 ## Expert roles (LLM calls)
 
@@ -55,7 +65,7 @@ through these folders and lists where to change what.
         │
  [4] select_sources ── code (dedupe, rank, cap at 10)
         │
- [5] extract_sources ─ code + Tavily Extract (full text)
+ [5] extract_sources ─ code: the app reads each page itself (page_reader)
         │
         ├──► [6] analyst × 4        parallel, ReAct agents: Overview / Financials / News+Deals / People
         │
@@ -78,7 +88,7 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 | 2 | plan_queries | No | company → 8 queries (two find partnership and sales contacts: emails, phone numbers, the partner program); news limited to the past year | — |
 | 3 | search | No | one query → results (url, title, snippet, score, date) | Tavily Search |
 | 4 | select_sources | No | all results → ≤10 URLs, preferring official, recent, and varied sources | — |
-| 5 | extract_sources | No | URLs → numbered sources with full text; failures skipped | Tavily Extract |
+| 5 | extract_sources | No | URLs → numbered sources with full text; failures skipped | Read by the app (Trafilatura), never by Tavily |
 | 6 | analyst | Yes (ReAct) | one section's sources → facts: claim, source ids, date, reported/estimate; plus conflicts and unavailable items. May search and read pages to fill gaps (see ReAct agents). | AI tool calls, Tavily Search/Extract |
 | 7 | write_brief | Yes | facts → 7-section brief with [n] citations | AI (careful) |
 | 8 | check_brief | No | brief + facts + contacts → moves source numbers the writer typed into the text ("[10]") into citations; removes uncited claims, financial numbers not found in facts, and any email or phone in the writer's text (noted under Reliability notes); quietly leaves out people without a title, and developments or deals without a date or whose year their source doesn't state (or isn't the article's own date); writes numeric dates in words; checks contact details (dropped ones are only logged) and adds team emails and phone lines the analyst missed | — |
@@ -131,13 +141,13 @@ credits_used, errors        every step
 
 ## Reliability and limits
 
-- **Retries:** each API call is retried twice with growing waits on rate limits and server errors. When Gemini says it is overloaded ("503: high demand") or out of requests for the minute, calls wait 5, 15, then 30 seconds and try again while the run has time (two briefs once failed after spending their search credits). Errors shown to readers are in plain words ("the AI service was busy"); details stay in the run log. A failed brief says that trying again uses no more search credits, since searches are cached for 24 hours. A failed query is logged and skipped. A failed analyst leaves its section as "Couldn't research this section" instead of stopping the brief.
+- **Retries:** each API call is retried twice with growing waits on rate limits and server errors. When the AI says it is overloaded ("503: high demand") or out of requests for the minute, calls wait 5, 15, then 30 seconds and try again while the run has time (two briefs once failed after spending their search credits). Errors shown to readers are in plain words ("the AI service was busy"); details stay in the run log. A failed brief says that trying again uses no more search credits, since searches are cached for 24 hours. A failed query is logged and skipped. A failed analyst leaves its section as "Couldn't research this section" instead of stopping the brief.
 - **Per-brief limits:** at most 15 Tavily credits, 25 AI calls, and 150 seconds. If a limit is hit, the brief is written from what is available and says so.
 - **Development cache:** Tavily responses are cached locally, so re-running the same company costs 0 credits. Tests use recorded fake responses and need no API keys.
 
 ## Logging (instead of LangSmith)
 
-Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, Gemini tokens, and errors with retry counts. Full source text goes in a separate file next to it, and the expert review is also saved as readable `_review.md` (scores, gaps, recommendations, what it checked). After each run the terminal prints one line pointing to it. The review is internal: never in the brief or the web page. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
+Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it, and the expert review is also saved as readable `_review.md` (scores, gaps, recommendations, what it checked). After each run the terminal prints one line pointing to it. The review is internal: never in the brief or the web page. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
 
 ## Discovery graph (prototype)
 
@@ -161,22 +171,22 @@ criteria {industry, location, size (optional)}
   → [D10] short list of up to 12 in three groups, each with "Named in" sources
 ```
 
-**The model extracts, code judges.** Asked to find *and* judge (size, industry, exclusions) in one call, Gemini Flash-Lite returned 0–5 companies; asked only to list what the sources name, it returned 19–25 consistently. So the expert never sees the size range, and each judgment is a separate step: code for size, location, duplicates, and websites; one focused model call each for "product or services" and "homepage". Reasons shown to the user are the sources that name the company, not model-written text. A website that fails the name check is not shown. When no source says what a company does, the classify step's plain-English summary is shown, marked ≈ (see "How estimates are shown"), so non-technical users can judge.
+**The model extracts, code judges.** Asked to find *and* judge (size, industry, exclusions) in one call, the model returned 0–5 companies; asked only to list what the sources name, it returned 19–25 consistently. So the expert never sees the size range, and each judgment is a separate step: code for size, location, duplicates, and websites; one focused model call each for "product or services" and "homepage". Reasons shown to the user are the sources that name the company, not model-written text. A website that fails the name check is not shown. When no source says what a company does, the classify step's plain-English summary is shown, marked ≈ (see "How estimates are shown"), so non-technical users can judge.
 
 **AI estimates fill what sources don't say.** For niche, local searches the sources are articles and event pages that mention companies without saying where they are or how big; with no data, giants that only partner locally (Microsoft, John Deere) topped the list. The estimate step gives each company's headquarters, approximate size, coordinates, and whether it is in the area, marked ≈ wherever shown; a stated location or size always wins. The model reports only whether a company is in the area and its country; code decides same vs other country. Companies elsewhere in the same country rank after local ones and other countries last ("⚠ in another country"); see "Sorting discovery results" for the groups. If none are local, the list says so first.
 
 **Size is a preference, not a filter.** Sources state size in brackets and often omit it, so companies outside the range are ranked lower and labeled, never hidden. Searches use the standard bracket that overlaps the range most.
 
-Separate from the research graph, because the user chooses which company to research: each confirmed company has a "Research this" button on the web page (and a command in the terminal). Cost: about 4 Tavily credits (3 searches + 1 page read) and 4 Gemini calls per search; website visits are free.
+Separate from the research graph, because the user chooses which company to research: each confirmed company has a "Research this" button on the web page (and a command in the terminal). Cost: about 3 Tavily credits (3 searches; the page read is free, by the app itself) and 4 AI calls per search; website visits are free.
 
 ## Web page (prototype step 3)
 
 `firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with two tabs, Research and Find companies. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
 
-- **One run at a time** (a lock): a second search gets "Another search is still running", so free credits can't be spent twice.
+- **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second search gets "Another search is still running", so free credits can't be spent twice.
 - **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Copyable emails and phone numbers are made only from text matching an email or the app's phone format. Discovery cards are built with text-only DOM calls.
 - **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab. Labels (Reported, Estimate, Analysis…), progress steps, and discovery badges, size labels, and AI-summary notes explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
-- **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the website field is optional. Leaving the name field, or pressing Research with no website, calls `/api/website`: the model suggests up to 3 homepages (1 Gemini call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. A website belongs to the name it was entered for: changing the name clears it, including after a page reload restores old values. Lookups don't wait for the one-run lock. A fixed sequence, not an agent: the steps never change.
+- **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the website field is optional. Leaving the name field, or pressing Research with no website, calls `/api/website`: the model suggests up to 3 homepages (1 AI call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. A website belongs to the name it was entered for: changing the name clears it, including after a page reload restores old values. Lookups don't take a run slot. A fixed sequence, not an agent: the steps never change.
 - **One citation per shared source:** when every item in a section cites the same source, the brief says "All from [n]" once under the heading instead of repeating it on each line.
 - **Shared logic:** what each discovery card shows comes from `match_view`, also used by the terminal output, and saving a run is `save_research_run` / `save_discovery_run` for both.
 - **States:** empty-field and bad-input messages next to the form, a live checklist with counts ("Searching the web (3 of 7)") and elapsed time, friendly errors (keys not set, free-tier limit, other failures), an empty-result suggestion, and results with Download / Copy for the brief and "Research this →" on confirmed discovery cards.
@@ -191,23 +201,19 @@ Up to 12 companies are sent to the page, local ones first. A **Sort by** menu re
 
 Sourced facts show their source numbers ("201-500 [2]"); AI estimates start with a quiet "≈" ("≈ 11-50") that explains itself on hover, and one line above the results says what ≈ means. This replaced an "AI estimate, not from a source" label on every value, which the owner found demotivating for an AI product while keeping every estimate marked. Mouse hovers wait 1 second and close when the mouse leaves; clicking shows a preview at once and pins it open until a click elsewhere, Escape, or scrolling, and never closes it; keyboard focus shows it at once. Previews use the normal pointer cursor, not a "?". Citations on discovery cards preview the source's title and site.
 
-## Gemini rate limit (removed 2026-10-29)
-
-On Gemini's free tier (15 calls a minute), every AI call waited on one app-wide limiter of 14 calls per rolling minute. On Lumen it only slowed briefs that ran close together (about 80 s on one, with the message "Waiting for the AI's per-minute limit"), so the owner removed it, along with Gemini as the last backup model. When Lumen says it is busy, calls still wait and retry (see Retries).
-
 ## Source numbers
 
 Sources get internal ids as they are collected, and only some are cited, so showing those ids made citations look random (Datadog: [2] [3] [1] [5] [10]…, and a Sources list with gaps). Briefs and discovery output now renumber for display with a `Citer`: the first source the reader meets is [1], the next new one [2], and the Sources list follows that order with no gaps. Discovery cards on the web page renumber whenever the sort changes. The run log records which display number is which source, and hover quotes are looked up by source URL, not number.
 
 ## Fact-checker
 
-Step **[9] fact_check** runs after the code checks: for every cited claim in TL;DR, Financial transparency, Recent developments, Past business deals, and People to know, code picks the best-matching passages (each with its neighboring sentences) from the sources it cites, and one Gemini call judges each claim from those passages only. Its input starts with which company the brief is about (name, website, and the first TL;DR line), so a claim about a different organization with the same name (VNG AG, a German gas company, in VNG's brief) is not supported. The answer format asks for the reason before the verdict: with the verdict first, the model wrote "the passages do not state her current title" and still answered "supported". Each detail is checked separately: every number must belong to the same measure and period, a date needs its year in the passage, and a title must be held now at this company (not a past job). Verdicts: supported (kept), partly (kept, labeled "⚠ Not fully confirmed by its source"), not supported or contradicted (removed, with the reason under Reliability notes). If the call fails, the brief is kept and the problem noted. Cost: one Gemini call, no Tavily credits.
+Step **[9] fact_check** runs after the code checks: for every cited claim in TL;DR, Financial transparency, Recent developments, Past business deals, and People to know, code picks the best-matching passages (each with its neighboring sentences) from the sources it cites, and one AI call judges each claim from those passages only. Its input starts with which company the brief is about (name, website, and the first TL;DR line), so a claim about a different organization with the same name (VNG AG, a German gas company, in VNG's brief) is not supported. The answer format asks for the reason before the verdict: with the verdict first, the model wrote "the passages do not state her current title" and still answered "supported". Each detail is checked separately: every number must belong to the same measure and period, a date needs its year in the passage, and a title must be held now at this company (not a past job). Verdicts: supported (kept), partly (kept, labeled "⚠ Not fully confirmed by its source"), not supported or contradicted (removed, with the reason under Reliability notes). If the call fails, the brief is kept and the problem noted. Cost: one AI call, no Tavily credits.
 
 **Measured** (`evals/fact_check.py`, real Datadog sources, 9 true claims and 14 planted hallucinations: wrong figure, wrong growth rate, loss turned into income, wrong period, swapped figure, invented deal, real fact with the wrong source, wrong title, invented person, unsupported price, unsupported date, and three titles from earlier jobs): the latest 3 rounds (2026-10-15) caught 40/42 planted errors and kept 27/27 true claims. The misses were the unsupported date ("February 2022", a true date the source doesn't state), which the model sometimes accepts from its own knowledge; code now also checks dated items' years (step 8). Rounds vary: one earlier 3-round run missed 6. First version: 33/33 caught, 24/24 kept, on 11 planted errors. On a real Datadog brief it confirmed 17 of 18 claims and flagged one ("co-founder", where the source only says "prior to founding Datadog").
 
 ## AI provider (2026-10-21)
 
-`AI_PROVIDER` in `.env` picks `lumen` (the default since 2026-10-21) or `gemini` (a backup setting, not an automatic fallback). Both offer the same two calls (a structured answer, and a ReAct agent loop), so no step knows which provider answers. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai/lumen.py` gives each step a job: **careful** for the writer, fact-checker and reviewer, whose mistakes reach the reader, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
+The app's AI is UIUC Lumen. It offers two calls (a structured answer, and a ReAct agent loop), described by the `LanguageModel` interface in `ai/language_model.py`, so tests swap in a fake. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai/lumen.py` gives each step a job: **careful** for the writer, fact-checker and reviewer, whose mistakes reach the reader, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
 
 Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs): careful `qwen3.6-35b-a3b` (fact-check set perfect in 9 s), then `qwen3.8-27b`, `ornith-1.0-35b`; fast `qwen3.8-flash`, then `qwen3.6-35b-a3b`, `nemotron-3-super-120b-a12b`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
 
@@ -240,8 +246,8 @@ Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in 
 
 - **Property-based tests** (Hypothesis; Ravi and Coblenz, OOPSLA 2025, found such tests catch about 50 times more planted bugs than an average unit test): rules that hold for any input, e.g. form input is tidied or refused in plain words, checking a brief only removes and checking twice changes nothing, quotes come from their source, nobody gets more uses an hour than allowed. They found three real bugs: addresses with a stray bracket crashed URL parsing, "0" was accepted as a company size, and a "not found" line in People to know became a fake person.
 - **Metamorphic tests** (Cho, Ruberto and Terragni 2025): where the right brief can't be known, related inputs must give related results: source order, an uncited source, how the name and website are typed, and the order the AI lists companies in must not change the result. They found that "Https://" (as phones capitalize it) was refused.
-- **Fault injection**: every search timing out, an overloaded or garbage-answering AI, the database vanishing mid-run, a second click, 10,000-character, emoji and HTML names, odd sign-in headers. Each ends in plain words with the lock released.
-- **Coverage-guided** (CoverUp, FSE 2025) and **mutation-guided** (Meta's ACH, FSE 2025) rounds: untested lines and branches got tests (95% → 98%), and surviving planted bugs (`mutmut`) point at assertions to add. Mutation testing also exposed fakes that handed out shared objects, which made results depend on test order.
+- **Fault injection**: every search timing out, an overloaded or garbage-answering AI, the database vanishing mid-run, a second click, 10,000-character, emoji and HTML names, odd sign-in headers. Each ends in plain words with the run slot given back.
+- **Coverage-guided** (CoverUp, FSE 2025) and **mutation-guided** (Meta's ACH, FSE 2025) rounds: untested lines and branches got tests (95% → 98%), and surviving planted bugs (first `mutmut`, now the 55 targeted ones in `evals/mutants.py`) point at assertions to add. Mutation testing also exposed fakes that handed out shared objects, which made results depend on test order.
 
 Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
 

@@ -21,13 +21,22 @@ company's jobs from its own careers page, with no keys, AI, or Tavily credits.
 firmfinds/
   __main__.py   terminal commands: python -m firmfinds research | discover | serve
   web/          the FastAPI server (app.py) and the page (static/: index.html, app.js, style.css)
-  accounts/     who is asking (sign_in.py), uses left per person (usage.py), website-lookup limit (limits.py)
+  accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
+                from the environment and writing a wait in words (limits.py), and what an
+                account keeps: saved briefs (briefs.py), settings (settings.py), saved jobs
+                (saved_jobs.py)
   research/     the brief workflow (graph.py), the AI's instructions (prompts.py), code checks
                 (checks.py), the AI fact-checker (fact_check.py), hover quotes (evidence.py),
-                and turning the brief into text (render.py)
+                turning the brief into text (render.py), reading pages ourselves
+                (page_reader.py), what changed since the last brief (changes.py), what a saved
+                brief keeps for later runs (history.py), update mode (update.py), everyone's
+                shared links (shared_links.py), problem reports (reports.py), and the
+                dashboard's run summaries (run_stats.py)
   discovery/    the company-finding workflow (graph.py), website lookup (lookup.py), website visits (websites.py)
-  jobs/         job offers: what was asked, levels and salaries (finder.py), the job sources (sources.py)
-  ai/           asking the AI (language_model.py: shared helpers and Gemini), Lumen and its models
+  jobs/         job offers: what was asked, levels and salaries (finder.py), the job sources
+                (sources.py), and a company's own careers pages (careers_site.py)
+  ask/          Ask your briefs: answers from an account's saved briefs only (answer.py)
+  ai/           asking the AI (language_model.py: shared helpers), Lumen and its models
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
   core/         shared pieces: data shapes (models.py), Tavily (search.py), per-run limits (budget.py),
                 the run log (run_log.py), source numbering (sources.py), page text (pages.py),
@@ -36,14 +45,18 @@ firmfinds/
   services.py   wires the real services together: the bundle every step receives (search, AI,
                 budget, log), built from the keys in .env
 tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI)
-evals/          checks against real services: fact-checker set, contacts, replays, models, fake bugs
+evals/          checks against real services: fact-checker set, contacts, replays, models, fake
+                bugs, the page in a real browser
 db/schema.sql   the database table, run once in Supabase
 ```
 
-Dependencies point one way (checked 2026-10-22): `core` and `accounts` use nothing else in
-the app; `ai` uses `core`; `research` uses `ai` and `core`; `discovery` also reuses
-`research`'s search step and its input-error type; `services.py` wires `ai`, `core` and
-`discovery` together; `jobs` uses only `research`'s input-error type; `web` uses everything.
+How the folders use each other (checked 2026-10-31): `core` and `accounts` use nothing
+else in the app. `ai` uses `core` and `services.py` (for its types). `research` uses
+`accounts`, `ai`, `core`, `discovery` (website visits) and `services.py`; `discovery` uses
+`ai`, `core`, `research` (the search step and its input-error type) and `services.py`, so
+the two use each other. `services.py` builds the bundle from `ai`, `core`, `discovery` and
+`research`, which in turn use it. `jobs` uses `core`, `discovery` and `research`; `ask` uses
+`accounts`, `core`, `research` and `services.py`; `web` uses everything.
 
 ## One brief, step by step
 
@@ -51,7 +64,7 @@ the app; `ai` uses `core`; `research` uses `ai` and `core`; `discovery` also reu
 |---|---|---|
 | 1 | `web/static/app.js` | The page sends `GET /api/research?company=…&website=…`, with the sign-in token if signed in |
 | 2 | `web/app.py` → `research_input` | The name and website are checked (`research/graph.py`: `clean_company_name`, `clean_website`); bad input gets a plain 400 message |
-| 3 | `web/app.py` → `begin_run` | One run at a time (a lock); `accounts/usage.py` → `Usage.try_start` records the use or says why not (uses left, everyone's hourly cap, Tavily credits) |
+| 3 | `web/app.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.try_start` records the use or says why not (uses left, everyone's hourly cap, Tavily credits) |
 | 4 | `research/graph.py` → `check_website_belongs` | The website is opened (`discovery/websites.py`) and must mention the company |
 | 5 | `research/graph.py` (LangGraph) | Steps 1–11: read the company's pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render, internal review |
 | 6 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"), then the brief's HTML |
@@ -95,4 +108,5 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 Tests live next to their folder's name (`tests/research/` for `firmfinds/research/`).
 Besides ordinary example tests there are rule-based (`test_properties.py`), consistency
 (`tests/research/test_metamorphic.py`) and failure (`tests/web/test_faults.py`) tests; the
-README lists the extra quality checks (coverage, type checker, security, mutation testing).
+README lists the extra quality checks (coverage, type checker, security, unused code, and
+fake bugs planted by `evals/mutants.py`).

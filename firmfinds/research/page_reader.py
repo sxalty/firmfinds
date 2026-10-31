@@ -27,7 +27,7 @@ import trafilatura
 from firmfinds.core.models import SearchQuery, SearchResult
 from firmfinds.core.pages import MAX_PAGE_CHARS, html_to_markdown, is_contact_line, readable_text
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.search import SearchService
+from firmfinds.core.search import Searcher
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.websites import GetText, SiteReader, get_text
 
@@ -76,7 +76,7 @@ def looks_like_html(page: str) -> bool:
 class OwnPageReader:
     """A search service that searches with Tavily and reads pages itself, for free."""
 
-    def __init__(self, search: SearchService, get: GetText = get_text):
+    def __init__(self, search: Searcher, get: GetText = get_text):
         self.searcher = search
         self.get = get
 

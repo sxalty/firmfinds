@@ -1,4 +1,4 @@
-"""Asking the AI for structured answers, with patient retries; the Gemini connection."""
+"""Asking the AI for structured answers, with patient retries and errors in plain words."""
 
 import time
 from collections.abc import Callable
@@ -9,13 +9,10 @@ from pydantic import BaseModel
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.run_log import StepRecord
 
-GEMINI_MODEL = "gemini-3.5-flash-lite"
 # Every AI answer stops here: about twice the longest real answer (a full brief), so a
 # prompt or web page that makes the model "babble on" can't run up a long, slow answer
 # (Engorgio, ICLR 2025; OWASP LLM10:2025, unbounded consumption).
 MAX_ANSWER_TOKENS = 8000
-
-# ----- Gemini -----
 
 
 class LanguageModel(Protocol):
@@ -34,11 +31,13 @@ class LanguageModel(Protocol):
         min_tool_calls: int = 0,
     ) -> T: ...
 
+    def backup_note(self) -> str | None: ...
 
-# Waits between tries when Gemini says it is overloaded ("503: high demand") or out of
+
+# Waits between tries when the AI says it is overloaded ("503: high demand") or out of
 # requests for the minute. Two quick tries weren't enough on 2026-10-16: two briefs
 # failed after spending their search credits.
-GEMINI_RETRY_WAITS = (5, 15, 30)
+RETRY_WAITS = (5, 15, 30)
 OVERLOADED = ("503", "UNAVAILABLE", "high demand", "overloaded", "backend unavailable")
 OUT_OF_REQUESTS = ("429", "RESOURCE_EXHAUSTED", "rate_limit_exceeded")
 # Lumen: the account's coins are spent. Waiting a minute won't help; they refill on a
@@ -59,7 +58,7 @@ def is_busy(error: Exception) -> bool:
 
 def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord) -> R:
     """Run an AI call; when the model is busy, wait and try again while the run has time."""
-    for wait in (*GEMINI_RETRY_WAITS, None):
+    for wait in (*RETRY_WAITS, None):
         try:
             return action()
         except Exception as error:
@@ -99,8 +98,7 @@ def ask_structured[T: BaseModel](
     budget: Budget,
     **options: Any,
 ) -> T:
-    """One AI call whose answer must fit `schema`; counts the call and its tokens. Shared
-    by every AI provider, so they behave the same."""
+    """One AI call whose answer must fit `schema`; counts the call and its tokens."""
     budget.start_llm_call()
     step.llm_calls += 1
     runnable = chat.with_structured_output(schema, include_raw=True, **options)
@@ -114,50 +112,3 @@ def ask_structured[T: BaseModel](
     if result["parsed"] is None:
         raise ValueError(f"The AI returned an unreadable answer: {result['parsing_error']}")
     return result["parsed"]
-
-
-class GeminiLLM:
-    """Gemini calls that return validated Pydantic objects and count tokens."""
-
-    def __init__(self, api_key: str, budget: Budget, model: str = GEMINI_MODEL):
-        from langchain_google_genai import ChatGoogleGenerativeAI
-
-        self.chat = ChatGoogleGenerativeAI(
-            model=model,
-            google_api_key=api_key,
-            max_retries=2,
-            timeout=90,
-            max_output_tokens=MAX_ANSWER_TOKENS,
-        )
-        self.budget = budget
-
-    def structured[T: BaseModel](
-        self, schema: type[T], system: str, user: str, step: StepRecord
-    ) -> T:
-        step.model = GEMINI_MODEL
-        return ask_structured(self.chat, schema, system, user, step, self.budget)
-
-    def run_agent[T: BaseModel](
-        self,
-        system: str,
-        user: str,
-        tools: list,
-        finish: type[T],
-        step: StepRecord,
-        max_tool_calls: int,
-        min_tool_calls: int = 0,
-    ) -> T:
-        from firmfinds.ai.react import react_loop
-
-        step.model = GEMINI_MODEL
-        return react_loop(
-            self.chat,
-            system,
-            user,
-            tools,
-            finish,
-            step,
-            self.budget,
-            max_tool_calls,
-            min_tool_calls,
-        )

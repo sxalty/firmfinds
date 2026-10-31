@@ -19,7 +19,6 @@ for name in (
     "DATABASE_URL",
     "TAVILY_API_KEY",
     "LUMEN_API_KEY",
-    "GOOGLE_API_KEY",
     "SUPABASE_URL",
     "SUPABASE_PUBLISHABLE_KEY",
     "ADMIN_USER_IDS",

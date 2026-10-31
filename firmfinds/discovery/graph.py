@@ -14,10 +14,9 @@ to research; see docs/DESIGN.md.
 
 import math
 import re
-from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
@@ -334,14 +333,7 @@ def ask_about[T: BaseModel](
     return answer
 
 
-class PerCompanyAnswer(Protocol):
-    """An AI answer with one item per company, each with a .name."""
-
-    @property
-    def companies(self) -> Sequence[Any]: ...
-
-
-def by_name(answer: PerCompanyAnswer | None) -> dict[str, Any]:
+def by_name(answer: CompanyKinds | CompanyEstimates | Homepages | None) -> dict[str, Any]:
     """An answer's per-company items, keyed by normalized company name."""
     return {normalized(item.name): item for item in answer.companies} if answer else {}
 

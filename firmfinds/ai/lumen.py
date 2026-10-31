@@ -9,9 +9,8 @@ Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of 
 
 Each kind has an ordered list of models, best first. If a model is down, removed, not yet
 acknowledged in the user's Lumen profile, or missing, the next one is used, so a change on
-Lumen's side doesn't stop briefs. Gemini is not a fallback (2026-10-29). The brief
-says when a backup model wrote part of it. The lists can be changed in .env
-(LUMEN_FAST_MODELS, LUMEN_CAREFUL_MODELS) without touching code.
+Lumen's side doesn't stop briefs. The brief says when a backup model wrote part of it. The
+lists can be changed in .env (LUMEN_FAST_MODELS, LUMEN_CAREFUL_MODELS) without touching code.
 """
 
 import os
@@ -73,14 +72,6 @@ def job_of(step_name: str) -> str:
     return "careful" if step_name.startswith(CAREFUL_STEPS) else "fast"
 
 
-def thinking_for(job: str) -> bool:
-    """Whether models think silently before answering, per job (LUMEN_THINKING_FAST /
-    LUMEN_THINKING_CAREFUL = on or off; off by default). Measured 2026-10-21: for Qwen
-    models, thinking made answers 3x longer and calls up to 3x slower; briefs then ran past
-    the time limit, so the hidden reviewer was skipped."""
-    return os.environ.get(f"LUMEN_THINKING_{job.upper()}", "off").strip().lower() == "on"
-
-
 def model_lists() -> dict[str, tuple[str, ...]]:
     """The models for each job: from .env if set (comma-separated), else the defaults."""
     lists = {}
@@ -102,20 +93,19 @@ def step_title(step_name: str) -> str:
 
 
 class LumenLLM:
-    """The app's AI through Lumen. Same interface as GeminiLLM, so the rest of the app
-    doesn't know which provider answers."""
+    """The app's AI through Lumen (the LanguageModel interface in ai/language_model.py)."""
 
     def __init__(
         self,
         api_key: str,
         budget: Budget,
-        chat_for: Callable[[str, bool], Any] | None = None,
+        chat_for: Callable[[str], Any] | None = None,
         models: dict[str, tuple[str, ...]] | None = None,
     ):
         self.budget = budget
         self.models = models or model_lists()
-        self._chats: dict[tuple[str, bool], Any] = {}  # (model, thinking) -> connection
-        self._chat_for = chat_for or (lambda model, thinking: lumen_chat(api_key, model, thinking))
+        self._chats: dict[str, Any] = {}  # model -> connection
+        self._chat_for = chat_for or (lambda model: lumen_chat(api_key, model))
         self.downgrades: dict[str, str] = {}  # step name -> the backup model that answered
 
     def backup_note(self) -> str | None:
@@ -125,11 +115,10 @@ class LumenLLM:
         used = ", ".join(f"{model} ({step_title(name)})" for name, model in self.downgrades.items())
         return f"The main AI model was down, so we downgraded to a backup model: {used}."
 
-    def chat(self, model: str, job: str) -> Any:
-        key = (model, thinking_for(job))
-        if key not in self._chats:
-            self._chats[key] = self._chat_for(*key)
-        return self._chats[key]
+    def chat(self, model: str) -> Any:
+        if model not in self._chats:
+            self._chats[model] = self._chat_for(model)
+        return self._chats[model]
 
     def first_available[R](self, step: StepRecord, call: Callable[[Any], R]) -> R:
         """Run `call` with this step's models in order, moving on only when a model can't
@@ -140,7 +129,7 @@ class LumenLLM:
         for model in self.models[job]:
             try:
                 step.model = model
-                answer = call(self.chat(model, job))
+                answer = call(self.chat(model))
             except Exception as error:
                 if not is_unavailable(error):
                     raise
@@ -198,12 +187,13 @@ class LumenLLM:
         )
 
 
-def lumen_chat(api_key: str, model: str, thinking: bool = False) -> Any:
-    """A chat connection to one Lumen model. Models that don't think silently ignore the
-    thinking switch (measured: no errors, no change). beam-1.0 ignores it and thinks
-    anyway unless its reasoning is also set to "minimal" (measured 2026-10-29: the
-    writer's answer ran past 8,000 tokens without it, and fit with it); every listed
-    model accepts that setting."""
+def lumen_chat(api_key: str, model: str) -> Any:
+    """A chat connection to one Lumen model, with silent thinking off. Measured 2026-10-21:
+    for Qwen models, thinking made answers 3x longer and calls up to 3x slower; briefs then
+    ran past the time limit. Models that don't think ignore the switch (measured: no errors,
+    no change). beam-1.0 ignores it and thinks anyway unless its reasoning is also set to
+    "minimal" (measured 2026-10-29: the writer's answer ran past 8,000 tokens without it,
+    and fit with it); every listed model accepts that setting."""
     from langchain_openai import ChatOpenAI
 
     return ChatOpenAI(
@@ -213,6 +203,6 @@ def lumen_chat(api_key: str, model: str, thinking: bool = False) -> Any:
         max_retries=2,
         timeout=90,
         max_completion_tokens=MAX_ANSWER_TOKENS,
-        reasoning_effort=None if thinking else "minimal",
-        extra_body={"chat_template_kwargs": {"enable_thinking": thinking}},
+        reasoning_effort="minimal",
+        extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )

@@ -1,4 +1,4 @@
-"""Fake Tavily and Gemini services so tests run offline, for free, and repeatably."""
+"""Fake Tavily and AI services so tests run offline, for free, and repeatably."""
 
 import json
 import re
@@ -203,7 +203,7 @@ def fake_estimate(name: str, headquarters, employees, where: str) -> CompanyEsti
 
 
 class FakeLLM:
-    """Stands in for Gemini. Its agents use their real tools, so tests cover the plumbing:
+    """Stands in for the AI (Lumen). Its agents use their real tools, so tests cover the plumbing:
     the People analyst searches for the CTO and the reviewer checks a figure."""
 
     def __init__(
@@ -230,6 +230,9 @@ class FakeLLM:
         self.verdicts = verdicts or {}
         self.reviewer_prompt: str | None = None
 
+    def backup_note(self) -> str | None:
+        return None
+
     def run_agent[T: BaseModel](
         self,
         system: str,
@@ -245,7 +248,7 @@ class FakeLLM:
         if finish is AnalystFindings:
             group = group_in(system)
             if group in self.failing_groups or group in self.agent_failing_groups:
-                raise TimeoutError("Gemini timed out")
+                raise TimeoutError("The AI timed out")
             facts = [analyst_fact(group)]
             if group == "people":
                 observation = run_tool(
@@ -312,7 +315,7 @@ class FakeLLM:
         if schema is AnalystFindings:
             group = group_in(system)
             if group in self.failing_groups:
-                raise TimeoutError("Gemini timed out")
+                raise TimeoutError("The AI timed out")
             return AnalystFindings(facts=[analyst_fact(group)])
         if schema is Brief:
             facts = json.loads(user.split("\n\n", 1)[1])["facts"]

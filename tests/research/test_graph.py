@@ -160,14 +160,14 @@ def test_failed_review_leaves_the_brief_untouched(tmp_path):
     class FailingReviewLLM(FakeLLM):
         def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
             if finish.__name__ == "ExpertReview":
-                raise TimeoutError("Gemini timed out")
+                raise TimeoutError("The AI timed out")
             return super().run_agent(
                 system, user, tools, finish, step, max_tool_calls, min_tool_calls
             )
 
         def structured(self, schema, system, user, step):
             if schema.__name__ == "ExpertReview":
-                raise TimeoutError("Gemini timed out")
+                raise TimeoutError("The AI timed out")
             return super().structured(schema, system, user, step)
 
     normal, _ = fake_services(tmp_path)
@@ -347,7 +347,7 @@ class OfflineSearch(FakeSearch):
 
 def test_no_internet_gives_a_plain_message_and_skips_the_writer(tmp_path):
     # Found in a stress test: an offline run produced an empty brief full of
-    # "not found" and still spent a Gemini call writing it.
+    # "not found" and still spent an AI call writing it.
     services, _ = fake_services(tmp_path, search=OfflineSearch())
 
     state = run_research("Acme", "acme.example", services)

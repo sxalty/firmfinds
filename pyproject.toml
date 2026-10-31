@@ -4,7 +4,6 @@ version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.143.1",
-    "langchain-google-genai>=4.4.2",
     "langchain-openai>=1.7.2",
     "langgraph>=1.2.15",
     "markdown>=3.11.1",
@@ -31,16 +30,6 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-# Google's own library (google-genai) uses a typing name Python 3.14 deprecates; it is
-# raised inside that library, not our code, and goes away when Google updates it.
-filterwarnings = ["ignore:'_UnionGenericAlias' is deprecated:DeprecationWarning:google.genai.types"]
-
-[tool.mutmut]
-# Mutation testing (uv run --with mutmut mutmut run): plants small bugs in the code
-# and checks a test fails for each. Results go to mutants/, which git ignores.
-source_paths = ["firmfinds/"]
-also_copy = ["tests/", "evals/"]
-pytest_add_cli_args_test_selection = ["tests/"]
 
 [tool.pyright]
 include = ["firmfinds"]

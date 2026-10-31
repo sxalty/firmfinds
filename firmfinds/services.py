@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
-from firmfinds.ai.language_model import GeminiLLM, LanguageModel
+from firmfinds.ai.language_model import LanguageModel
+from firmfinds.ai.lumen import LumenLLM
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SiteResult
 from firmfinds.core.run_log import RunLog
@@ -65,14 +66,5 @@ def real_services(label: str, budget: Budget | None = None, log: RunLog | None =
 
 
 def language_model(budget: Budget) -> LanguageModel:
-    """The AI the app uses, chosen by AI_PROVIDER in .env: "lumen" (the default, UIUC
-    Lumen's models, set up in ai_models.py) or "gemini" (kept as a backup setting)."""
-    load_dotenv()
-    provider = os.environ.get("AI_PROVIDER", "lumen").strip().lower()
-    if provider == "lumen":
-        from firmfinds.ai.lumen import LumenLLM
-
-        return LumenLLM(read_api_key("LUMEN_API_KEY"), budget)
-    if provider != "gemini":
-        raise MissingKeyError(f'AI_PROVIDER is "{provider}"; use "lumen" or "gemini".')
-    return GeminiLLM(read_api_key("GOOGLE_API_KEY"), budget)
+    """The AI the app uses: UIUC Lumen's models (DEFAULT_MODELS in ai/lumen.py)."""
+    return LumenLLM(read_api_key("LUMEN_API_KEY"), budget)

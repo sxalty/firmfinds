@@ -18,19 +18,19 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.search import TavilyService
 from firmfinds.research.graph import build_research_graph, research_input
-from firmfinds.research.render import SECTION_TITLES
+from firmfinds.research.page_reader import OwnPageReader
+from firmfinds.research.render import SECTION_TITLES, section_bullets
 from firmfinds.research.shared_links import MemoryLinks
 from firmfinds.services import Services, language_model, read_api_key
 from firmfinds.web.app import reuse_shared_links, save_shared_links
 
 
 class CountingTavily(TavilyService):
-    """Tavily, counting the searches and page reads that reach it (not cached ones)."""
+    """Tavily, counting the searches that reach it (not cached ones)."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.searches = 0
-        self.page_reads = 0
 
     def search(self, query, step):
         before = step.credits
@@ -38,23 +38,13 @@ class CountingTavily(TavilyService):
         self.searches += step.credits > before
         return results
 
-    def extract(self, urls, step):
-        before = step.credits
-        pages = super().extract(urls, step)
-        self.page_reads += step.credits > before
-        return pages
-
 
 def filled_sections(markdown: str) -> str:
     """How many bullets each fact section has, e.g. "TL;DR 4, Financial… 7"."""
-    counts, section = {}, None
-    for line in markdown.splitlines():
-        if line.startswith("## "):
-            section = line[3:]
-        elif section in SECTION_TITLES.values() and line.startswith("- "):
-            counts[section] = counts.get(section, 0) + 1
+    sections = section_bullets(markdown)
     return ", ".join(
-        f"{title.split(' (')[0]} {counts.get(title, 0)}" for title in SECTION_TITLES.values()
+        f"{title.split(' (')[0]} {len(sections.get(title, []))}"
+        for title in SECTION_TITLES.values()
     )
 
 
@@ -64,7 +54,9 @@ def research_as(person: str, company: str, website: str, shared: MemoryLinks) ->
         read_api_key("TAVILY_API_KEY"), budget, cache_dir=Path(tempfile.mkdtemp())
     )
     log = RunLog(f"{company} {person}", echo=lambda _: None)
-    services = Services(search=search, llm=language_model(budget), budget=budget, log=log)
+    services = Services(
+        search=OwnPageReader(search), llm=language_model(budget), budget=budget, log=log
+    )
     start = research_input(company, website)
     started = time.monotonic()
     reuse_shared_links(start, shared, services)
@@ -75,7 +67,6 @@ def research_as(person: str, company: str, website: str, shared: MemoryLinks) ->
         "person": person,
         "reused": len(start.get("shared_links", [])),
         "searches": search.searches,
-        "page_reads": search.page_reads,
         "credits": budget.credits_used,
         "seconds": time.monotonic() - started,
         "sections": filled_sections(state.get("markdown", "")),
@@ -93,8 +84,7 @@ def main() -> int:
         run = research_as(person, company, website, shared)
         print(
             f"{run['person']}: reused {run['reused']} saved links · Tavily: "
-            f"{run['searches']} searches + {run['page_reads']} page reads = "
-            f"{run['credits']:g} credits · {run['seconds']:.0f} s"
+            f"{run['searches']} searches = {run['credits']:g} credits · {run['seconds']:.0f} s"
         )
         print(f"    brief: {run['sections']} · links saved for next time: {run['saved']}")
     return 0
