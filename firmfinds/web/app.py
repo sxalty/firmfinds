@@ -30,10 +30,18 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
-from firmfinds.accounts.saved_jobs import BadJob, SavedJobStore, clean_job, saved_jobs_for
+from firmfinds.accounts.saved_items import (
+    COMPANIES,
+    JOBS,
+    BadSaved,
+    SavedStore,
+    clean_company,
+    clean_job,
+    saved_for,
+)
 from firmfinds.accounts.settings import BadSettings, SettingsStore, clean_settings, settings_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
@@ -107,6 +115,20 @@ class JobToSave(BaseModel):
     company: str = ""
     location: str = ""
     url: str = ""
+    card: dict[str, Any] = {}
+
+
+class CompanyToSave(BaseModel):
+    """A Find companies card as saved: what it showed, and the search that found it."""
+
+    name: str = ""
+    website: str = ""
+    research_website: str = ""
+    does: str = ""
+    location: str = ""
+    employees: str = ""
+    search: str = ""
+    card: dict[str, Any] = {}
 
 
 class AccountDeletion(BaseModel):
@@ -201,6 +223,10 @@ SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
 BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
 BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
 SAVED_JOBS_UNAVAILABLE = "Couldn't reach your saved jobs right now. Please try again in a minute."
+CANT_SAVE = "That couldn't be saved: some of its details were missing or malformed."
+SAVED_COMPANIES_UNAVAILABLE = (
+    "Couldn't reach your saved companies right now. Please try again in a minute."
+)
 SIGN_IN_TO_ASK = "Sign in to ask your briefs: they need briefs saved to your account."
 BAD_QUESTION = f"Please ask a question of {MIN_QUESTION_CHARS} to {MAX_QUESTION_CHARS} characters."
 ASKING = "Your other question is still being answered. Please wait for it, then ask again."
@@ -705,7 +731,8 @@ def create_app(  # noqa: C901
     admin_user_ids: set[str] | None = None,
     reports: ReportStore | None = None,
     preferences: SettingsStore | None = None,
-    saved_jobs: SavedJobStore | None = None,
+    saved_jobs: SavedStore | None = None,
+    saved_companies: SavedStore | None = None,
 ) -> FastAPI:
     # No /docs, /redoc or /openapi.json: they would show visitors every route and its inputs.
     app = FastAPI(title="FirmFinds", docs_url=None, redoc_url=None, openapi_url=None)
@@ -723,7 +750,10 @@ def create_app(  # noqa: C901
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
     reports = app.state.reports = reports or reports_for(usage.store)
     preferences = app.state.preferences = preferences or settings_for(usage.store)
-    saved_jobs = app.state.saved_jobs = saved_jobs or saved_jobs_for(usage.store)
+    saved_jobs = app.state.saved_jobs = saved_jobs or saved_for(usage.store, JOBS)
+    saved_companies = app.state.saved_companies = saved_companies or saved_for(
+        usage.store, COMPANIES
+    )
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
@@ -768,6 +798,12 @@ def create_app(  # noqa: C901
 
     @app.get("/")
     def index() -> FileResponse:
+        return FileResponse(STATIC_DIR / "index.html")
+
+    # The Saved page (2026-10-31): the same page, showing Saved jobs and Saved
+    # companies; app.js picks the view from the address.
+    @app.get("/saved")
+    def saved_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
     @app.get("/health")
@@ -866,32 +902,54 @@ def create_app(  # noqa: C901
             BRIEFS_UNAVAILABLE, lambda: JSONResponse({"deleted": briefs.delete_all(user_id)})
         )
 
-    @app.get("/api/saved-jobs")
-    def list_saved_jobs(request: Request) -> Response:
-        """The account's saved jobs, newest first (accounts/saved_jobs.py)."""
-        user_id = account(request)
-        return or_unavailable(
-            SAVED_JOBS_UNAVAILABLE, lambda: JSONResponse({"jobs": saved_jobs.list(user_id)})
-        )
+    def saved_list(
+        path: str,
+        store: SavedStore,
+        sent_as: type[BaseModel],
+        clean: Callable[[dict[str, Any]], dict],
+        unavailable: str,
+    ) -> None:
+        """List, save and remove routes for one of the account's saved lists
+        (accounts/saved_items.py). Guests keep theirs in the browser."""
 
-    @app.post("/api/saved-jobs")
-    def save_job(request: Request, sent: JobToSave) -> Response:
-        user_id = account(request)
-        try:
-            job = clean_job(sent.title, sent.company, sent.location, sent.url)
-        except BadJob as problem:
-            return JSONResponse({"error": str(problem)}, status_code=400)
-        return or_unavailable(
-            SAVED_JOBS_UNAVAILABLE, lambda: JSONResponse(saved_jobs.save(user_id, job))
-        )
+        def listed(request: Request) -> Response:
+            user_id = account(request)
+            return or_unavailable(unavailable, lambda: JSONResponse({"items": store.list(user_id)}))
 
-    @app.delete("/api/saved-jobs/{job_id}")
-    def remove_saved_job(request: Request, job_id: int) -> Response:
-        user_id = account(request)
-        return or_unavailable(
-            SAVED_JOBS_UNAVAILABLE,
-            lambda: JSONResponse({"deleted": int(saved_jobs.delete(user_id, job_id))}),
-        )
+        def saved(request: Request, item: dict[str, Any]) -> Response:
+            user_id = account(request)
+            try:
+                cleaned = clean(sent_as.model_validate(item).model_dump())
+            except ValidationError:
+                return JSONResponse({"error": CANT_SAVE}, status_code=400)
+            except BadSaved as problem:
+                return JSONResponse({"error": str(problem)}, status_code=400)
+            return or_unavailable(unavailable, lambda: JSONResponse(store.save(user_id, cleaned)))
+
+        def removed(request: Request, item_id: int) -> Response:
+            user_id = account(request)
+            return or_unavailable(
+                unavailable, lambda: JSONResponse({"deleted": int(store.delete(user_id, item_id))})
+            )
+
+        app.add_api_route(path, listed, methods=["GET"])
+        app.add_api_route(path, saved, methods=["POST"])
+        app.add_api_route(f"{path}/{{item_id}}", removed, methods=["DELETE"])
+
+    saved_list(
+        "/api/saved-jobs",
+        saved_jobs,
+        JobToSave,
+        clean_job,
+        SAVED_JOBS_UNAVAILABLE,
+    )
+    saved_list(
+        "/api/saved-companies",
+        saved_companies,
+        CompanyToSave,
+        clean_company,
+        SAVED_COMPANIES_UNAVAILABLE,
+    )
 
     @app.get("/api/ask")
     def ask(request: Request, question: str = "") -> Response:

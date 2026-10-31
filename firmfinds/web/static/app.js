@@ -11,13 +11,9 @@ const tabOrder = Object.keys(tabs);
 let currentTab = "research";
 
 function showTab(name) {
+  if (onSavedPage) goTo("/"); // Research or Jobs at… on a saved card, or an empty list's button
   currentTab = name;
-  for (const [key, tab] of Object.entries(tabs)) {
-    const selected = key === name;
-    tab.setAttribute("aria-selected", String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    panels[key].hidden = !selected;
-  }
+  selectTab(tabs, panels, name);
   if (outputs[name].note.textContent === " · done") setTabNote(name, "");
   showOutline();
 }
@@ -27,17 +23,86 @@ function setTabNote(name, note) {
   outputs[name].note.textContent = note;
 }
 
-for (const [name, tab] of Object.entries(tabs)) {
-  tab.addEventListener("click", () => showTab(name));
-  tab.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-      const step = event.key === "ArrowRight" ? 1 : -1;
-      const other = tabOrder[(tabOrder.indexOf(name) + step + tabOrder.length) % tabOrder.length];
-      showTab(other);
-      tabs[other].focus();
-    }
-  });
+// Click a tab to open it; the arrow keys move between tabs, as screen readers expect.
+function tabKeys(group, show) {
+  const order = Object.keys(group);
+  for (const [name, tab] of Object.entries(group)) {
+    tab.addEventListener("click", () => show(name));
+    tab.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        const step = event.key === "ArrowRight" ? 1 : -1;
+        const other = order[(order.indexOf(name) + step + order.length) % order.length];
+        show(other);
+        group[other].focus();
+      }
+    });
+  }
 }
+
+tabKeys(tabs, showTab);
+
+// Marks `name` as the open tab of `group` and shows only its panel.
+function selectTab(group, groupPanels, name) {
+  for (const [key, tab] of Object.entries(group)) {
+    const selected = key === name;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    groupPanels[key].hidden = !selected;
+  }
+}
+
+// ----- The Saved page (/saved) -----
+// (2026-10-31): the same page with two tabs, Saved jobs and Saved companies, opened
+// from Menu → Saved. The address changes, so Back works and /saved can be bookmarked.
+
+const savedTabs = { jobs: $("#tab-saved-jobs"), companies: $("#tab-saved-companies") };
+const savedPanels = { jobs: $("#panel-saved-jobs"), companies: $("#panel-saved-companies") };
+const mainTabs = $("#main > .tabs:not(#saved-tabs)");
+let onSavedPage = location.pathname === "/saved";
+let savedTab = "jobs";
+
+function showSavedTab(name) {
+  savedTab = name;
+  selectTab(savedTabs, savedPanels, name);
+}
+
+tabKeys(savedTabs, showSavedTab);
+
+// Shows the main page or the Saved page, whichever the address names.
+function showPage() {
+  mainTabs.hidden = onSavedPage;
+  $("#saved-tabs").hidden = !onSavedPage;
+  document.title = onSavedPage ? "Saved · FirmFinds" : "FirmFinds";
+  if (onSavedPage) {
+    for (const panel of Object.values(panels)) panel.hidden = true;
+    showSavedTab(savedTab);
+    savedJobs.show();
+    savedCompanies.show();
+    showOutline();
+  } else {
+    for (const panel of Object.values(savedPanels)) panel.hidden = true;
+    showTab(currentTab);
+  }
+}
+
+function goTo(path) {
+  history.pushState({}, "", path);
+  onSavedPage = path === "/saved";
+  showPage();
+  window.scrollTo({ top: 0 });
+}
+
+window.addEventListener("popstate", () => {
+  onSavedPage = location.pathname === "/saved";
+  showPage();
+});
+
+// The title goes back to the main page from /saved, and to the top on the main page.
+$("#home-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  if (onSavedPage) goTo("/");
+  else window.scrollTo({ top: 0, behavior: "smooth" });
+});
 
 // ----- Talking to the server -----
 
@@ -733,162 +798,243 @@ function jobCard(job) {
   if (job.company) {
     const research = element("button", "small", `Research ${job.company} →`);
     research.type = "button";
-    research.addEventListener("click", () => {
-      showTab("research");
-      $("#company").value = job.company;
-      $("#website").value = "";
-      websiteFor = null;
-      keptName = null;
-      lookUpWebsite(" Then press Research.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
+    research.addEventListener("click", () => researchCompany(job.company));
     actions.append(research);
   }
-  if (job.apply_url) actions.append(saveJobButton(job));
+  if (job.apply_url) {
+    actions.append(savedJobs.button({ title: job.title, company: job.company || "", location: job.location || "", url: job.apply_url, card: job }));
+  }
   card.append(actions);
   return card;
 }
 
-// ----- Saved jobs -----
-// "Save job" on a job card keeps it for later (2026-10-31): Menu → Saved jobs lists
-// them, each opening the job's own page, and any can be removed there or by pressing
-// "Saved ✓" again. Signed in, they're kept with the account (accounts/saved_jobs.py), on
-// any device; guests' stay in this browser.
-
-const SAVED_JOBS_KEY = "firmfinds.savedJobs";
-const MAX_SAVED_JOBS = 100;
-let savedJobs = []; // the latest list, newest first: { key, title, company, location, url }
-let savedJobsRequest = 0;
-
-function browserSavedJobs() {
-  try {
-    return JSON.parse(localStorage.getItem(SAVED_JOBS_KEY)) || [];
-  } catch {
-    return []; // storage blocked (private window) or unreadable: nothing saved
+// Research a company from a card or a saved list: with a confirmed website the brief
+// starts at once; without one, its website is looked up first and Research waits.
+function researchCompany(name, website = "") {
+  showTab("research");
+  $("#company").value = name;
+  if (website) {
+    $("#website").value = website;
+    setLookup("");
+    $("#research-form").requestSubmit();
+  } else {
+    $("#website").value = "";
+    websiteFor = null;
+    keptName = null;
+    lookUpWebsite(" Then press Research.");
   }
+  window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function storeBrowserJobs(jobs) {
-  try {
-    localStorage.setItem(SAVED_JOBS_KEY, JSON.stringify(jobs.slice(0, MAX_SAVED_JOBS)));
-  } catch {
-    throw new Error("This browser won't keep saved jobs (storage is blocked). Sign in to keep them with your account.");
-  }
-}
+// ----- Saved lists: Saved jobs and Saved companies -----
+// "Save job" on a job card and "Save" on a company card keep that exact card (on
+// 2026-10-31). The Saved page (/saved) draws each one again, as it was; pressing
+// "Saved ✓" on any card, there or in results, removes it. Signed in, they're kept with the
+// account (accounts/saved_items.py), on any device; guests' stay in this browser.
 
-const SAVED_JOBS_UNREACHABLE = "Couldn't reach your saved jobs. Please try again.";
+const MAX_SAVED_ITEMS = 100; // jobs or companies each, as the server keeps (MAX_SAVED)
 
-const accountJobs = {
-  where: "Saved to your account, on any device.",
-  list: async () => (await requestJson("/api/saved-jobs", {}, SAVED_JOBS_UNREACHABLE)).jobs.map((job) => ({ ...job, key: job.id })),
-  save: (job) => requestJson("/api/saved-jobs", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(job),
-  }, SAVED_JOBS_UNREACHABLE),
-  remove: (item) => requestJson(`/api/saved-jobs/${item.key}`, { method: "DELETE" }, SAVED_JOBS_UNREACHABLE),
-};
+function savedList({ slug, noun, storageKey, apiPath, sameAs, saveLabel, empty, drawCards, onShow = () => {} }) {
+  let items = []; // the latest list, newest first, each with a `key`
+  let request = 0;
+  const id = (part) => $(`#saved-${slug}-${part}`);
+  const unreachable = `Couldn't reach your saved ${noun}. Please try again.`;
 
-const browserJobs = {
-  where: "Saved in this browser only. Sign in to keep them on any device.",
-  list: async () => browserSavedJobs().map((job) => ({ ...job, key: job.url })),
-  save: async (job) => storeBrowserJobs([job, ...browserSavedJobs().filter((saved) => saved.url !== job.url)]),
-  remove: async (item) => storeBrowserJobs(browserSavedJobs().filter((saved) => saved.url !== item.key)),
-};
-
-const savedJobsPlace = () => (accessToken ? accountJobs : browserJobs);
-
-function saveJobButton(job) {
-  const button = element("button", "small save-job");
-  button.type = "button";
-  button.dataset.url = job.apply_url;
-  showJobSaved(button);
-  button.addEventListener("click", async () => {
-    const saved = savedJobs.find((item) => item.url === job.apply_url);
-    const problem = button.parentElement.nextElementSibling;
-    if (problem?.classList.contains("save-job-error")) problem.remove();
-    button.disabled = true;
+  const stored = () => {
     try {
-      if (saved) await savedJobsPlace().remove(saved);
-      else await savedJobsPlace().save({ title: job.title, company: job.company || "", location: job.location || "", url: job.apply_url });
+      return JSON.parse(localStorage.getItem(storageKey)) || [];
+    } catch {
+      return []; // storage blocked (private window) or unreadable: nothing saved
+    }
+  };
+  const store = (list) => {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(list.slice(0, MAX_SAVED_ITEMS)));
+    } catch {
+      throw new Error(`This browser won't keep saved ${noun} (storage is blocked). Sign in to keep them with your account.`);
+    }
+  };
+  const inAccount = {
+    where: "Saved to your account, on any device.",
+    list: async () => (await requestJson(apiPath, {}, unreachable)).items.map((item) => ({ ...item, key: item.id })),
+    save: (item) => requestJson(apiPath, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(item),
+    }, unreachable),
+    remove: (item) => requestJson(`${apiPath}/${item.key}`, { method: "DELETE" }, unreachable),
+  };
+  const inBrowser = {
+    where: "Saved in this browser only. Sign in to keep them on any device.",
+    list: async () => stored().map((item) => ({ ...item, key: sameAs(item) })),
+    save: async (item) => store([
+      { ...item, saved_at: new Date().toISOString() },
+      ...stored().filter((saved) => sameAs(saved) !== sameAs(item)),
+    ]),
+    remove: async (item) => store(stored().filter((saved) => sameAs(saved) !== item.key)),
+  };
+  const place = () => (accessToken ? inAccount : inBrowser);
+
+  function showButton(button) {
+    const saved = items.some((item) => sameAs(item) === button.dataset.saved);
+    button.textContent = saved ? "Saved ✓" : saveLabel;
+    button.setAttribute("aria-pressed", String(saved));
+  }
+
+  // The button a card shows: saves `item`, or removes it once saved.
+  function button(item) {
+    const save = element("button", `small save-${slug}`);
+    save.type = "button";
+    save.dataset.saved = sameAs(item);
+    showButton(save);
+    save.addEventListener("click", async () => {
+      const saved = items.find((old) => sameAs(old) === sameAs(item));
+      const problem = save.parentElement.nextElementSibling;
+      if (problem?.classList.contains("save-error")) problem.remove();
+      save.disabled = true;
+      try {
+        if (saved) await place().remove(saved);
+        else await place().save(item);
+      } catch (error) {
+        save.disabled = false;
+        const message = element("p", "form-error save-error", error.message);
+        message.setAttribute("role", "alert");
+        save.parentElement.after(message);
+        return;
+      }
+      await show();
+      save.disabled = false;
+    });
+    return save;
+  }
+
+  function showEmpty(text, withAction) {
+    const box = id("empty");
+    box.replaceChildren(text);
+    if (withAction) {
+      const go = element("button", "small", empty.action);
+      go.type = "button";
+      go.addEventListener("click", () => showTab(empty.tab));
+      box.append(" ", go);
+    }
+    box.hidden = false;
+  }
+
+  // The Saved page's cards, and every result card's button, from the latest saved items.
+  async function show() {
+    const where = place();
+    const asked = ++request;
+    id("where").textContent = where.where;
+    let latest;
+    try {
+      latest = await where.list();
     } catch (error) {
-      button.disabled = false;
-      const message = element("p", "form-error save-job-error", error.message);
-      message.setAttribute("role", "alert");
-      button.parentElement.after(message);
+      if (asked === request) showEmpty(error.message, false);
       return;
     }
-    await showSavedJobs();
-    button.disabled = false;
-  });
-  return button;
-}
-
-function showJobSaved(button) {
-  const saved = savedJobs.some((item) => item.url === button.dataset.url);
-  button.textContent = saved ? "Saved ✓" : "Save job";
-  button.setAttribute("aria-pressed", String(saved));
-}
-
-// The Menu's list, and every job card's button, from the latest saved jobs.
-async function showSavedJobs() {
-  const place = savedJobsPlace();
-  const request = ++savedJobsRequest;
-  const empty = $("#saved-jobs-empty");
-  $("#saved-jobs-where").textContent = place.where;
-  let items;
-  try {
-    items = await place.list();
-  } catch (error) {
-    if (request === savedJobsRequest) {
-      empty.textContent = error.message;
-      empty.hidden = false;
-    }
-    return;
+    if (asked !== request) return; // signed in or out meanwhile: a newer list is coming
+    items = latest;
+    id("empty").hidden = items.length > 0;
+    if (!items.length) showEmpty(empty.text, true);
+    id("list").replaceChildren(...drawCards(items));
+    document.querySelectorAll(`.save-${slug}`).forEach(showButton);
+    onShow(items);
   }
-  if (request !== savedJobsRequest) return; // signed in or out meanwhile: a newer list is coming
-  savedJobs = items;
-  empty.textContent = "No saved jobs yet. In Find jobs, press Save job on any job to keep it here.";
-  empty.hidden = items.length > 0;
-  $("#saved-jobs-list").replaceChildren(...items.map(savedJobItem));
-  document.querySelectorAll(".save-job").forEach(showJobSaved);
+
+  return { button, show, items: () => items };
 }
 
-function savedJobItem(item) {
-  const row = element("li");
-  const open = externalLink(item.url, item.title);
-  open.className = "link-button";
-  open.setAttribute("aria-label", `${item.title}${item.company ? ` at ${item.company}` : ""} (opens the job's page in a new tab)`);
-  const where = [item.company, item.location].filter(Boolean).join(" · ");
-  if (where) open.append(element("span", "when", where));
-  const forget = element("button", "link-button forget", "×");
-  forget.type = "button";
-  forget.setAttribute("aria-label", `Remove the saved job ${item.title}`);
-  forget.addEventListener("click", async () => {
-    forget.disabled = true;
-    try {
-      await savedJobsPlace().remove(item);
-    } catch (error) {
-      forget.disabled = false;
-      $("#saved-jobs-empty").textContent = error.message;
-      $("#saved-jobs-empty").hidden = false;
-      return;
-    }
-    showSavedJobs();
-  });
-  row.append(open, forget);
-  return row;
-}
-
-function showSavedJobsInMenu(open) {
-  $("#saved-jobs-toggle").setAttribute("aria-expanded", String(open));
-  $("#saved-jobs-panel").hidden = !open;
-  if (open) showSavedJobs();
-}
-
-$("#saved-jobs-toggle").addEventListener("click", () => {
-  showSavedJobsInMenu($("#saved-jobs-toggle").getAttribute("aria-expanded") !== "true");
+const savedJobs = savedList({
+  slug: "jobs",
+  noun: "jobs",
+  storageKey: "firmfinds.savedJobs",
+  apiPath: "/api/saved-jobs",
+  sameAs: (job) => job.url,
+  saveLabel: "Save job",
+  empty: { text: "No saved jobs yet. In Find jobs, press Save job on any job to keep it here.", action: "Go to Find jobs", tab: "jobs" },
+  // Jobs saved before cards were kept are drawn from what was saved then.
+  drawCards: (items) => items.map((item) => jobCard(hasCard(item)
+    ? item.card
+    : { title: item.title, company: item.company, location: item.location, apply_url: item.url })),
 });
+
+const savedCompanies = savedList({
+  slug: "companies",
+  noun: "companies",
+  storageKey: "firmfinds.savedCompanies",
+  apiPath: "/api/saved-companies",
+  // The same name and website is the same company (as the server keeps them).
+  sameAs: (company) => `${company.name}\n${company.website}`,
+  saveLabel: "Save",
+  empty: { text: "No saved companies yet. In Find companies, press Save on any company to keep it here.", action: "Go to Find companies", tab: "discover" },
+  drawCards: (items) => {
+    const numberFor = sourceNumbers();
+    return items.map((item) => companyCard(hasCard(item) ? item.card : companyFromFields(item), numberFor, item.search));
+  },
+  onShow: (items) => {
+    $("#saved-companies-download").hidden = items.length === 0;
+  },
+});
+
+function hasCard(item) {
+  return item.card && Object.keys(item.card).length > 0;
+}
+
+// A company saved before cards were kept, as a card: its saved text, no sources.
+function companyFromFields(item) {
+  const status = item.research_website ? "confirmed" : "missing";
+  return {
+    name: item.name,
+    website: item.website,
+    research_website: item.research_website,
+    does: item.does,
+    location: item.location,
+    employees: item.employees,
+    named_in: [],
+    site_status: status,
+    site_label: status === "confirmed" ? "site checked" : "website not found",
+  };
+}
+
+$("#saved-companies-download").addEventListener("click", () => downloadCompaniesCsv(savedCompanies.items()));
+
+$("#menu-saved-button").addEventListener("click", (event) => {
+  event.preventDefault();
+  if (briefsDrawer.open) briefsDrawer.close();
+  if (onSavedPage) window.scrollTo({ top: 0 });
+  else goTo("/saved");
+});
+
+// A spreadsheet of the saved companies, made in the browser (no request, works for guests).
+function downloadCompaniesCsv(companies) {
+  const header = ["Name", "Website", "What it does", "Based in", "Employees", "Found by searching", "Saved on"];
+  const rows = companies.map((company) => [
+    company.name,
+    company.website,
+    company.does,
+    company.location,
+    company.employees,
+    company.search,
+    company.saved_at ? company.saved_at.slice(0, 10) : "",
+  ]);
+  // A byte-order mark so Excel reads "≈" and accents as UTF-8.
+  const text = `﻿${[header, ...rows].map((cells) => cells.map(csvCell).join(",")).join("\r\n")}\r\n`;
+  const link = element("a");
+  link.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  link.download = "FirmFinds_saved_companies.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+// One quoted spreadsheet cell. Text a spreadsheet would run as a formula (=, +, -, @) gets
+// a leading ' so it stays text: company descriptions come from web pages.
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  return `"${text.replaceAll('"', '""')}"`;
+}
 
 // ----- Finding the website from the name -----
 
@@ -1488,7 +1634,7 @@ function showOutline() {
   const outline = $("#brief-outline");
   const list = $("#brief-outline-list");
   const sections = briefOutlineSections.filter((section) => section.isConnected);
-  outline.hidden = currentTab !== "research" || outputs.research.result.hidden || !sections.length;
+  outline.hidden = onSavedPage || currentTab !== "research" || outputs.research.result.hidden || !sections.length;
   if (outline.hidden) return;
   const buttons = sections.map((section) => {
     const button = element("button", "link-button", section.textContent);
@@ -1662,7 +1808,6 @@ $("#briefs-button").addEventListener("click", () => {
   if (sidePanelsHidden.matches) $("#briefs-drawer-list").append($("#saved-briefs"));
   showJumpList(false);
   showBriefsInMenu(false);
-  showSavedJobsInMenu(false);
   briefsDrawer.showModal();
 });
 
@@ -1700,7 +1845,6 @@ function showJumpList(open) {
 $("#jump-toggle").addEventListener("click", () => {
   showJumpList($("#jump-toggle").getAttribute("aria-expanded") !== "true");
 });
-$("#briefs-drawer-close").addEventListener("click", () => briefsDrawer.close());
 briefsDrawer.addEventListener("close", () => savedBriefsHome.after($("#saved-briefs")));
 // A click on the dimmed page beside the panel closes it, as people expect of a side panel.
 briefsDrawer.addEventListener("click", (event) => {
@@ -1716,7 +1860,10 @@ function element(tag, className, text) {
   return node;
 }
 
+// A link that opens in a new tab; only https addresses become links (saved cards come
+// back from storage, so their addresses are checked here too).
 function externalLink(url, text) {
+  if (!/^https:\/\//i.test(url || "")) return element("span", "", text);
   const anchor = element("a", "", text);
   anchor.href = url;
   anchor.target = "_blank";
@@ -1746,21 +1893,25 @@ function sortedCompanies(companies, sortName) {
     .map(({ company }) => company);
 }
 
-function renderCompanies(list, companies, sortName, headings) {
-  list.replaceChildren();
-  const sorted = sortedCompanies(companies, sortName);
-  // Sources are numbered in the order the cards show them, so [1], [2]… run top to
-  // bottom whatever the sort (internal ids looked random).
+// Sources are numbered in the order the cards show them, so [1], [2]… run top to bottom
+// whatever the sort (internal ids looked random), on the Saved page too.
+function sourceNumbers() {
   const numbers = new Map();
-  const numberFor = (source) => {
+  return (source) => {
     if (!numbers.has(source.url)) numbers.set(source.url, numbers.size + 1);
     return numbers.get(source.url);
   };
+}
+
+function renderCompanies(list, companies, sortName, headings, criteria) {
+  list.replaceChildren();
+  const sorted = sortedCompanies(companies, sortName);
+  const numberFor = sourceNumbers();
   sorted.forEach((company, index) => {
     if (index > 0 && company.group !== sorted[index - 1].group) {
       list.append(element("li", "group-heading", headings[company.group]));
     }
-    list.append(companyCard(company, numberFor));
+    list.append(companyCard(company, numberFor, criteria));
   });
 }
 
@@ -1793,12 +1944,12 @@ function showCompanies({ criteria, headings, companies, note }) {
   result.append(controls);
 
   const list = element("ol", "companies");
-  select.addEventListener("change", () => renderCompanies(list, companies, select.value, headings));
-  renderCompanies(list, companies, "best", headings);
+  select.addEventListener("change", () => renderCompanies(list, companies, select.value, headings, criteria));
+  renderCompanies(list, companies, "best", headings, criteria);
   result.append(list);
 }
 
-function companyCard(company, numberFor) {
+function companyCard(company, numberFor, criteria) {
   const card = element("li", "company");
   const heading = element("div", "company-heading");
   heading.append(element("h3", "", company.name));
@@ -1857,14 +2008,7 @@ function companyCard(company, numberFor) {
   if (company.research_website) {
     const button = element("button", "primary small", `Research ${company.name} →`);
     button.type = "button";
-    button.addEventListener("click", () => {
-      showTab("research");
-      $("#company").value = company.name;
-      $("#website").value = company.research_website;
-      setLookup("");
-      $("#research-form").requestSubmit();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    });
+    button.addEventListener("click", () => researchCompany(company.name, company.research_website));
     actions.append(button);
   } else {
     card.append(element("p", "muted small", "Research needs a confirmed website, so it isn't offered here."));
@@ -1872,9 +2016,24 @@ function companyCard(company, numberFor) {
   const jobs = element("button", "small", `Jobs at ${company.name} →`);
   jobs.type = "button";
   jobs.addEventListener("click", () => findJobsAt(company.name, company.website || ""));
-  actions.append(jobs);
+  actions.append(jobs, savedCompanies.button(companyToSave(company, criteria)));
   card.append(actions);
   return card;
+}
+
+// What Save keeps of a card: its facts as shown (≈ marks an AI estimate) and the search.
+function companyToSave(company, criteria) {
+  const shown = (value, isEstimate) => (value && isEstimate ? `≈ ${value}` : value || "");
+  return {
+    name: company.name,
+    website: company.website || "",
+    research_website: company.research_website || "",
+    does: shown(company.does, company.does_is_ai),
+    location: shown(company.location, company.location_is_ai),
+    employees: shown(company.employees, company.employees_is_ai),
+    search: criteria || "",
+    card: company,
+  };
 }
 
 // ----- Hover previews -----
@@ -2481,14 +2640,17 @@ async function setUpAccounts() {
       loadAccountSettings();
       refreshUses();
       showSavedBriefs(); // the account's briefs when signed in, this browser's when not
-      showSavedJobs(); // likewise
+      savedJobs.show(); // likewise
+      savedCompanies.show();
     });
   } else {
     showAccount(null);
     refreshUses();
     showSavedBriefs();
-    showSavedJobs();
+    savedJobs.show();
+    savedCompanies.show();
   }
 }
 
 setUpAccounts();
+showPage();

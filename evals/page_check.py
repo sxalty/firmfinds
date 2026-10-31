@@ -558,25 +558,97 @@ def forget_past_briefs(page) -> None:
     page.reload()
 
 
-def save_a_job(page) -> None:
-    page.locator("#jobs-result .save-job").first.click()
-    page.wait_for_function(
-        "document.querySelector('#jobs-result .save-job').textContent === 'Saved ✓'"
-    )
+def open_saved_page(page) -> None:
     page.click("#briefs-button")
-    page.click("#saved-jobs-toggle")
-    links = page.locator("#saved-jobs-list a")
-    if links.count() != 1 or not links.first.get_attribute("href").startswith("http"):
-        raise AssertionError("the saved job isn't listed with a link to its page")
+    page.click("#menu-saved-button")
+    page.wait_for_url("**/saved")
+
+
+def save_a_job(page) -> None:
+    page.locator("#jobs-result .save-jobs").first.click()
+    page.wait_for_function(
+        "document.querySelector('#jobs-result .save-jobs').textContent === 'Saved ✓'"
+    )
+    title = page.inner_text("#jobs-result .job h3 >> nth=0")
+    open_saved_page(page)
+    cards = page.locator("#saved-jobs-list .job")
+    if cards.count() != 1 or page.inner_text("#saved-jobs-list .job h3") != title:
+        raise AssertionError("the Saved page doesn't show the saved job's card")
+    if not page.get_attribute("#saved-jobs-list .job a", "href").startswith("https://"):
+        raise AssertionError("the saved job's card has no Apply link")
 
 
 def remove_saved_job(page) -> None:
-    page.click("#saved-jobs-list .forget")
+    page.click("#saved-jobs-list .save-jobs")
     page.wait_for_selector("#saved-jobs-empty:not([hidden])")
-    page.keyboard.press("Escape")
-    if page.inner_text("#jobs-result .save-job") != "Save job":
+    if page.locator("#saved-jobs-list .job").count():
+        raise AssertionError("the job's card is still on the Saved page after removing it")
+    page.click("#home-link")
+    page.wait_for_url(lambda url: not url.endswith("/saved"))
+    if page.inner_text("#jobs-result .save-jobs >> nth=0") != "Save job":
         raise AssertionError("the job card still says Saved after removing it")
     page.evaluate("localStorage.removeItem('firmfinds.savedJobs')")
+
+
+def save_two_companies(page) -> None:
+    buttons = page.locator("#discover-result .save-companies")
+    if buttons.count() < 2:
+        raise AssertionError("company cards don't offer Save")
+    for index in (0, 1):
+        buttons.nth(index).click()
+        page.wait_for_function(
+            f"document.querySelectorAll('#discover-result .save-companies')[{index}]"
+            ".textContent === 'Saved ✓'"
+        )
+    open_saved_page(page)
+    page.click("#tab-saved-companies")
+    page.wait_for_selector("#saved-companies-download:not([hidden])")
+    if page.locator("#saved-companies-list .company").count() != 2:
+        raise AssertionError("Saved companies doesn't show both saved cards")
+    if not page.locator("#saved-companies-list .citation").count():
+        raise AssertionError("the saved company cards lost their source numbers")
+
+
+def download_companies(page) -> None:
+    with page.expect_download() as waiting:
+        page.click("#saved-companies-download")
+    download = waiting.value
+    if download.suggested_filename != "FirmFinds_saved_companies.csv":
+        raise AssertionError(f"the download is named {download.suggested_filename}")
+    lines = Path(download.path()).read_text(encoding="utf-8-sig").splitlines()
+    if not lines[0].startswith('"Name","Website"') or len(lines) != 3:
+        raise AssertionError(f"the CSV isn't a header and two companies: {lines[:3]}")
+
+
+def research_saved_company(page) -> None:
+    name = page.inner_text("#saved-companies-list .company h3 >> nth=0")
+    page.click("#saved-companies-list .company >> nth=0 >> button.primary")
+    page.wait_for_selector("#research-result .brief", timeout=30_000)
+    if page.url.endswith("/saved") or page.input_value("#company") != name:
+        raise AssertionError("Research on a saved card didn't research it on the main page")
+
+
+def remove_saved_companies(page) -> None:
+    page.go_back()
+    page.wait_for_url("**/saved")
+    page.click("#tab-saved-companies")
+    for left in (1, 0):
+        page.click("#saved-companies-list .save-companies >> nth=0")
+        page.wait_for_function(
+            f"document.querySelectorAll('#saved-companies-list .company').length === {left}"
+        )
+    page.wait_for_selector("#saved-companies-empty:not([hidden])")
+    if not page.is_hidden("#saved-companies-download"):
+        raise AssertionError("Download as CSV shows with nothing saved")
+    page.evaluate("localStorage.removeItem('firmfinds.savedCompanies')")
+
+
+def home_link_scrolls_to_top(page) -> None:
+    page.click("#home-link")
+    page.wait_for_url(lambda url: not url.endswith("/saved"))
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    page.click("#home-link")
+    page.wait_for_function("() => window.scrollY === 0")
 
 
 def screens(page, base: str):
@@ -642,6 +714,15 @@ def screens(page, base: str):
 
     yield "company results", companies
 
+    # 2026-10-31: Save two company cards → Menu → Saved → Saved companies shows both cards
+    # (with their sources); Download as CSV gives a header and two rows; Research on one
+    # researches it on the main page; Back returns to /saved, where both are removed.
+    yield "saved companies", lambda: save_two_companies(page)
+    yield "saved companies download", lambda: download_companies(page)
+    yield "saved company researched", lambda: research_saved_company(page)
+    yield "saved companies removed", lambda: remove_saved_companies(page)
+    yield "title goes home, then to the top", lambda: home_link_scrolls_to_top(page)
+
     def job_search():
         page.goto(base)
         page.click("#tab-jobs")
@@ -655,8 +736,8 @@ def screens(page, base: str):
 
     yield "job results", jobs
 
-    # 2026-10-31: Save job → Menu → Saved jobs lists it, linking to the job's page; then
-    # it's removed there. A guest here, so they're kept in this browser.
+    # 2026-10-31: Save job → Menu → Saved shows its card with the Apply link; Saved ✓ there
+    # removes it, and the title returns home. A guest here, so it's kept in this browser.
     yield "saved jobs", lambda: save_a_job(page)
     yield "saved job removed", lambda: remove_saved_job(page)
 

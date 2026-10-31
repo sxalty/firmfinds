@@ -7,7 +7,7 @@ import secrets
 
 import pytest
 
-from firmfinds.accounts.saved_jobs import PostgresSavedJobs
+from firmfinds.accounts.saved_items import JOBS, PostgresSaved
 from firmfinds.accounts.usage import PostgresStore
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_saving_again_keeps_one_and_removing_deletes_it():
-    jobs = PostgresSavedJobs(PostgresStore(DATABASE_URL))
+    jobs = PostgresSaved(PostgresStore(DATABASE_URL), JOBS)
     url = f"https://jobs.example/{secrets.token_hex(4)}"
     job = {"title": "Old title", "company": "Test Co", "location": "", "url": url}
     try:

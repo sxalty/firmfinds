@@ -33,6 +33,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Literal, LiteralString, Protocol
 
 from dotenv import load_dotenv
+from psycopg import sql
 
 from firmfinds.accounts.limits import in_words, int_setting
 
@@ -234,7 +235,9 @@ class PostgresStore:
                 )
             return self._pool
 
-    def run(self, query: LiteralString, values: tuple) -> list[tuple]:
+    def run(self, query: LiteralString | sql.Composed, values: tuple) -> list[tuple]:
+        """Only SQL written in the code, or composed from it with psycopg's sql module
+        (names quoted as identifiers): never text pasted into a query."""
         with self.pool().connection() as db:
             cursor = db.execute(query, values)
             return cursor.fetchall() if cursor.description else []

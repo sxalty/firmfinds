@@ -70,6 +70,30 @@ create table if not exists saved_jobs (
 create index if not exists saved_jobs_recent on saved_jobs (user_id, saved_at desc);
 alter table saved_jobs enable row level security;
 
+-- Companies saved from Find companies (2026-10-31): one row per company name and website
+-- per account, for the Menu's Saved companies (research later, or download as CSV).
+-- website is '' when Find companies couldn't confirm one. Deleting the account deletes them.
+create table if not exists saved_companies (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  name text not null,
+  website text not null default '',
+  research_website text not null default '',
+  does text not null default '',
+  location text not null default '',
+  employees text not null default '',
+  search text not null default '',
+  saved_at timestamptz not null default now(),
+  unique (user_id, name, website)
+);
+create index if not exists saved_companies_recent on saved_companies (user_id, saved_at desc);
+alter table saved_companies enable row level security;
+
+-- The exact card each item was saved from, so the Saved page draws it again
+-- (2026-10-31, "Only save the exact card").
+alter table saved_jobs add column if not exists card jsonb not null default '{}';
+alter table saved_companies add column if not exists card jsonb not null default '{}';
+
 -- Useful links shared by everyone's briefs (2026-10-29, "Reuse everyone's useful
 -- links and update it everytime someone run the same company and it is more than a month
 -- apart"). One row per company and website: the links its latest brief cited, by search
@@ -127,5 +151,5 @@ alter table user_settings enable row level security;
 -- these tables (pentest, 2026-10-31). Supabase grants both roles everything on new tables,
 -- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
 -- The server connects as the owner and needs none of these grants.
-revoke all on table usage_events, saved_briefs, saved_jobs, shared_links, run_stats,
-  brief_reports, user_settings from anon, authenticated;
+revoke all on table usage_events, saved_briefs, saved_jobs, saved_companies, shared_links,
+  run_stats, brief_reports, user_settings from anon, authenticated;

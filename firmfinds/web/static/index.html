@@ -19,7 +19,8 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       Menu
     </button>
-    <h1 class="top-bar-name">FirmFinds</h1>
+    <!-- Back to the main page from /saved; on the main page, back to its top (2026-10-31). -->
+    <h1 class="top-bar-name"><a href="/" id="home-link">FirmFinds</a></h1>
     <div class="top-bar-actions account" id="account">
       <button type="button" class="icon-button" id="find-button" aria-label="Find on this page" aria-expanded="false" aria-controls="find-bar">
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -123,6 +124,9 @@
       <dt>⚠ Note at the top</dt><dd>The main AI model was down, so a backup model wrote part of the brief. Check its facts with extra care.</dd>
     </dl>
 
+    <h3>Saving jobs and companies</h3>
+    <p>Press Save job on a job, or Save on a company, to keep it. Menu → Saved shows them as the same cards, to apply, research, or download your companies as a spreadsheet (CSV). Press Saved ✓ to remove one. Signed in, they're kept with your account on any device; otherwise only in this browser.</p>
+
     <h3>When you research a company again</h3>
     <p>Signed in, a new brief shows what changed since your last one: new lines in green with +, the lines they replace in red with −. "Show changes" turns the marks off.</p>
 
@@ -164,9 +168,10 @@
        When the screen is too small for the side panels, In this brief and Your past briefs
        are here too, collapsed until opened. -->
   <dialog class="drawer" id="briefs-drawer" aria-labelledby="briefs-drawer-title">
+    <!-- No Close button (2026-10-31): Escape or a tap on the dimmed page closes it;
+         the panel is at most 90% wide, so some of the page always shows. -->
     <div class="dialog-close-row">
       <h2 id="briefs-drawer-title">Menu</h2>
-      <button type="button" class="link-button" id="briefs-drawer-close">Close</button>
     </div>
     <section class="menu-section menu-narrow">
       <button type="button" class="menu-toggle" id="jump-toggle" aria-expanded="false" aria-controls="jump-list">
@@ -181,16 +186,9 @@
       </button>
       <div id="briefs-drawer-list" hidden></div>
     </section>
-    <!-- Jobs saved with "Save job" in Find jobs (2026-10-31), on every screen. -->
+    <!-- Saved jobs and companies, on their own page (/saved; 2026-10-31). -->
     <section class="menu-section">
-      <button type="button" class="menu-toggle" id="saved-jobs-toggle" aria-expanded="false" aria-controls="saved-jobs-panel">
-        <svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg><span class="menu-label">Saved jobs</span> <span class="menu-toggle-sign" aria-hidden="true">▸</span>
-      </button>
-      <div id="saved-jobs-panel" hidden>
-        <p class="side-note" id="saved-jobs-where"></p>
-        <p class="side-note" id="saved-jobs-empty" role="status"></p>
-        <ol class="side-list" id="saved-jobs-list"></ol>
-      </div>
+      <a class="menu-toggle" id="menu-saved-button" href="/saved"><svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg><span class="menu-label">Saved</span></a>
     </section>
     <section class="menu-section" id="menu-dashboard" hidden></section>
     <section class="menu-section">
@@ -272,6 +270,32 @@
       <button class="tab" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">
         <span class="label-long">Ask your briefs</span><span class="label-short">Ask</span>
       </button>
+    </div>
+
+    <!-- The Saved page (/saved): the same layout with its own two tabs; app.js shows these
+         instead of the four above. Each saved item is drawn as the card it was saved from. -->
+    <div class="tabs" role="tablist" id="saved-tabs" aria-label="Saved" hidden>
+      <button class="tab" role="tab" id="tab-saved-jobs" aria-controls="panel-saved-jobs" aria-selected="true">Saved jobs</button>
+      <button class="tab" role="tab" id="tab-saved-companies" aria-controls="panel-saved-companies" aria-selected="false" tabindex="-1">Saved companies</button>
+    </div>
+    <div class="tab-page" id="panel-saved-jobs" role="tabpanel" aria-labelledby="tab-saved-jobs" hidden>
+      <section class="panel">
+        <h2 class="visually-hidden">Saved jobs</h2>
+        <p class="panel-intro">Jobs you saved from Find jobs. Press Saved ✓ on a job to remove it.</p>
+        <p class="muted" id="saved-jobs-where"></p>
+        <p class="saved-empty" id="saved-jobs-empty" role="status" hidden></p>
+        <ol class="companies jobs saved-cards" id="saved-jobs-list"></ol>
+      </section>
+    </div>
+    <div class="tab-page" id="panel-saved-companies" role="tabpanel" aria-labelledby="tab-saved-companies" hidden>
+      <section class="panel">
+        <h2 class="visually-hidden">Saved companies</h2>
+        <p class="panel-intro">Companies you saved from Find companies. Research one, or download them all as a spreadsheet. Press Saved ✓ on a company to remove it.</p>
+        <p class="muted" id="saved-companies-where"></p>
+        <button type="button" id="saved-companies-download" hidden>Download as CSV</button>
+        <p class="saved-empty" id="saved-companies-empty" role="status" hidden></p>
+        <ol class="companies saved-cards" id="saved-companies-list"></ol>
+      </section>
     </div>
 
     <div class="tab-page" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
