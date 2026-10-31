@@ -36,6 +36,7 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord, preview
+from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import domain_of, host_of, is_official, is_public_host
 from firmfinds.research.checks import (
     check_brief,
@@ -112,6 +113,8 @@ def clean_company_name(raw: str) -> str:
         raise InvalidInput("Enter a company name.")
     if len(name) > 100:
         raise InvalidInput("Company names must be 100 characters or fewer.")
+    if has_control_characters(name):
+        raise InvalidInput("Company names can only contain letters, numbers, and punctuation.")
     return name
 
 

@@ -1,0 +1,214 @@
+"""More ways to point the server's own page visits somewhere they shouldn't go, or hold
+them open (pentest, 2026-10-31). The website box, the lookup, careers links, and the
+analysts' ReadPage tool all end in websites.open_public_page."""
+
+import datetime
+import socket
+import ssl
+import threading
+import time
+import urllib.request
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+
+from firmfinds.discovery import websites
+from firmfinds.discovery.websites import (
+    HTTPSOnlyRedirects,
+    PrivateAddress,
+    connect_to_public,
+    homepage,
+    open_public_page,
+    verify_website,
+)
+from tests.security.conftest import connections_made
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        "2130706433",  # 127.0.0.1 as one decimal number
+        "0177.0.0.1",  # octal
+        "0x7f.0.0.1",  # hex
+        "0x7f000001",
+        "127.1",
+        "0251.0376.0251.0376",  # 169.254.169.254 in octal
+        "0.0.0.0",
+        "::1",
+        "::ffff:127.0.0.1",
+        "::ffff:7f00:1",
+    ],
+)
+def test_loopback_and_metadata_written_oddly_are_never_connected_to(local_listener, written):
+    with pytest.raises(OSError):
+        connect_to_public((written, local_listener.getsockname()[1]), timeout=1)
+    assert connections_made(local_listener) == 0
+
+
+def test_only_the_checked_address_is_connected_to(monkeypatch):
+    """A name that answers with a private and a public address (or changes its answer,
+    as in DNS rebinding) is connected to only at the public one it was checked for."""
+    answers = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.5", 443)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 443)),
+    ]
+    monkeypatch.setattr(websites.socket, "getaddrinfo", lambda *a, **k: answers)
+    tried = []
+
+    def connect(self, address):
+        tried.append(address)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
+    with pytest.raises(ConnectionRefusedError):
+        connect_to_public(("rebinding.example", 443), timeout=1)
+    assert tried == [("93.184.215.14", 443)]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://acme.example:6379/",  # another service on the site's server
+        "https://acme.example:22/",
+        "https://user:pass@acme.example/",  # sign-in details in the address
+        "https://acme.example@169.254.169.254/",
+        "file:///etc/passwd",
+        "gopher://127.0.0.1:6379/_INFO",
+        "ftp://acme.example/",
+        "http://acme.example/",
+    ],
+)
+def test_odd_addresses_are_refused_before_any_lookup(monkeypatch, url):
+    looked_up = []
+    monkeypatch.setattr(websites.socket, "getaddrinfo", lambda *a, **k: looked_up.append(a))
+
+    with pytest.raises(PrivateAddress):
+        open_public_page(urllib.request.Request(url), timeout=1)
+    assert looked_up == []
+
+
+@pytest.mark.parametrize(
+    "target", ["https://acme.example:8443/", "https://user:pass@acme.example/", "ftp://x.example/"]
+)
+def test_a_redirect_to_another_port_or_with_sign_in_details_is_refused(target):
+    import http.client
+    import io
+
+    with pytest.raises(PrivateAddress):
+        HTTPSOnlyRedirects().redirect_request(
+            urllib.request.Request("https://acme.example"),
+            io.BytesIO(),
+            302,
+            "Found",
+            http.client.HTTPMessage(),
+            target,
+        )
+
+
+def test_the_website_box_drops_ports_and_sign_in_details():
+    assert homepage("https://user:pass@acme.example:8443/x") == "https://acme.example"
+
+
+# ----- A site that sends a byte every so often never trips a per-read timeout -----
+
+
+def self_signed() -> tuple[bytes, bytes]:
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "slow.example")])
+    now = datetime.datetime.now(datetime.UTC)
+    certificate = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .add_extension(x509.SubjectAlternativeName([x509.DNSName("slow.example")]), False)
+        .sign(key, hashes.SHA256())
+    )
+    return (
+        certificate.public_bytes(serialization.Encoding.PEM),
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ),
+    )
+
+
+@pytest.fixture
+def trickling_site(tmp_path, monkeypatch):
+    """An https site on localhost that answers its headers one byte every 50 ms, forever
+    (a "slowloris" reply). Address checks are switched off: this is about time."""
+    certificate, key = self_signed()
+    (tmp_path / "cert.pem").write_bytes(certificate)
+    (tmp_path / "key.pem").write_bytes(key)
+    server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_tls.load_cert_chain(tmp_path / "cert.pem", tmp_path / "key.pem")
+    listener = socket.create_server(("127.0.0.1", 0))
+    stop = threading.Event()
+
+    def serve():
+        connection, _ = listener.accept()
+        with server_tls.wrap_socket(connection, server_side=True) as tls:
+            tls.recv(4096)
+            tls.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+            while not stop.is_set():
+                try:
+                    tls.sendall(b"a")
+                except OSError:
+                    return
+                time.sleep(0.05)
+
+    threading.Thread(target=serve, daemon=True).start()
+    port = listener.getsockname()[1]
+    monkeypatch.setattr(
+        websites.socket,
+        "getaddrinfo",
+        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))],
+    )
+    monkeypatch.setattr(websites, "is_public_address", lambda _: True)
+    client_tls = ssl.create_default_context(cafile=tmp_path / "cert.pem")
+    handler = next(
+        h for h in websites._PUBLIC_OPENER.handlers if isinstance(h, websites.PublicHTTPSHandler)
+    )
+    monkeypatch.setattr(handler, "tls", client_tls)
+    monkeypatch.setattr(websites, "MAX_VISIT_SECONDS", 1)
+    yield
+    stop.set()
+    listener.close()
+
+
+def within_seconds(seconds: float, visit) -> object:
+    """visit()'s result or error, failing the test if it is still waiting after `seconds`
+    (in a thread, so a visit that never ends can't hang the test run)."""
+    results: list[object] = []
+
+    def run():
+        try:
+            results.append(visit())
+        except Exception as error:
+            results.append(error)
+
+    thread = threading.Thread(target=run, daemon=True)
+    thread.start()
+    thread.join(timeout=seconds)
+    assert not thread.is_alive(), f"the visit was still waiting after {seconds} seconds"
+    return results[0]
+
+
+def test_a_site_that_trickles_its_answer_is_given_up_on(trickling_site):
+    result = within_seconds(5, lambda: verify_website("slow.example", "Acme"))
+
+    assert getattr(result, "status", None) == "unreachable"
+
+
+def test_a_trickling_page_read_as_firmfinds_is_given_up_on(trickling_site):
+    result = within_seconds(5, lambda: websites.get_text("https://slow.example/careers"))
+
+    assert isinstance(result, OSError)

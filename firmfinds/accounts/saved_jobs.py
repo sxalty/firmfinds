@@ -29,7 +29,8 @@ def clean_job(title: str, company: str, location: str, url: str) -> dict:
     if not title:
         raise BadJob("A saved job needs its title.")
     address = urlparse(url)
-    if address.scheme not in ("http", "https") or not address.netloc or len(url) > MAX_URL:
+    # Only https, like every other link the page shows (pentest, 2026-10-31).
+    if address.scheme != "https" or not address.netloc or len(url) > MAX_URL:
         raise BadJob("A saved job needs the web address of its page.")
     return {
         "title": title[:MAX_TEXT],

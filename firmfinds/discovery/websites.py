@@ -8,22 +8,31 @@ A public-looking name can still point inside a network ("127.0.0.1.nip.io",
 "metadata.google.internal"), or a public site can redirect there (abuse review,
 2026-10-23). So the name is looked up and only public internet addresses are connected
 to, on every redirect, and redirects must stay on https.
+
+Only plain https addresses are opened: the usual port, and no sign-in details in the
+address. Each visit has one time limit for all of it, connecting, redirects, and reading
+(pentest, 2026-10-31): a site that sends a byte every few seconds never trips a
+per-read timeout, and held a brief's run, and its run slot, for as long as it liked.
 """
 
+import contextlib
 import http.client
 import ipaddress
 import re
 import socket
 import ssl
+import threading
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 from firmfinds.core.models import SiteResult
 from firmfinds.core.urls import domain_of, host_of, is_public_host
 
-TIMEOUT_SECONDS = 6
+TIMEOUT_SECONDS = 6  # for each step: connecting, or waiting for the next bytes
+MAX_VISIT_SECONDS = 15  # for the whole visit
 MAX_BYTES = 300_000
 # Many company sites refuse requests that don't look like a browser (HTTP 403), so the
 # single homepage visit identifies as a common desktop browser, like a person clicking.
@@ -78,7 +87,40 @@ def connect_to_public(address: tuple[str, int], timeout=None, _source_address=No
     except OSError:
         connection.close()
         raise
+    if (watched := getattr(_visit, "connections", None)) is not None:
+        watched.append(connection.dup())  # TLS takes over `connection`; a copy can cut it
     return connection
+
+
+_visit = threading.local()
+
+
+@contextlib.contextmanager
+def time_limit(seconds: float) -> Iterator[None]:
+    """Cuts every connection made in this block once `seconds` have passed, and then
+    raises TimeoutError, whatever the site is still sending."""
+    connections: list[socket.socket] = []
+    cut = threading.Event()
+
+    def cut_all() -> None:
+        cut.set()
+        for connection in list(connections):
+            with contextlib.suppress(OSError):
+                connection.shutdown(socket.SHUT_RDWR)
+
+    timer = threading.Timer(seconds, cut_all)
+    timer.daemon = True
+    _visit.connections = connections
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        _visit.connections = None
+        for connection in connections:
+            connection.close()
+        if cut.is_set():
+            raise TimeoutError(f"the site took more than {seconds} seconds")
 
 
 class PublicHTTPSConnection(http.client.HTTPSConnection):
@@ -96,10 +138,25 @@ class PublicHTTPSHandler(urllib.request.HTTPSHandler):
         return self.do_open(PublicHTTPSConnection, req, context=self.tls)
 
 
+def is_plain_https(url: str) -> bool:
+    """https, on the usual port, with no sign-in details ("https://user:pass@host")."""
+    try:
+        address = urlsplit(url)
+        port = address.port
+    except ValueError:
+        return False
+    return (
+        address.scheme.lower() == "https"
+        and port in (None, 443)
+        and address.username is None
+        and address.password is None
+    )
+
+
 class HTTPSOnlyRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        if not newurl.lower().startswith("https://"):
-            raise PrivateAddress(f"refused a redirect away from https: {newurl}")
+        if not is_plain_https(newurl):
+            raise PrivateAddress(f"refused a redirect away from plain https: {newurl}")
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -108,9 +165,19 @@ _PUBLIC_OPENER = urllib.request.build_opener(PublicHTTPSHandler, HTTPSOnlyRedire
 
 def open_public_page(request: urllib.request.Request, timeout: float):
     """Open an https page that is on the public internet, following safe redirects."""
-    if not request.full_url.lower().startswith("https://"):
-        raise PrivateAddress(f"only https pages are opened: {request.full_url}")
+    if not is_plain_https(request.full_url):
+        raise PrivateAddress(f"only plain https pages are opened: {request.full_url}")
     return _PUBLIC_OPENER.open(request, timeout=timeout)
+
+
+def visit(request: urllib.request.Request, max_bytes: int) -> tuple[str, bytes]:
+    """The page's address after redirects and up to `max_bytes` of it, within
+    MAX_VISIT_SECONDS for everything."""
+    with (
+        time_limit(MAX_VISIT_SECONDS),
+        open_public_page(request, TIMEOUT_SECONDS) as response,
+    ):
+        return response.geturl(), response.read(max_bytes)
 
 
 def homepage(url: str) -> str | None:
@@ -146,9 +213,8 @@ def verify_website(url: str | None, name: str) -> SiteResult:
         return SiteResult(status="missing")
     request = urllib.request.Request(site, headers={"User-Agent": BROWSER_USER_AGENT})
     try:
-        with open_public_page(request, TIMEOUT_SECONDS) as response:
-            page = response.read(MAX_BYTES).decode("utf-8", errors="ignore")
-            final_url = response.geturl()
+        final_url, body = visit(request, MAX_BYTES)
+        page = body.decode("utf-8", errors="ignore")
     except urllib.error.HTTPError as error:
         # 401/403/429: the site exists but refuses automated visits.
         blocked = error.code in (401, 403, 429)
@@ -173,8 +239,8 @@ GetText = Callable[[str], tuple[str, str]]  # url -> (address after redirects, t
 def get_text(url: str) -> tuple[str, str]:
     """A public https page's text, asked for as FirmFinds."""
     request = urllib.request.Request(url, headers={"User-Agent": ROBOT_USER_AGENT})
-    with open_public_page(request, TIMEOUT_SECONDS) as response:
-        return response.geturl(), response.read(MAX_PAGE_BYTES).decode("utf-8", errors="ignore")
+    final_url, body = visit(request, MAX_PAGE_BYTES)
+    return final_url, body.decode("utf-8", errors="ignore")
 
 
 class SiteReader:

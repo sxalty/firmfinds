@@ -32,7 +32,7 @@ firmfinds/
   core/         shared pieces: data shapes (models.py), Tavily (search.py), per-run limits (budget.py),
                 the run log (run_log.py), source numbering (sources.py), page text (pages.py),
                 retrieval within a page (chunks.py: chunks, BM25 ranking, what each reader sees),
-                and URL helpers (urls.py)
+                URL helpers (urls.py), and checks on visitors' text (text.py)
   services.py   wires the real services together: the bundle every step receives (search, AI,
                 budget, log), built from the keys in .env
 tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI)

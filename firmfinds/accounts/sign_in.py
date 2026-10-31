@@ -52,10 +52,14 @@ class SignIn:
                 algorithms=["ES256", "RS256"],
                 audience="authenticated",
                 issuer=self.issuer,
+                options={"require": ["exp", "sub"]},
             )
-        except jwt.PyJWTError:
+        # TypeError: a header naming RSA for Supabase's EC key, which anyone can write
+        # (pentest, 2026-10-31: it was a server error on every page, not a guest).
+        except (jwt.PyJWTError, TypeError, ValueError):
             return None
-        return Person(user_id=claims["sub"], email=claims.get("email"))
+        email = claims.get("email")
+        return Person(user_id=claims["sub"], email=email if isinstance(email, str) else None)
 
 
 def sign_in_from_env() -> SignIn:
