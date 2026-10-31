@@ -296,6 +296,23 @@ def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
     }
 
 
+def test_signed_in_lookups_count_in_the_accounts_own_limit(tmp_path):
+    # Regression (2026-10-31): the page sent lookups without the sign-in, so a signed-in
+    # reader got a guest's 10 an hour. With it, the account has its own 20, and a guest on
+    # the same network keeps theirs.
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+
+    def look_up(headers=None):
+        return client.get("/api/website", params={"company": "Acme"}, headers=headers or {})
+
+    account = [look_up(signed_in).status_code for _ in range(21)]
+    guest = [look_up().status_code for _ in range(11)]
+
+    assert account == [200] * 20 + [429]
+    assert guest == [200] * 10 + [429]
+
+
 def test_website_lookup_needs_a_name(tmp_path):
     _, client = make_client(tmp_path)
 

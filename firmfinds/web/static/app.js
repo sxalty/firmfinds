@@ -972,7 +972,8 @@ async function lookUpWebsite(next = "") {
   let matches = [];
   let suggestions = [];
   try {
-    const response = await fetch(`/api/website?${new URLSearchParams({ company: name })}`);
+    // Signed in, a lookup counts in the account's own limits, not the guests'.
+    const response = await fetch(`/api/website?${new URLSearchParams({ company: name })}`, { headers: signedInHeaders() });
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     matches = body.matches;
