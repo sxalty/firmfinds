@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 
 import pytest
 
-from firmfinds.accounts.saved_jobs import BadJob, clean_job
+from firmfinds.accounts.saved_items import BadSaved, clean_job
 from firmfinds.web.app import brief_html
 
 # What brief_html itself writes; anything else came from the text.
@@ -97,5 +97,5 @@ def test_bare_addresses_in_the_text_still_become_links():
 )
 def test_a_saved_job_keeps_only_an_https_address(url):
     """Saved jobs open from the Menu as links; only https:// links are shown anywhere."""
-    with pytest.raises(BadJob):
-        clean_job("Analyst", "Acme", "Remote", url)
+    with pytest.raises(BadSaved):
+        clean_job({"title": "Analyst", "company": "Acme", "location": "Remote", "url": url})

@@ -51,6 +51,8 @@ Returns up to 12 companies named in web sources: those in your area first, then 
 
 Menu → Settings: theme, text size, font (Atkinson Hyperlegible Next, Noto Sans, Lato; files and licences in `firmfinds/web/static/fonts/`), and spacing. Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Signed in, Settings can also delete all briefs or the whole account, each after a confirm screen.
 
+Menu → Saved opens `/saved`: Saved jobs and Saved companies, each drawn as the exact card it was saved from (Save job on Find jobs, Save on Find companies), with Download as CSV for companies. Signed in, they're kept in the `saved_jobs` and `saved_companies` tables; guests' stay in the browser.
+
 ## Quality dashboard
 
 Admins open it from a **Dashboard** button next to Log out (there is no `/dashboard` address). It shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits left this month. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) see the button and its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it.

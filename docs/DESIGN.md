@@ -31,7 +31,7 @@ firmfinds/
                 the ReAct agent loop (react), and its tools
   accounts/     sign-in tokens (sign_in), uses left per person (usage), reading limits from
                 the environment and waits in words (limits), saved briefs (briefs),
-                settings, saved jobs (saved_jobs)
+                settings, saved jobs and companies (saved_items)
   web/          the FastAPI server (app) and the page (static/)
 db/schema.sql   the database table, run once in Supabase
 ```

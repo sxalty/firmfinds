@@ -285,6 +285,14 @@ main, .page-header, .page-footer {
 }
 .top-bar-menu:hover { background: var(--bg); }
 .top-bar-name { margin: 0; font-size: 1.6rem; }
+/* The title is a link home (2026-10-31) that still looks like the title. */
+#home-link { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-decoration: none; }
+#home-link:hover { text-decoration: underline; }
+/* The Saved page (/saved). */
+#saved-companies-download { margin: 4px 0 16px; }
+.saved-empty { margin: 8px 0; }
+.saved-empty button { margin-left: 4px; }
+.saved-cards { margin-top: 8px; }
 .top-bar-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .icon-button {
   display: inline-flex; align-items: center; justify-content: center;
@@ -856,6 +864,7 @@ dialog.report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   background: none; font: inherit; font-weight: 600; color: var(--text); cursor: pointer;
   text-align: left;
 }
+a.menu-toggle { text-decoration: none; }
 .menu-toggle:hover { background: var(--bg); }
 /* Menu entries with an icon (Dashboard, Settings, About): icon, then the name. */
 .menu-toggle:has(.menu-icon) { justify-content: flex-start; gap: 10px; }

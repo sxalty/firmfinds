@@ -34,6 +34,7 @@ def make_client(
     reports=None,
     preferences=None,
     saved_jobs=None,
+    saved_companies=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -64,6 +65,7 @@ def make_client(
         reports=reports,
         preferences=preferences,
         saved_jobs=saved_jobs,
+        saved_companies=saved_companies,
     )
     return app, TestClient(app)
 
@@ -956,14 +958,14 @@ def test_a_saved_job_is_listed_newest_first_kept_once_and_can_be_removed(tmp_pat
     client.post("/api/saved-jobs", json=analyst, headers=signed_in)
     client.post("/api/saved-jobs", json=engineer, headers=signed_in)
     client.post("/api/saved-jobs", json=analyst, headers=signed_in)  # saved again: still one
-    jobs = client.get("/api/saved-jobs", headers=signed_in).json()["jobs"]
+    jobs = client.get("/api/saved-jobs", headers=signed_in).json()["items"]
 
     assert [job["title"] for job in jobs] == ["Data Analyst", "Engineer"]
     assert jobs[0]["url"] == "https://jobs.example/1" and "user_id" not in jobs[0]
     removed = client.delete(f"/api/saved-jobs/{jobs[1]['id']}", headers=signed_in)
     assert removed.json() == {"deleted": 1}
     assert [
-        j["title"] for j in client.get("/api/saved-jobs", headers=signed_in).json()["jobs"]
+        j["title"] for j in client.get("/api/saved-jobs", headers=signed_in).json()["items"]
     ] == ["Data Analyst"]
 
 
@@ -980,4 +982,104 @@ def test_a_job_without_a_title_or_a_web_address_is_refused(tmp_path):
     for bad in ({"title": "  "}, {"url": "javascript:alert(1)"}, {"url": "jobs.example/1"}):
         refused = client.post("/api/saved-jobs", json=good | bad, headers=signed_in)
         assert refused.status_code == 400
-    assert client.get("/api/saved-jobs", headers=signed_in).json() == {"jobs": []}
+    assert client.get("/api/saved-jobs", headers=signed_in).json() == {"items": []}
+
+
+ACME = {
+    "name": "Acme Analytics",
+    "website": "https://acme.example",
+    "research_website": "https://acme.example",
+    "does": "Dashboards for retailers",
+    "location": "Minneapolis, MN",
+    "employees": "≈ 120",
+    "search": "B2B SaaS in Minneapolis, 51–200 employees",
+}
+
+
+def test_a_saved_company_is_listed_newest_first_kept_once_and_can_be_removed(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+    other = ACME | {"name": "Beta Labs", "website": "", "research_website": ""}
+
+    assert client.get("/api/saved-companies").status_code == 401  # guests: in the browser
+    client.post("/api/saved-companies", json=ACME, headers=signed_in)
+    client.post("/api/saved-companies", json=other, headers=signed_in)
+    again = ACME | {"employees": "≈ 130"}
+    client.post("/api/saved-companies", json=again, headers=signed_in)  # still one, updated
+    companies = client.get("/api/saved-companies", headers=signed_in).json()["items"]
+
+    assert [c["name"] for c in companies] == ["Acme Analytics", "Beta Labs"]
+    assert companies[0]["employees"] == "≈ 130" and "user_id" not in companies[0]
+    assert companies[0]["search"] == ACME["search"] and companies[1]["website"] == ""
+    removed = client.delete(f"/api/saved-companies/{companies[0]['id']}", headers=signed_in)
+    assert removed.json() == {"deleted": 1}
+    left = client.get("/api/saved-companies", headers=signed_in).json()["items"]
+    assert [c["name"] for c in left] == ["Beta Labs"]
+
+
+def test_a_company_without_a_name_or_with_a_non_https_website_is_refused(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+
+    for bad in (
+        {"name": "  "},
+        {"website": "javascript:alert(1)"},
+        {"research_website": "http://acme.example"},
+        {"name": ["not", "text"]},
+    ):
+        refused = client.post("/api/saved-companies", json=ACME | bad, headers=signed_in)
+        assert refused.status_code == 400 and refused.json()["error"]
+    assert client.get("/api/saved-companies", headers=signed_in).json() == {"items": []}
+
+
+def test_saved_lists_belong_to_their_account(tmp_path):
+    class TwoAccounts:
+        def person(self, header):
+            if header in ("Bearer pat", "Bearer classmate"):
+                return Person(user_id=header[7:], email=f"{header[7:]}@example.com")
+            return None
+
+    _, client = make_client(tmp_path, sign_in=TwoAccounts())
+    saved = client.post(
+        "/api/saved-companies", json=ACME, headers={"Authorization": "Bearer pat"}
+    ).json()
+    classmate = {"Authorization": "Bearer classmate"}
+
+    assert client.get("/api/saved-companies", headers=classmate).json() == {"items": []}
+    removed = client.delete(f"/api/saved-companies/{saved['id']}", headers=classmate)
+    assert removed.json() == {"deleted": 0}
+
+
+def test_a_saved_card_comes_back_exactly_as_sent(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+    card = {
+        "name": "Acme Analytics",
+        "site_status": "confirmed",
+        "named_in": [{"url": "https://news.example/a", "title": "Twin Cities SaaS list"}],
+        "employees": "120",
+        "employees_is_ai": False,
+    }
+
+    client.post("/api/saved-companies", json=ACME | {"card": card}, headers=signed_in)
+    saved = client.get("/api/saved-companies", headers=signed_in).json()["items"]
+
+    assert saved[0]["card"] == card
+
+
+def test_a_card_too_large_to_be_real_is_refused(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+    huge = {"does": "x" * 30_000}
+
+    refused = client.post("/api/saved-companies", json=ACME | {"card": huge}, headers=signed_in)
+
+    assert refused.status_code == 400 and "too large" in refused.json()["error"]
+
+
+def test_the_saved_page_is_the_app_page(tmp_path):
+    _, client = make_client(tmp_path)
+
+    page = client.get("/saved")
+
+    assert page.status_code == 200 and 'id="saved-tabs"' in page.text
