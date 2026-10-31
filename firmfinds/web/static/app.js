@@ -734,9 +734,156 @@ function jobCard(job) {
     });
     actions.append(research);
   }
+  if (job.apply_url) actions.append(saveJobButton(job));
   card.append(actions);
   return card;
 }
+
+// ----- Saved jobs -----
+// "Save job" on a job card keeps it for later (2026-10-31): Menu → Saved jobs lists
+// them, each opening the job's own page, and any can be removed there or by pressing
+// "Saved ✓" again. Signed in, they're kept with the account (accounts/saved_jobs.py), on
+// any device; guests' stay in this browser.
+
+const SAVED_JOBS_KEY = "firmfinds.savedJobs";
+const MAX_SAVED_JOBS = 100;
+let savedJobs = []; // the latest list, newest first: { key, title, company, location, url }
+let savedJobsRequest = 0;
+
+function browserSavedJobs() {
+  try {
+    return JSON.parse(localStorage.getItem(SAVED_JOBS_KEY)) || [];
+  } catch {
+    return []; // storage blocked (private window) or unreadable: nothing saved
+  }
+}
+
+function storeBrowserJobs(jobs) {
+  try {
+    localStorage.setItem(SAVED_JOBS_KEY, JSON.stringify(jobs.slice(0, MAX_SAVED_JOBS)));
+  } catch {
+    throw new Error("This browser won't keep saved jobs (storage is blocked). Sign in to keep them with your account.");
+  }
+}
+
+async function savedJobsRequestTo(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { ...signedInHeaders(), ...options.headers } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Couldn't reach your saved jobs. Please try again.");
+  return body;
+}
+
+const accountJobs = {
+  where: "Saved to your account, on any device.",
+  list: async () => (await savedJobsRequestTo("/api/saved-jobs")).jobs.map((job) => ({ ...job, key: job.id })),
+  save: (job) => savedJobsRequestTo("/api/saved-jobs", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(job),
+  }),
+  remove: (item) => savedJobsRequestTo(`/api/saved-jobs/${item.key}`, { method: "DELETE" }),
+};
+
+const browserJobs = {
+  where: "Saved in this browser only. Sign in to keep them on any device.",
+  list: async () => browserSavedJobs().map((job) => ({ ...job, key: job.url })),
+  save: async (job) => storeBrowserJobs([job, ...browserSavedJobs().filter((saved) => saved.url !== job.url)]),
+  remove: async (item) => storeBrowserJobs(browserSavedJobs().filter((saved) => saved.url !== item.key)),
+};
+
+const savedJobsPlace = () => (accessToken ? accountJobs : browserJobs);
+
+function saveJobButton(job) {
+  const button = element("button", "small save-job");
+  button.type = "button";
+  button.dataset.url = job.apply_url;
+  showJobSaved(button);
+  button.addEventListener("click", async () => {
+    const saved = savedJobs.find((item) => item.url === job.apply_url);
+    const problem = button.parentElement.nextElementSibling;
+    if (problem?.classList.contains("save-job-error")) problem.remove();
+    button.disabled = true;
+    try {
+      if (saved) await savedJobsPlace().remove(saved);
+      else await savedJobsPlace().save({ title: job.title, company: job.company || "", location: job.location || "", url: job.apply_url });
+    } catch (error) {
+      button.disabled = false;
+      const message = element("p", "form-error save-job-error", error.message);
+      message.setAttribute("role", "alert");
+      button.parentElement.after(message);
+      return;
+    }
+    await showSavedJobs();
+    button.disabled = false;
+  });
+  return button;
+}
+
+function showJobSaved(button) {
+  const saved = savedJobs.some((item) => item.url === button.dataset.url);
+  button.textContent = saved ? "Saved ✓" : "Save job";
+  button.setAttribute("aria-pressed", String(saved));
+}
+
+// The Menu's list, and every job card's button, from the latest saved jobs.
+async function showSavedJobs() {
+  const place = savedJobsPlace();
+  const request = ++savedJobsRequest;
+  const empty = $("#saved-jobs-empty");
+  $("#saved-jobs-where").textContent = place.where;
+  let items;
+  try {
+    items = await place.list();
+  } catch (error) {
+    if (request === savedJobsRequest) {
+      empty.textContent = error.message;
+      empty.hidden = false;
+    }
+    return;
+  }
+  if (request !== savedJobsRequest) return; // signed in or out meanwhile: a newer list is coming
+  savedJobs = items;
+  empty.textContent = "No saved jobs yet. In Find jobs, press Save job on any job to keep it here.";
+  empty.hidden = items.length > 0;
+  $("#saved-jobs-list").replaceChildren(...items.map(savedJobItem));
+  document.querySelectorAll(".save-job").forEach(showJobSaved);
+}
+
+function savedJobItem(item) {
+  const row = element("li");
+  const open = externalLink(item.url, item.title);
+  open.className = "link-button";
+  open.setAttribute("aria-label", `${item.title}${item.company ? ` at ${item.company}` : ""} (opens the job's page in a new tab)`);
+  const where = [item.company, item.location].filter(Boolean).join(" · ");
+  if (where) open.append(element("span", "when", where));
+  const forget = element("button", "link-button forget", "×");
+  forget.type = "button";
+  forget.setAttribute("aria-label", `Remove the saved job ${item.title}`);
+  forget.addEventListener("click", async () => {
+    forget.disabled = true;
+    try {
+      await savedJobsPlace().remove(item);
+    } catch (error) {
+      forget.disabled = false;
+      $("#saved-jobs-empty").textContent = error.message;
+      $("#saved-jobs-empty").hidden = false;
+      return;
+    }
+    showSavedJobs();
+  });
+  row.append(open, forget);
+  return row;
+}
+
+function showSavedJobsInMenu(open) {
+  $("#saved-jobs-toggle").setAttribute("aria-expanded", String(open));
+  $("#saved-jobs-panel").hidden = !open;
+  if (open) showSavedJobs();
+}
+
+$("#saved-jobs-toggle").addEventListener("click", () => {
+  showSavedJobsInMenu($("#saved-jobs-toggle").getAttribute("aria-expanded") !== "true");
+});
 
 // ----- Finding the website from the name -----
 
@@ -1520,6 +1667,7 @@ $("#briefs-button").addEventListener("click", () => {
   if (sidePanelsHidden.matches) $("#briefs-drawer-list").append($("#saved-briefs"));
   showJumpList(false);
   showBriefsInMenu(false);
+  showSavedJobsInMenu(false);
   briefsDrawer.showModal();
 });
 
@@ -2338,11 +2486,13 @@ async function setUpAccounts() {
       loadAccountSettings();
       refreshUses();
       showSavedBriefs(); // the account's briefs when signed in, this browser's when not
+      showSavedJobs(); // likewise
     });
   } else {
     showAccount(null);
     refreshUses();
     showSavedBriefs();
+    showSavedJobs();
   }
 }
 

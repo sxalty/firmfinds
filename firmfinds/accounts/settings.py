@@ -6,7 +6,7 @@ kept with the account (the user_settings table, db/schema.sql), so every device 
 the page also keeps a copy in the browser to look right before it hears from the server.
 Guests' settings stay in their browser only.
 
-Deleting an account removes its briefs, settings, uses, and the sign-in itself.
+Deleting an account removes its briefs, saved jobs, settings, uses, and the sign-in itself.
 """
 
 import json
@@ -90,11 +90,12 @@ class PostgresSettings:
         )
 
     def delete_account(self, user_id: str) -> None:
-        """Everything kept about the account, then the sign-in itself. Uses, briefs, and
-        settings also go with the sign-in (on delete cascade); they're deleted first anyway,
-        in case a table was ever made without that rule."""
+        """Everything kept about the account, then the sign-in itself. Uses, briefs, saved
+        jobs, and settings also go with the sign-in (on delete cascade); they're deleted
+        first anyway, in case a table was ever made without that rule."""
         self.store.run("DELETE FROM usage_events WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM saved_briefs WHERE user_id = %s", (user_id,))
+        self.store.run("DELETE FROM saved_jobs WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM user_settings WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM auth.users WHERE id = %s", (user_id,))
 

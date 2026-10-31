@@ -33,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
+from firmfinds.accounts.saved_jobs import BadJob, SavedJobStore, clean_job, saved_jobs_for
 from firmfinds.accounts.settings import BadSettings, SettingsStore, clean_settings, settings_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
@@ -97,6 +98,13 @@ FULL = "FirmFinds is busy with other people's searches. Please try again in a mi
 MAX_RUNS_AT_ONCE = 5
 # Questions are 3 quick AI calls, apart from briefs, so asking doesn't wait for a brief.
 ASKS_AT_ONCE = 10
+
+
+class JobToSave(BaseModel):
+    title: str = ""
+    company: str = ""
+    location: str = ""
+    url: str = ""
 
 
 class AccountDeletion(BaseModel):
@@ -190,6 +198,7 @@ class RunSlots:
 SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
 BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
 BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
+SAVED_JOBS_UNAVAILABLE = "Couldn't reach your saved jobs right now. Please try again in a minute."
 SIGN_IN_TO_ASK = "Sign in to ask your briefs: they need briefs saved to your account."
 BAD_QUESTION = f"Please ask a question of {MIN_QUESTION_CHARS} to {MAX_QUESTION_CHARS} characters."
 ASKING = "Your other question is still being answered. Please wait for it, then ask again."
@@ -623,6 +632,7 @@ def create_app(  # noqa: C901
     admin_user_ids: set[str] | None = None,
     reports: ReportStore | None = None,
     preferences: SettingsStore | None = None,
+    saved_jobs: SavedJobStore | None = None,
 ) -> FastAPI:
     app = FastAPI(title="FirmFinds")
     runs = app.state.runs = RunSlots()
@@ -638,6 +648,7 @@ def create_app(  # noqa: C901
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
     reports = app.state.reports = reports or reports_for(usage.store)
     preferences = app.state.preferences = preferences or settings_for(usage.store)
+    saved_jobs = app.state.saved_jobs = saved_jobs or saved_jobs_for(usage.store)
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
@@ -773,6 +784,40 @@ def create_app(  # noqa: C901
         if isinstance(user_id, Response):
             return user_id
         return from_briefs(lambda: JSONResponse({"deleted": briefs.delete_all(user_id)}))
+
+    def from_saved_jobs(answer: Callable[[], Response]) -> Response:
+        try:
+            return answer()
+        except Exception:
+            return JSONResponse({"error": SAVED_JOBS_UNAVAILABLE}, status_code=503)
+
+    @app.get("/api/saved-jobs")
+    def list_saved_jobs(request: Request) -> Response:
+        """The account's saved jobs, newest first (accounts/saved_jobs.py)."""
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        return from_saved_jobs(lambda: JSONResponse({"jobs": saved_jobs.list(user_id)}))
+
+    @app.post("/api/saved-jobs")
+    def save_job(request: Request, sent: JobToSave) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        try:
+            job = clean_job(sent.title, sent.company, sent.location, sent.url)
+        except BadJob as problem:
+            return JSONResponse({"error": str(problem)}, status_code=400)
+        return from_saved_jobs(lambda: JSONResponse(saved_jobs.save(user_id, job)))
+
+    @app.delete("/api/saved-jobs/{job_id}")
+    def remove_saved_job(request: Request, job_id: int) -> Response:
+        user_id = account(request)
+        if isinstance(user_id, Response):
+            return user_id
+        return from_saved_jobs(
+            lambda: JSONResponse({"deleted": int(saved_jobs.delete(user_id, job_id))})
+        )
 
     @app.get("/api/ask")
     def ask(request: Request, question: str = "") -> Response:
