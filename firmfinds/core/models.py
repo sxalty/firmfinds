@@ -397,7 +397,13 @@ class WebsiteLookup(BaseModel):
 
 
 SiteCheck = Literal[
-    "confirmed", "redirected", "blocked", "unreachable", "name_not_on_page", "missing"
+    "confirmed",
+    "redirected",
+    "blocked",
+    "unreachable",
+    "name_not_on_page",
+    "name_not_in_address",
+    "missing",
 ]
 
 

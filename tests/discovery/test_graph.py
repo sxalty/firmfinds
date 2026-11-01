@@ -12,7 +12,13 @@ from firmfinds.discovery.graph import (
     run_discovery,
     size_bracket,
 )
-from firmfinds.discovery.websites import homepage, lands_elsewhere, name_on_page, verify_website
+from firmfinds.discovery.websites import (
+    homepage,
+    lands_elsewhere,
+    name_in_address,
+    name_on_page,
+    verify_website,
+)
 from firmfinds.research.graph import InvalidInput
 from tests.fakes import FakeLLM, fake_services, site_result
 
@@ -312,6 +318,38 @@ def test_website_that_is_not_the_company_is_not_shown(tmp_path):
 
     assert "**StreetSmart** — (website not confirmed)" in markdown
     assert "streetsmart.example" not in markdown
+
+
+def test_an_unopened_website_without_the_company_name_is_not_shown(tmp_path):
+    # Debug round (2026-11-01): a Chicago fintech search gave SpotOn the address
+    # meetoptima.com, which no source named; it didn't open, so nothing disproved it.
+    markdown = discover(
+        tmp_path,
+        [company("SpotOn", "https://www.meetoptima.com"), company("Enfusion", "enfusion.example")],
+        sites={"SpotOn": "unreachable", "Enfusion": "unreachable"},
+    )["markdown"]
+
+    assert "meetoptima" not in markdown
+    assert "**SpotOn** — (website not confirmed)" in markdown
+    assert "**Enfusion** — https://enfusion.example (⚠ site didn't open)" in markdown
+
+
+@pytest.mark.parametrize(
+    "name, url, expected",
+    [
+        ("SpotOn", "https://www.meetoptima.com", False),
+        ("Perforce Software", "https://www.linkedin.com/company/perforce", False),
+        ("Zero Hash", "https://zerohash.com", True),
+        ("Kin Insurance", "kin.com", True),
+        ("Arctic Wolf Networks Inc.", "arcticwolf.com", True),
+        ("International Business Machines", "https://www.ibm.com", True),
+        ("The Federal Savings Bank", "https://www.fsbnow.com/", True),
+        ("Tieto3", "tieto.com", True),
+        ("Acme", "", False),
+    ],
+)
+def test_a_website_address_holds_the_company_name(name, url, expected):
+    assert name_in_address(name, url) is expected
 
 
 def test_sourced_description_is_preferred_over_the_ai_summary(tmp_path):

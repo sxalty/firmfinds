@@ -14,6 +14,7 @@ lists can be changed in .env (LUMEN_FAST_MODELS, LUMEN_CAREFUL_MODELS) without t
 """
 
 import os
+import warnings
 from collections.abc import Callable
 from typing import Any
 
@@ -22,6 +23,15 @@ from pydantic import BaseModel, SecretStr
 from firmfinds.ai.language_model import MAX_ANSWER_TOKENS, MODEL_DOWN, ask_structured
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
+
+# Lumen's answers carry a "metadata" list where OpenAI's carry text, so the openai library
+# warns while reading every answer (debug round, 2026-11-01). FirmFinds never reads that
+# field; only this one warning is silenced, every other one still shows.
+warnings.filterwarnings(
+    "ignore",
+    message=r"Pydantic serializer warnings:[\s\S]*field_name='metadata'",
+    category=UserWarning,
+)
 
 LUMEN_BASE_URL = "https://lumen.ncsa.illinois.edu/v1"
 # Chosen 2026-10-21 by measurement. With thinking off, the fact-check set (2 rounds, 40

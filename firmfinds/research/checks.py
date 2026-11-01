@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 import phonenumbers
-from phonenumbers import geocoder
+from phonenumbers import geocoder, shortnumberinfo
 
 from firmfinds.core.models import (
     CITED_SECTIONS,
@@ -32,6 +32,7 @@ from firmfinds.core.models import (
     PersonContact,
     Source,
 )
+from firmfinds.core.pages import HOTLINE
 from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import is_official, path_of, same_page
 from firmfinds.research.evidence import passages
@@ -701,6 +702,41 @@ def published_phones(
                     )
                     known.add(phone)
             previous = line
+        found += hotlines_in(source, official_domain, known)
+    return found
+
+
+def hotlines_in(source: Source, official_domain: str, known: set[str]) -> list[CompanyChannel]:
+    """Short hotlines ("Hotline: 19021", "Call Center: 16421", Fawry) that the phone
+    library doesn't count as phone numbers. They only ring inside one country, so they are
+    shown as printed and named by that country: the website's, or else the last one the
+    page names. Kept only if "hotline" or "call center" is written next to the number and
+    it is a real short number there."""
+    found = []
+    for match in HOTLINE.finditer(source.content):
+        name, number = match.groups()
+        region = (
+            country_named_in(source.content[: match.start()])
+            if region_is_guess(official_domain)
+            else phone_region(official_domain)
+        )
+        if not region or number in known:
+            continue
+        parsed = phonenumbers.parse(number, region)
+        if shortnumberinfo.is_valid_short_number_for_region(parsed, region):
+            # The country's name comes from a sample number; the library has none for a
+            # few regions, which are then named by their code (e.g. "EG").
+            sample = phonenumbers.example_number(region)
+            country = geocoder.country_name_for_number(sample, "en") if sample else region
+            found.append(
+                CompanyChannel(
+                    channel="general",
+                    label=f"{name.capitalize()} ({country})",
+                    value=number,
+                    source_ids=[source.id],
+                )
+            )
+            known.add(number)
     return found
 
 

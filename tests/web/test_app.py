@@ -376,6 +376,25 @@ def test_emails_and_phone_numbers_copy_themselves_when_clicked():
     assert "<li><strong>Main contact:</strong><ul>" in html
 
 
+def test_a_hotline_copies_itself_when_clicked():
+    markdown = (
+        "## How to reach them\n\n"
+        "- **Main contact:**\n"
+        "    - Hotline (Egypt): 19021 [1]\n"
+        "    - Call center (Egypt): 16421 [1]\n\n"
+        "## Sources\n\n"
+        "[1] Fawry — https://fawry.com · official company site  \n"
+    )
+
+    html = brief_html(markdown)["html"]
+
+    assert (
+        '<button type="button" class="copy" data-copy="19021" data-tip="Click to copy">'
+        "19021</button>"
+    ) in html
+    assert 'data-copy="16421"' in html
+
+
 def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):
     # Regression: after one brief, a new company name was researched with the old
     # company's website, giving correct-looking facts about the wrong company.

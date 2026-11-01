@@ -6,6 +6,7 @@ from firmfinds.research.checks import (
     check_brief,
     check_contacts,
     check_financial_summary,
+    country_regions,
     missing_headlines,
     phone_region,
     published_phones,
@@ -497,6 +498,74 @@ def test_channels_are_checked_against_every_page_and_filed_by_their_label():
         ("partnerships", "+62 821 1407 0007", [4]),
     ]
     assert removed == []
+
+
+def test_short_hotlines_are_found_next_to_the_word_hotline():
+    # Known limit from the 2026-10-16 tests: Fawry prints its 5-digit hotline "19021",
+    # which the phone scanner skipped. A hotline only rings inside its country, so it is
+    # shown as printed, named by country, and only when "hotline" is written next to it.
+    home = Source(
+        id=2,
+        url="https://fawry.com",
+        title="Fawry",
+        groups=["overview"],
+        content="Fawry, Egypt's leading payments company, founded 2008.\n"
+        "Call our hotline: 19021\nOffices in Cairo since 2024.",
+    )
+
+    found = published_phones([home], "fawry.com", [])
+
+    assert [(c.channel, c.label, c.value) for c in found] == [
+        ("general", "Hotline (Egypt)", "19021")
+    ]
+
+
+def test_a_hotline_in_a_country_without_a_sample_number_is_named_by_its_code(monkeypatch):
+    # Found by the type checker (2026-11-01): the country's name comes from the phone
+    # library's sample number, which a few regions lack; the hotline used to crash then.
+    # Country names are built once from sample numbers (country_regions); build them
+    # first, or every later test would lose them (random test order found this).
+    country_regions()
+    monkeypatch.setattr("phonenumbers.example_number", lambda region: None)
+    home = Source(
+        id=2,
+        url="https://fawry.com",
+        title="Fawry",
+        groups=["overview"],
+        content="Fawry, Egypt's leading payments company.\nCall our hotline: 19021",
+    )
+
+    found = published_phones([home], "fawry.com", [])
+
+    assert [(c.label, c.value) for c in found] == [("Hotline (EG)", "19021")]
+
+
+def test_a_call_center_number_is_a_hotline_too():
+    # The owner, checking fawry.com: it prints "Call Center: 16421", which only "hotline" missed.
+    home = Source(
+        id=2,
+        url="https://fawry.com",
+        title="Fawry",
+        groups=["overview"],
+        content="Fawry, Egypt's leading payments company.\nCall Center: 16421",
+    )
+
+    found = published_phones([home], "fawry.com", [])
+
+    assert [(c.label, c.value) for c in found] == [("Call center (Egypt)", "16421")]
+
+
+def test_years_and_unknown_short_numbers_are_not_hotlines():
+    # Without "hotline" next to it, or a country to dial it in, a short number is left out.
+    home = Source(
+        id=2,
+        url="https://acme.com",
+        title="Acme",
+        groups=["overview"],
+        content="Founded 2024. Hotline: 19021. Serving 2,000 customers.",
+    )
+
+    assert published_phones([home], "acme.com", []) == []
 
 
 def test_phone_numbers_are_only_taken_from_contact_pages_and_the_homepage():

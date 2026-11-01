@@ -13,6 +13,7 @@ sources; one model call judges every claim from those passages only.
 
 from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
+from firmfinds.research.render import parse_date
 
 # Factual sections whose claims are checked. Growth potential is labeled analysis, and
 # its claims rest on the facts checked here.
@@ -46,10 +47,19 @@ def evidence_text(claims: list[tuple[str, Bullet]], sources: dict[int, Source]) 
                 continue
             count = SUMMARY_PASSAGES if section == "tldr" else CLAIM_PASSAGES
             found = passages(bullet.text, source.content, count) or [source.content[:300]]
-            lines.append(f"  From source ({source.title}):")
+            lines.append(f"  From source ({source.title}{published_on(source)}):")
             lines += [f"    - {passage}" for passage in found]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
+
+
+def published_on(source: Source) -> str:
+    """ ", published 11 March 2026" when the search gave the page's date. The analysts see
+    it and date news by it, so the checker must too: without it, 5 of 31 removals in the
+    latest briefs were true developments whose article never wrote its own date
+    (debug round, 2026-11-01)."""
+    published = parse_date(source.published_date)
+    return f", published {published.day} {published:%B %Y}" if published else ""
 
 
 def apply_checks(

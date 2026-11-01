@@ -125,3 +125,15 @@ def test_an_email_at_the_end_of_a_long_page_reaches_the_people_analyst():
     assert len(text) > MAX_SOURCE_CHARS
     assert "partners@acme.example" in read
     assert len(read) < len(text)
+
+
+def test_short_hotline_lines_are_kept():
+    # The owner, checking fawry.com: "Call Center: 16421" is too short to be a sentence and has
+    # too few digits to be a phone number, so the cleaner dropped it before the scanner.
+    page = "* [Home](/)\nCall Center: 16421\nHotline 19021\nOpen 2024\n"
+
+    text = readable_text(page, limit=6000)
+
+    assert "Call Center: 16421" in text
+    assert "Hotline 19021" in text
+    assert "Open 2024" not in text

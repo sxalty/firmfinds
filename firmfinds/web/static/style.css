@@ -388,7 +388,14 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
   border-radius: 12px;
 }
 .panel { border-top-left-radius: 0; margin-top: 0; border-top: 0; }
-.panel-intro { margin-top: 0; color: var(--muted); }
+/* A tab's instructions: full-strength text with an accent bar, so they read apart from the
+   gray project intro above the tabs and the small gray hints under fields. */
+.panel-intro {
+  margin-top: 0;
+  padding-left: 12px;
+  border-left: 4px solid var(--accent);
+  color: var(--text);
+}
 
 /* Forms */
 .field { margin-bottom: 16px; }

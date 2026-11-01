@@ -291,6 +291,9 @@ HREF = re.compile(r'href="([^"]*)"')
 PHONE = re.compile(
     r"(\+\d{1,3}(?: \d+)+)(" + re.escape(PRESS).replace(re.escape("{}"), r"(\d+)") + ")?"
 )
+# A short hotline as the brief shows it: "Hotline (Egypt): 19021",
+# "Call center (Egypt): 16421".
+HOTLINE = re.compile(r"((?:Hotline|Call cent(?:er|re)) \([^)]*\): )(\d{3,6})\b")
 BLOCK = re.compile(r"<(li|p)>(.*?)</\1>", re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
 
@@ -354,7 +357,9 @@ def copyable_contacts(fragment: str) -> str:
     parts = re.split(r"(<[^>]+>)", fragment)
     for index, part in enumerate(parts):
         if part and not part.startswith("<"):
-            parts[index] = PHONE.sub(phone, EMAIL_PATTERN.sub(lambda m: copyable(m.group()), part))
+            part = EMAIL_PATTERN.sub(lambda m: copyable(m.group()), part)
+            part = HOTLINE.sub(lambda m: m.group(1) + copyable(m.group(2)), part)
+            parts[index] = PHONE.sub(phone, part)
     return "".join(parts)
 
 

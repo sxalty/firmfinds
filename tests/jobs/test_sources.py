@@ -123,6 +123,28 @@ def test_himalayas_jobs_keep_their_salary_level_and_apply_link():
     assert job.apply_url == HIMALAYAS_JOB["applicationLink"]  # Himalayas' terms require it
 
 
+def test_himalayas_jobs_named_for_the_field_come_first_and_the_rest_stay():
+    # Debug round (2026-11-01): Himalayas also searches descriptions, so "data analyst"
+    # listed behavior analysts above data analysts.
+    behavior = HIMALAYAS_JOB | {
+        "title": "Board Certified Behavior Analyst",
+        "parentCategories": ["Healthcare"],
+        "applicationLink": "https://jobs.example/bcba",
+    }
+    data = HIMALAYAS_JOB | {
+        "title": "Senior Data Analyst",
+        "applicationLink": "https://jobs.example/da",
+    }
+    fetch = fake_fetch({"https://himalayas.app/": {"jobs": [behavior, data]}})
+
+    found = find_jobs(clean_job_criteria("Data analyst"), fetch)
+
+    assert [job.title for job in found.jobs] == [
+        "Senior Data Analyst",
+        "Board Certified Behavior Analyst",
+    ]
+
+
 def test_a_job_without_an_https_link_to_apply_is_dropped():
     bad = HIMALAYAS_JOB | {"applicationLink": "javascript:alert(1)"}
     fetch = fake_fetch({"https://himalayas.app/": {"jobs": [bad]}})

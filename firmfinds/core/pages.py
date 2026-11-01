@@ -55,6 +55,9 @@ CONTACT_HINTS = ("@", "linkedin.com/in/")
 # validates every number before it is shown.
 PHONE = re.compile(r"\+?\(?\d[\d ()./-]{6,}\d")
 MIN_PHONE_DIGITS = 8
+# A short hotline after its name ("Hotline: 19021", "Call Center: 16421", Fawry): too
+# few digits for PHONE, so the name next to it is what marks it.
+HOTLINE = re.compile(r"\b(hotline|call cent(?:er|re))\b[^\d\n]{0,20}(\d{3,6})\b", re.IGNORECASE)
 
 
 EXTERNAL_LINK_MARK = " ↗ "
@@ -82,7 +85,7 @@ def is_content_line(line: str) -> bool:
         return True  # a row of a financial table
     if DATE.search(line):
         return True  # a publication or event date
-    if is_phone_line(line):
+    if is_phone_line(line) or HOTLINE.search(line):
         return True
     return len(line.split()) >= MIN_WORDS_PER_LINE
 

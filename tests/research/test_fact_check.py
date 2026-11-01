@@ -105,13 +105,15 @@ def test_the_hallucination_evaluation_set_is_valid():
 
     brief, cases, sources = load_cases()
 
-    assert len(claims_to_check(brief)) == len(cases) == 30
-    assert sum(c["expect"] == "catch" for c in cases) == 20
+    assert len(claims_to_check(brief)) == len(cases) == 33
+    assert sum(c["expect"] == "catch" for c in cases) == 22
     assert all(set(c["sources"]) <= set(sources) for c in cases)
     # The "unsupported detail" cases really are absent from their sources.
     assert "220" not in sources[11].content and "February" not in sources[7].content
     # The past-title traps: the About page names each person only with earlier jobs.
     assert "Prior to Datadog, she served as CMO of Attentive" in sources[2].content
+    # The dated article: only its publication date says April 2026, never its text.
+    assert sources[22].published_date and "2026" not in sources[22].content
 
 
 def test_a_persons_name_outweighs_common_title_words():
@@ -257,3 +259,23 @@ def test_a_figure_in_billions_finds_its_row_in_a_table_in_millions():
     [found] = passages("Duolingo expects FY 2026 bookings of $1.28 billion.", page, count=1)
 
     assert "$1,280" in found
+
+
+def test_the_checker_sees_when_each_source_was_published():
+    # Debug round (2026-11-01): the analysts date news by its publication date, but the
+    # checker never saw it, so 5 of 31 removals were true developments.
+    article = Source(
+        id=3,
+        url="https://news.example/launch",
+        title="Acme launches Rocket",
+        groups=["news_deals"],
+        content="Acme today launched Rocket, a delivery drone.",
+        published_date="Tue, 14 Apr 2026 15:02:11 GMT",
+    )
+    undated = article.model_copy(update={"id": 4, "published_date": None})
+    claims = [("developments", Bullet(text="April 2026: Acme launched Rocket.", source_ids=[3, 4]))]
+
+    text = evidence_text(claims, {3: article, 4: undated})
+
+    assert "From source (Acme launches Rocket, published 14 April 2026):" in text
+    assert "From source (Acme launches Rocket):" in text
