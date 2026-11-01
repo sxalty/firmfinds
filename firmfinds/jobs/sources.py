@@ -29,7 +29,14 @@ from typing import Any
 
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
-from firmfinds.jobs.finder import SENIORITY_LEVELS, Found, Job, JobCriteria, Level
+from firmfinds.jobs.finder import (
+    SENIORITY_LEVELS,
+    Found,
+    Job,
+    JobCriteria,
+    Level,
+    matches_field,
+)
 
 HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search"
 HIMALAYAS_PAGES = 2  # 20 jobs a page
@@ -126,6 +133,10 @@ def himalayas_jobs(criteria: JobCriteria, fetch: FetchJson) -> Found:
             if (job := job_from_himalayas(result)) and job.apply_url not in seen:
                 seen.add(job.apply_url)
                 jobs.append(job)
+    # Himalayas also searches descriptions, so "data analyst" put behavior analysts first
+    # (debug round, 2026-11-01). Jobs named for the field come first, in Himalayas'
+    # order; the rest stay below, since some are real matches with other titles.
+    jobs.sort(key=lambda job: not matches_field(job, criteria.field))
     return Found(jobs, "Himalayas", "https://himalayas.app")
 
 

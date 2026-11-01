@@ -208,6 +208,26 @@ def lands_elsewhere(site: str, final_url: str) -> bool:
     return not (final.endswith(requested) or requested.endswith(final) or brand in final)
 
 
+def name_in_address(name: str, url: str) -> bool:
+    """Whether the website's name holds the company's: one of its words (3+ letters), all
+    of it run together, or its initials (3+). "SpotOn" -> meetoptima.com is not; "Zero
+    Hash" -> zerohash.com, "Kin Insurance" -> kin.com, "International Business Machines"
+    -> ibm.com, and "The Federal Savings Bank" -> fsbnow.com are."""
+    label = domain_of(url if "://" in url else f"https://{url}").split(".")[0]
+    label = label.replace("-", "")
+    words = normalized(COMPANY_SUFFIXES.sub("", name)).split()
+    words = words[1:] if words[:1] == ["the"] and len(words) > 1 else words
+    if not label or not words:
+        return False
+    joined, initials = "".join(words), "".join(word[0] for word in words)
+    return (
+        any(len(word) >= 3 and word in label for word in words)
+        or joined in label
+        or label in joined
+        or (len(initials) >= 3 and label.startswith(initials))
+    )
+
+
 def verify_website(url: str | None, name: str) -> SiteResult:
     if not url or not (site := homepage(url)):
         return SiteResult(status="missing")

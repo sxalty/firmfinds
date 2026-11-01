@@ -42,7 +42,7 @@ from firmfinds.core.models import (
 from firmfinds.core.pages import readable_text
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.urls import domain_of
-from firmfinds.discovery.websites import homepage, normalized
+from firmfinds.discovery.websites import homepage, name_in_address, normalized
 from firmfinds.research.graph import InvalidInput, format_sources, search, send_searches
 from firmfinds.research.prompts import (
     CLASSIFY_SYSTEM,
@@ -69,6 +69,7 @@ SITE_LABELS = {
     "unreachable": "⚠ site didn't open",
     "redirected": "⚠ now redirects to {domain}, may have been acquired",
     "name_not_on_page": "website not confirmed",
+    "name_not_in_address": "website not confirmed",
     "missing": "website not found",
 }
 # A website is shown only when it is (probably) the company's own.
@@ -516,6 +517,11 @@ def match_view(match: Match, sources: dict[int, Source]) -> dict[str, Any]:
     """Everything shown about one company, decided once for the terminal and the web page."""
     c = match.candidate
     status = match.site.status
+    # A suggested website that didn't open could be anyone's: shown only if its address
+    # holds the company's name (debug round, 2026-11-01: "SpotOn" got meetoptima.com, an
+    # address no source gave).
+    if status in ("blocked", "unreachable") and not name_in_address(c.name, c.website or ""):
+        status = "name_not_in_address"
     if c.does:
         does, does_is_ai = c.does, False
     elif match.summary:

@@ -1756,6 +1756,8 @@ async function showSavedBriefs() {
   if (request !== pastBriefsRequest) return; // signed in or out meanwhile: a newer list is coming
   empty.textContent = "Briefs you research appear here.";
   empty.hidden = items.length > 0;
+  // With nothing saved yet, one line is enough; where briefs are kept shows once there are some.
+  $("#saved-briefs-where").hidden = items.length === 0;
   $("#saved-briefs-delete-all").hidden = items.length < 2;
   $("#saved-briefs-list").replaceChildren(...items.map((item) => pastBriefItem(place, item)));
 }
@@ -2079,6 +2081,7 @@ const SITE_TIPS = {
   unreachable: "The site didn't open when we tried. It may be down or have moved.",
   redirected: "This website now sends visitors to another company's site, which often means it was acquired.",
   name_not_on_page: "We found a website, but it didn't mention this company, so it isn't shown.",
+  name_not_in_address: "A website was suggested, but it didn't open and its address doesn't contain the company's name, so it isn't shown.",
   missing: "No source listed a website, and we couldn't confirm one.",
 };
 

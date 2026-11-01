@@ -187,8 +187,8 @@ def salary_fit(job: Job, criteria: JobCriteria) -> bool | None:
 
 def matches_field(job: Job, field: str) -> bool:
     """Every word of the field appears in the title or category ("data analyst" matches
-    "Senior Analyst, Data Platform"). Used for a company's careers page, which has no
-    search of its own."""
+    "Senior Analyst, Data Platform"). It filters a company's careers page, which has no
+    search of its own, and puts Himalayas' matching jobs first."""
     text = f"{job.title} {job.category}".lower()
     return all(word in text for word in re.findall(r"\w+", field.lower()))
 

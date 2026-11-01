@@ -197,6 +197,10 @@ Check each detail separately:
   supports "$3.43 billion"; it does not support "$3.5 billion").
 - Dates: a date is supported only if the passages give its year. "On May 15" does not
   support "May 15, 2026": that year is a guess, so the claim is not_supported.
+  A source's publication date (after its title) counts as given: news it reports as
+  happening now ("today", "announced", "this week", a lawsuit filed, a launch) supports
+  that month and year, but not a different month, and not an event it says happened
+  earlier.
 - Titles: standard abbreviations are the same title (CEO = Chief Executive Officer). A
   title is supported only if the passages say the person holds it now at this company. A
   title from a past job or another company ("Prior to Acme, she was CMO of Beta") does
