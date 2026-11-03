@@ -262,6 +262,8 @@ class ResearchState(TypedDict, total=False):
     # those groups aren't searched again (research/shared_links.py).
     shared_links: list[SearchResult]
     profile_pages: dict[str, str]
+    # The company's Wikipedia article, for the overview only (research/wikipedia.py).
+    reference_sources: list[Source]
     queries: list[SearchQuery]
     # Parallel steps append to these lists instead of overwriting each other.
     search_results: Annotated[list[SearchResult], operator.add]

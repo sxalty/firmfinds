@@ -6,6 +6,7 @@ shared state and returns only the fields it changes.
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import TypedDict, cast
@@ -131,25 +132,53 @@ def clean_website(raw: str) -> str:
 
 def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[1] Read the company's own pages (home, about, company, partners, contact), so we
-    research the right company and can find its official contact channels."""
+    research the right company and can find its official contact channels. Meanwhile,
+    look up its Wikipedia article for the overview (research/wikipedia.py)."""
     services = runtime.context
     urls = [f"{state['website']}/{path}".rstrip("/") for path in PROFILE_PATHS]
     with services.log.step("1 fetch_profile", urls) as step:
         if state.get("previous"):
             step.output = "skipped: updating the last brief, its contacts are reused"
             return {"profile_pages": {}}
-        try:
-            pages = services.search.extract(urls, step)
-        except Exception as error:
-            step.error = f"{type(error).__name__}: {error}"
-            return {
-                "profile_pages": {},
-                "errors": [f"Couldn't read the company website: {plain_error(error)}"],
-            }
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            article = pool.submit(wikipedia_source, state, services)
+            try:
+                pages = services.search.extract(urls, step)
+            except Exception as error:
+                step.error = f"{type(error).__name__}: {error}"
+                return {
+                    "profile_pages": {},
+                    "reference_sources": article.result(),
+                    "errors": [f"Couldn't read the company website: {plain_error(error)}"],
+                }
+            references = article.result()
         pages = {url: readable_text(text, MAX_PAGE_CHARS) for url, text in pages.items()}
         pages = {url: text for url, text in pages.items() if text}
         step.output = f"{len(pages)} pages read: {list(pages)}"
-    return {"profile_pages": pages}
+        if references:
+            step.output += f"; Wikipedia: {references[0].url}"
+    return {"profile_pages": pages, "reference_sources": references}
+
+
+def wikipedia_source(state: ResearchState, services: Services) -> list[Source]:
+    """The company's Wikipedia article as a source for the overview analyst only, or none.
+    A failed lookup never stops a brief: it is researched as before."""
+    if services.find_article is None:
+        return []
+    with services.log.step("1 wikipedia", state["company"]) as step:
+        try:
+            article = services.find_article(state["company"], state["website"])
+        except Exception as error:
+            step.error = f"{type(error).__name__}: {error}"
+            return []
+        step.output = article.url if article else "no matching article"
+    if article is None:
+        return []
+    return [
+        Source(
+            id=0, url=article.url, title=article.title, groups=["overview"], content=article.text
+        )
+    ]
 
 
 def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
@@ -175,6 +204,10 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         queries = update_queries(name, previous)
     elif shared:
         queries = [q for q in queries if q.group not in covered]
+    skip_overview = runtime.context.article_replaces_overview_search
+    if not previous and state.get("reference_sources") and skip_overview:
+        # The Wikipedia article describes the company: no overview search (1 credit).
+        queries = [q for q in queries if q.group != "overview"]
     with runtime.context.log.step("2 plan_queries", name) as step:
         step.output = "; ".join(q.query for q in queries)
         if shared and not previous:
@@ -263,6 +296,10 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
         )
         for n, (url, text) in enumerate(state.get("profile_pages", {}).items(), start=1)
     ]
+    sources += [
+        reference.model_copy(update={"id": len(sources) + n})
+        for n, reference in enumerate(state.get("reference_sources", []), start=1)
+    ]
     for entry in chosen:
         result: SearchResult = entry["result"]
         sources.append(
@@ -288,7 +325,10 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     services.sources.seed(sources)  # agents' new sources are numbered after these
     # Reused sources (update mode) keep their cited passages and aren't read again.
     fresh = [s for s in sources if not s.reused]
-    to_fetch = [s.url for s in fresh if s.url not in state.get("profile_pages", {})]
+    # The company's own pages and its Wikipedia article are already read and routed.
+    already_read = set(state.get("profile_pages", {}))
+    already_read |= {s.url for s in state.get("reference_sources", [])}
+    to_fetch = [s.url for s in fresh if s.url not in already_read]
     with services.log.step("5 extract_sources", to_fetch) as step:
         try:
             texts = services.search.extract(to_fetch, step) if to_fetch else {}
@@ -300,9 +340,10 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
         for source in fresh:
             if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):
                 source.content = text
-            if source.url not in state.get("profile_pages", {}) and not state.get("previous"):
-                # The company's own pages are already routed by path in step 4; an update's
-                # pages go only to the analyst whose search found them (fewer tokens).
+            if source.url not in already_read and not state.get("previous"):
+                # The company's own pages are already routed by path in step 4, and the
+                # Wikipedia article goes to the overview only; an update's pages go only
+                # to the analyst whose search found them (fewer tokens).
                 source.groups = groups_for(source)
         step.output = (
             f"{sum(1 for url in to_fetch if texts.get(url))}/{len(to_fetch)} pages read; "

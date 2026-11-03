@@ -19,6 +19,7 @@ from firmfinds.core.shared_searches import SharedSearches
 from firmfinds.core.sources import SourceRegistry
 from firmfinds.discovery.websites import verify_website
 from firmfinds.research.page_reader import OwnPageReader
+from firmfinds.research.wikipedia import Article, find_article
 
 
 class MissingKeyError(Exception):
@@ -37,6 +38,12 @@ class Services:
     sources: SourceRegistry = field(default_factory=SourceRegistry)
     # Visits a company website and checks the name is on it (discovery only).
     check_site: Callable[[str | None, str], SiteResult] = verify_website
+    # The company's Wikipedia article (research/wikipedia.py); None in tests, which must
+    # never reach the real Wikipedia.
+    find_article: Callable[[str, str], Article | None] | None = None
+    # With an article, the overview search is skipped (1 credit); off to measure the
+    # article alone.
+    article_replaces_overview_search: bool = False
 
 
 def read_api_key(name: str) -> str:
@@ -71,6 +78,10 @@ def real_services(
         llm=language_model(budget),
         budget=budget,
         log=log,
+        find_article=find_article,
+        # Measured 2026-11-03 (Figma, Notion): the article without the overview search
+        # kept accuracy and filled the TL;DR, for 1 credit less ("keep stage 2").
+        article_replaces_overview_search=True,
     )
 
 

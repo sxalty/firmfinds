@@ -37,7 +37,7 @@ Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and
 uv run python -m firmfinds research "Datadog" datadoghq.com
 ```
 
-A brief costs up to 15 Tavily credits (about 11 for the planned searches, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in `.cache/`, and on the live site also in Supabase's `search_cache` table (`db/schema.sql`), so repeating a run mostly reuses them even after the server sleeps. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
+A brief costs up to 15 Tavily credits (about 8 for the planned searches, 7 when the company has a Wikipedia article, which then replaces the overview search, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in `.cache/`, and on the live site also in Supabase's `search_cache` table (`db/schema.sql`), so repeating a run mostly reuses them even after the server sleeps. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
 
 ### Find companies to research
 
