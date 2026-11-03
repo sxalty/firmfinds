@@ -38,8 +38,9 @@ firmfinds/
   ask/          Ask your briefs: answers from an account's saved briefs only (answer.py)
   ai/           asking the AI (language_model.py: shared helpers), Lumen and its models
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
-  core/         shared pieces: data shapes (models.py), Tavily (search.py), per-run limits (budget.py),
-                the run log (run_log.py), source numbering (sources.py), page text (pages.py),
+  core/         shared pieces: data shapes (models.py), Tavily (search.py) and its shared
+                24-hour cache (shared_searches.py), per-run limits (budget.py), the run log
+                (run_log.py), source numbering (sources.py), page text (pages.py),
                 retrieval within a page (chunks.py: chunks, BM25 ranking, what each reader sees),
                 URL helpers (urls.py), and checks on visitors' text (text.py)
   services.py   wires the real services together: the bundle every step receives (search, AI,

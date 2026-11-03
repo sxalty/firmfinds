@@ -15,6 +15,7 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.models import SiteResult
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.search import SearchService, TavilyService
+from firmfinds.core.shared_searches import SharedSearches
 from firmfinds.core.sources import SourceRegistry
 from firmfinds.discovery.websites import verify_website
 from firmfinds.research.page_reader import OwnPageReader
@@ -53,12 +54,20 @@ def discovery_budget() -> Budget:
     return Budget(max_credits=6, max_llm_calls=4, max_seconds=90, pool_credits={})
 
 
-def real_services(label: str, budget: Budget | None = None, log: RunLog | None = None) -> Services:
+def real_services(
+    label: str,
+    budget: Budget | None = None,
+    log: RunLog | None = None,
+    shared_searches: SharedSearches | None = None,
+) -> Services:
+    """`shared_searches` keeps search results in the database (the live site); without it
+    they are kept only on this computer's disk."""
     budget = budget or Budget()
     log = log or RunLog(label)
+    tavily = TavilyService(read_api_key("TAVILY_API_KEY"), budget, shared=shared_searches)
     return Services(
         # Tavily searches; pages are read by the app itself, never by Tavily.
-        search=OwnPageReader(TavilyService(read_api_key("TAVILY_API_KEY"), budget)),
+        search=OwnPageReader(tavily),
         llm=language_model(budget),
         budget=budget,
         log=log,
