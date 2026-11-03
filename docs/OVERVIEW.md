@@ -30,8 +30,9 @@ firmfinds/
                 turning the brief into text (render.py), reading pages ourselves
                 (page_reader.py), what changed since the last brief (changes.py), what a saved
                 brief keeps for later runs (history.py), update mode (update.py), everyone's
-                shared links (shared_links.py), problem reports (reports.py), and the
-                dashboard's run summaries (run_stats.py)
+                shared links (shared_links.py), the company's Wikipedia article for the
+                overview (wikipedia.py), problem reports (reports.py), and the dashboard's
+                run summaries (run_stats.py)
   discovery/    the company-finding workflow (graph.py), website lookup (lookup.py), website visits (websites.py)
   jobs/         job offers: what was asked, levels and salaries (finder.py), the job sources
                 (sources.py), and a company's own careers pages (careers_site.py)

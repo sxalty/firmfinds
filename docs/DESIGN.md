@@ -57,9 +57,11 @@ where to change what.
 ```
  input: {company, website}
         │
- [1] fetch_profile ─── code + Tavily Extract (homepage, about page)
+ [1] fetch_profile ─── code: the app reads the company's own pages; meanwhile the
+        │               Wikipedia article (Wikidata, website must match) for the overview
         │
- [2] plan_queries ──── code (query templates per section)
+ [2] plan_queries ──── code (query templates per section; no overview search
+        │               when a Wikipedia article was found)
         │
         ├──► [3] search × ~6       parallel, Tavily Search (basic)
         │
