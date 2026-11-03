@@ -65,6 +65,8 @@ def test_a_redirect_to_another_companys_site_is_reported(monkeypatch):
 @pytest.mark.parametrize(
     "error, status",
     [
+        # Meta answers every automated visit with 400 (2026-11-03).
+        (urllib.error.HTTPError("https://a.example", 400, "Bad Request", {}, None), "blocked"),
         (urllib.error.HTTPError("https://a.example", 403, "Forbidden", {}, None), "blocked"),
         (urllib.error.HTTPError("https://a.example", 429, "Too many", {}, None), "blocked"),
         (urllib.error.HTTPError("https://a.example", 500, "Error", {}, None), "unreachable"),
