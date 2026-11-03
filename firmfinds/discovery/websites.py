@@ -236,8 +236,9 @@ def verify_website(url: str | None, name: str) -> SiteResult:
         final_url, body = visit(request, MAX_BYTES)
         page = body.decode("utf-8", errors="ignore")
     except urllib.error.HTTPError as error:
-        # 401/403/429: the site exists but refuses automated visits.
-        blocked = error.code in (401, 403, 429)
+        # 400/401/403/429: the site exists but refuses automated visits (Meta answers
+        # every automated visit with 400, 2026-11-03).
+        blocked = error.code in (400, 401, 403, 429)
         return SiteResult(status="blocked" if blocked else "unreachable")
     except Exception:
         return SiteResult(status="unreachable")

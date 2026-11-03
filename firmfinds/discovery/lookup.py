@@ -2,9 +2,12 @@
 
     model suggests up to 3 homepages (1 AI call)
     → code visits each and keeps those that open and mention the name (free)
+    → if none do, but a site refuses automated visits and its address holds the name
+      (meta.com for "Meta"): offered as unchecked, for the user to make sure (free)
     → if none do, but a site mentions the name the model gave (a misspelling such as
       "Datadg" -> Datadog): "Did you mean…?" (free; the user may keep the typed name)
-    → only if neither: one web search (1 Tavily credit), same check
+    → only if none of these: one web search (1 Tavily credit), keeping sites that open,
+      mention the name, and hold it in their address (not tavily.com or wikipedia.org)
     → the user confirms the match (or picks one) before any research is spent
 
 Several matches mean several companies share the name ("Mercury"), so the user chooses.
@@ -14,10 +17,16 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
 from firmfinds.core.budget import Budget
-from firmfinds.core.models import HomepageOptions, SearchQuery, WebsiteLookup, WebsiteMatch
+from firmfinds.core.models import (
+    HomepageOptions,
+    SearchQuery,
+    SiteCheck,
+    WebsiteLookup,
+    WebsiteMatch,
+)
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.urls import domain_of
-from firmfinds.discovery.websites import homepage, normalized
+from firmfinds.discovery.websites import homepage, name_in_address, normalized
 from firmfinds.research.prompts import FIND_WEBSITE_SYSTEM
 from firmfinds.services import Services
 
@@ -30,11 +39,11 @@ def lookup_budget() -> Budget:
     return Budget(max_credits=1, max_llm_calls=1, max_seconds=30, pool_credits={})
 
 
-def checked_sites(
+def visited_sites(
     services: Services, name: str | None, suggestions: list[tuple[str, str]]
-) -> list[WebsiteMatch]:
-    """Visit each suggested (company, url) once; keep sites that open and mention `name`,
-    or, when `name` is None, the suggested company's own name."""
+) -> list[tuple[WebsiteMatch, SiteCheck]]:
+    """Visit each suggested (company, url) once and say what each visit found: whether
+    it opened and mentions `name`, or, when `name` is None, the suggested company's own."""
     unique: dict[str, tuple[str, str]] = {}
     for company, url in suggestions:
         if (site := homepage(url)) and domain_of(site) not in unique:
@@ -47,9 +56,27 @@ def checked_sites(
     with ThreadPoolExecutor(max_workers=MAX_SEARCH_RESULTS) as pool:
         results = list(pool.map(check, unique.values()))
     return [
-        WebsiteMatch(company=company, website=domain, checked=True)
+        (WebsiteMatch(company=company, website=domain, checked=True), result.status)
         for (domain, (company, _)), result in zip(unique.items(), results, strict=True)
-        if result.status == "confirmed"
+    ]
+
+
+def checked_sites(
+    services: Services, name: str | None, suggestions: list[tuple[str, str]]
+) -> list[WebsiteMatch]:
+    """The suggested sites that open and mention the name."""
+    visited = visited_sites(services, name, suggestions)
+    return [match for match, status in visited if status == "confirmed"][:MAX_OPTIONS]
+
+
+def unchecked_sites(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) -> list[WebsiteMatch]:
+    """Sites that refused our visit but hold the typed name in their address: meta.com
+    for "Meta" (2026-11-03: Meta refuses every automated visit, so the model's right
+    answer was dropped and a search offered tavily.com and Wikipedia instead)."""
+    return [
+        match.model_copy(update={"checked": False})
+        for match, status in visited
+        if status == "blocked" and name_in_address(name, match.website)
     ][:MAX_OPTIONS]
 
 
@@ -67,8 +94,11 @@ def find_company_websites(
         suggestions = []  # the search below still has a chance
         model_answered = False
     suggestions = suggestions[:MAX_OPTIONS]
-    if matches := checked_sites(services, name, suggestions):
+    visited = visited_sites(services, name, suggestions)
+    if matches := [match for match, status in visited if status == "confirmed"][:MAX_OPTIONS]:
         return WebsiteLookup(matches=matches)
+    if unchecked := unchecked_sites(name, visited):
+        return WebsiteLookup(matches=unchecked)  # no search credit spent
     # The model may have read a misspelling as the company it meant ("Datadg" -> Datadog).
     respelled = [(company, url) for company, url in suggestions if not same_name(company, name)]
     if did_you_mean := checked_sites(services, None, respelled):
@@ -78,8 +108,10 @@ def find_company_websites(
     results = services.search.search(
         SearchQuery(group="overview", query=f"{name} official website"), step
     )
-    sites = checked_sites(services, name, [(r.title, r.url) for r in results[:MAX_SEARCH_RESULTS]])
-    return WebsiteLookup(matches=sites)
+    # Only sites named like the company: directories and encyclopedias (tavily.com,
+    # wikipedia.org, trustpilot.com) mention every name they list.
+    found = [(r.title, r.url) for r in results[:MAX_SEARCH_RESULTS] if name_in_address(name, r.url)]
+    return WebsiteLookup(matches=checked_sites(services, name, found))
 
 
 def same_name(company: str, name: str) -> bool:

@@ -6,14 +6,17 @@ from firmfinds.services import Services
 from tests.fakes import FakeLLM, FakeSearch
 
 
-def lookup(name, options=None, real_sites=(), pages=None):
-    """Run a lookup where only the domains in real_sites open and mention the name, and
-    `pages` maps other domains to the one name printed on them."""
+def lookup(name, options=None, real_sites=(), pages=None, blocking=()):
+    """Run a lookup where only the domains in real_sites open and mention the name,
+    `pages` maps other domains to the one name printed on them, and the domains in
+    `blocking` refuse automated visits."""
     search = FakeSearch()
     visited = []
 
     def check_site(url, company):
         visited.append(url)
+        if any(site in url for site in blocking):
+            return SiteResult(status="blocked")
         found = any(site in url for site in real_sites) or any(
             site in url and printed == company for site, printed in (pages or {}).items()
         )
@@ -57,11 +60,52 @@ def test_companies_sharing_a_name_are_all_offered():
 
 def test_a_web_search_is_the_fallback_when_suggestions_fail():
     matches, searches, _, _ = lookup(
-        "Tiny Startup", [("Tiny Startup", "tinystartup.com")], real_sites=["news.example"]
+        "Acme", [("Acme", "acme-corp.com")], real_sites=["acme.example"]
     )
 
-    assert searches == ["Tiny Startup official website"]
-    assert matches and matches[0].website == "news.example"
+    assert searches == ["Acme official website"]
+    assert [(m.website, m.checked) for m in matches] == [("acme.example", True)]
+
+
+def test_the_search_never_offers_directories_that_mention_the_name():
+    # "Meta" (2026-11-03): tavily.com and wikipedia.org mention every company they list.
+    matches, _, visited, _ = lookup("Acme", real_sites=["news.example", "acme.example"])
+
+    assert [m.website for m in matches] == ["acme.example"]
+    assert not any("news.example" in url for url in visited)
+
+
+def test_a_site_that_refuses_visits_is_offered_unchecked_when_named_like_the_company():
+    # Meta refuses every automated visit, so meta.com was dropped and a search offered
+    # tavily.com and Wikipedia instead (2026-11-03).
+    matches, searches, _, _ = lookup(
+        "Meta", [("Meta Platforms", "https://www.meta.com")], blocking=["meta.com"]
+    )
+
+    assert [(m.website, m.checked) for m in matches] == [("meta.com", False)]
+    assert searches == []  # no credit spent
+
+
+def test_a_checked_site_is_preferred_over_one_that_refuses_visits():
+    matches, _, _, _ = lookup(
+        "Acme",
+        [("Acme", "acme.com"), ("Acme Labs", "acmelabs.com")],
+        real_sites=["acmelabs.com"],
+        blocking=["acme.com"],
+    )
+
+    assert [(m.website, m.checked) for m in matches] == [("acmelabs.com", True)]
+
+
+def test_a_refusing_site_named_otherwise_could_be_anyones():
+    # Like Find companies: a site we can't open is offered only if its address holds
+    # the name ("SpotOn" -> meetoptima.com was not SpotOn's).
+    matches, searches, _, _ = lookup(
+        "SpotOn", [("SpotOn", "meetoptima.com")], blocking=["meetoptima.com"]
+    )
+
+    assert matches == []
+    assert searches == ["SpotOn official website"]
 
 
 def test_nothing_found_returns_no_matches():

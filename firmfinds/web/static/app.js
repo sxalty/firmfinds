@@ -1104,8 +1104,11 @@ function useWebsite(match, matches, next = "") {
   $("#website").value = match.website;
   websiteFor = $("#company").value.trim();
   const others = matches.length > 1 ? " Pick another below if that's the wrong company." : " Change it if that's the wrong company.";
-  const note = `✓ Found ${match.website}: we opened it and it mentions “${websiteFor}”.${others}${next}`;
-  setLookup(note, "ok", matches.length > 1 ? matches : []);
+  // Unchecked: the site refused our visit, but its address holds the name (meta.com).
+  const note = match.checked
+    ? `✓ Found ${match.website}: we opened it and it mentions “${websiteFor}”.${others}${next}`
+    : `Found ${match.website}, but the site doesn't let us open it to check. Make sure it's right.${others}${next}`;
+  setLookup(note, match.checked ? "ok" : "warn", matches.length > 1 ? matches : []);
 }
 
 // Looks up the website for the typed name. `next` is added to the message when a site
