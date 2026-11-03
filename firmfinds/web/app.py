@@ -22,6 +22,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -44,7 +45,15 @@ from firmfinds.accounts.saved_items import (
 )
 from firmfinds.accounts.settings import BadSettings, SettingsStore, clean_settings, settings_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
-from firmfinds.accounts.usage import Person, Usage, UseKind, guest, guest_salt, usage_from_env
+from firmfinds.accounts.usage import (
+    Person,
+    PostgresStore,
+    Usage,
+    UseKind,
+    guest,
+    guest_salt,
+    usage_from_env,
+)
 from firmfinds.ask.answer import (
     MAX_QUESTION_CHARS,
     MIN_QUESTION_CHARS,
@@ -55,6 +64,7 @@ from firmfinds.ask.answer import (
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import REVIEW_CRITERIA, ResearchState, WebsiteLookup
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.shared_searches import SharedSearches
 from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.graph import (
@@ -722,6 +732,14 @@ def is_ip_address(text: str) -> bool:
     return True
 
 
+def with_shared_searches(make_services: MakeServices, store: object) -> MakeServices:
+    """On the live site (usage counts in Postgres), search results are also kept in the
+    database, so they survive Render's free server sleeping; otherwise only on disk."""
+    if make_services is real_services and isinstance(store, PostgresStore):
+        return partial(real_services, shared_searches=SharedSearches(store))
+    return make_services
+
+
 # Long only because FastAPI's routes live inside it; each route is a few lines.
 def create_app(  # noqa: C901
     make_services: MakeServices = real_services,
@@ -750,6 +768,7 @@ def create_app(  # noqa: C901
     # a few times was refused (found by the page check, 2026-10-30).
     reports_rate = app.state.reports_rate = RequestRate(per_minute=10)
     usage = app.state.usage = usage or usage_from_env()
+    make_services = with_shared_searches(make_services, usage.store)
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
     shared_links = app.state.shared_links = shared_links or links_for(usage.store)
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)

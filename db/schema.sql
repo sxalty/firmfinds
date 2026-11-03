@@ -153,3 +153,18 @@ alter table user_settings enable row level security;
 -- The server connects as the owner and needs none of these grants.
 revoke all on table usage_events, saved_briefs, saved_jobs, saved_companies, shared_links,
   run_stats, brief_reports, user_settings from anon, authenticated;
+
+-- Tavily search results for 24 hours, shared by everyone's runs (2026-11-03): the cache
+-- was a folder on the server's disk, which Render wipes when the free server sleeps, so a
+-- company researched twice in a day paid for every search twice. One row per search (a
+-- hash of the query and its settings) holding Tavily's answer: public web results only,
+-- never who searched. Rows older than a day are deleted when a new one is saved.
+create table if not exists search_cache (
+  key text primary key,
+  response jsonb not null,
+  saved_at timestamptz not null default now()
+);
+create index if not exists search_cache_age on search_cache (saved_at);
+alter table search_cache enable row level security;
+-- Like the tables above: the page's public roles get no rights (pentest, 2026-10-31).
+revoke all on table search_cache from anon, authenticated;
