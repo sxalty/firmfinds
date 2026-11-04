@@ -1,7 +1,8 @@
-"""Search results kept in the database survive the server's disk being wiped (Render's free
-server sleeping), and a database problem never stops a search."""
+"""Search results are kept only in the database, so they survive Render's free server
+sleeping (its disk is wiped), and a database problem never stops a search."""
 
 import json
+import time
 from functools import partial
 
 import pytest
@@ -19,17 +20,19 @@ class FakeTable:
     (test_shared_searches_postgres.py)."""
 
     def __init__(self, fail: bool = False):
-        self.rows: dict[str, dict] = {}
+        self.rows: dict[str, tuple[dict, float]] = {}
         self.fail = fail
 
     def run(self, query, values: tuple) -> list[tuple]:
         if self.fail:
             raise ConnectionError("database unreachable")
         if query.startswith("SELECT"):
-            key = values[0]
-            return [(self.rows[key],)] if key in self.rows else []
+            key, max_seconds = values
+            if key in self.rows and time.time() - self.rows[key][1] < max_seconds:
+                return [(self.rows[key][0],)]
+            return []
         if query.startswith("INSERT"):
-            self.rows[values[0]] = json.loads(values[1])
+            self.rows[values[0]] = (json.loads(values[1]), time.time())
         return []
 
 
@@ -40,9 +43,10 @@ def step() -> StepRecord:
     return StepRecord(name="test", started_at="", input="")
 
 
-def server(tmp_path, client: FakeClient, table: FakeTable, disk: str) -> TavilyService:
-    """One server's Tavily service: its own disk folder, the shared table."""
-    service = TavilyService("tvly-test", Budget(), tmp_path / disk, shared=SharedSearches(table))
+def server(client: FakeClient, table: FakeTable | None, cache_hours: float = 24) -> TavilyService:
+    """One server's Tavily service, with the shared table (or no database at all)."""
+    shared = SharedSearches(table) if table is not None else None
+    service = TavilyService("tvly-test", Budget(), shared=shared, cache_hours=cache_hours)
     service.client = client
     return service
 
@@ -52,11 +56,12 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
-def test_a_search_is_free_after_the_disk_is_wiped(tmp_path):
+def test_a_search_is_free_after_the_server_restarts(tmp_path, monkeypatch):
     """Manual check: research a company, let the server sleep, research it again."""
+    monkeypatch.chdir(tmp_path)
     client, table = FakeClient(), FakeTable()
-    before_sleep = server(tmp_path, client, table, "disk-before")
-    after_sleep = server(tmp_path, client, table, "disk-after")  # an empty disk
+    before_sleep = server(client, table)
+    after_sleep = server(client, table)  # a fresh server
 
     first, second = step(), step()
     before_sleep.search(QUERY, first)
@@ -66,25 +71,52 @@ def test_a_search_is_free_after_the_disk_is_wiped(tmp_path):
     assert (first.credits, second.credits, second.cache_hits) == (1, 0, 1)
     assert after_sleep.budget.credits_used == 0
     assert results[0].url == "https://a.example"
+    assert list(tmp_path.iterdir()) == []  # nothing written to the server's disk
 
 
-def test_a_shared_result_is_also_kept_on_disk(tmp_path):
+def test_a_result_gone_from_the_database_is_searched_again():
+    # 2026-11-04: Supabase is the only cache, so emptying it really empties it.
     client, table = FakeClient(), FakeTable()
-    server(tmp_path, client, table, "disk-a").search(QUERY, step())
-    later = server(tmp_path, client, table, "disk-b")
-    later.search(QUERY, step())
-    table.rows.clear()  # the database row is gone, the disk copy isn't
+    service = server(client, table)
+    service.search(QUERY, step())
+    table.rows.clear()
 
     again = step()
-    later.search(QUERY, again)
+    service.search(QUERY, again)
 
-    assert client.calls == 1
-    assert again.cache_hits == 1
+    assert client.calls == 2
+    assert again.cache_hits == 0
 
 
-def test_a_database_problem_still_searches(tmp_path):
+def test_an_expired_result_is_fetched_again():
+    client, table = FakeClient(), FakeTable()
+    service = server(client, table, cache_hours=0)
+
+    service.search(QUERY, step())
+    service.search(QUERY, step())
+
+    assert client.calls == 2
+
+
+def test_the_cache_lasts_24_hours_by_default():
+    assert server(FakeClient(), FakeTable()).cache_seconds == 24 * 3600
+
+
+def test_without_a_database_nothing_is_cached(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     client = FakeClient()
-    service = server(tmp_path, client, FakeTable(fail=True), "disk")
+    service = server(client, None)
+
+    service.search(QUERY, step())
+    service.search(QUERY, step())
+
+    assert client.calls == 2
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_database_problem_still_searches():
+    client = FakeClient()
+    service = server(client, FakeTable(fail=True))
 
     first = step()
     results = service.search(QUERY, first)
@@ -94,12 +126,12 @@ def test_a_database_problem_still_searches(tmp_path):
     assert results[0].url == "https://a.example"
 
 
-def test_different_settings_are_different_searches(tmp_path):
+def test_different_settings_are_different_searches():
     client, table = FakeClient(), FakeTable()
-    server(tmp_path, client, table, "disk-a").search(QUERY, step())
+    server(client, table).search(QUERY, step())
 
     other = QUERY.model_copy(update={"time_range": None, "topic": "general"})
-    server(tmp_path, client, table, "disk-b").search(other, step())
+    server(client, table).search(other, step())
 
     assert client.calls == 2
 

@@ -10,9 +10,7 @@ brief is. Costs one full brief (~13 credits) plus the second run.
 """
 
 import sys
-import tempfile
 import time
-from pathlib import Path
 
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
@@ -50,9 +48,7 @@ def filled_sections(markdown: str) -> str:
 
 def research_as(person: str, company: str, website: str, shared: MemoryLinks) -> dict:
     budget = Budget()
-    search = CountingTavily(
-        read_api_key("TAVILY_API_KEY"), budget, cache_dir=Path(tempfile.mkdtemp())
-    )
+    search = CountingTavily(read_api_key("TAVILY_API_KEY"), budget)
     log = RunLog(f"{company} {person}", echo=lambda _: None)
     services = Services(
         search=OwnPageReader(search), llm=language_model(budget), budget=budget, log=log

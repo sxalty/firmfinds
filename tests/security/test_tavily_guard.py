@@ -18,9 +18,9 @@ def guard_trips():
     del conftest.TAVILY_CALLS[before:]
 
 
-def test_a_real_tavily_search_is_refused(tmp_path, guard_trips, monkeypatch):
+def test_a_real_tavily_search_is_refused(guard_trips, monkeypatch):
     monkeypatch.setattr("firmfinds.core.search.time.sleep", lambda _: None)  # no retry waits
-    service = TavilyService("tvly-not-a-real-key", Budget(), cache_dir=tmp_path)
+    service = TavilyService("tvly-not-a-real-key", Budget())
 
     with pytest.raises(conftest.TavilyCalled):
         service.search(

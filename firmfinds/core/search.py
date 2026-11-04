@@ -1,12 +1,11 @@
-"""Tavily search, with retries, a 24-hour cache (on disk, and on the live site also in the
-database: core/shared_searches.py), and credits. Pages are read by the app itself
+"""Tavily search, with retries, a 24-hour cache (in the database, core/shared_searches.py;
+there is none without one), and credits. Pages are read by the app itself
 (research/page_reader.py), never by Tavily."""
 
 import hashlib
 import json
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any, Protocol
 
 from firmfinds.core.budget import Budget
@@ -53,21 +52,19 @@ def call_with_retries(action: Callable[[], Any], step: StepRecord, attempts: int
 
 
 class TavilyService:
-    """Tavily search with a local cache, retries, and credit counting."""
+    """Tavily search with the shared cache, retries, and credit counting."""
 
     def __init__(
         self,
         api_key: str,
         budget: Budget,
-        cache_dir: Path = Path(".cache/tavily"),
-        cache_hours: float = 24,
         shared: SharedSearches | None = None,
+        cache_hours: float = 24,
     ):
         from tavily import TavilyClient
 
         self.client = TavilyClient(api_key=api_key)
         self.budget = budget
-        self.cache_dir = cache_dir
         self.cache_seconds = cache_hours * 3600
         self.shared = shared
 
@@ -96,19 +93,15 @@ class TavilyService:
         ]
 
     def _call(self, params: dict, step: StepRecord) -> dict:
-        """One search, from the 24-hour cache when it's fresh: this server's disk first,
-        then the database shared by everyone's runs (Render wipes the disk when it sleeps).
-        The key starts with "search" as it always has, so files already cached stay valid."""
+        """One search, from the 24-hour cache in the database when it's fresh. Only the
+        database: Render's disk is wiped whenever the free server sleeps (2026-11-04:
+        "rely on Supabase"). The key starts with "search" as it always has, so saved
+        results stay valid."""
         cache_key = hashlib.sha256(
             json.dumps(["search", params], sort_keys=True).encode()
         ).hexdigest()
-        cache_file = self.cache_dir / f"search_{cache_key[:24]}.json"
-        if cache_file.exists() and time.time() - cache_file.stat().st_mtime < self.cache_seconds:
-            step.cache_hits += 1
-            return json.loads(cache_file.read_text())
         if self.shared and (saved := self.shared.get(cache_key, self.cache_seconds)) is not None:
             step.cache_hits += 1
-            self._save_file(cache_file, saved)
             return saved
 
         estimated_credits = 1  # a basic search; Tavily's answer says what it really cost
@@ -122,11 +115,6 @@ class TavilyService:
         self.budget.settle_credits(estimated_credits, credits)
         step.credits += credits
 
-        self._save_file(cache_file, response)
         if self.shared:
             self.shared.save(cache_key, response)
         return response
-
-    def _save_file(self, cache_file: Path, response: dict) -> None:
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(response))

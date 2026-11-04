@@ -734,7 +734,7 @@ def is_ip_address(text: str) -> bool:
 
 def with_shared_searches(make_services: MakeServices, store: object) -> MakeServices:
     """On the live site (usage counts in Postgres), search results are also kept in the
-    database, so they survive Render's free server sleeping; otherwise only on disk."""
+    database, so they survive Render's free server sleeping; otherwise they aren't kept."""
     if make_services is real_services and isinstance(store, PostgresStore):
         return partial(real_services, shared_searches=SharedSearches(store))
     return make_services

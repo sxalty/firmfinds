@@ -37,7 +37,7 @@ Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and
 uv run python -m firmfinds research "Datadog" datadoghq.com
 ```
 
-A brief costs up to 15 Tavily credits (about 8 for the planned searches, 7 when the company has a Wikipedia article, which then replaces the overview search, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in `.cache/`, and on the live site also in Supabase's `search_cache` table (`db/schema.sql`), so repeating a run mostly reuses them even after the server sleeps. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
+A brief costs up to 15 Tavily credits (about 8 for the planned searches, 7 when the company has a Wikipedia article, which then replaces the overview search, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in Supabase's `search_cache` table (`db/schema.sql`), and only there, so repeating a run mostly reuses them even after the server sleeps. Runs without a database (terminal runs and evals on a laptop) cache nothing and pay for every search. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
 
 ### Find companies to research
 
@@ -108,7 +108,7 @@ To measure the fact-checker on real sources with 20 planted hallucinations and 1
 uv run python -m evals.fact_check 3
 ```
 
-To check contact details (emails and phone numbers) on real websites, using the app's own cleaning and checking code (about 10–17 Tavily credits per set, cached for 24 hours; no AI calls). `main` covers 27 countries; `emerging` covers 20 fast-growing tech countries from StartupBlink's 2026 index plus Latin America, Eastern Europe, and Africa:
+To check contact details (emails and phone numbers) on real websites, using the app's own cleaning and checking code (about 10–17 Tavily credits per set, every run; no AI calls). `main` covers 27 countries; `emerging` covers 20 fast-growing tech countries from StartupBlink's 2026 index plus Latin America, Eastern Europe, and Africa:
 
 ```
 uv run python -m evals.contacts main
