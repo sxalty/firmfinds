@@ -1,4 +1,4 @@
-"""The Tavily wrapper decides whether a run spends credits, so its cache, retries, and
+"""The Tavily wrapper decides whether a run spends credits, so its retries and
 credit counting are tested with a fake client (no network, no credits)."""
 
 import pytest
@@ -28,8 +28,9 @@ class FakeClient:
         }
 
 
-def tavily(tmp_path, client, cache_hours=24, budget=None) -> TavilyService:
-    service = TavilyService("tvly-test", budget or Budget(), tmp_path / "cache", cache_hours)
+def tavily(tmp_path, client, budget=None) -> TavilyService:
+    """No cache: the shared cache is tested in test_shared_searches.py."""
+    service = TavilyService("tvly-test", budget or Budget())
     service.client = client
     return service
 
@@ -46,20 +47,6 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
-def test_a_repeated_search_comes_from_the_cache_and_costs_nothing(tmp_path):
-    client = FakeClient()
-    service = tavily(tmp_path, client)
-
-    first, second = step(), step()
-    service.search(QUERY, first)
-    results = service.search(QUERY, second)
-
-    assert client.calls == 1
-    assert (first.credits, second.credits, second.cache_hits) == (1, 0, 1)
-    assert service.budget.credits_used == 1
-    assert results[0].url == "https://a.example"
-
-
 def test_plain_http_results_become_https_so_the_brief_can_link_them(tmp_path):
     # Regression (debug round, 2026-10-27): Duolingo's investor pages came back as
     # http://, and the brief page turns non-https links into dead ones.
@@ -72,16 +59,6 @@ def test_plain_http_results_become_https_so_the_brief_can_link_them(tmp_path):
     [result] = tavily(tmp_path, HttpClient()).search(QUERY, step())
 
     assert result.url == "https://investors.acme.example/q2"
-
-
-def test_an_expired_cache_is_fetched_again(tmp_path):
-    client = FakeClient()
-    service = tavily(tmp_path, client, cache_hours=0)
-
-    service.search(QUERY, step())
-    service.search(QUERY, step())
-
-    assert client.calls == 2
 
 
 def test_temporary_failures_are_retried(tmp_path):
@@ -249,12 +226,6 @@ def test_search_results_fill_gaps_with_sensible_values(tmp_path):
         0,
         None,
     )
-
-
-def test_the_cache_lasts_24_hours_by_default(tmp_path):
-    service = TavilyService("tvly-test", Budget(), tmp_path / "cache")
-
-    assert service.cache_seconds == 24 * 3600
 
 
 @pytest.mark.parametrize(

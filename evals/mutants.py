@@ -190,8 +190,8 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/core/search.py",
-        "time.time() - cache_file.stat().st_mtime < self.cache_seconds",
-        "True",
+        "self.shared.get(cache_key, self.cache_seconds)",
+        'self.shared.get(cache_key, float("inf"))',
         "an expired cache is used forever (stale briefs)",
     ),
     (

@@ -68,7 +68,7 @@ def real_services(
     shared_searches: SharedSearches | None = None,
 ) -> Services:
     """`shared_searches` keeps search results in the database (the live site); without it
-    they are kept only on this computer's disk."""
+    they are not kept at all."""
     budget = budget or Budget()
     log = log or RunLog(label)
     tavily = TavilyService(read_api_key("TAVILY_API_KEY"), budget, shared=shared_searches)
