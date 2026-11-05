@@ -1,7 +1,8 @@
 """Code checks that enforce the brief's rules without another LLM call.
 
 - Every bullet in a factual section must cite a source that exists.
-- Every number in a financial bullet must appear in a sourced fact,
+- Every number in a financial bullet must appear in a sourced fact, and an amount must
+  match in value whatever its unit,
   so the writer cannot invent or round figures.
 - Every development and deal has a year; one without is left out (dates make them
   informative; undated ones read as generated).
@@ -17,6 +18,7 @@
 
 import re
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Literal
 
 import phonenumbers
@@ -39,6 +41,21 @@ from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
 NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
+# An amount with its unit: "$1.20 billion", "$1,200M", "SEK 27,080m", and the ways filings
+# write them: "$(44) million" and "(286) VND Bn".
+AMOUNT_NUMBER = r"\d+(?:,\d+)*(?:\.\d+)?"
+AMOUNT_UNIT = r"\)?\s{0,3}(?:[A-Z]{3}\s{1,3})?(trillion|billion|million|tn|bn|mn|t|b|m)\b"
+AMOUNT_PATTERN = re.compile(rf"(?<![\w.,])({AMOUNT_NUMBER}){AMOUNT_UNIT}", re.IGNORECASE)
+# A range may say the unit once: "$1.19 to $1.20 billion" also means $1.19 billion. Only
+# facts are read this way; in a checked text the first number is just a number, because
+# "by June 2026 and $2 billion" has a year there.
+AMOUNT_RANGE = re.compile(
+    rf"(?<![\w.,])({AMOUNT_NUMBER})\s{{0,3}}(?:-|–|—|to|and|or)\s{{0,3}}\D{{0,4}}?"
+    rf"{AMOUNT_NUMBER}{AMOUNT_UNIT}",
+    re.IGNORECASE,
+)
+UNIT_POWERS = {"m": 6, "mn": 6, "million": 6, "b": 9, "bn": 9, "billion": 9}
+UNIT_POWERS |= {"t": 12, "tn": 12, "trillion": 12}
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 # Bounded repeats keep these fast on long runs of spaces or characters (abuse review,
 # 2026-10-23): a typed citation lists at most 20 numbers of up to 3 digits, and an email
@@ -134,13 +151,57 @@ def plain_number(number: str) -> str:
     return number.lstrip("0") or "0" if "." not in number else number
 
 
+def whole_value(number: str, power: int = 0) -> str:
+    """A number's exact value: ("1.20", 9) -> "=1200000000". The "=" keeps it apart from
+    plain numbers, so "$1.20 billion" doesn't support "1,200 customers"."""
+    value = Decimal(number.replace(",", "")).scaleb(power).normalize()
+    return f"={value:f}"
+
+
+def amounts_in(text: str) -> list[tuple[str, str]]:
+    """Each amount as (its number, its value): "$1.20 billion" -> ("1.2", "=1200000000")."""
+    return [
+        (plain_number(number), whole_value(number, UNIT_POWERS[unit.lower()]))
+        for number, unit in AMOUNT_PATTERN.findall(text)
+    ]
+
+
+def numbers_outside_amounts(text: str) -> set[str]:
+    return numbers_in(AMOUNT_PATTERN.sub(" ", text))
+
+
+def figures_in(text: str) -> set[str]:
+    """What a text can back up: its numbers and the exact value of each amount, including
+    amounts written out in full ("$1,200,000,000")."""
+    written_out = {
+        whole_value(number)
+        for number in numbers_outside_amounts(text)
+        if re.fullmatch(AMOUNT_NUMBER, number)
+    }
+    range_starts = {
+        whole_value(number, UNIT_POWERS[unit.lower()])
+        for number, unit in AMOUNT_RANGE.findall(text)
+    }
+    return numbers_in(text) | written_out | range_starts | {value for _, value in amounts_in(text)}
+
+
+def unsupported_numbers(text: str, known: set[str]) -> set[str]:
+    """Numbers in `text` that `known` (from figures_in) doesn't back up. An amount must match
+    in value, whatever its unit: "$1,200 million" is "$1.20 billion" (Datadog, 2026-11-05:
+    its true revenue line was removed), but "$1.20 million" isn't, though the digits are the
+    same. Only an exact match counts, so the writer can't round: "$3.4 billion" is not
+    "$3,427.2 million". A number with no unit just has to appear."""
+    wrong_amounts = {number for number, value in amounts_in(text) if value not in known}
+    return wrong_amounts | (numbers_outside_amounts(text) - known)
+
+
 def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple[Brief, list[str]]:
     """Return a cleaned copy of the brief and a description of each removed claim."""
     valid_ids = {source.id for source in sources}
     by_id = {source.id: source for source in sources}
     fact_numbers: set[str] = set()
     for fact in facts:
-        fact_numbers |= numbers_in(f"{fact.claim} {fact.date or ''}")
+        fact_numbers |= figures_in(f"{fact.claim} {fact.date or ''}")
 
     removed: list[str] = []
     cleaned = brief.model_copy(deep=True)
@@ -234,8 +295,8 @@ def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
     if not brief.financial_summary:
         return brief, None
     figures = [b for b in brief.financials if b.tag != "unavailable"]
-    shown = set().union(*(numbers_in(b.text) for b in figures)) if figures else set()
-    extra = numbers_in(brief.financial_summary) - shown
+    shown = set().union(*(figures_in(b.text) for b in figures)) if figures else set()
+    extra = unsupported_numbers(brief.financial_summary, shown)
     cleaned = brief.model_copy(update={"financial_summary": ""})
     if extra:
         return cleaned, (
@@ -283,7 +344,7 @@ def judge_bullet(
         return "leave out", ""
     if section in DATED_SECTIONS and not year_in_sources(bullet, by_id):
         return "leave out", ""  # a guessed year is no better than no date
-    if section == "financials" and (unsupported := numbers_in(bullet.text) - fact_numbers):
+    if section == "financials" and (unsupported := unsupported_numbers(bullet.text, fact_numbers)):
         return "remove", (
             f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
             f"fact, in “{bullet.text}”"

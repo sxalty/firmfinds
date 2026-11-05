@@ -123,10 +123,23 @@ To plant 64 realistic fake bugs one at a time and check the tests catch each one
 uv run python -m evals.mutants
 ```
 
+To compare AI models as the analysts against the agreed criteria (facts, claims removed, time; real briefs with the same search results for every model; the CEO, revenue and product are then read by hand against the saved sources). Round 1 costs about 50 Tavily credits, round 2 about 36:
+
+```
+uv run python -m evals.analyst_models
+uv run python -m evals.analyst_models round2
+```
+
 To re-run the last steps (writer, checks, fact-checker) of the latest saved brief of each company with today's rules, and flag anything a reader would find wrong (2 AI calls per company, no Tavily credits):
 
 ```
 uv run python -m evals.replay 15
+```
+
+Before merging a change to the code checks, see what it does to every saved brief (free, no AI or Tavily); read each line it lists:
+
+```
+uv run python -m evals.replay_checks
 ```
 
 To measure retrieval within a page (RAG): for facts deep in long Datadog and Duolingo pages, whether the analyst's reading and the fact-checker's passages hold them, before and after RAG (no AI calls; free while Tavily's 24-hour cache holds the pages, about 2 credits after):
