@@ -1,9 +1,10 @@
 """Find a company's website from its name, so users don't have to look it up.
 
-    model suggests up to 3 homepages (1 AI call)
+    a well-known company: answered from the known_websites table, no AI call (free)
+    → model suggests up to 3 homepages (1 AI call)
     → code visits each and keeps those that open and mention the name (free)
     → if none do, but a site refuses automated visits and its address holds the name
-      (meta.com for "Meta"): offered as unchecked, for the user to make sure (free)
+      (meta.com for "Meta"): offered all the same, for the user to confirm like any match (free)
     → if none do, but a site mentions the name the model gave (a misspelling such as
       "Datadg" -> Datadog): "Did you mean…?" (free; the user may keep the typed name)
     → only if none of these: one web search (1 Tavily credit), keeping sites that open,
@@ -26,6 +27,7 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.urls import domain_of
+from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import homepage, name_in_address, normalized
 from firmfinds.research.prompts import FIND_WEBSITE_SYSTEM
 from firmfinds.services import Services
@@ -56,7 +58,7 @@ def visited_sites(
     with ThreadPoolExecutor(max_workers=MAX_SEARCH_RESULTS) as pool:
         results = list(pool.map(check, unique.values()))
     return [
-        (WebsiteMatch(company=company, website=domain, checked=True), result.status)
+        (WebsiteMatch(company=company, website=domain), result.status)
         for (domain, (company, _)), result in zip(unique.items(), results, strict=True)
     ]
 
@@ -74,17 +76,23 @@ def unchecked_sites(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) ->
     for "Meta" (2026-11-03: Meta refuses every automated visit, so the model's right
     answer was dropped and a search offered tavily.com and Wikipedia instead)."""
     return [
-        match.model_copy(update={"checked": False})
+        match
         for match, status in visited
         if status == "blocked" and name_in_address(name, match.website)
     ][:MAX_OPTIONS]
 
 
 def find_company_websites(
-    name: str, services: Services, may_search: Callable[[], bool] = lambda: True
+    name: str,
+    services: Services,
+    may_search: Callable[[], bool] = lambda: True,
+    known: KnownWebsites | None = None,
 ) -> WebsiteLookup:
-    """`may_search` is asked before the paid fallback search (1 Tavily credit); when it
-    says no, the user is asked to type the website instead."""
+    """`known` answers well-known companies, the same every time and free. `may_search` is
+    asked before the paid fallback search (1 Tavily credit); when it says no, the user is
+    asked to type the website instead."""
+    if known and (match := known.find(name)):
+        return WebsiteLookup(matches=[match])
     step = StepRecord(name="website lookup", started_at="", input=name)
     model_answered = True
     try:

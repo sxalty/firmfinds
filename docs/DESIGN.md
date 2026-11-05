@@ -272,7 +272,7 @@ Short notes the agents write for their next run, never cited as sources. A per-u
 | Milestone 3 ✅ (v2.0) | ✅ Switch the AI to UIUC Lumen, version 1.0; ✅ online on Render; ✅ database and sign-in (Supabase) with uses per hour; ✅ renamed FirmFinds and code regrouped; ✅ test and quality round; ✅ phones and accessibility | ~14 h planned |
 | Milestone 4 | Smarter briefs: retrieval within a brief (RAG part A) | ~3 h |
 | Milestone 5 | History and memory: saved briefs and history, Ask your briefs (RAG part B), agent memory company notebook, comparison heatmap | ~13 h |
-| Milestone 6 | More features: revenue trend chart, timeline of developments and deals, export, discovery shortlist and map, Stripe test-mode billing, quality dashboard, agent memory lessons from reviews | ~15 h |
+| Milestone 6 | More features: revenue trend chart, timeline of developments and deals, export, discovery shortlist and map, quality dashboard, agent memory lessons from reviews | ~15 h |
 | Long term | Running it as a product | — |
 
 The order and reasons are in `PLAN.md` under Next (the owner's roadmap, 2026-10-16).

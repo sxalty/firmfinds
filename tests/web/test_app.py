@@ -3,10 +3,12 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
+from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.finder import Found
 from firmfinds.jobs.sources import JobSearchUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
@@ -35,6 +37,7 @@ def make_client(
     preferences=None,
     saved_jobs=None,
     saved_companies=None,
+    known_websites=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -66,6 +69,7 @@ def make_client(
         preferences=preferences,
         saved_jobs=saved_jobs,
         saved_companies=saved_companies,
+        known_websites=known_websites,
     )
     return app, TestClient(app)
 
@@ -284,6 +288,119 @@ def test_labels_explain_themselves_on_hover():
     assert '<strong class="tag" tabindex="0" data-tip="Officially reported by the company' in html
 
 
+def test_a_well_known_company_gets_its_listed_website_with_no_ai_call(tmp_path):
+    # 2026-11-04: "Meta" must give meta.com every time, however the name is typed.
+    class CountingLLM(FakeLLM):
+        calls = 0
+
+        def structured(self, *args, **kwargs):
+            type(self).calls += 1
+            return super().structured(*args, **kwargs)
+
+    class OneRow:
+        def run(self, query, values):
+            assert values == ("meta",)
+            return [("Meta", "meta.com")]
+
+    _, client = make_client(tmp_path, llm=CountingLLM(), known_websites=KnownWebsites(OneRow()))
+
+    for typed in ("Meta", "meta", "  META, Inc. "):
+        response = client.get("/api/website", params={"company": typed})
+        assert response.json()["matches"] == [{"company": "Meta", "website": "meta.com"}]
+    assert CountingLLM.calls == 0
+
+
+class ListedAcme:
+    """A known_websites table holding one company."""
+
+    def run(self, query, values):
+        return [("Acme", "acme.example")] if values == ("acme",) else []
+
+
+def research_with_site_hiding_its_name(tmp_path, company, website, known):
+    """Research where the site opens but doesn't mention the name, as big sites do for bots."""
+    _, client = make_client(tmp_path, site="name_not_on_page", known_websites=known)
+    response = client.get("/api/research", params={"company": company, "website": website})
+    return [kind for kind, _ in events(response)]
+
+
+def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bots(tmp_path):
+    # A test of the list, 2026-11-04: Accenture and Zara were found, then refused.
+    kinds = research_with_site_hiding_its_name(
+        tmp_path, "Acme", "acme.example", KnownWebsites(ListedAcme())
+    )
+
+    assert "brief" in kinds
+
+
+@pytest.mark.parametrize(
+    ("company", "website"),
+    [
+        ("Acme", "other.example"),  # a listed name with another company's site
+        ("Other Corp", "acme.example"),  # a listed site with another company's name
+        ("Acme", "acme.example.evil.example"),  # the listed address inside a longer one
+        ("Acme", "evil-acme.example"),
+        ("Acme", "shop.acme.example"),  # a part of the site is not the listed address
+        ("Acme", "https://acme.example@evil.example"),  # looks listed, goes elsewhere
+    ],
+)
+def test_only_the_exact_listed_company_and_site_skip_the_check(tmp_path, company, website):
+    kinds = research_with_site_hiding_its_name(
+        tmp_path, company, website, KnownWebsites(ListedAcme())
+    )
+
+    assert "brief" not in kinds
+
+
+def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
+    class Down:
+        def run(self, query, values):
+            raise ConnectionError("database unreachable")
+
+    kinds = research_with_site_hiding_its_name(
+        tmp_path, "Acme", "acme.example", KnownWebsites(Down())
+    )
+
+    assert "brief" not in kinds
+
+
+def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path, monkeypatch):
+    # 2026-11-04: free answers shouldn't count, and testing had used up the hour's lookups.
+    monkeypatch.setenv("LOOKUPS_PER_HOUR_GUEST", "1")
+    store = MemoryStore()
+    _, client = make_client(
+        tmp_path, usage=Usage(store, lambda: None), known_websites=KnownWebsites(ListedAcme())
+    )
+
+    first = client.get("/api/website", params={"company": "Unlisted Co"})
+    refused = client.get("/api/website", params={"company": "Another Co"})
+    listed = client.get("/api/website", params={"company": "Acme"})
+
+    assert first.status_code == 200
+    assert refused.status_code == 429
+    assert listed.json()["matches"] == [{"company": "Acme", "website": "acme.example"}]
+    lookups = [row for row in store.rows if row["kind"] == "lookup"]
+    assert len(lookups) == 1  # only the unlisted company's lookup was counted
+
+
+def test_listed_lookups_have_their_own_limit_per_visitor(tmp_path):
+    app, client = make_client(tmp_path, known_websites=KnownWebsites(ListedAcme()))
+    app.state.known_rate.per_minute = 2
+
+    answers = [client.get("/api/website", params={"company": "Acme"}) for _ in range(3)]
+
+    assert [answer.status_code for answer in answers] == [200, 200, 429]
+
+
+def test_the_laptop_app_counts_uses_in_memory_and_reads_everything_else_from_the_database():
+    from evals.local_server import local_app
+
+    app = local_app("postgresql://user:password@127.0.0.1:1/none")
+
+    assert isinstance(app.state.usage.store, MemoryStore)
+    assert not isinstance(app.state.briefs, MemoryBriefs)
+
+
 def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
     llm = FakeLLM(website_options={"Acme": [("Acme Corp", "https://www.acme.example/home")]})
     app, client = make_client(tmp_path, llm=llm)
@@ -293,7 +410,7 @@ def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
 
     assert response.status_code == 200
     assert response.json() == {
-        "matches": [{"company": "Acme Corp", "website": "acme.example", "checked": True}],
+        "matches": [{"company": "Acme Corp", "website": "acme.example"}],
         "did_you_mean": [],
     }
 
