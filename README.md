@@ -18,7 +18,7 @@ New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the
    change them with `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS`. To compare Lumen's
    models: `uv run python -m evals.models`.
 5. Optional, for accounts and uses that survive restarts: create a free Supabase project,
-   run `db/schema.sql` in its SQL Editor, and set `SUPABASE_URL`,
+   run `db/schema.sql` and then `db/known_websites.sql` in its SQL Editor, and set `SUPABASE_URL`,
    `SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL` (the session pooler address) and
    `GUEST_SALT` (see `.env.example`). Without them everyone is a guest and uses are
    counted in memory.
@@ -28,6 +28,8 @@ New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the
 ```
 uv run python -m firmfinds serve
 ```
+
+To test on a laptop whose `.env` has the live `DATABASE_URL`, use `uv run python -m evals.local_server` instead: the same app and data, but uses are counted in memory, so testing can't use up the live site's limits.
 
 Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress) and **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button), and **Find jobs** (a field or job title, a country, salary range and level → remote jobs from Himalayas; or a company → the jobs on its own Greenhouse, Lever or Ashby careers page, also from "Jobs at …" on each company card. Each job has Apply, LinkedIn and "Research" buttons. No keys needed, and a job search doesn't use an hourly use). If a name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?" and lets you keep the name as typed. Before any credits are spent, the website is opened to check it mentions the company. In a brief, click an email or phone number to copy it. Each person runs one search at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, an email sign-in link, and password reset; the line under the title shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
 

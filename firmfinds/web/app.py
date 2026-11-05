@@ -77,6 +77,7 @@ from firmfinds.discovery.graph import (
     save_discovery_run,
     sources_by_id,
 )
+from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.lookup import find_company_websites, lookup_budget
 from firmfinds.jobs.careers_site import CHECK_UNAVAILABLE, JobsOnSite, jobs_on_company_site
 from firmfinds.jobs.finder import clean_job_criteria, jobs_result
@@ -562,12 +563,21 @@ def save_run_summary(state: ResearchState, services: Services, stats: RunStatsSt
         services.log.echo(f"run summary not saved: {type(error).__name__}: {error}")
 
 
+def check_unless_listed(
+    start: ResearchState, services: Services, known: KnownWebsites | None
+) -> None:
+    """Well-known companies' sites skip the check that a site mentions the company."""
+    if not (known and known.lists(start["company"], start["website"])):
+        check_website_belongs(start, services)
+
+
 def research_work(
     start: ResearchState,
     save: Callable[[dict], None] | None = None,
     previous: tuple[dict, datetime] | None = None,
     shared: LinkStore | None = None,
     stats: RunStatsStore | None = None,
+    known: KnownWebsites | None = None,
 ) -> Callable:
     """`save` keeps a finished brief for a signed-in account; a failed save is logged and
     never stops the brief. `previous` is the account's last brief on the company, and its
@@ -576,7 +586,7 @@ def research_work(
     replaced by this brief's otherwise; failures there only cost credits."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
-        check_website_belongs(start, services)
+        check_unless_listed(start, services, known)
         if shared and not start.get("previous"):  # an update reuses even more
             reuse_shared_links(start, shared, services)
         state: ResearchState = start
@@ -754,6 +764,7 @@ def create_app(  # noqa: C901
     admin_user_ids: set[str] | None = None,
     reports: ReportStore | None = None,
     preferences: SettingsStore | None = None,
+    known_websites: KnownWebsites | None = None,
     saved_jobs: SavedStore | None = None,
     saved_companies: SavedStore | None = None,
 ) -> FastAPI:
@@ -767,8 +778,11 @@ def create_app(  # noqa: C901
     # Reports have their own limit: sharing the one above, a reader who had loaded the page
     # a few times was refused (found by the page check, 2026-10-30).
     reports_rate = app.state.reports_rate = RequestRate(per_minute=10)
+    known_rate = app.state.known_rate = RequestRate(per_minute=60)
     usage = app.state.usage = usage or usage_from_env()
     make_services = with_shared_searches(make_services, usage.store)
+    if known_websites is None and isinstance(usage.store, PostgresStore):
+        known_websites = KnownWebsites(usage.store)
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
     shared_links = app.state.shared_links = shared_links or links_for(usage.store)
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
@@ -1084,7 +1098,7 @@ def create_app(  # noqa: C901
             make_services,
             start["company"],
             None,
-            research_work(start, save, previous, shared_links, run_stats),
+            research_work(start, save, previous, shared_links, run_stats, known_websites),
             lambda: use(visitor, "research"),
         )
 
@@ -1094,6 +1108,13 @@ def create_app(  # noqa: C901
         try:
             name = clean_company_name(company)
             visitor = person(request)
+            if known_websites:
+                # Free, so it uses up no lookup (2026-11-04), but each one is a database
+                # read, so it has its own limit per visitor.
+                if not known_rate.allow(visitor.key):
+                    return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
+                if match := known_websites.find(name):
+                    return JSONResponse({"matches": [match.model_dump()], "did_you_mean": []})
             started = usage.try_start(visitor, "lookup")
             if isinstance(started, str):
                 return JSONResponse({"error": started}, status_code=429)
@@ -1163,7 +1184,9 @@ def create_app(  # noqa: C901
                 raise JobSearchUnavailable(CHECK_UNAVAILABLE) from error
             if isinstance(started, str):
                 raise JobSearchUnavailable(started)
-            return find_company_websites(name, services, may_search=lambda: False)
+            return find_company_websites(
+                name, services, may_search=lambda: False, known=known_websites
+            )
 
         try:
             found = find_jobs(criteria)

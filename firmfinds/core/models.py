@@ -386,9 +386,6 @@ class WebsiteMatch(BaseModel):
 
     company: str
     website: str  # the domain to fill in, e.g. "datadoghq.com"
-    # True if we opened the site and saw the name on it; False if the site refused our
-    # visit but its address holds the name (the user is asked to make sure).
-    checked: bool
 
 
 class WebsiteLookup(BaseModel):

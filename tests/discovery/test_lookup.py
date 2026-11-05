@@ -1,6 +1,7 @@
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SiteResult
 from firmfinds.core.run_log import RunLog
+from firmfinds.discovery.known_websites import KnownWebsites, known_name_key
 from firmfinds.discovery.lookup import find_company_websites
 from firmfinds.services import Services
 from tests.fakes import FakeLLM, FakeSearch
@@ -38,9 +39,7 @@ def test_the_models_suggestion_is_used_once_its_site_checks_out():
         "Datadog", [("Datadog", "https://www.datadoghq.com/about")], real_sites=["datadoghq.com"]
     )
 
-    assert [(m.company, m.website, m.checked) for m in matches] == [
-        ("Datadog", "datadoghq.com", True)
-    ]
+    assert [(m.company, m.website) for m in matches] == [("Datadog", "datadoghq.com")]
     assert searches == []  # no credit spent
 
 
@@ -64,7 +63,7 @@ def test_a_web_search_is_the_fallback_when_suggestions_fail():
     )
 
     assert searches == ["Acme official website"]
-    assert [(m.website, m.checked) for m in matches] == [("acme.example", True)]
+    assert [m.website for m in matches] == ["acme.example"]
 
 
 def test_the_search_never_offers_directories_that_mention_the_name():
@@ -75,14 +74,14 @@ def test_the_search_never_offers_directories_that_mention_the_name():
     assert not any("news.example" in url for url in visited)
 
 
-def test_a_site_that_refuses_visits_is_offered_unchecked_when_named_like_the_company():
+def test_a_site_that_refuses_visits_is_offered_when_named_like_the_company():
     # Meta refuses every automated visit, so meta.com was dropped and a search offered
     # tavily.com and Wikipedia instead (2026-11-03).
     matches, searches, _, _ = lookup(
         "Meta", [("Meta Platforms", "https://www.meta.com")], blocking=["meta.com"]
     )
 
-    assert [(m.website, m.checked) for m in matches] == [("meta.com", False)]
+    assert [m.website for m in matches] == ["meta.com"]
     assert searches == []  # no credit spent
 
 
@@ -94,7 +93,7 @@ def test_a_checked_site_is_preferred_over_one_that_refuses_visits():
         blocking=["acme.com"],
     )
 
-    assert [(m.website, m.checked) for m in matches] == [("acmelabs.com", True)]
+    assert [m.website for m in matches] == ["acmelabs.com"]
 
 
 def test_a_refusing_site_named_otherwise_could_be_anyones():
@@ -167,3 +166,64 @@ def test_when_the_ai_fails_the_lookup_still_searches(tmp_path):
     find_company_websites("Acme", services)
 
     assert search.queries  # fell back to one web search
+
+
+class KnownTable:
+    """The known_websites table in memory."""
+
+    def __init__(self, rows=None, fail=False):
+        self.rows = rows or {}
+        self.fail = fail
+
+    def run(self, query, values):
+        if self.fail:
+            raise ConnectionError("database unreachable")
+        row = self.rows.get(values[0])
+        return [row] if row else []
+
+
+def services_with(llm):
+    return Services(
+        search=FakeSearch(),
+        llm=llm,
+        budget=Budget(),
+        log=RunLog("t", echo=lambda _: None),
+        check_site=lambda url, company: SiteResult(status="confirmed"),
+    )
+
+
+def test_a_listed_company_never_asks_the_ai_or_visits_a_site():
+    def fail(*args):
+        raise AssertionError("must not be called")
+
+    services = services_with(FakeLLM())
+    services.check_site = fail
+    services.llm.structured = fail
+    known = KnownWebsites(KnownTable({"meta": ("Meta", "meta.com")}))
+
+    found = find_company_websites("Meta", services, known=known)
+
+    assert [(m.company, m.website) for m in found.matches] == [("Meta", "meta.com")]
+
+
+def test_a_company_not_on_the_list_goes_to_the_ai():
+    llm = FakeLLM(website_options={"Acme": [("Acme", "https://acme.example")]})
+
+    found = find_company_websites("Acme", services_with(llm), known=KnownWebsites(KnownTable()))
+
+    assert [m.website for m in found.matches] == ["acme.example"]
+
+
+def test_a_database_problem_goes_to_the_ai():
+    llm = FakeLLM(website_options={"Meta": [("Meta", "https://meta.example")]})
+    known = KnownWebsites(KnownTable(fail=True))
+
+    found = find_company_websites("Meta", services_with(llm), known=known)
+
+    assert [m.website for m in found.matches] == ["meta.example"]
+
+
+def test_a_name_gets_one_key_however_it_is_typed():
+    for typed in ("Apple", "apple", "Apple Inc.", "The Apple Company", "  APPLE, Inc "):
+        assert known_name_key(typed) == "apple"
+    assert known_name_key("Coca-Cola Company") == "coca cola"

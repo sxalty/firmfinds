@@ -4,6 +4,7 @@ import os
 import socket
 
 import pytest
+from dotenv import dotenv_values
 from hypothesis import settings
 
 # Property tests check what the code does, not how fast: without this, a busy computer
@@ -22,6 +23,8 @@ for name in (
     "SUPABASE_URL",
     "SUPABASE_PUBLISHABLE_KEY",
     "ADMIN_USER_IDS",
+    # Limits opened in .env for local testing must not change what the tests check.
+    *(key for key in dotenv_values(".env") if "_PER_HOUR_" in key or "_PER_DAY_" in key),
 ):
     os.environ[name] = ""
 

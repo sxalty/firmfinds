@@ -168,3 +168,14 @@ create index if not exists search_cache_age on search_cache (saved_at);
 alter table search_cache enable row level security;
 -- Like the tables above: the page's public roles get no rights (pentest, 2026-10-31).
 revoke all on table search_cache from anon, authenticated;
+
+-- Websites of well-known companies, so they give the right site every time with no AI
+-- call (firmfinds/discovery/known_websites.py). Public facts, never who looked them up.
+-- Filled by db/known_websites.sql.
+create table if not exists known_websites (
+  name_key text primary key,
+  company text not null,
+  website text not null
+);
+alter table known_websites enable row level security;
+revoke all on table known_websites from anon, authenticated;
