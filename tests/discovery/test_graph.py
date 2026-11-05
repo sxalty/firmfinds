@@ -346,6 +346,11 @@ def test_an_unopened_website_without_the_company_name_is_not_shown(tmp_path):
         ("The Federal Savings Bank", "https://www.fsbnow.com/", True),
         ("Tieto3", "tieto.com", True),
         ("Acme", "", False),
+        # The company's own domain under a subdomain (2026-11-04).
+        ("Meta", "https://about.meta.com", True),
+        ("Deskera", "https://shop.deskera.co.uk", True),
+        ("Meta", "https://about.fb.com", False),
+        ("Acme", "https://blog.example.com", False),
     ],
 )
 def test_a_website_address_holds_the_company_name(name, url, expected):

@@ -200,6 +200,10 @@ def name_on_page(name: str, page: str) -> bool:
     return bool(key) and (key in page_text or key.replace(" ", "") in page_text)
 
 
+# The part before a country's ending that isn't the owner's name: acme.co.uk, acme.com.br.
+COUNTRY_SECOND_LEVELS = {"ac", "co", "com", "edu", "gov", "net", "org"}
+
+
 def lands_elsewhere(site: str, final_url: str) -> bool:
     """Whether a homepage redirected to another company's domain (often an acquisition):
     abilitynetwork.com -> inovalon.com, but not deskera.com -> www.deskera.co.uk."""
@@ -208,24 +212,48 @@ def lands_elsewhere(site: str, final_url: str) -> bool:
     return not (final.endswith(requested) or requested.endswith(final) or brand in final)
 
 
+def address_names(url: str) -> list[str]:
+    """The parts of an address that name its owner: the first part and the domain.
+    "about.meta.com" -> ["about", "meta"]; "shop.deskera.co.uk" -> ["shop", "deskera"]."""
+    parts = domain_of(url if "://" in url else f"https://{url}").split(".")
+    parts = parts[:-1]  # the ending: com, uk
+    if len(parts) > 1 and parts[-1] in COUNTRY_SECOND_LEVELS:
+        parts = parts[:-1]  # co.uk, com.br
+    return [part.replace("-", "") for part in dict.fromkeys((parts[0], parts[-1]))] if parts else []
+
+
+def name_words(name: str) -> list[str]:
+    words = normalized(COMPANY_SUFFIXES.sub("", name)).split()
+    return words[1:] if words[:1] == ["the"] and len(words) > 1 else words
+
+
 def name_in_address(name: str, url: str) -> bool:
     """Whether the website's name holds the company's: one of its words (3+ letters), all
     of it run together, or its initials (3+). "SpotOn" -> meetoptima.com is not; "Zero
     Hash" -> zerohash.com, "Kin Insurance" -> kin.com, "International Business Machines"
-    -> ibm.com, and "The Federal Savings Bank" -> fsbnow.com are."""
-    label = domain_of(url if "://" in url else f"https://{url}").split(".")[0]
-    label = label.replace("-", "")
-    words = normalized(COMPANY_SUFFIXES.sub("", name)).split()
-    words = words[1:] if words[:1] == ["the"] and len(words) > 1 else words
-    if not label or not words:
+    -> ibm.com, "The Federal Savings Bank" -> fsbnow.com, and "Meta" -> about.meta.com are."""
+    words = name_words(name)
+    if not words:
         return False
     joined, initials = "".join(words), "".join(word[0] for word in words)
-    return (
-        any(len(word) >= 3 and word in label for word in words)
-        or joined in label
-        or label in joined
-        or (len(initials) >= 3 and label.startswith(initials))
+    return any(
+        label
+        and (
+            any(len(word) >= 3 and word in label for word in words)
+            or joined in label
+            or label in joined
+            or (len(initials) >= 3 and label.startswith(initials))
+        )
+        for label in address_names(url)
     )
+
+
+def name_is_address(name: str, url: str) -> bool:
+    """Whether the address is exactly the company's name or one of its words: meta.com for
+    "Meta", but metalsfocus.com merely holds it."""
+    words = name_words(name)
+    labels = address_names(url)
+    return "".join(words) in labels or any(len(word) >= 3 and word in labels for word in words)
 
 
 def verify_website(url: str | None, name: str) -> SiteResult:
