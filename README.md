@@ -1,6 +1,6 @@
 # FirmFinds
 
-An agentic research tool that turns a company name and website into a cited one-page brief before a sales call or internship conversation. Built with LangGraph, Tavily, and UIUC Lumen's open models, all free. See `docs/DESIGN.md` for how the workflow works.
+An agentic research tool that turns a company name into a cited one-page brief before a sales call or internship conversation, and helps find companies and jobs. Live at **https://firmfinds.com**. Built with LangGraph, Tavily, and UIUC Lumen's open models, on free tiers. See `docs/DESIGN.md` for how the workflow works.
 
 New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the folders, how one brief flows through them, and where to change what.
 
@@ -14,8 +14,8 @@ New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the
      of Illinois accounts). Acknowledge the models listed in `firmfinds/ai/lumen.py`
      in your Lumen profile. Use one key per place the app runs.
 4. The app uses UIUC Lumen's models. Fast steps (analysts, discovery, website lookup) and
-   careful steps (writer, fact-checker, reviewer) each try an ordered list of models;
-   change them with `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS`. To compare Lumen's
+   careful steps (writer, reviewer) and the fact-checker each try an ordered list of models;
+   change them with `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` / `LUMEN_CHECK_MODELS`. To compare Lumen's
    models: `uv run python -m evals.models`.
 5. Optional, for accounts and uses that survive restarts: create a free Supabase project,
    run `db/schema.sql` and then `db/known_websites.sql` in its SQL Editor, and set `SUPABASE_URL`,
@@ -104,7 +104,7 @@ uv run --with playwright python -m playwright install firefox     # once
 uv run --with playwright --with axe-playwright-python python -m evals.page_check
 ```
 
-To measure the fact-checker on real sources with 20 planted hallucinations and 10 true claims (uses about one AI call per round, no Tavily credits):
+To measure the fact-checker on real sources with 22 planted hallucinations and 11 true claims (uses about one AI call per round, no Tavily credits):
 
 ```
 uv run python -m evals.fact_check 3
@@ -117,7 +117,7 @@ uv run python -m evals.contacts main
 uv run python -m evals.contacts emerging
 ```
 
-To plant 55 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
+To plant 64 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
 
 ```
 uv run python -m evals.mutants
@@ -133,4 +133,24 @@ To measure retrieval within a page (RAG): for facts deep in long Datadog and Duo
 
 ```
 uv run python -m evals.retrieval
+```
+
+To pressure test Lumen's models, under load and on 30 cases built to trick the fact-checker, such as prompt injections and claims the model remembers but the source doesn't state (Lumen coins only):
+
+```
+uv run python -m evals.lumen_pressure load
+uv run python -m evals.lumen_pressure hard 3
+```
+
+To compare passage pickers or fact-checking models on the real claims of saved briefs, plus planted errors (Lumen coins only, stops at the coin limit given):
+
+```
+uv run python -m evals.structured_retrieval 3 2
+uv run python -m evals.structured_retrieval 3 2 beam-1.0 new
+```
+
+To check every company in the list of well-known websites: typed four ways, visited, judged by the AI, and searched when doubtful (Lumen coins, and 1 Tavily credit per doubtful row):
+
+```
+uv run python -m evals.known_websites
 ```

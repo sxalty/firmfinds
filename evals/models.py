@@ -10,7 +10,7 @@ models by default, or the ones named) two tiny trials, costing very few coins:
     tool call   asked to look something up: does it call the tool with the right input?
 
 The best candidates then go through the real fact-check set with
-    LUMEN_CAREFUL_MODELS=<model> uv run python -m evals.fact_check 3
+    LUMEN_CHECK_MODELS=<model> uv run python -m evals.fact_check 3
 A model that needs a one-time acknowledgement is reported; acknowledging is the owner's choice,
 made in the Lumen profile, never by this script.
 """
@@ -59,7 +59,9 @@ def lumen_models(api_key: str) -> list[dict]:
 
 
 def try_structured(api_key: str, model: str) -> tuple[str, float, int]:
-    llm = LumenLLM(api_key, Budget(), models={"fast": (model,), "careful": (model,)})
+    llm = LumenLLM(
+        api_key, Budget(), models={"fast": (model,), "careful": (model,), "check": (model,)}
+    )
     step = StepRecord(name="9 fact_check", started_at="", input="")
     started = time.monotonic()
     try:
