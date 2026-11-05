@@ -85,15 +85,50 @@ def test_a_site_that_refuses_visits_is_offered_when_named_like_the_company():
     assert searches == []  # no credit spent
 
 
-def test_a_checked_site_is_preferred_over_one_that_refuses_visits():
+def test_a_checked_site_is_preferred_over_a_refusing_one_merely_holding_the_name():
     matches, _, _, _ = lookup(
         "Acme",
-        [("Acme", "acme.com"), ("Acme Labs", "acmelabs.com")],
-        real_sites=["acmelabs.com"],
-        blocking=["acme.com"],
+        [("Acme Labs", "acmelabs.com"), ("Acme", "acme.com")],
+        real_sites=["acme.com"],
+        blocking=["acmelabs.com"],
     )
 
-    assert [m.website for m in matches] == ["acmelabs.com"]
+    assert [m.website for m in matches] == ["acme.com"]
+
+
+def test_the_companys_exact_address_comes_first_even_if_it_refuses_visits():
+    # Metals Focus and Qualcomm opened and mentioned "Meta", so they beat meta.com, which
+    # refuses automated visits (2026-11-04). Qualcomm's address doesn't hold the name at all.
+    matches, _, _, _ = lookup(
+        "Meta",
+        [
+            ("Metals Focus", "metalsfocus.com"),
+            ("Qualcomm", "qualcomm.com"),
+            ("Meta", "meta.com"),
+        ],
+        real_sites=["metalsfocus.com", "qualcomm.com"],
+        blocking=["meta.com"],
+    )
+
+    assert [m.website for m in matches] == ["meta.com", "metalsfocus.com"]
+
+
+def test_a_site_not_named_like_the_company_is_still_found_when_nothing_is():
+    # Block's site is squareup.com: with no address holding the name, a site that opens and
+    # mentions it is the best there is.
+    matches, _, _, _ = lookup("Block", [("Block", "squareup.com")], real_sites=["squareup.com"])
+
+    assert [m.website for m in matches] == ["squareup.com"]
+
+
+def test_companies_sharing_a_name_are_all_offered_exact_address_first():
+    matches, _, _, _ = lookup(
+        "Mercury",
+        [("Mercury Insurance", "mercuryinsurance.com"), ("Mercury", "mercury.com")],
+        real_sites=["mercuryinsurance.com", "mercury.com"],
+    )
+
+    assert [m.website for m in matches] == ["mercury.com", "mercuryinsurance.com"]
 
 
 def test_a_refusing_site_named_otherwise_could_be_anyones():

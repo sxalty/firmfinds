@@ -2,9 +2,11 @@
 
     a well-known company: answered from the known_websites table, no AI call (free)
     → model suggests up to 3 homepages (1 AI call)
-    → code visits each and keeps those that open and mention the name (free)
-    → if none do, but a site refuses automated visits and its address holds the name
-      (meta.com for "Meta"): offered all the same, for the user to confirm like any match (free)
+    → code visits each and keeps those that open and mention the name, and a site that
+      refuses visits if its address is exactly the name; an exact address comes first and
+      rules out sites not named like the company (free)
+    → if none do, but a site refuses automated visits and its address holds the name:
+      offered all the same, for the user to confirm like any match (free)
     → if none do, but a site mentions the name the model gave (a misspelling such as
       "Datadg" -> Datadog): "Did you mean…?" (free; the user may keep the typed name)
     → only if none of these: one web search (1 Tavily credit), keeping sites that open,
@@ -28,7 +30,7 @@ from firmfinds.core.models import (
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.known_websites import KnownWebsites
-from firmfinds.discovery.websites import homepage, name_in_address, normalized
+from firmfinds.discovery.websites import homepage, name_in_address, name_is_address, normalized
 from firmfinds.research.prompts import FIND_WEBSITE_SYSTEM
 from firmfinds.services import Services
 
@@ -82,6 +84,22 @@ def unchecked_sites(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) ->
     ][:MAX_OPTIONS]
 
 
+def best_matches(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) -> list[WebsiteMatch]:
+    """The sites to offer, best first. A site named exactly like the company beats one that
+    only opens and mentions it, even if it refuses our visit: Metals Focus and Qualcomm
+    mention "Meta", and meta.com refuses automated visits (2026-11-04)."""
+    confirmed = [match for match, status in visited if status == "confirmed"]
+    exact = [
+        match
+        for match, status in visited
+        if status in ("confirmed", "blocked") and name_is_address(name, match.website)
+    ]
+    if not exact:
+        return confirmed[:MAX_OPTIONS]
+    also_named = [m for m in confirmed if m not in exact and name_in_address(name, m.website)]
+    return [*exact, *also_named][:MAX_OPTIONS]
+
+
 def find_company_websites(
     name: str,
     services: Services,
@@ -103,7 +121,7 @@ def find_company_websites(
         model_answered = False
     suggestions = suggestions[:MAX_OPTIONS]
     visited = visited_sites(services, name, suggestions)
-    if matches := [match for match, status in visited if status == "confirmed"][:MAX_OPTIONS]:
+    if matches := best_matches(name, visited):
         return WebsiteLookup(matches=matches)
     if unchecked := unchecked_sites(name, visited):
         return WebsiteLookup(matches=unchecked)  # no search credit spent
