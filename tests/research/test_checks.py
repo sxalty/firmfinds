@@ -1042,3 +1042,97 @@ def test_cash_written_with_a_comma_counts_as_shown():
     )
 
     assert missing_headlines(facts, brief) == []
+
+
+# ----- The same amount written in another unit (Datadog, 2026-11-05) -----
+
+
+def financials_after_check(claim: str, text: str) -> list[str]:
+    """The financial bullets left when a fact says `claim` and the writer wrote `text`."""
+    fact = Fact(section="financials", claim=claim, source_ids=[1])
+    brief = brief_with(financials=[Bullet(text=text, source_ids=[1], tag="reported")])
+    cleaned, _ = check_brief(brief, [fact], [SOURCE])
+    return [bullet.text for bullet in cleaned.financials]
+
+
+@pytest.mark.parametrize(
+    ("claim", "text"),
+    [
+        # The real case: Datadog's revenue showed as "not found" though a source had it.
+        ("Q3 2026 revenue was $1.20 billion.", "Revenue: Q3 2026 was $1,200 million."),
+        ("Revenue was $1,200 million.", "Revenue: $1.2 billion."),
+        ("Revenue was $1.2B.", "Revenue: $1,200M."),
+        ("Net sales were SEK 27,080m.", "Revenue: SEK 27.08 billion."),
+        ("Revenue was 13 trillion VND.", "Revenue: 13,000 billion VND."),
+        # The unit is said once for a range.
+        ("Guidance is $1.19 to $1.20 billion.", "Outlook: $1.19 billion."),
+        ("Guidance is $1.19-$1.20 billion.", "Outlook: $1,190 million."),
+        # How filings write a loss, and a currency between the number and its unit.
+        ("Operating loss was $(44) million.", "Profitability: operating loss of $44 million."),
+        ("A loss of (286) VND Bn in 2024.", "Profitability: a loss of VND 286B in 2024."),
+        # A year just before an amount isn't part of it (Ramp, Notion).
+        (
+            "ARR passed $1.5 billion by June 2026 and $2 billion later.",
+            "Revenue: $1.5 billion by June 2026 and $2 billion later.",
+        ),
+        (
+            "ARR was $250 million in 2023 to $600 million.",
+            "Revenue: $250 million in 2023 to $600 million.",
+        ),
+        # Written out in full, with no unit at all.
+        ("Revenue was $1,200,000,000.", "Revenue: $1.2 billion."),
+    ],
+)
+def test_an_amount_in_another_unit_is_the_same_figure(claim, text):
+    assert financials_after_check(claim, text) == [text]
+
+
+@pytest.mark.parametrize(
+    ("claim", "text"),
+    [
+        # A different amount, even if close: the writer may not invent or round figures.
+        ("Revenue was $1.20 billion.", "Revenue: $1,300 million."),
+        ("Revenue was $3,427.2 million.", "Revenue: $3.4 billion."),
+        ("Revenue was $3.43 billion.", "Revenue: $3,427.2 million."),
+        ("Revenue was $1.20 billion.", "Revenue: $1,200 billion."),
+        # The right digits in the wrong unit: 1,000 times off (2026-11-05).
+        ("Revenue was $1.20 billion.", "Revenue: $1.20 million."),
+        ("Revenue was $500 million.", "Revenue: $500 billion."),
+        ("Revenue was $1,200 million.", "Revenue: $1,200 billion."),
+        # Rounded, backed only by a percentage elsewhere in the fact (Datadog's market cap).
+        ("Market cap was $97.47B, revenue up 97%.", "Market cap: $97 billion."),
+        ("Guidance is $1.19 to $1.20 billion.", "Outlook: $1.19 million."),
+        # A number elsewhere in the fact isn't the amount.
+        ("Q3 revenue was $1.20 billion.", "Revenue: $3 billion."),
+        # The digits of a converted amount don't support a number that isn't an amount.
+        ("Revenue was $1.20 billion.", "Key metric: 1,200 customers."),
+    ],
+)
+def test_a_different_amount_is_still_removed(claim, text):
+    assert financials_after_check(claim, text) == []
+
+
+def test_the_summary_may_write_a_shown_amount_in_another_unit():
+    bullets = [
+        Bullet(text="Revenue: $1,200 million.", source_ids=[1], tag="reported"),
+        Bullet(text="Cash: $5,200 million.", source_ids=[1], tag="reported"),
+    ]
+    summary = "With $5.2 billion in cash: likely has budget."
+    brief = brief_with(financials=bullets).model_copy(update={"financial_summary": summary})
+    assert check_financial_summary(brief)[0].financial_summary == summary
+    invented = brief.model_copy(update={"financial_summary": "With $5.3 billion in cash."})
+    assert check_financial_summary(invented)[0].financial_summary == ""
+
+
+def test_the_summary_may_not_change_a_shown_amounts_unit():
+    bullets = [
+        Bullet(text="Revenue: $1.2 billion.", source_ids=[1], tag="reported"),
+        Bullet(text="Cash: $5.2 billion.", source_ids=[1], tag="reported"),
+    ]
+    summary = "With $5.2 million in cash: careful with budgets."
+    brief = brief_with(financials=bullets).model_copy(update={"financial_summary": summary})
+    assert check_financial_summary(brief)[0].financial_summary == ""
+
+
+def test_b2b_is_not_an_amount():
+    assert financials_after_check("B2B revenue was $5 million.", "Revenue: B2B was $5 million.")
