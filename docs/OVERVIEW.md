@@ -33,7 +33,8 @@ firmfinds/
                 shared links (shared_links.py), the company's Wikipedia article for the
                 overview (wikipedia.py), problem reports (reports.py), and the dashboard's
                 run summaries (run_stats.py)
-  discovery/    the company-finding workflow (graph.py), website lookup (lookup.py), well-known companies' websites (known_websites.py), website visits (websites.py)
+  discovery/    the company-finding workflow (graph.py), website lookup (lookup.py), well-known
+                companies' websites (known_websites.py), website visits (websites.py)
   jobs/         job offers: what was asked, levels and salaries (finder.py), the job sources
                 (sources.py), and a company's own careers pages (careers_site.py)
   ask/          Ask your briefs: answers from an account's saved briefs only (answer.py)
@@ -48,8 +49,10 @@ firmfinds/
                 budget, log), built from the keys in .env
 tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI)
 evals/          checks against real services: fact-checker set, contacts, replays, models, fake
-                bugs, the page in a real browser
-db/schema.sql   the database table, run once in Supabase
+                bugs, the page in a real browser, Lumen under pressure (lumen_pressure.py),
+                passage pickers (structured_retrieval.py), the website list
+                (known_websites.py); and the laptop's start command (local_server.py)
+db/             the tables (schema.sql) and the website list (known_websites.sql), run in Supabase
 ```
 
 How the folders use each other (checked 2026-10-31): `core` and `accounts` use nothing
@@ -67,7 +70,7 @@ the two use each other. `services.py` builds the bundle from `ai`, `core`, `disc
 | 1 | `web/static/app.js` | The page sends `GET /api/research?company=…&website=…`, with the sign-in token if signed in |
 | 2 | `web/app.py` → `research_input` | The name and website are checked (`research/graph.py`: `clean_company_name`, `clean_website`); bad input gets a plain 400 message |
 | 3 | `web/app.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.try_start` records the use or says why not (uses left, everyone's hourly cap, Tavily credits) |
-| 4 | `research/graph.py` → `check_website_belongs` | The website is opened (`discovery/websites.py`) and must mention the company |
+| 4 | `web/app.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company |
 | 5 | `research/graph.py` (LangGraph) | Steps 1–11: read the company's pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render, internal review |
 | 6 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"), then the brief's HTML |
 | 7 | `accounts/usage.py` | When the run ends, the credits it cost are saved with the use |
@@ -80,7 +83,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | To change… | Edit |
 |---|---|
 | What the AI is told to do | `research/prompts.py` (and `discovery/graph.py` for company finding) |
-| Which AI models do which job | `ai/lumen.py` (`DEFAULT_MODELS`), or `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` in `.env` |
+| Which AI models do which job | `ai/lumen.py` (`DEFAULT_MODELS`), or `LUMEN_CHECK_MODELS` / `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` in `.env` |
 | A rule that removes or tidies brief lines | `research/checks.py` (`judge_bullet`, `tidy_bullet`) |
 | How the brief looks as text | `research/render.py` |
 | Uses per hour, credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
@@ -88,7 +91,8 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | A new web address the page calls | `web/app.py` → `create_app` |
 | Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
 | How a job title's level is read, job search limits | `jobs/finder.py` (`LEVEL_WORDS`); the `"jobs"` pool in `accounts/usage.py` |
-| The database table | `db/schema.sql` (run the change in Supabase's SQL Editor) |
+| The database tables | `db/schema.sql` (run the change in Supabase's SQL Editor) |
+| A well-known company's website | a row of `known_websites` in Supabase, and `db/known_websites.sql` so a rebuild keeps it |
 
 ## Words used in the code
 
@@ -101,8 +105,8 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 - **Step:** one node of a workflow; each is one row in the run log.
 - **Services:** the bundle of outside connections (search, AI, budget, log) that every
   step receives (`services.py`), so tests can swap in fakes (`tests/fakes.py`).
-- **Fast / careful models:** Lumen models for many reading calls vs. the writer,
-  fact-checker and reviewer, whose mistakes reach the reader.
+- **Fast / careful / check models:** Lumen models for many reading calls, for the writer
+  and reviewer, and for the fact-checker (`ai/lumen.py`).
 
 ## Testing in one minute
 

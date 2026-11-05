@@ -45,7 +45,7 @@ def lumen(chats: dict[str, FakeChat], careful=("first", "second")) -> LumenLLM:
         "sk-test",
         Budget(),
         chat_for=lambda model: chats[model],
-        models={"fast": ("fast-model",), "careful": careful},
+        models={"fast": ("fast-model",), "careful": careful, "check": careful},
     )
 
 
@@ -57,7 +57,8 @@ def fact_check_step() -> StepRecord:
 
 
 def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
-    assert job_of("9 fact_check") == job_of("7 write_brief") == "careful"
+    assert job_of("7 write_brief") == job_of("11 expert_review") == "careful"
+    assert job_of("9 fact_check") == "check"
     assert job_of("A2 answer") == job_of("A3 fact_check") == "answer"
     assert job_of("6 analyst (people)") == job_of("D4 discovery_expert") == "fast"
     assert job_of("website lookup") == "fast"
@@ -218,3 +219,14 @@ def test_an_unreadable_answer_is_tried_on_the_next_model():
 
     assert lumen(chats).structured(ClaimChecks, "system", "user", step) == ANSWER
     assert step.model == "second"
+
+
+def test_the_fact_checker_uses_its_own_models_with_the_writers_as_backup(monkeypatch):
+    for job in ("FAST", "CAREFUL", "CHECK", "ANSWER"):
+        monkeypatch.delenv(f"LUMEN_{job}_MODELS", raising=False)
+
+    lists = model_lists()
+
+    assert lists["check"][0] == "beam-1.0"
+    assert lists["careful"][0] in lists["check"][1:]  # still works if beam-1.0 is down
+    assert lists["careful"][0] == "qwen3.6-35b-a3b"  # the writer didn't change

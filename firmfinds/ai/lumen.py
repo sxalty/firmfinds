@@ -3,14 +3,16 @@
 Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of two kinds:
 
     fast     many calls that read and extract: the analysts, discovery, website lookup
-    careful  calls whose mistakes reach the reader: the writer, fact-checker, reviewer
+    careful  calls whose mistakes reach the reader: the writer, reviewer
+    check    the fact-checker, which must follow its sources over page text and memory
     answer   Ask your briefs' answer and its check, which must trust the briefs over the
              model's own memory
 
 Each kind has an ordered list of models, best first. If a model is down, removed, not yet
 acknowledged in the user's Lumen profile, or missing, the next one is used, so a change on
 Lumen's side doesn't stop briefs. The brief says when a backup model wrote part of it. The
-lists can be changed in .env (LUMEN_FAST_MODELS, LUMEN_CAREFUL_MODELS) without touching code.
+lists can be changed in .env (LUMEN_FAST_MODELS, LUMEN_CAREFUL_MODELS, LUMEN_CHECK_MODELS)
+without touching code.
 """
 
 import os
@@ -47,6 +49,13 @@ BACKUP_MODELS = ("beam-1.0", "deepseek-v4-flash")
 DEFAULT_MODELS = {
     "fast": ("qwen3.8-flash", "qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     "careful": ("qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
+    # Measured 2026-11-04 on 593 real claims and 109 planted errors from saved briefs, with
+    # evals/structured_retrieval.py and evals/lumen_pressure.py: beam-1.0 caught 327 of 327,
+    # removed 4.8% of real claims, flipped keep-or-remove on 2.2%, and got all 21 prompt
+    # injections in 8.5 s; qwen3.6-35b-a3b caught 325, removed 7.2%, flipped on 6.4%, got 19
+    # (it trusted its memory of Apple's CEO over the source), in about 6 s. glm-5.3 was
+    # as accurate but 43 of 56 checks failed, at 70 s each.
+    "check": ("beam-1.0", "qwen3.6-35b-a3b", "qwen3.8-27b", "deepseek-v4-flash"),
     # Ask your briefs' answer and its check, measured 2026-10-29 on 5 briefs: asked
     # each company's CEO, qwen3.8-27b and beam-1.0 named all three in 2 of 2 runs;
     # qwen3.6-35b-a3b left out Apple's new CEO in 3 of 3, and as the checker removed
@@ -55,7 +64,8 @@ DEFAULT_MODELS = {
     "answer": ("qwen3.8-27b", "beam-1.0", "qwen3.6-35b-a3b", "deepseek-v4-flash"),
 }
 # Steps whose name starts with one of these are careful; every other step is fast.
-CAREFUL_STEPS = ("7 write_brief", "9 fact_check", "11 expert_review")
+CAREFUL_STEPS = ("7 write_brief", "11 expert_review")
+CHECK_STEPS = ("9 fact_check",)
 ANSWER_STEPS = ("A2 answer", "A3 fact_check")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
 # answer that still doesn't fit our format counts too: a different model may manage it.
@@ -79,6 +89,8 @@ class ModelUnavailableError(Exception):
 def job_of(step_name: str) -> str:
     if step_name.startswith(ANSWER_STEPS):
         return "answer"
+    if step_name.startswith(CHECK_STEPS):
+        return "check"
     return "careful" if step_name.startswith(CAREFUL_STEPS) else "fast"
 
 

@@ -48,9 +48,14 @@ def evidence_text(claims: list[tuple[str, Bullet]], sources: dict[int, Source]) 
             count = SUMMARY_PASSAGES if section == "tldr" else CLAIM_PASSAGES
             found = passages(bullet.text, source.content, count) or [source.content[:300]]
             lines.append(f"  From source ({source.title}{published_on(source)}):")
-            lines += [f"    - {passage}" for passage in found]
+            lines += [f"    <passage>{clean_passage(passage)}</passage>" for passage in found]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
+
+
+def clean_passage(passage: str) -> str:
+    """A page can't end its quoted passage early and write outside it."""
+    return passage.replace("<passage>", "").replace("</passage>", "")
 
 
 def published_on(source: Source) -> str:
