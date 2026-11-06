@@ -24,6 +24,7 @@ const COLUMNS = [
   ["Claims removed", "number"],
   ["Bullets", "number"],
   ["Backup model", ""],
+  ["Errors", "number"],
   ["Reviewer accuracy", "number"],
 ];
 
@@ -36,19 +37,30 @@ function tile(label, value, last, digits = 1, note = "") {
   return box;
 }
 
-function tiles({ credits_left: creditsLeft, this_week: now, last_week: before, questions_week: questions, reports_week: reports }) {
+function tiles({
+  credits_left: creditsLeft,
+  new_briefs_left: briefsLeft,
+  credits_per_new_brief: creditsEach,
+  credit_reserve: reserve,
+  this_week: now,
+  last_week: before,
+  questions_week: questions,
+  reports_week: reports,
+}) {
   const share = (value) => (value === null ? null : value * 100);
   const box = element("div", "stat-tiles");
   box.append(
     tile("Tavily credits left this month", creditsLeft, undefined, 0, creditsLeft === null ? "couldn't be read" : "from Tavily"),
+    tile("New-company briefs left this month", briefsLeft, undefined, 0, `about ${creditsEach} credits each, ${reserve} held back`),
     tile("Briefs", now.briefs, before.briefs, 0),
     tile("Credits per brief", now.credits, before.credits),
     tile("Tokens per brief", now.tokens, before.tokens, 0),
     tile("Seconds per brief", now.seconds, before.seconds),
     tile("Claims removed by the fact check, per brief", now.removed_claims, before.removed_claims),
     tile("Bullets per brief", now.bullets, before.bullets),
-    tile("Reviewer accuracy (of 5)", now.accuracy, before.accuracy),
+    tile("Reviewer accuracy (of 5, an AI's opinion)", now.accuracy, before.accuracy),
     tile("Briefs using a backup model (%)", share(now.backup_share), share(before.backup_share), 0),
+    tile("Briefs with a step error (%)", share(now.error_share), share(before.error_share), 0),
     tile("Questions asked (Ask your briefs)", questions, undefined, 0, "this week"),
     tile("Problem reports from readers", reports, undefined, 0, "this week"),
   );
@@ -122,6 +134,29 @@ function chart(days) {
   return box;
 }
 
+// Which model does which job on this server, so a model change can be confirmed live.
+function modelsTable(models) {
+  const table = element("table", "runs-table");
+  const head = element("tr");
+  for (const name of ["Job", "Main model", "Backups, in order"]) {
+    const cell = element("th", "", name);
+    cell.scope = "col";
+    head.append(cell);
+  }
+  table.createTHead().append(head);
+  const body = table.createTBody();
+  for (const { job, main, backups } of models) {
+    const row = body.insertRow();
+    for (const text of [job, main, backups.join(", ") || "–"]) row.append(element("td", "", text));
+  }
+  const scroll = element("div", "table-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("role", "region");
+  scroll.setAttribute("aria-label", "AI models table (scrolls sideways)");
+  scroll.append(table);
+  return scroll;
+}
+
 function runsTable(runs) {
   const table = element("table", "runs-table");
   const head = element("tr");
@@ -151,6 +186,7 @@ function runsTable(runs) {
       number(run.removed_claims),
       number(run.bullets),
       run.backup_models.join(", ") || "–",
+      number(run.errors),
       number(run.accuracy),
     ];
     cells.forEach((text, n) => row.append(element("td", COLUMNS[n][1], text)));
@@ -241,6 +277,7 @@ export async function openDashboard(headers) {
   dialog.append(
     section("This week", tiles(body)),
     section("Tavily credits per day", chart(body.per_day)),
+    section("AI models in use", modelsTable(body.models)),
     section("Latest runs", runsTable(body.recent)),
     section("Problem reports", reportsTable(body.reports || [])),
   );

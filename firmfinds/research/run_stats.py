@@ -14,11 +14,20 @@ from datetime import datetime, timedelta
 from typing import Protocol
 
 from firmfinds.accounts.usage import PostgresStore
-from firmfinds.ai.lumen import BACKUP_MODELS
+from firmfinds.ai.lumen import job_of, model_lists
 from firmfinds.research.render import FACT_SECTIONS, section_bullets
 
 DAYS_SHOWN = 14
 RECENT_RUNS = 20
+# A new company's brief, measured 2026-11-05: 8 planned searches, 1 for the latest results,
+# about 2 by the analysts. It's what decides how many briefs a month can hold.
+CREDITS_PER_NEW_BRIEF = 11
+MODEL_JOBS = {
+    "fast": "Analysts, Find companies, website lookups, Ask's search words",
+    "careful": "Writer, hidden reviewer",
+    "check": "Fact-checker",
+    "answer": "Ask your briefs: answer and its check",
+}
 
 
 def bullets_filled(markdown: str) -> int:
@@ -38,6 +47,19 @@ def mode_of(steps: list[dict]) -> str:
     return "full"
 
 
+def backups_used(steps: list[dict]) -> list[str]:
+    """Models that answered a step though they aren't first in its job's list. The same
+    model can be one job's first choice and another's backup, as beam-1.0 is."""
+    lists = model_lists()
+    return sorted(
+        {
+            step["model"]
+            for step in steps
+            if step.get("model") and step["model"] != lists[job_of(step["name"])][0]
+        }
+    )
+
+
 def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) -> dict:
     """The summary of one run from its log (RunLog.as_dict)."""
     steps, totals = log.get("steps", []), log.get("totals", {})
@@ -53,7 +75,7 @@ def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) 
         "ai_calls": totals.get("ai_calls", 0),
         "removed_claims": markdown.count("Removed by fact check"),
         "bullets": bullets_filled(markdown),
-        "backup_models": sorted({s["model"] for s in steps if s.get("model") in BACKUP_MODELS}),
+        "backup_models": backups_used(steps),
         "errors": sum(1 for step in steps if step.get("error")),
         "accuracy": review.get("accuracy"),
         "completeness": review.get("completeness"),
@@ -137,7 +159,26 @@ def week_figures(rows: list[dict]) -> dict:
         "backup_share": round(sum(bool(r["backup_models"]) for r in rows) / len(rows), 2)
         if rows
         else None,
+        "error_share": round(sum(bool(r.get("errors")) for r in rows) / len(rows), 2)
+        if rows
+        else None,
     }
+
+
+def new_briefs_left(credits_left: int | None, credit_reserve: int) -> int | None:
+    """About how many new-company briefs fit before the app stops at its credit reserve."""
+    if credits_left is None:
+        return None
+    return max(0, credits_left - credit_reserve) // CREDITS_PER_NEW_BRIEF
+
+
+def models_in_use() -> list[dict]:
+    """Each job's main model and backups, as this server is really set up."""
+    lists = model_lists()
+    return [
+        {"job": title, "main": lists[job][0], "backups": list(lists[job][1:])}
+        for job, title in MODEL_JOBS.items()
+    ]
 
 
 def dashboard_data(
@@ -146,9 +187,11 @@ def dashboard_data(
     credits_left: int | None,
     questions_week: int,
     reports: list[dict] | None = None,
+    credit_reserve: int = 0,
 ) -> dict:
-    """What /dashboard shows: credits left, credits per day, this week against last,
-    the latest runs, and readers' problem reports (research/reports.py)."""
+    """What the dashboard shows: credits and new briefs left, credits per day, this week
+    against last, the models in use, the latest runs, and readers' problem reports
+    (research/reports.py)."""
     reports = reports or []
     rows = store.since(now - timedelta(days=DAYS_SHOWN))
     today = now.date()
@@ -157,6 +200,10 @@ def dashboard_data(
     week_start = now - timedelta(days=7)
     return {
         "credits_left": credits_left,
+        "new_briefs_left": new_briefs_left(credits_left, credit_reserve),
+        "credits_per_new_brief": CREDITS_PER_NEW_BRIEF,
+        "credit_reserve": credit_reserve,
+        "models": models_in_use(),
         "per_day": [
             {
                 "day": day.isoformat(),

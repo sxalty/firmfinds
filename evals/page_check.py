@@ -426,15 +426,24 @@ def fake_dashboard() -> dict:
         "bullets": 29.5,
         "accuracy": 3.8,
         "backup_share": 0.11,
+        "error_share": 0.0,
     }
     return {
-        "credits_left": 48,
+        "credits_left": 476,
+        "new_briefs_left": 34,
+        "credits_per_new_brief": 11,
+        "credit_reserve": 100,
+        "models": [
+            {"job": "Fact-checker", "main": "beam-1.0", "backups": ["qwen3.6-35b-a3b"]},
+            {"job": "Writer, hidden reviewer", "main": "qwen3.6-35b-a3b", "backups": []},
+        ],
         "per_day": [
             {"day": d, "briefs": (c + 10) // 11, "credits": c}
             for d, c in zip(days, credits, strict=True)
         ],
         "this_week": week,
-        "last_week": week | {"briefs": 6, "credits": 13.3, "backup_share": 0.0},
+        "last_week": week
+        | {"briefs": 6, "credits": 13.3, "backup_share": 0.0, "error_share": 0.13},
         "questions_week": 3,
         "recent": [
             run,

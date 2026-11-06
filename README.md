@@ -57,7 +57,7 @@ Menu → Saved opens `/saved`: Saved jobs and Saved companies, each drawn as the
 
 ## Quality dashboard
 
-Admins open it from a **Dashboard** button next to Log out (there is no `/dashboard` address). It shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits left this month. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) see the button and its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it.
+Admins open it from a **Dashboard** button next to Log out (there is no `/dashboard` address). It shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits and about how many new-company briefs are left this month, briefs with a step error, and each job's AI models on that server. A model counts as a backup only when it isn't first for its job. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) see the button and its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it.
 
 ## Put it online (Render)
 
