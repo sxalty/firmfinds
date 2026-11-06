@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 
 from firmfinds.core.models import Brief, Bullet, CompanyChannel, Fact, PersonContact, Source
@@ -7,6 +9,8 @@ from firmfinds.research.checks import (
     check_contacts,
     check_financial_summary,
     country_regions,
+    facts_with_strong_sources,
+    lead_with_newest_revenue,
     missing_headlines,
     phone_region,
     published_phones,
@@ -1136,3 +1140,215 @@ def test_the_summary_may_not_change_a_shown_amounts_unit():
 
 def test_b2b_is_not_an_amount():
     assert financials_after_check("B2B revenue was $5 million.", "Revenue: B2B was $5 million.")
+
+
+# ----- The newest revenue figure -----
+
+TODAY = date(2026, 11, 5)
+OLD_LINE = "Revenue: about $600 million ARR as of December 2025."
+
+
+def revenue_fact(claim: str, when: str | None = "2026-07", kind="estimate") -> Fact:
+    return Fact(section="financials", claim=claim, source_ids=[6], date=when, kind=kind)
+
+
+def revenue_line(facts: list[Fact], line: str = OLD_LINE, tag="estimate") -> Bullet:
+    brief = brief_with(financials=[Bullet(text=line, source_ids=[5], tag=tag)])
+    return lead_with_newest_revenue(brief, facts, "Notion", TODAY).financials[0]
+
+
+def test_the_newest_revenue_figure_leads_when_the_writer_left_it_out():
+    sacra = "Sacra estimates Notion reached about $865 million in ARR in July 2026."
+
+    line = revenue_line([revenue_fact(sacra)])
+
+    assert line.text == f"Revenue: {sacra} Earlier: about $600 million ARR as of December 2025."
+    assert line.source_ids == [5, 6]
+    assert line.tag == "estimate"
+
+
+def test_a_revenue_line_already_as_new_as_the_facts_stays_as_written():
+    current = "Revenue: about $865 million ARR in July 2026, estimated by Sacra."
+    fact = revenue_fact("Sacra estimates Notion reached about $865 million in ARR in July 2026.")
+
+    assert revenue_line([fact], current).text == current
+
+
+@pytest.mark.parametrize(
+    "claim, when",
+    [  # Each of these was added to a real saved brief by a looser version of this check.
+        ("Notion guided to Q4 2026 revenue of $1.19 billion.", "2026-11-04"),
+        ("Notion is targeting $900 million in revenue by the end of 2026.", "2026-07"),
+        ("In its 2019 IPO filing Notion reported 2018 revenue of $198 million.", "2026-07"),
+        ("As of October 8, 2026, Notion had a market cap of $98B and revenue of $3.97B.", None),
+        ("Notion has raised $343M; annual revenue is estimated at $1B - $10B.", "2026-10"),
+        ("Notion's unearned revenue and deposits were $594,205 at June 30, 2026.", None),
+        ("Notion's enterprise ARR reached $500 million in July 2026.", "2026-07"),
+        ("About half of Notion's $600M ARR came from AI in July 2026.", "2026-07"),
+        ("Rival Acme reached $865 million in ARR in July 2026.", "2026-07"),  # another company
+        ("Notion's revenue will reach $2 billion in December 2026.", "2026-12"),  # future
+        ("Notion's revenue was large in July 2026.", "2026-07"),  # no amount
+        ("Notion's revenue was $865 million.", None),  # no month
+    ],
+)
+def test_figures_that_arent_the_whole_companys_latest_revenue_are_left_out(claim, when):
+    assert revenue_line([revenue_fact(claim, when)]).text == OLD_LINE
+
+
+@pytest.mark.parametrize("newer", ["Q2'26", "Q2 2026", "Q2/2026", "Q2 FY26", "2Q26", "June 2026"])
+def test_a_newer_period_however_its_written_isnt_called_earlier(newer):
+    # Nubank's "Q2'26" wasn't read as a date, so Q1 led and Q2 showed as "Earlier".
+    fact = revenue_fact("Notion's revenue surpassed $5 billion in Q1 2026.", None, "reported")
+    line = f"Revenue: $5.9 billion for {newer}."
+
+    assert revenue_line([fact], line, "reported").text == line
+
+
+def test_a_missing_revenue_line_isnt_filled_in():
+    fact = revenue_fact("Sacra estimates Notion reached about $865 million in ARR in July 2026.")
+
+    line = revenue_line([fact], "Revenue: not found in the sources checked", "unavailable")
+
+    assert line.source_ids == [5] and "865" not in line.text
+
+
+# ----- Financial lines rest on reports, not videos or social posts -----
+
+
+def web_source(source_id: int, url: str) -> Source:
+    return Source(id=source_id, url=url, title="Page", groups=["financials"], content="$5 million")
+
+
+VIDEO = "https://www.youtube.com/watch?v=abc"
+REPORT = "https://investors.acme.example/results"
+
+
+def test_a_financial_line_cited_only_to_a_video_is_removed_with_a_note():
+    brief = brief_with(financials=[Bullet(text="Market cap: $5 million.", source_ids=[1])])
+    facts = [Fact(section="financials", claim="Market cap $5 million", source_ids=[1])]
+
+    cleaned, removed = check_brief(brief, facts, [web_source(1, VIDEO)])
+
+    assert cleaned.financials == []
+    assert "video or social post" in removed[0]
+
+
+def test_a_financial_line_with_a_report_too_keeps_only_the_report():
+    brief = brief_with(financials=[Bullet(text="Revenue: $5 million.", source_ids=[1, 2])])
+    facts = [Fact(section="financials", claim="Revenue $5 million", source_ids=[1, 2])]
+    sources = [web_source(1, VIDEO), web_source(2, REPORT)]
+
+    cleaned, removed = check_brief(brief, facts, sources)
+
+    assert cleaned.financials[0].source_ids == [2]
+    assert removed == []
+
+
+def test_other_sections_may_still_cite_a_video():
+    brief = brief_with(tldr=[Bullet(text="Acme sells software.", source_ids=[1])])
+    facts = [Fact(section="tldr", claim="Acme sells software", source_ids=[1])]
+
+    cleaned, _ = check_brief(brief, facts, [web_source(1, VIDEO)])
+
+    assert cleaned.tldr[0].source_ids == [1]
+
+
+def test_the_newest_revenue_never_comes_from_a_video():
+    claim = "Notion reached about $865 million in ARR in July 2026."
+    resting_on_video = Fact(section="financials", claim=claim, source_ids=[1], date="2026-07")
+    both = Fact(section="financials", claim=claim, source_ids=[1, 2], date="2026-07")
+    sources = [web_source(1, VIDEO), web_source(2, REPORT)]
+
+    assert facts_with_strong_sources([resting_on_video], sources) == []
+    assert facts_with_strong_sources([both], sources)[0].source_ids == [2]
+
+
+# ----- A month or day the source doesn't state -----
+
+
+def dated_line(text: str, content: str, url="https://press.example/a", published=None) -> str:
+    source = Source(
+        id=1,
+        url=url,
+        title="Page",
+        groups=["news_deals"],
+        content=content,
+        published_date=published,
+    )
+    brief = brief_with(developments=[Bullet(text=text, source_ids=[1])])
+    facts = [Fact(section="developments", claim=text, source_ids=[1])]
+    return check_brief(brief, facts, [source])[0].developments[0].text
+
+
+ACQUIRED = "Acme acquired Beta, a data tool."
+
+
+def test_a_month_the_source_doesnt_state_is_cut_back_to_the_year():
+    # Today's month, or one known from memory, on a page that only gives the year.
+    line = dated_line(f"October 2026: {ACQUIRED}", f"In 2026, {ACQUIRED}")
+
+    assert line == f"2026: {ACQUIRED}"
+
+
+def test_a_day_the_source_doesnt_state_is_cut_back_to_the_month():
+    line = dated_line(f"March 24, 2026: {ACQUIRED}", f"In March 2026, {ACQUIRED}")
+
+    assert line == f"March 2026: {ACQUIRED}"
+
+
+@pytest.mark.parametrize(
+    "written, stated",
+    [
+        ("October 2026", "On October 8, 2026, Acme acquired Beta, a data tool."),
+        ("October 2026", "Oct. 2026: Acme acquired Beta, a data tool."),
+        ("September 2026", "PITTSBURGH, Sept. 16, 2026 -- Acme acquired Beta, a data tool."),
+        ("September 2026", "In 2026 Acme acquired Beta, a data tool, on Wednesday (Sept. 30)."),
+        ("May 5, 2026", "Acme acquired Beta, a data tool, on May 05, 2026."),
+        ("March 5, 2026", "Acme acquired Beta, a data tool. 5 March 2026"),
+        ("June 8, 2026", "Published 2026-06-08. Acme acquired Beta, a data tool."),
+    ],
+)
+def test_a_date_the_source_states_in_any_format_stays(written, stated):
+    assert dated_line(f"{written}: {ACQUIRED}", stated) == f"{written}: {ACQUIRED}"
+
+
+def test_a_date_in_the_pages_address_counts():
+    url = "https://techcrunch.com/2026/07/01/acme-beta"
+
+    assert dated_line(f"July 1, 2026: {ACQUIRED}", f"In 2026 {ACQUIRED}", url).startswith("July 1")
+
+
+def test_an_articles_own_date_counts():
+    line = dated_line(
+        f"July 1, 2026: {ACQUIRED}",
+        f"In 2026 {ACQUIRED}",
+        published="Fri, 03 Jul 2026 10:00:00 GMT",
+    )
+
+    assert line.startswith("July 1, 2026")
+
+
+def test_a_month_elsewhere_in_an_article_from_that_year_counts():
+    # Nubank's Monzo news: "(Sept. 30)", no year, in an article published on October 1.
+    line = dated_line(
+        f"September 2026: {ACQUIRED}",
+        f"In 2026 {ACQUIRED}\n\n" + "Other news followed. " * 80 + "\n\nIt said so on (Sept. 30).",
+        published="Thu, 01 Oct 2026 10:47:48 GMT",
+    )
+
+    assert line.startswith("September 2026")
+
+
+def test_a_reused_sources_short_passage_keeps_its_date():
+    source = Source(
+        id=1,
+        url="https://press.example/a",
+        title="Page",
+        groups=["news_deals"],
+        content=f"In 2026, {ACQUIRED}",
+        reused=True,
+    )
+    brief = brief_with(developments=[Bullet(text=f"March 2026: {ACQUIRED}", source_ids=[1])])
+    facts = [Fact(section="developments", claim=ACQUIRED, source_ids=[1])]
+
+    assert check_brief(brief, facts, [source])[0].developments[0].text.startswith("March 2026")

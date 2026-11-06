@@ -26,7 +26,8 @@ firmfinds/
                 account keeps: saved briefs (briefs.py), settings (settings.py), saved jobs
                 and companies with their cards (saved_items.py)
   research/     the brief workflow (graph.py), the AI's instructions (prompts.py), code checks
-                (checks.py), the AI fact-checker (fact_check.py), hover quotes (evidence.py),
+                (checks.py), which CEO is current (leaders.py), the AI fact-checker
+                (fact_check.py), hover quotes (evidence.py),
                 turning the brief into text (render.py), reading pages ourselves
                 (page_reader.py), what changed since the last brief (changes.py), what a saved
                 brief keeps for later runs (history.py), update mode (update.py), everyone's
@@ -85,6 +86,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | What the AI is told to do | `research/prompts.py` (and `discovery/graph.py` for company finding) |
 | Which AI models do which job | `ai/lumen.py` (`DEFAULT_MODELS`), or `LUMEN_CHECK_MODELS` / `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` in `.env` |
 | A rule that removes or tidies brief lines | `research/checks.py` (`judge_bullet`, `tidy_bullet`) |
+| When sources name different CEOs | `research/leaders.py` (`review_ceos`) |
 | How the brief looks as text | `research/render.py` |
 | Uses per hour, credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
 | The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |

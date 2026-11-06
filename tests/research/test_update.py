@@ -96,7 +96,7 @@ def test_an_update_run_skips_the_site_the_slow_analysts_and_the_reviewer(tmp_pat
     state = build_research_graph().invoke(start, context=services)
     steps = {step.name: step for step in services.log.steps}
 
-    assert len(search.queries) == 3  # instead of 8
+    assert len(search.queries) == 3  # instead of 9
     assert steps["1 fetch_profile"].output.startswith("skipped")
     assert sorted(n for n in steps if n.startswith("6 analyst")) == [
         "6 analyst (financials)",

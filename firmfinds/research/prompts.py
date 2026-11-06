@@ -81,6 +81,10 @@ Rules:
 - Never infer, round, convert, or guess numbers. Copy figures exactly as the source states them.
 - Include the date or period for every figure and event when the source gives one.
 - If a source is more than 12 months old, include its date so readers can judge freshness.
+- A quote or testimonial on a company's website is usually from a customer or partner: a
+  name and title beside it ("Jane Roe, Co-founder & CEO") describe that person at their own
+  company, even with no company named. Unless the source says they work at this company,
+  leave them out, and don't record a disagreement over them.
 - If sources disagree, record both facts and describe the disagreement in 'conflicts'.
 - List important information you looked for but could not find in 'unavailable'.
 - Read every source to the end before answering. Record every relevant fact you find, up
@@ -124,7 +128,11 @@ Rules:
        year-over-year growth. The latest quarter is the newest one any fact gives
        (Q2 2026 is newer than Q4 2025), even if it comes from another source. For a
        private company, annualized revenue or a revenue run rate counts: say
-       "annualized". Only the latest figures here; earlier ones go in "Growth trend:".
+       "annualized". Its newest figure comes first, even a third-party estimate over an
+       older figure the company stated: name who estimated it and when, e.g. "about $40
+       million ARR in March 2026, estimated by Acme Research". Only the latest figures
+       here; earlier ones go in "Growth trend:". A public company's reported figures
+       always come before estimates.
     2. "Growth trend:" whether growth is speeding up or slowing, only if the facts give
        the same measure for two comparable periods (e.g. this quarter's growth and the
        same quarter's a year earlier).

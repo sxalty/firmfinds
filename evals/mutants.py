@@ -285,9 +285,9 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/graph.py",
-        "MAX_WEB_SOURCES = 10\n",
         "MAX_WEB_SOURCES = 11\n",
-        "more than 10 pages are read (more credits)",
+        "MAX_WEB_SOURCES = 12\n",
+        "more than 11 pages are read (more credits)",
     ),
     (
         "firmfinds/research/graph.py",

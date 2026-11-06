@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field
 
 from firmfinds.ai.react import AgentTool
 from firmfinds.core.chunks import focus
-from firmfinds.core.models import GROUP_QUESTIONS, ResearchGroup, SearchQuery, Source
+from firmfinds.core.models import ResearchGroup, SearchQuery, Source, reading_questions
 from firmfinds.core.pages import MAX_PAGE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord
+from firmfinds.core.urls import is_weak_financial_source
 
 if TYPE_CHECKING:  # only for type hints: services.py imports this folder
     from firmfinds.services import Services
@@ -88,6 +89,8 @@ def web_tools(
     def search_web(args: SearchWeb, step: StepRecord) -> str:
         query = SearchQuery(group=group, query=args.query)
         results = pay_from_pool(step, lambda: services.search.search(query, step))
+        if group == "financials":
+            results = [r for r in results if not is_weak_financial_source(r.url)]
         if not results:
             return "No results."
         found = [
@@ -99,12 +102,14 @@ def web_tools(
     def read_page(args: ReadPage, step: StepRecord) -> str:
         if not re.match(r"^https://[^\s/]+\.[^\s]+$", args.url):
             return "Refused: give a full https:// URL."
+        if group == "financials" and is_weak_financial_source(args.url):
+            return "Refused: videos and social posts aren't used for financial facts."
         pages = pay_from_pool(step, lambda: services.search.extract([args.url], step))
         text = readable_text(pages.get(args.url, ""), MAX_PAGE_CHARS)
         if not text:
             return "Could not read that page (blocked, empty, or needs JavaScript)."
         source = remember(services.sources.add(args.url, args.url, text, group))
-        return describe(source, focus(text, [args.reason, *GROUP_QUESTIONS[group]]))
+        return describe(source, focus(text, [args.reason, *reading_questions(group)]))
 
     return [AgentTool(SearchWeb, search_web), AgentTool(ReadPage, read_page)]
 

@@ -50,6 +50,33 @@ def domain_of(url: str) -> str:
     return without if "." in without else host
 
 
+# Videos and social posts repeat figures in a title or caption, with no report behind them:
+# Datadog's market cap came from a YouTube title (2026-11-05). Not for financial facts.
+WEAK_FINANCIAL_HOSTS = (
+    "facebook.com",
+    "instagram.com",
+    "linkedin.com",
+    "reddit.com",
+    "tiktok.com",
+    "twitter.com",
+    "x.com",
+    "youtu.be",
+    "youtube.com",
+)
+# Where official filings and companies' own results releases are published.
+PRIMARY_FINANCIAL_HOSTS = ("businesswire.com", "globenewswire.com", "prnewswire.com", "sec.gov")
+
+
+def on_host(url: str, hosts: tuple[str, ...]) -> bool:
+    """True for one of these hosts and its subdomains, not look-alikes such as netflix.com."""
+    host = host_of(url)
+    return any(host == name or host.endswith(f".{name}") for name in hosts)
+
+
+def is_weak_financial_source(url: str) -> bool:
+    return on_host(url, WEAK_FINANCIAL_HOSTS)
+
+
 def is_official(url: str, official_domain: str) -> bool:
     """True for the company's domain and its subdomains, not look-alikes."""
     domain = domain_of(url)

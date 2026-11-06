@@ -5,9 +5,12 @@
   match in value whatever its unit,
   so the writer cannot invent or round figures.
 - Every development and deal has a year; one without is left out (dates make them
-  informative; undated ones read as generated).
+  informative; undated ones read as generated). A month or day its source doesn't state
+  is cut back to what the source does state.
 - Growth bullets are always labeled as analysis.
 - "Reported" and "Estimate" labels appear only on financial bullets.
+- A financial bullet cites no video or social post, and one citing only those is removed.
+- The Revenue line includes the newest whole-company figure the facts clearly state.
 - Each person appears once in People to know, with every title, and only if a source
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
@@ -36,7 +39,7 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.pages import HOTLINE
 from firmfinds.core.text import EMAIL_PATTERN
-from firmfinds.core.urls import is_official, path_of, same_page
+from firmfinds.core.urls import is_official, is_weak_financial_source, path_of, same_page
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
@@ -323,6 +326,12 @@ def tidy_bullet(section: str, bullet: Bullet, valid_ids: set[int]) -> None:
 Verdict = Literal["keep", "leave out", "remove"]
 
 
+DATED_PREFIX = re.compile(
+    r"^((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?)"
+    r"(?: (\d{1,2}),)? ((?:19|20)\d\d)(?=\s*[:(])"
+)
+
+
 def judge_bullet(
     section: str, bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]
 ) -> tuple[Verdict, str]:
@@ -338,12 +347,19 @@ def judge_bullet(
     if bullet.tag == "unavailable":
         bullet.source_ids = []
         return "keep", ""
+    if section == "financials" and bullet.source_ids:
+        strong = [i for i in bullet.source_ids if not is_weak_financial_source(by_id[i].url)]
+        if not strong:
+            return "remove", f"financials: cited only to a video or social post, “{bullet.text}”"
+        bullet.source_ids = strong
     if not bullet.source_ids:
         return "remove", f"{section}: no valid source for “{bullet.text}”"
     if section in DATED_SECTIONS and not YEAR.search(bullet.text):
         return "leave out", ""
     if section in DATED_SECTIONS and not year_in_sources(bullet, by_id):
         return "leave out", ""  # a guessed year is no better than no date
+    if section in DATED_SECTIONS:
+        bullet.text = date_as_stated(bullet, by_id)
     if section == "financials" and (unsupported := unsupported_numbers(bullet.text, fact_numbers)):
         return "remove", (
             f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
@@ -379,6 +395,60 @@ def year_in_sources(bullet: Bullet, by_id: dict[int, Source]) -> bool:
         if published and stated and timedelta(0) <= published.date() - stated.date() <= NEWS_LAG:
             return True  # news reports an event within days ("12-12-2025", published Dec 15)
     return False
+
+
+def date_backing(bullet: Bullet, source: Source, day: datetime) -> Literal["day", "month", ""]:
+    """How exactly a source states a date: the day, only the month, or neither. The month
+    counts printed anywhere on the page with the year, beside the claim without it, or in
+    the page's address (techcrunch.com/2025/07/01/…), where articles often keep their date."""
+    content = source.content
+    near = " ".join(passages(bullet.text, content, count=1))
+    # "Sept." and "May 05, 2026" are both how real pages write them.
+    month = rf"(?:{day:%B}|{day:%b}t?\.?)"
+    date = rf"0?{day.day}"
+    url_month = rf"/{day.year}[/-]{day:%m}"
+    published = parse_date(source.published_date)
+    if (
+        any(form in content for form in date_forms(day))
+        or re.search(
+            rf"\b{month} {date}\b,? {day.year}|\b{date} {month},? {day.year}", content, re.I
+        )
+        or re.search(rf"\b{month} {date}\b|\b{date} {month}\b", near, re.I)
+        or re.search(rf"{url_month}[/-]{day:%d}\b", source.url)
+        or (published and timedelta(0) <= published.date() - day.date() <= NEWS_LAG)
+    ):
+        return "day"
+    with_year = rf"\b{month}(?: \d{{1,2}},?)? {day.year}\b"
+    numeric = rf"\b{day.year}-{day:%m}\b|\b{day:%m}/{day.year}\b"
+    same_year_article = published is not None and published.year == day.year
+    if (
+        re.search(f"{with_year}|{numeric}", content, re.I)
+        or re.search(rf"\b{month}(?!\w)", near, re.I)
+        or (same_year_article and re.search(rf"\b{month}(?!\w)", content, re.I))
+        or re.search(rf"{url_month}\b", source.url)
+        or (published and (published.year, published.month) == (day.year, day.month))
+    ):
+        return "month"
+    return ""
+
+
+def date_as_stated(bullet: Bullet, by_id: dict[int, Source]) -> str:
+    """The bullet with its opening date cut back to what a cited source states: the writer
+    can know a month the page doesn't print, and the fact-checker can accept it from memory.
+    A reused source keeps only short passages, so its date stays as first checked."""
+    match = DATED_PREFIX.match(bullet.text)
+    if not match:
+        return bullet.text
+    month, day_number, year = match.groups()
+    day = datetime.strptime(f"{month[:3]} {day_number or 1} {year}", "%b %d %Y")
+    cited = [by_id[i] for i in bullet.source_ids if i in by_id]
+    if any(source.reused for source in cited):
+        return bullet.text
+    backing = {date_backing(bullet, source, day) for source in cited}
+    if "day" in backing or ("month" in backing and not day_number):
+        return bullet.text
+    stated = f"{day:%B} {year}" if "month" in backing else year
+    return f"{stated}{bullet.text[match.end(3) :]}"
 
 
 def bullet_date(text: str) -> datetime | None:
@@ -873,3 +943,118 @@ def phone_channel(label: str, number: phonenumbers.PhoneNumber) -> tuple[Contact
     if phonenumbers.number_type(number) == phonenumbers.PhoneNumberType.TOLL_FREE:
         return "general", "Toll-free line"
     return "general", "Main phone"
+
+
+# ----- The newest revenue figure -----
+
+MONTH_NUMBERS = {
+    name: number
+    for number, name in enumerate(
+        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"),
+        start=1,
+    )
+}
+ISO_MONTH = re.compile(r"\b(20\d\d)-(0[1-9]|1[0-2])\b")
+NAMED_MONTH = re.compile(
+    r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: \d{1,2},?)? (20\d\d)\b",
+    re.IGNORECASE,
+)
+# Q3 2026, Q3/2026, Q2'26, Q2 FY26, 2Q26. Companies write them all: Nubank's "Q2'26", read
+# as no date, showed as older than its Q1 figure.
+QUARTER_YEAR = re.compile(r"\bQ([1-4])\s*(?:/|'|’|FY|fiscal)?\s*(?:20)?(\d\d)\b", re.IGNORECASE)
+YEAR_AFTER_QUARTER = re.compile(r"\b([1-4])Q\s*['’]?(?:20)?(\d\d)\b", re.IGNORECASE)
+FISCAL_YEAR = re.compile(r"\bFY\s*['’]?(?:20)?(\d\d)\b", re.IGNORECASE)
+BARE_YEAR = re.compile(r"(?<!\d)(20\d\d)(?!\d)")
+REVENUE_AMOUNT = re.compile(
+    r"(?:revenue|\bARR\b|annual recurring)[^.;]{0,30}?(?:\$|€|£|VND ?)\d"
+    r"|(?:\$|€|£|VND ?)\d[\d.,]*\s*(?:thousand|million|billion|trillion|[mbk]n?)?\b"
+    r"[^.;]{0,20}?(?:revenue|\bARR\b|annual recurring)",
+    re.IGNORECASE,
+)
+NOT_WHOLE_COMPANY_REVENUE = re.compile(
+    r"guid(?:ance|ed)|forecast|target|project|expect|on track|outlook|could|would|plan"
+    r"|customers?\b|segment|enterprise|gaming|infrastructure|\bAI\b|half of|share of"
+    r"|cost of|per employee|gross profit|nine months|six months|trailing|unearned|deposits"
+    r"|market cap|valuation|funding|raised|\bIPO\b|end of 20\d\d|\$\d[^ ]* ?- ?\$",
+    re.IGNORECASE,
+)
+
+
+def facts_with_strong_sources(facts: list[Fact], sources: list[Source]) -> list[Fact]:
+    """The facts with videos and social posts taken off their sources; a fact resting only
+    on those is left out."""
+    weak = {source.id for source in sources if is_weak_financial_source(source.url)}
+    kept = [
+        fact.model_copy(update={"source_ids": [i for i in fact.source_ids if i not in weak]})
+        for fact in facts
+    ]
+    return [fact for fact in kept if fact.source_ids]
+
+
+def months_in(text: str) -> list[tuple[int, int]]:
+    """Each (year, month) the text names; a quarter counts as its last month."""
+    found = [(int(year), int(month)) for year, month in ISO_MONTH.findall(text)]
+    found += [(int(year), MONTH_NUMBERS[name.lower()]) for name, year in NAMED_MONTH.findall(text)]
+    for pattern in (QUARTER_YEAR, YEAR_AFTER_QUARTER):
+        found += [(2000 + int(year), int(quarter) * 3) for quarter, year in pattern.findall(text)]
+    return found
+
+
+def latest_month_named(text: str) -> tuple[int, int] | None:
+    """The latest period in the text; a year on its own counts as its December."""
+    years = [int(year) for year in BARE_YEAR.findall(text)]
+    years += [2000 + int(year) for year in FISCAL_YEAR.findall(text)]
+    found = months_in(text) + [(year, 12) for year in years]
+    return max(found, default=None)
+
+
+def newest_revenue_fact(
+    facts: list[Fact], company: str, today: date
+) -> tuple[Fact, tuple[int, int]] | None:
+    """The newest fact that clearly states the whole company's revenue at a known month.
+    Strict on purpose: when in doubt it finds nothing, and the writer's line stands."""
+    best = None
+    for fact in facts:
+        claim = fact.claim
+        if (
+            fact.section != "financials"
+            or not fact.source_ids
+            or company.lower() not in claim.lower()
+            or not REVENUE_AMOUNT.search(claim)
+            or NOT_WHOLE_COMPANY_REVENUE.search(claim)
+        ):
+            continue
+        months = months_in(f"{claim} {fact.date or ''}")
+        month = max(months, default=None)
+        if month and month <= (today.year, today.month) and (not best or month > best[1]):
+            best = (fact, month)
+    return best
+
+
+def lead_with_newest_revenue(
+    brief: Brief, facts: list[Fact], company: str, today: date | None = None
+) -> Brief:
+    """Put the newest revenue figure in the Revenue line when the writer left it out. The
+    writer dropped Notion's $865M (July 2026) for $600M (December 2025) even when told not
+    to, so code makes sure, as it does for other rules a reader relies on."""
+    newest = newest_revenue_fact(facts, company, today or date.today())
+    if not newest:
+        return brief
+    fact, month = newest
+    line = next((b for b in brief.financials if b.text.lower().startswith("revenue:")), None)
+    if line is None or line.tag == "unavailable":
+        return brief  # Only an outdated line is changed: too few facts to trust otherwise.
+    claim = fact.claim.strip().rstrip(".")
+    tag = fact.kind if fact.kind in ("reported", "estimate") else ""
+    updated = brief.model_copy(deep=True)
+    latest_shown = latest_month_named(line.text)
+    if latest_shown is None or latest_shown >= month:
+        return brief
+    earlier = line.text.split(":", 1)[1].strip()
+    for bullet in updated.financials:
+        if bullet.text == line.text:
+            bullet.text = f"Revenue: {claim}. Earlier: {earlier}"
+            bullet.source_ids = sorted({*fact.source_ids, *bullet.source_ids})
+            bullet.tag = tag or bullet.tag
+            break
+    return updated

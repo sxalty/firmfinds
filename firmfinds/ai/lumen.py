@@ -60,8 +60,9 @@ DEFAULT_MODELS = {
     # each company's CEO, qwen3.8-27b and beam-1.0 named all three in 2 of 2 runs;
     # qwen3.6-35b-a3b left out Apple's new CEO in 3 of 3, and as the checker removed
     # "Apple CEO: John Ternus" once ("John Ternus, CEO" in the brief): its memory of Tim
-    # Cook won. About 4 s each.
-    "answer": ("qwen3.8-27b", "beam-1.0", "qwen3.6-35b-a3b", "deepseek-v4-flash"),
+    # Cook won. About 4 s each. beam-1.0 first since 2026-11-05: on the fact-check set it
+    # kept all 33 true claims, where qwen3.8-27b wrongly removed 2, and costs less to run.
+    "answer": ("beam-1.0", "qwen3.8-27b", "qwen3.6-35b-a3b", "deepseek-v4-flash"),
 }
 # Steps whose name starts with one of these are careful; every other step is fast.
 CAREFUL_STEPS = ("7 write_brief", "11 expert_review")
