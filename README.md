@@ -104,6 +104,13 @@ uv run --with playwright python -m playwright install firefox     # once
 uv run --with playwright --with axe-playwright-python python -m evals.page_check
 ```
 
+To see how many people the site can hold at once, on this computer and for free: the real app and SQL on a temporary database, kept to Render's free CPU and memory (Linux with systemd), with simulated people using every feature at random. About 2.5 minutes or more per step, longer with big crowds. `--pages` is a small check of only the page, its files and `/health`, and takes an address:
+
+```
+uv run --no-project --python 3.12 --with pgserver --with httpx python evals/load_test.py 10,25,50,100 150
+uv run --no-project --python 3.12 --with pgserver --with httpx python evals/load_test.py --pages https://firmfinds.com
+```
+
 To measure the fact-checker on real sources with 22 planted hallucinations and 11 true claims (uses about one AI call per round, no Tavily credits):
 
 ```
