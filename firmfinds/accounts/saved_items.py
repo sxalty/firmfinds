@@ -108,6 +108,7 @@ class SavedStore(Protocol):
     def list(self, user_id: str) -> list[dict]: ...
     def save(self, user_id: str, item: dict) -> dict: ...
     def delete(self, user_id: str, item_id: int) -> bool: ...
+    def delete_all(self, user_id: str) -> None: ...
 
 
 def shown(kind: SavedKind, row: dict) -> dict:
@@ -159,6 +160,10 @@ class MemorySaved:
                 row for row in self.rows if not (row["user_id"] == user_id and row["id"] == item_id)
             ]
             return len(self.rows) < before
+
+    def delete_all(self, user_id: str) -> None:
+        with self.lock:
+            self.rows = [row for row in self.rows if row["user_id"] != user_id]
 
 
 def names(columns: tuple[str, ...]) -> sql.Composed:
@@ -214,6 +219,10 @@ class PostgresSaved:
     def delete(self, user_id: str, item_id: int) -> bool:
         query = sql.SQL("DELETE FROM {table} WHERE user_id = %s AND id = %s RETURNING id")
         return bool(self.store.run(query.format(table=self.table), (user_id, item_id)))
+
+    def delete_all(self, user_id: str) -> None:
+        query = sql.SQL("DELETE FROM {table} WHERE user_id = %s").format(table=self.table)
+        self.store.run(query, (user_id,))
 
 
 def saved_for(usage_store: object, kind: SavedKind) -> SavedStore:

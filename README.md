@@ -85,7 +85,7 @@ uv run ruff check . && uv run ruff format --check .
 Tests use fake Tavily and AI services, so they need no API keys. `tests/security/` holds the abuse tests: attempts to get around the limits, overload the server, or run up the Tavily and Lumen bills, built from 2020–2026 security research (see "Abuse and limits" in `docs/DESIGN.md`). They mirror the code's folders (`tests/research/` tests `firmfinds/research/`, and so on) and include four kinds beyond ordinary examples (see "Testing" in `docs/DESIGN.md`): property-based tests (`test_properties.py`, with Hypothesis), metamorphic tests (`tests/research/test_metamorphic.py`), fault injection (`tests/web/test_faults.py`), and a real-database test that runs only when `TEST_DATABASE_URL` is set:
 
 ```
-TEST_DATABASE_URL="<your DATABASE_URL>" uv run pytest tests/accounts/test_usage_postgres.py
+TEST_DATABASE_URL="<a throwaway database, never the live one>" uv run pytest tests/accounts/test_usage_postgres.py
 ```
 
 Quality checks (each should report no problems):
@@ -117,17 +117,10 @@ uv run python -m evals.contacts main
 uv run python -m evals.contacts emerging
 ```
 
-To plant 64 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
+To plant 94 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
 
 ```
 uv run python -m evals.mutants
-```
-
-To compare AI models as the analysts against the agreed criteria (facts, claims removed, time; real briefs with the same search results for every model; the CEO, revenue and product are then read by hand against the saved sources). Round 1 costs about 50 Tavily credits, round 2 about 36:
-
-```
-uv run python -m evals.analyst_models
-uv run python -m evals.analyst_models round2
 ```
 
 To re-run the last steps (writer, checks, fact-checker) of the latest saved brief of each company with today's rules, and flag anything a reader would find wrong (2 AI calls per company, no Tavily credits):
@@ -142,24 +135,11 @@ Before merging a change to the code checks, see what it does to every saved brie
 uv run python -m evals.replay_checks
 ```
 
-To measure retrieval within a page (RAG): for facts deep in long Datadog and Duolingo pages, whether the analyst's reading and the fact-checker's passages hold them, before and after RAG (no AI calls; free while Tavily's 24-hour cache holds the pages, about 2 credits after):
-
-```
-uv run python -m evals.retrieval
-```
-
 To pressure test Lumen's models, under load and on 30 cases built to trick the fact-checker, such as prompt injections and claims the model remembers but the source doesn't state (Lumen coins only):
 
 ```
 uv run python -m evals.lumen_pressure load
 uv run python -m evals.lumen_pressure hard 3
-```
-
-To compare passage pickers or fact-checking models on the real claims of saved briefs, plus planted errors (Lumen coins only, stops at the coin limit given):
-
-```
-uv run python -m evals.structured_retrieval 3 2
-uv run python -m evals.structured_retrieval 3 2 beam-1.0 new
 ```
 
 To check every company in the list of well-known websites: typed four ways, visited, judged by the AI, and searched when doubtful (Lumen coins, and 1 Tavily credit per doubtful row):

@@ -3,15 +3,18 @@
 run script), no framing, no MIME sniffing, no API docs for visitors, no cross-site reads,
 and no request body large enough to fill the server's memory."""
 
+import asyncio
+import json
 import re
 from html.parser import HTMLParser
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
-from firmfinds.web.app import STATIC_DIR, create_app
+from firmfinds.web.app import MAX_BODY_BYTES, STATIC_DIR, TOO_LARGE, BodyLimit, create_app
 from tests.security.harness import services_factory
 
 
@@ -158,3 +161,79 @@ def test_ordinary_bodies_still_work(client):
     )
 
     assert response.status_code == 200
+
+
+# ----- The upload limit, spoken to directly -----
+#
+# The test client above joins a body's pieces into one before sending, so only these reach
+# the code that adds pieces up.
+
+
+def through_body_limit(pieces: list[bytes], headers: list[tuple[bytes, bytes]] | None = None):
+    """Sends a body through BodyLimit; returns what the app read and what the client got."""
+    read: list[bytes] = []
+    sent: list[dict] = []
+    waiting = [
+        {"type": "http.request", "body": piece, "more_body": number < len(pieces) - 1}
+        for number, piece in enumerate(pieces)
+    ]
+
+    async def receive():
+        return waiting.pop(0)
+
+    async def send(message):
+        sent.append(message)
+
+    async def reads_everything(scope, receive, send):
+        while True:
+            message = await receive()
+            read.append(message["body"])
+            if not message["more_body"]:
+                return
+
+    scope = {"type": "http", "headers": headers or []}
+    asyncio.run(BodyLimit(reads_everything)(scope, receive, send))
+    return read, sent
+
+
+def test_pieces_each_under_the_limit_are_refused_once_they_add_up_over_it():
+    piece = b"x" * (MAX_BODY_BYTES // 2)
+
+    with pytest.raises(HTTPException) as refused:
+        through_body_limit([piece, piece, b"x"])
+
+    assert (refused.value.status_code, refused.value.detail) == (413, TOO_LARGE)
+
+
+def test_pieces_adding_up_to_exactly_the_limit_are_read():
+    half = b"x" * (MAX_BODY_BYTES // 2)
+
+    read, sent = through_body_limit([half, half])
+
+    assert read == [half, half] and sent == []
+
+
+def test_a_stated_length_of_exactly_the_limit_is_read():
+    read, _ = through_body_limit([b"{}"], [(b"content-length", str(MAX_BODY_BYTES).encode())])
+
+    assert read == [b"{}"]
+
+
+@pytest.mark.parametrize("stated", [str(MAX_BODY_BYTES + 1).encode(), b"12x", b"-1"])
+def test_a_stated_length_over_the_limit_or_not_a_number_is_refused_unread(stated):
+    read, sent = through_body_limit([b"{}"], [(b"content-length", stated)])
+
+    assert read == []
+    assert sent[0]["status"] == 413 and json.loads(sent[1]["body"]) == {"error": TOO_LARGE}
+
+
+def test_anything_but_a_web_request_passes_through_untouched():
+    seen = []
+
+    async def app(*arguments):
+        seen.append(arguments)
+
+    arguments = ({"type": "lifespan"}, object(), object())
+    asyncio.run(BodyLimit(app)(*arguments))
+
+    assert seen == [arguments]

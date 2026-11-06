@@ -45,16 +45,31 @@ def site_of(website: str) -> str:
     return domain_of(website if "://" in website else f"https://{website}")
 
 
+def same_website(record: dict | None, website: str) -> bool:
+    """Whether a saved record is about this website. The same name on another website may
+    be another company, so nothing of the record applies to it. An old or damaged record
+    that doesn't say can't be told apart, so it doesn't count."""
+    saved = record.get("website") if isinstance(record, dict) else None
+    return isinstance(saved, str) and bool(saved) and site_of(saved) == site_of(website)
+
+
 def can_update(record: dict | None, website: str, now: datetime | None = None) -> bool:
-    """Whether this run may update the record instead of researching in full."""
+    """Whether this run may update the record instead of researching in full. A damaged
+    record means full research, not an error: it was saved by an earlier version of the
+    app, and a reader shouldn't lose a brief, or a use, over it."""
     if not record or record.get("version") != RECORD_VERSION or not record.get("facts"):
         return False
-    if site_of(record.get("website", "")) != site_of(website):
-        return False  # another website: maybe another company with the same name
+    if not same_website(record, website):
+        return False
     now = now or datetime.now(UTC)
-    since_last = now - researched_at(record)
-    since_full = now - researched_at(record, "full_research_at")
-    return since_last >= UPDATE_AFTER and since_full < FULL_AFTER
+    try:
+        since_last = now - researched_at(record)
+        since_full = now - researched_at(record, "full_research_at")
+        reused_sources(record)
+        usable = bool(reused_findings(record).facts)
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+    return usable and since_last >= UPDATE_AFTER and since_full < FULL_AFTER
 
 
 def update_queries(company: str, record: dict, now: datetime | None = None) -> list[SearchQuery]:

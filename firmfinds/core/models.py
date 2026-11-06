@@ -14,7 +14,7 @@ RESEARCH_GROUPS: tuple[ResearchGroup, ...] = ("overview", "financials", "news_de
 # What each analyst looks for, to pick the parts of long pages it reads (core/chunks.py).
 # What each analyst looks for in long pages, as separate questions so each gets its best
 # chunk (core/chunks.py): one question with every topic let one kind of chunk (cash flow
-# tables) win every place. Measured on evals/retrieval_cases.json (2026-10-27).
+# tables) win every place. Measured on a test set since removed (2026-10-27).
 GROUP_QUESTIONS: dict[ResearchGroup, list[str]] = {
     "overview": [
         "what the company does products services",

@@ -59,7 +59,7 @@ def claim_details(claim: str) -> set[str]:
 def passages(claim: str, content: str, count: int = 3) -> list[str]:
     """The `count` best-matching sentences by BM25 (core/chunks.py), each with the
     sentences around it, in source order. Neighbors matter: a figure is often in the
-    sentence after its subject. BM25 found 14/14 facts in evals/retrieval_cases.json,
+    sentence after its subject. BM25 found 14/14 facts in a test set since removed,
     against 11/14 for the rare-shared-words score that hover quotes still use.
 
     The query is structured (2026-11-04): each pick favors the passage that shows

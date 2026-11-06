@@ -11,6 +11,8 @@ sources; one model call judges every claim from those passages only.
     contradicted   remove, and say what the source says instead
 """
 
+import re
+
 from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
@@ -24,6 +26,8 @@ CLAIM_PASSAGES = 3
 # solutions"), so the checker needs more of the source to find every part; with 3
 # passages, true summaries were removed as unsupported (Viettel Solution, SportsEngine).
 SUMMARY_PASSAGES = 5
+# However a page writes it: "</PASSAGE>", "</passage >", or never closing it.
+PASSAGE_TAG = re.compile(r"<\s{0,3}/?\s{0,3}passage\b[^<>]*>?", re.IGNORECASE)
 
 
 def claims_to_check(brief: Brief) -> list[tuple[str, Bullet]]:
@@ -47,7 +51,8 @@ def evidence_text(claims: list[tuple[str, Bullet]], sources: dict[int, Source]) 
                 continue
             count = SUMMARY_PASSAGES if section == "tldr" else CLAIM_PASSAGES
             found = passages(bullet.text, source.content, count) or [source.content[:300]]
-            lines.append(f"  From source ({source.title}{published_on(source)}):")
+            title = clean_passage(" ".join(source.title.split()))
+            lines.append(f"  From source ({title}{published_on(source)}):")
             lines += [f"    <passage>{clean_passage(passage)}</passage>" for passage in found]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
@@ -55,7 +60,7 @@ def evidence_text(claims: list[tuple[str, Bullet]], sources: dict[int, Source]) 
 
 def clean_passage(passage: str) -> str:
     """A page can't end its quoted passage early and write outside it."""
-    return passage.replace("<passage>", "").replace("</passage>", "")
+    return PASSAGE_TAG.sub("", passage)
 
 
 def published_on(source: Source) -> str:
@@ -67,19 +72,27 @@ def published_on(source: Source) -> str:
     return f", published {published.day} {published:%B %Y}" if published else ""
 
 
+def unchecked_count(claims: list[tuple[str, Bullet]], checks: list[ClaimCheck]) -> int:
+    """How many claims got no verdict."""
+    answered = {check.claim_id for check in checks}
+    return sum(claim_id not in answered for claim_id in range(len(claims)))
+
+
 def apply_checks(
     brief: Brief, claims: list[tuple[str, Bullet]], checks: list[ClaimCheck]
 ) -> tuple[Brief, list[str]]:
-    """Remove unsupported and contradicted claims, label partly supported ones, and
-    return the cleaned brief with a note for each removal."""
+    """Remove unsupported and contradicted claims, label partly supported ones and ones
+    the checker skipped, and return the cleaned brief with a note for each removal. A skipped
+    claim stays, since nothing says it's wrong, but it hasn't been checked and mustn't look
+    as if it had."""
     verdicts = {check.claim_id: check for check in checks}
     to_remove: set[int] = set()
     removed: list[str] = []
     for claim_id, (section, bullet) in enumerate(claims):
         check = verdicts.get(claim_id)
         if check is None:
-            continue
-        if check.verdict in REMOVE:
+            bullet.tag = "unconfirmed"
+        elif check.verdict in REMOVE:
             to_remove.add(id(bullet))
             removed.append(f"{section}: “{bullet.text}”: {check.reason}")
         elif check.verdict == "partly":

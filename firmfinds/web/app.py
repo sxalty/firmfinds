@@ -106,7 +106,7 @@ from firmfinds.research.run_stats import (
     run_summary,
 )
 from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
-from firmfinds.research.update import can_update
+from firmfinds.research.update import can_update, same_website
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -251,6 +251,7 @@ TYPE_TO_DELETE = f'To delete your account, type "{DELETE_CONFIRMATION}".'
 REPORT_UNAVAILABLE = "Couldn't send your report right now. Please try again in a minute."
 DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
 ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
+JOBS_FAILED = "Couldn't search for jobs right now. Please try again in a minute."
 
 USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
@@ -899,6 +900,8 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": TYPE_TO_DELETE}, status_code=400)
         try:
             briefs.delete_all(user_id)
+            saved_jobs.delete_all(user_id)
+            saved_companies.delete_all(user_id)
             preferences.delete_account(user_id)
         except Exception:
             return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
@@ -920,8 +923,8 @@ def create_app(  # noqa: C901
             brief = briefs.get(user_id, brief_id)
             if brief is None:
                 return JSONResponse({"error": BRIEF_NOT_FOUND}, status_code=404)
-            brief.pop("research", None)  # for later runs, not the page
-            return JSONResponse(brief)
+            # The research record is for later runs, not the page.
+            return JSONResponse({k: v for k, v in brief.items() if k != "research"})
 
         return or_unavailable(BRIEFS_UNAVAILABLE, answer)
 
@@ -1092,6 +1095,8 @@ def create_app(  # noqa: C901
             except Exception:
                 previous = None  # no comparison this time; the brief itself still runs
         record = previous[0].get("research") if previous else None
+        if not same_website(record, start["website"]):
+            previous = None  # maybe another company with this name: nothing to compare with
         if record and not full and can_update(record, start["website"]):
             start["previous"] = record
         return stream_run(
@@ -1197,6 +1202,8 @@ def create_app(  # noqa: C901
             return JSONResponse(jobs_result(criteria, found))
         except JobSearchUnavailable as error:
             return JSONResponse({"error": str(error)}, status_code=503)
+        except Exception:  # an answer from a job source in a shape nobody expected
+            return JSONResponse({"error": JOBS_FAILED}, status_code=503)
 
     return app
 

@@ -47,7 +47,10 @@ NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 # An amount with its unit: "$1.20 billion", "$1,200M", "SEK 27,080m", and the ways filings
 # write them: "$(44) million" and "(286) VND Bn".
 AMOUNT_NUMBER = r"\d+(?:,\d+)*(?:\.\d+)?"
-AMOUNT_UNIT = r"\)?\s{0,3}(?:[A-Z]{3}\s{1,3})?(trillion|billion|million|tn|bn|mn|t|b|m)\b"
+AMOUNT_UNIT = (
+    r"\)?\s{0,3}(?:[A-Z]{3}\s{1,3})?"
+    r"(trillion|billion|million|thousand|crores?|lakhs?|tỷ|triệu|tn|bn|mn|t|b|m|k)\b"
+)
 AMOUNT_PATTERN = re.compile(rf"(?<![\w.,])({AMOUNT_NUMBER}){AMOUNT_UNIT}", re.IGNORECASE)
 # A range may say the unit once: "$1.19 to $1.20 billion" also means $1.19 billion. Only
 # facts are read this way; in a checked text the first number is just a number, because
@@ -58,7 +61,60 @@ AMOUNT_RANGE = re.compile(
     re.IGNORECASE,
 )
 UNIT_POWERS = {"m": 6, "mn": 6, "million": 6, "b": 9, "bn": 9, "billion": 9}
-UNIT_POWERS |= {"t": 12, "tn": 12, "trillion": 12}
+UNIT_POWERS |= {"t": 12, "tn": 12, "trillion": 12, "k": 3, "thousand": 3}
+UNIT_POWERS |= {"lakh": 5, "lakhs": 5, "crore": 7, "crores": 7, "tỷ": 9, "triệu": 6}
+# The currency an amount is in. A plain "$" could be any dollar and "¥" either yen or yuan,
+# since a source may not say which; an amount naming no currency matches any.
+CURRENCY_CODES = (
+    "USD|EUR|GBP|JPY|CNY|RMB|INR|VND|KRW|IDR|BRL|AUD|CAD|SGD|HKD|NZD|TWD|SEK|NOK|DKK|CHF|"
+    "MXN|ZAR|AED|SAR|EGP|NGN|PHP|THB|MYR|PLN|TRY|RUB|ILS|KES"
+)
+CURRENCY_SIGNS = {
+    "US$": "USD",
+    "A$": "AUD",
+    "AU$": "AUD",
+    "C$": "CAD",
+    "CA$": "CAD",
+    "S$": "SGD",
+    "HK$": "HKD",
+    "NZ$": "NZD",
+    "NT$": "TWD",
+    "R$": "BRL",
+    "$": "$",
+    "€": "EUR",
+    "£": "GBP",
+    "¥": "¥",
+    "₹": "INR",
+    "₫": "VND",
+    "₩": "KRW",
+    "Rp": "IDR",
+    "RM": "MYR",
+    "RMB": "CNY",
+}
+CURRENCY_NAMES = {
+    "dollar": "$",
+    "euro": "EUR",
+    "pound": "GBP",
+    "yen": "JPY",
+    "yuan": "CNY",
+    "rupee": "INR",
+    "rupiah": "IDR",
+    "đồng": "VND",
+    "dong": "VND",
+}
+# Which currencies a sign that doesn't say exactly may stand for.
+SIGN_COVERS = {"$": {"USD", "AUD", "CAD", "SGD", "HKD", "NZD", "TWD"}, "¥": {"JPY", "CNY"}}
+CURRENCY_MARK = (
+    r"US\$|AU?\$|CA?\$|S\$|HK\$|NZ\$|NT\$|R\$|\$|€|£|¥|₹|₫|₩|\bRp|\bRM\b"
+    rf"|\b(?:{CURRENCY_CODES})\b"
+)
+CURRENCY_BEFORE = re.compile(rf"({CURRENCY_MARK})\s{{0,2}}\(?$")
+CURRENCY_AFTER = re.compile(
+    rf"^\s{{0,2}}(?:\b({CURRENCY_CODES})\b|(?i:\b({'|'.join(CURRENCY_NAMES)})s?\b))"
+)
+CURRENCY_INSIDE = re.compile(CURRENCY_MARK)
+# "Rp149,967 billion": a number right after letters doesn't read as an amount on its own.
+CURRENCY_TOUCHING = re.compile(rf"\b(Rp|RM|{CURRENCY_CODES})(?=\d)")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 # Bounded repeats keep these fast on long runs of spaces or characters (abuse review,
 # 2026-10-23): a typed citation lists at most 20 numbers of up to 3 digits, and an email
@@ -161,41 +217,119 @@ def whole_value(number: str, power: int = 0) -> str:
     return f"={value:f}"
 
 
-def amounts_in(text: str) -> list[tuple[str, str]]:
-    """Each amount as (its number, its value): "$1.20 billion" -> ("1.2", "=1200000000")."""
+def currency_around(text: str, match: re.Match) -> str | None:
+    """The currency an amount is written with: before it ("€1.2 billion"), after it ("1.2
+    billion euros", "5 tỷ đồng"), or inside it ("(286) VND Bn"); None if it names none."""
+    before = CURRENCY_BEFORE.search(text[max(0, match.start() - 6) : match.start()])
+    if before:
+        return currency_named(before.group(1))
+    after = CURRENCY_AFTER.search(text[match.end() : match.end() + 10])
+    if after:
+        return currency_named(after.group(1) or after.group(2))
+    inside = CURRENCY_INSIDE.search(match.group(0))
+    return currency_named(inside.group(0)) if inside else None
+
+
+def currency_named(mark: str) -> str:
+    return CURRENCY_SIGNS.get(mark) or CURRENCY_NAMES.get(mark.lower()) or mark
+
+
+def same_currency_as(currency: str) -> set[str]:
+    """Every way of naming a currency that can mean this one."""
+    covered = SIGN_COVERS.get(currency, set())
+    signs = {sign for sign, currencies in SIGN_COVERS.items() if currency in currencies}
+    return {currency} | covered | signs
+
+
+def with_currency(value: str, currency: str | None) -> str:
+    return f"{value}|{currency or ''}"
+
+
+def amounts_in(text: str) -> list[tuple[str, str, str | None]]:
+    """Each amount as (its number, its value, its currency): "$1.20 billion" -> ("1.2",
+    "=1200000000", "$")."""
+    text = CURRENCY_TOUCHING.sub(r"\1 ", text)
     return [
-        (plain_number(number), whole_value(number, UNIT_POWERS[unit.lower()]))
-        for number, unit in AMOUNT_PATTERN.findall(text)
+        (
+            plain_number(match.group(1)),
+            whole_value(match.group(1), UNIT_POWERS[match.group(2).lower()]),
+            currency_around(text, match),
+        )
+        for match in AMOUNT_PATTERN.finditer(text)
     ]
 
 
 def numbers_outside_amounts(text: str) -> set[str]:
-    return numbers_in(AMOUNT_PATTERN.sub(" ", text))
+    return numbers_in(AMOUNT_PATTERN.sub(" ", CURRENCY_TOUCHING.sub(r"\1 ", text)))
+
+
+def written_out_amounts(text: str) -> list[tuple[str, str | None]]:
+    """Each number outside the amounts that could be one ("$1,200,000,000"), as (its value,
+    its currency)."""
+    outside = AMOUNT_PATTERN.sub(" ", CURRENCY_TOUCHING.sub(r"\1 ", text))
+    return [
+        (whole_value(plain_number(match.group())), currency_around(outside, match))
+        for match in NUMBER_PATTERN.finditer(outside)
+        if re.fullmatch(AMOUNT_NUMBER, plain_number(match.group()))
+    ]
 
 
 def figures_in(text: str) -> set[str]:
-    """What a text can back up: its numbers and the exact value of each amount, including
-    amounts written out in full ("$1,200,000,000")."""
-    written_out = {
-        whole_value(number)
-        for number in numbers_outside_amounts(text)
-        if re.fullmatch(AMOUNT_NUMBER, number)
-    }
-    range_starts = {
-        whole_value(number, UNIT_POWERS[unit.lower()])
-        for number, unit in AMOUNT_RANGE.findall(text)
-    }
-    return numbers_in(text) | written_out | range_starts | {value for _, value in amounts_in(text)}
+    """What a text can back up: its numbers and the exact value of each amount, alone and
+    with its currency, including amounts written out in full ("$1,200,000,000")."""
+    spaced = CURRENCY_TOUCHING.sub(r"\1 ", text)
+    range_starts = [
+        (
+            whole_value(match.group(1), UNIT_POWERS[match.group(2).lower()]),
+            currency_around(spaced, match),
+        )
+        for match in AMOUNT_RANGE.finditer(spaced)
+    ]
+    amounts = [(value, currency) for _, value, currency in amounts_in(text)]
+    known = numbers_in(text)
+    for value, currency in (*written_out_amounts(text), *range_starts, *amounts):
+        known |= {value, with_currency(value, currency)}
+    return known
+
+
+def amount_backed_up(value: str, currency: str | None, known: set[str]) -> bool:
+    """Whether `known` has this value, in this currency or with none named."""
+    if value not in known:
+        return False
+    return (
+        currency is None
+        or with_currency(value, None) in known
+        or any(with_currency(value, same) in known for same in same_currency_as(currency))
+    )
+
+
+def in_another_currency(value: str, currency: str | None, known: set[str]) -> bool:
+    """Whether `known` states this value only in currencies other than this one."""
+    return (
+        currency is not None
+        and any(figure.startswith(f"{value}|") for figure in known)
+        and not amount_backed_up(value, currency, known)
+    )
 
 
 def unsupported_numbers(text: str, known: set[str]) -> set[str]:
     """Numbers in `text` that `known` (from figures_in) doesn't back up. An amount must match
     in value, whatever its unit: "$1,200 million" is "$1.20 billion" (Datadog, 2026-11-05:
     its true revenue line was removed), but "$1.20 million" isn't, though the digits are the
-    same. Only an exact match counts, so the writer can't round: "$3.4 billion" is not
-    "$3,427.2 million". A number with no unit just has to appear."""
-    wrong_amounts = {number for number, value in amounts_in(text) if value not in known}
-    return wrong_amounts | (numbers_outside_amounts(text) - known)
+    same, and "$500K" isn't "$500 million". It must also be in the same currency: "$500
+    million" isn't "¥500 million". Only an exact match counts, so the writer can't round:
+    "$3.4 billion" is not "$3,427.2 million". A number with no unit just has to appear."""
+    wrong_amounts = {
+        number
+        for number, value, currency in amounts_in(text)
+        if not amount_backed_up(value, currency, known)
+    }
+    wrong_currency = {
+        value.removeprefix("=")
+        for value, currency in written_out_amounts(text)
+        if in_another_currency(value, currency, known)
+    }
+    return wrong_amounts | wrong_currency | (numbers_outside_amounts(text) - known)
 
 
 def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple[Brief, list[str]]:
@@ -330,6 +464,10 @@ DATED_PREFIX = re.compile(
     r"^((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?)"
     r"(?: (\d{1,2}),)? ((?:19|20)\d\d)(?=\s*[:(])"
 )
+# A bullet's opening date with a day, however the comma is written.
+OPENING_DAY = re.compile(
+    r"^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? (\d{1,2}),? ((?:19|20)\d\d)\b"
+)
 
 
 def judge_bullet(
@@ -356,6 +494,8 @@ def judge_bullet(
         return "remove", f"{section}: no valid source for “{bullet.text}”"
     if section in DATED_SECTIONS and not YEAR.search(bullet.text):
         return "leave out", ""
+    if section in DATED_SECTIONS and is_impossible_date(bullet.text):
+        return "leave out", ""  # "June 31, 2026": whatever it meant, it can't be cited as a date
     if section in DATED_SECTIONS and not year_in_sources(bullet, by_id):
         return "leave out", ""  # a guessed year is no better than no date
     if section in DATED_SECTIONS:
@@ -366,6 +506,21 @@ def judge_bullet(
             f"fact, in “{bullet.text}”"
         )
     return "keep", ""
+
+
+def is_impossible_date(text: str) -> bool:
+    """Whether a bullet opens with a date no calendar has ("June 31, 2026", "31/02/2026").
+    Regression (test suite, 2026-11-06): one such line failed the whole brief after its
+    credits were spent."""
+    if numeric := NUMERIC_DATE.match(text):
+        return not numeric_date_options(*(int(part) for part in numeric.groups()))
+    if opening := OPENING_DAY.match(text):
+        month, day, year = opening.groups()
+        try:
+            datetime.strptime(f"{month} {day} {year}", "%b %d %Y")
+        except ValueError:
+            return True
+    return False
 
 
 def year_in_sources(bullet: Bullet, by_id: dict[int, Source]) -> bool:
@@ -499,7 +654,15 @@ def readable_date(text: str) -> str:
     match = NUMERIC_DATE.match(text)
     if not match:
         return text
-    first, second, third = (int(part) for part in match.groups())
+    days = numeric_date_options(*(int(part) for part in match.groups()))
+    if len(days) != 1:
+        return text
+    day = days.pop()
+    return f"{day:%B} {day.day}, {day.year}" + text[match.end() :]
+
+
+def numeric_date_options(first: int, second: int, third: int) -> set[date]:
+    """The real dates three numbers can mean: none if impossible, two if ambiguous."""
     if first > 31:
         options = [(first, second, third)]  # 2025-08-01: year first
     else:
@@ -510,10 +673,7 @@ def readable_date(text: str) -> str:
             days.add(date(year, month, day))
         except ValueError:
             continue
-    if len(days) != 1:
-        return text
-    day = days.pop()
-    return f"{day:%B} {day.day}, {day.year}" + text[match.end() :]
+    return days
 
 
 def move_typed_citations(bullet: Bullet) -> None:
