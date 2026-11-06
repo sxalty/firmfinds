@@ -660,6 +660,20 @@ def home_link_scrolls_to_top(page) -> None:
     page.wait_for_function("() => window.scrollY === 0")
 
 
+def expect_tab_title(page, title: str) -> None:
+    if page.title() != title:
+        raise AssertionError(f"the browser tab should say {title!r}, not {page.title()!r}")
+
+
+def check_tab_title(page) -> None:
+    """The browser tab names the open brief, only while the Research tab shows it."""
+    expect_tab_title(page, "Acme · FirmFinds")
+    page.click("#tab-jobs")
+    expect_tab_title(page, "FirmFinds")
+    page.click("#tab-research")
+    expect_tab_title(page, "Acme · FirmFinds")
+
+
 def screens(page, base: str):
     """Each screen to check: (name, how to get there)."""
     yield "research form", lambda: page.goto(base)
@@ -676,6 +690,7 @@ def screens(page, base: str):
     def brief():
         page.goto(base)
         forget_past_briefs(page)
+        expect_tab_title(page, "FirmFinds")
         page.fill("#company", "Acme")
         page.fill("#website", "acme.example")
         page.click("#research-button")
@@ -685,6 +700,7 @@ def screens(page, base: str):
         wide = page.viewport_size["width"] >= 1320
         if page.is_visible("#brief-outline") != wide:
             raise AssertionError(f"the section list should show only on wide screens ({wide})")
+        check_tab_title(page)
 
     yield "finished brief", brief
 

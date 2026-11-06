@@ -9,6 +9,7 @@ const tabs = { research: $("#tab-research"), discover: $("#tab-discover"), jobs:
 const panels = { research: $("#panel-research"), discover: $("#panel-discover"), jobs: $("#panel-jobs"), ask: $("#panel-ask") };
 const tabOrder = Object.keys(tabs);
 let currentTab = "research";
+let briefCompany = ""; // of the brief in the Research tab, for the browser tab's title
 
 function showTab(name) {
   if (onSavedPage) goTo("/"); // Research or Jobs at… on a saved card, or an empty list's button
@@ -72,7 +73,6 @@ tabKeys(savedTabs, showSavedTab);
 function showPage() {
   mainTabs.hidden = onSavedPage;
   $("#saved-tabs").hidden = !onSavedPage;
-  document.title = onSavedPage ? "Saved · FirmFinds" : "FirmFinds";
   if (onSavedPage) {
     for (const panel of Object.values(panels)) panel.hidden = true;
     showSavedTab(savedTab);
@@ -83,6 +83,13 @@ function showPage() {
     for (const panel of Object.values(savedPanels)) panel.hidden = true;
     showTab(currentTab);
   }
+}
+
+// Names the open brief in the browser tab, so several open tabs can be told apart.
+function showPageTitle() {
+  const briefOpen = currentTab === "research" && !outputs.research.result.hidden;
+  if (onSavedPage) document.title = "Saved · FirmFinds";
+  else document.title = briefOpen && briefCompany ? `${briefCompany} · FirmFinds` : "FirmFinds";
 }
 
 function goTo(path) {
@@ -1490,6 +1497,7 @@ function printBrief(company) {
 // `savedAt` is set when a past brief is reopened from this browser: it isn't saved again.
 function showBrief({ company, html, markdown, sources, changes = null, update = null, savedAt = null }) {
   briefSources = sources;
+  briefCompany = company;
   const result = outputs.research.freshResult();
   if (savedAt) {
     outputs.research.status.hidden = true;
@@ -1631,6 +1639,7 @@ function jumpTo(section) {
 }
 
 function showOutline() {
+  showPageTitle();
   const outline = $("#brief-outline");
   const list = $("#brief-outline-list");
   const sections = briefOutlineSections.filter((section) => section.isConnected);
