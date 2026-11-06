@@ -21,7 +21,6 @@ from firmfinds.ai.react import AgentTool
 from firmfinds.ai.tools import source_tools, web_tools
 from firmfinds.core.chunks import focus
 from firmfinds.core.models import (
-    GROUP_QUESTIONS,
     RESEARCH_GROUPS,
     REVIEW_CRITERIA,
     AnalystFindings,
@@ -34,21 +33,31 @@ from firmfinds.core.models import (
     SearchQuery,
     SearchResult,
     Source,
+    reading_questions,
 )
 from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
 from firmfinds.core.run_log import StepRecord, preview
 from firmfinds.core.text import has_control_characters
-from firmfinds.core.urls import domain_of, is_official
+from firmfinds.core.urls import (
+    PRIMARY_FINANCIAL_HOSTS,
+    domain_of,
+    is_official,
+    is_weak_financial_source,
+    on_host,
+)
 from firmfinds.discovery.websites import homepage
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
     check_financial_summary,
+    facts_with_strong_sources,
+    lead_with_newest_revenue,
     missing_headlines,
     published_phones,
     published_team_emails,
 )
 from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
+from firmfinds.research.leaders import review_ceos
 from firmfinds.research.prompts import (
     FACT_CHECK_SYSTEM,
     REVIEWER_SYSTEM,
@@ -66,7 +75,7 @@ from firmfinds.research.update import (
 )
 from firmfinds.services import Services
 
-MAX_WEB_SOURCES = 10
+MAX_WEB_SOURCES = 11
 # How each research group is named to readers ("Couldn't research the finances section").
 SECTION_NAMES = {
     "overview": "company overview",
@@ -181,15 +190,28 @@ def wikipedia_source(state: ResearchState, services: Services) -> list[Source]:
     ]
 
 
+def latest_results_query(name: str, this_year: int | None = None) -> SearchQuery:
+    """A search for this year's figures: the undated searches can stop at an older annual
+    report (Notion's $600M where a source had $865M, Zalo's parent FY2024 with FY2025 out)."""
+    year = this_year or date.today().year
+    return SearchQuery(
+        group="financials",
+        query=f"{name} latest revenue results {year - 1} {year}",
+        time_range="year",
+    )
+
+
 def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[2] Build search queries from templates. No LLM needed."""
     name = state["company"]
+    latest_results = latest_results_query(name)
     queries = [
         SearchQuery(group="overview", query=f"{name} company products customers business model"),
         SearchQuery(
             group="financials", query=f"{name} annual revenue net income fiscal year results"
         ),
         SearchQuery(group="financials", query=f"{name} funding round valuation market cap"),
+        latest_results,
         SearchQuery(group="news_deals", query=f"{name} news", topic="news", time_range="year"),
         SearchQuery(group="news_deals", query=f"{name} acquisition partnership deal"),
         SearchQuery(group="people", query=f"{name} leadership team CEO CFO executives"),
@@ -198,12 +220,13 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         SearchQuery(group="people", query=f"{name} partners email partner program contact"),
     ]
     shared = state.get("shared_links", [])
-    # Groups with links from a brief in the last month aren't searched again.
+    # Groups with links from a brief in the last month aren't searched again, except for
+    # the latest results, which a month-old link can't show.
     covered = {link.group for link in shared}
     if previous := state.get("previous"):
         queries = update_queries(name, previous)
     elif shared:
-        queries = [q for q in queries if q.group not in covered]
+        queries = [q for q in queries if q.group not in covered or q == latest_results]
     skip_overview = runtime.context.article_replaces_overview_search
     if not previous and state.get("reference_sources") and skip_overview:
         # The Wikipedia article describes the company: no overview search (1 credit).
@@ -246,6 +269,33 @@ def preview_urls(results: list[SearchResult]) -> str:
     return f"{len(results)} results: " + ", ".join(r.url for r in results[:6])
 
 
+def ranking_score(result: SearchResult, official_domain: str) -> float:
+    """Tavily's score, raised for the company's own pages and, for its finances, filings."""
+    filing = result.group == "financials" and on_host(result.url, PRIMARY_FINANCIAL_HOSTS)
+    return result.score + (
+        OFFICIAL_BONUS if filing or is_official(result.url, official_domain) else 0
+    )
+
+
+def merged_results(
+    state: ResearchState, official_domain: str, profile_urls: set[str]
+) -> dict[str, dict]:
+    """One entry per URL, with every group and query that found it and its best score."""
+    merged: dict[str, dict] = {}
+    for result in state.get("search_results", []):
+        if result.url in profile_urls:
+            continue
+        if result.group == "financials" and is_weak_financial_source(result.url):
+            continue  # leaves its place to a page with a report behind its figures
+        entry = merged.setdefault(
+            result.url, {"result": result, "groups": set(), "queries": set(), "score": 0.0}
+        )
+        entry["groups"].add(result.group)
+        entry["queries"].add(result.query)
+        entry["score"] = max(entry["score"], ranking_score(result, official_domain))
+    return merged
+
+
 def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[4] Merge duplicate URLs, rank them, and keep the best ones.
 
@@ -253,20 +303,7 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     MIN_SOURCES_PER_GROUP, then the remaining places go to the highest scores.
     """
     official_domain = domain_of(state["website"])
-    profile_urls = set(state.get("profile_pages", {}))
-
-    merged: dict[str, dict] = {}
-    for result in state.get("search_results", []):
-        if result.url in profile_urls:
-            continue
-        entry = merged.setdefault(
-            result.url, {"result": result, "groups": set(), "queries": set(), "score": 0.0}
-        )
-        entry["groups"].add(result.group)
-        entry["queries"].add(result.query)
-        bonus = OFFICIAL_BONUS if is_official(result.url, official_domain) else 0
-        entry["score"] = max(entry["score"], result.score + bonus)
-
+    merged = merged_results(state, official_domain, set(state.get("profile_pages", {})))
     ranked = sorted(merged.values(), key=lambda entry: entry["score"], reverse=True)
     chosen: list[dict] = []
     for query in state.get("queries", []):
@@ -358,7 +395,12 @@ def groups_for(source: Source) -> list[ResearchGroup]:
     every analyst and raised a Datadog brief's tokens by about a third (RAG, 2026-10-27)."""
     opening = source.content[:MAX_SOURCE_CHARS]
     mentioned = {group for group, words in GROUP_KEYWORDS.items() if words.search(opening)}
-    return [group for group in RESEARCH_GROUPS if group in source.groups or group in mentioned]
+    return [
+        group
+        for group in RESEARCH_GROUPS
+        if (group in source.groups or group in mentioned)
+        and not (group == "financials" and is_weak_financial_source(source.url))
+    ]
 
 
 def send_analysts(state: ResearchState) -> list[Send]:
@@ -463,7 +505,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
         system = analyst_system(group, date.today().isoformat(), tool_calls)
         user = (
             f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"
-            f"{format_sources(task['sources'], GROUP_QUESTIONS[group])}"
+            f"{format_sources(task['sources'], reading_questions(group))}"
         )
         pools = ("people", "analysts") if group == "people" else ("analysts",)
         tools = web_tools(services, pools, group=group, touched=touched)
@@ -552,6 +594,9 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     sources = all_sources(state)
     with runtime.context.log.step("8 check_brief", f"{len(facts)} facts") as step:
         brief, removed = check_brief(state["brief"], facts, sources)
+        brief = lead_with_newest_revenue(
+            brief, facts_with_strong_sources(facts, sources), state["company"]
+        )
         contacts, channels, removed_contacts = check_contacts(
             [c for f in findings for c in f.contacts],
             [c for f in findings for c in f.channels],
@@ -615,10 +660,12 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     with runtime.context.log.step("10 finalize", "") as step:
         cite = Citer()
         backup_note = runtime.context.llm.backup_note()
+        # After the fact check, so it doesn't judge the words "may be outdated".
+        brief = review_ceos(state["brief"], state["company"], all_sources(state))
         markdown = render_markdown(
             state["company"],
             state["website"],
-            state["brief"],
+            brief,
             all_sources(state),
             state.get("removed_claims", []),
             state.get("errors", []),
@@ -630,7 +677,7 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # The brief shows display numbers; this records which source each one is.
         numbers = {number: source_id for source_id, number in cite.numbers.items()}
         step.output = f"{len(markdown)} characters; display number -> source id: {numbers}"
-    return {"markdown": markdown, "display_numbers": cite.numbers}
+    return {"brief": brief, "markdown": markdown, "display_numbers": cite.numbers}
 
 
 def numbered_as_shown(sources: list[Source], display_numbers: dict[int, int]) -> list[Source]:

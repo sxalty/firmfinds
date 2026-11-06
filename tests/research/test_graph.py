@@ -1,9 +1,10 @@
 import json
 import re
+from types import SimpleNamespace
 
 import pytest
 
-from firmfinds.core.models import Brief, Gap, Source
+from firmfinds.core.models import Brief, Gap, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
 from firmfinds.research.graph import (
     NO_SOURCES,
@@ -14,7 +15,9 @@ from firmfinds.research.graph import (
     extract_sources,
     groups_for,
     is_official,
+    latest_results_query,
     run_research,
+    select_sources,
     settle_verdict,
 )
 from firmfinds.research.render import render_review
@@ -46,7 +49,7 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
     # Deals had no facts, so the section says so instead of being blank.
     assert "_No sourced information found._" in markdown
     # One line per step was printed: 11 nodes, with 8 searches and 4 analysts.
-    assert len(printed) == 1 + 1 + 8 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
+    assert len(printed) == 1 + 1 + 9 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
 
 
 def test_invented_and_uncited_claims_are_removed_and_reported(tmp_path):
@@ -86,7 +89,7 @@ def test_sources_are_deduplicated_capped_and_cover_every_group(tmp_path):
     assert len(urls) == len(set(urls))
     profile_pages = {f"https://acme.example/{path}".rstrip("/") for path in PROFILE_PATHS}
     web_sources = [s for s in sources if s.url not in profile_pages]
-    assert len(web_sources) <= 10
+    assert len(web_sources) <= 11
     for group in ("overview", "financials", "news_deals", "people"):
         assert sum(group in s.groups for s in web_sources) >= 2
     press = next(s for s in sources if s.url == "https://acme.example/press")
@@ -126,6 +129,49 @@ def test_bad_inputs_are_rejected(bad, tmp_path):
         run_research("Acme", bad, services)
     with pytest.raises(InvalidInput):
         run_research("   ", "acme.example", services)
+
+
+def test_a_new_brief_searches_for_this_years_results():
+    query = latest_results_query("Notion", this_year=2026)
+
+    assert query.group == "financials"
+    assert query.query == "Notion latest revenue results 2025 2026"
+    assert query.time_range == "year"  # so last year's annual report can't crowd it out
+
+
+def test_financial_searches_skip_videos_and_prefer_filings(tmp_path):
+    services, _ = fake_services(tmp_path)
+    query = SearchQuery(group="financials", query="q")
+
+    def found(url: str, score: float) -> SearchResult:
+        return SearchResult(
+            group="financials", query="q", url=url, title="t", snippet="", score=score
+        )
+
+    state = {
+        "website": "https://acme.example",
+        "queries": [query],
+        "search_results": [
+            found("https://www.youtube.com/watch?v=abc", 0.99),
+            found("https://blog.example/acme", 0.8),
+            found("https://www.sec.gov/acme-10k", 0.6),
+        ],
+    }
+    sources = select_sources(state, SimpleNamespace(context=services))["sources"]
+
+    assert [s.url for s in sources] == ["https://www.sec.gov/acme-10k", "https://blog.example/acme"]
+
+
+def test_a_video_about_market_cap_isnt_sent_to_the_financial_analyst():
+    video = Source(
+        id=1,
+        url="https://www.youtube.com/watch?v=abc",
+        title="Acme",
+        groups=["news_deals"],
+        content="Acme market cap hits $5 billion",
+    )
+
+    assert groups_for(video) == ["news_deals"]
 
 
 def test_every_search_query_contributes_a_source(tmp_path):
@@ -406,7 +452,6 @@ def selected_sources(tmp_path, results_per_query: dict[str, tuple[str, int, floa
     from types import SimpleNamespace
 
     from firmfinds.core.models import SearchQuery, SearchResult
-    from firmfinds.research.graph import select_sources
 
     queries, results = [], []
     for query, (group, count, score) in results_per_query.items():
@@ -436,11 +481,11 @@ def test_every_section_gets_two_sources_even_when_others_score_higher(tmp_path):
     assert sum("people" in s.groups for s in sources) == 2
 
 
-def test_at_most_ten_web_pages_are_chosen(tmp_path):
+def test_at_most_eleven_web_pages_are_chosen(tmp_path):
     # Found by a fake-bug run: the cap on pages to read (and pay for) wasn't tested.
     sources = selected_sources(tmp_path, {"a": ("overview", 12, 0.9), "b": ("financials", 12, 0.8)})
 
-    assert len(sources) == 10
+    assert len(sources) == 11
 
 
 def test_facts_citing_sources_the_analyst_never_had_are_dropped(tmp_path):

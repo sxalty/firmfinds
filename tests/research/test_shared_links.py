@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from firmfinds.core.models import SearchResult, Source
-from firmfinds.research.graph import build_research_graph, research_input
+from firmfinds.research.graph import build_research_graph, latest_results_query, research_input
 from firmfinds.research.shared_links import (
     MAX_LINKS_PER_GROUP,
     MemoryLinks,
@@ -54,7 +54,7 @@ def test_the_cited_pages_are_saved_by_group_but_not_the_companys_own_pages():
     assert sum(x.group == "overview" for x in links) == MAX_LINKS_PER_GROUP
 
 
-def test_a_brief_with_saved_links_searches_only_the_news(tmp_path):
+def test_a_brief_with_saved_links_searches_only_the_news_and_latest_results(tmp_path):
     search = FakeSearch()
     services, _ = fake_services(tmp_path, search=search)
     start = research_input("Acme", "acme.example")
@@ -66,9 +66,13 @@ def test_a_brief_with_saved_links_searches_only_the_news(tmp_path):
 
     state = build_research_graph().invoke(start, context=services)
 
-    # Planned searches: only news and deals. (The fake people analyst may still look a
-    # title up with its own tool, as real ones do, from their small credit pool.)
-    assert {"Acme news", "Acme acquisition partnership deal"} <= set(search.queries)
+    # Planned searches: only news, deals and latest results. (The fake people analyst may
+    # still look a title up with its own tool, as real ones do, from their small credit pool.)
+    assert {
+        "Acme news",
+        "Acme acquisition partnership deal",
+        latest_results_query("Acme").query,
+    } <= set(search.queries)
     for skipped in (
         "Acme company products customers business model",
         "Acme annual revenue net income fiscal year results",

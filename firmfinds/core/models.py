@@ -1,6 +1,7 @@
 """Data shapes shared by the research workflow: inputs, sources, facts, and the brief."""
 
 import operator
+from datetime import date
 from typing import Annotated, Literal, Required, TypedDict
 
 from pydantic import BaseModel, Field, model_validator
@@ -42,6 +43,16 @@ GROUP_QUESTIONS: dict[ResearchGroup, list[str]] = {
         "partners sales",
     ],
 }
+
+
+def reading_questions(group: ResearchGroup, this_year: int | None = None) -> list[str]:
+    """What to look for on a long page. "revenue" alone favors whichever chunks say it most,
+    so Notion's newest figure stayed unread deep in a page that mentions revenue 23 times."""
+    questions = GROUP_QUESTIONS[group]
+    if group != "financials":
+        return questions
+    year = this_year or date.today().year
+    return [questions[0], f"revenue ARR {year}", *questions[1:]]
 
 
 class SearchQuery(BaseModel):

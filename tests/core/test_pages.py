@@ -1,5 +1,5 @@
 from firmfinds.core.chunks import focus
-from firmfinds.core.models import GROUP_QUESTIONS
+from firmfinds.core.models import GROUP_QUESTIONS, reading_questions
 from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
 
 MENU_THEN_ARTICLE = """* [Product](#)
@@ -137,3 +137,23 @@ def test_short_hotline_lines_are_kept():
     assert "Call Center: 16421" in text
     assert "Hotline 19021" in text
     assert "Open 2024" not in text
+
+
+def test_a_long_page_shows_its_newest_revenue_figure_not_only_its_older_ones():
+    # Notion's $865M sat deep in a page that mentions revenue many times, so it went unread.
+    filler = "Notion grew steadily through the years with many teams adopting it.\n\n" * 120
+    older = "".join(
+        f"In {year} its revenue was reported at ${year - 2000}0 million, revenue up again.\n\n"
+        + "Customers kept joining, and teams spread the product at work.\n\n" * 6
+        for year in range(2014, 2026)
+    )
+    newest = "Sacra estimates that Notion reached about $865 million in ARR in July 2026."
+    page = f"{filler}{older}{newest}\n\n{filler}"
+
+    assert "$865 million" in focus(page, reading_questions("financials", this_year=2026))
+    assert "$865 million" not in focus(page, GROUP_QUESTIONS["financials"])
+
+
+def test_only_financials_look_for_the_current_year():
+    assert reading_questions("people", this_year=2026) == GROUP_QUESTIONS["people"]
+    assert "revenue ARR 2026" in reading_questions("financials", this_year=2026)
