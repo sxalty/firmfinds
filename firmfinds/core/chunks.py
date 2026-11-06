@@ -24,7 +24,7 @@ matches that need meaning). Job-title abbreviations are expanded, so "CFO" also 
 "$1.28 billion" finds a table's "$1,280" (millions) and "$401.3 million" finds
 "401,305" (thousands); an email matches that exact email.
 
-Chosen by measurement on evals/retrieval_cases.json (2026-10-27), over diversity
+Chosen by measurement on a test set since removed (2026-10-27), over diversity
 (MMR), pseudo-relevance feedback, and always keeping a page's last chunk, which did
 worse or no better.
 """

@@ -50,7 +50,7 @@ DEFAULT_MODELS = {
     "fast": ("qwen3.8-flash", "qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     "careful": ("qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     # Measured 2026-11-04 on 593 real claims and 109 planted errors from saved briefs, with
-    # evals/structured_retrieval.py and evals/lumen_pressure.py: beam-1.0 caught 327 of 327,
+    # evals/lumen_pressure.py and a comparison since removed: beam-1.0 caught 327 of 327,
     # removed 4.8% of real claims, flipped keep-or-remove on 2.2%, and got all 21 prompt
     # injections in 8.5 s; qwen3.6-35b-a3b caught 325, removed 7.2%, flipped on 6.4%, got 19
     # (it trusted its memory of Apple's CEO over the source), in about 6 s. glm-5.3 was

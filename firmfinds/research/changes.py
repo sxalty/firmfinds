@@ -76,12 +76,27 @@ def latest_date(text: str, periods: bool = True, month_start: bool = False) -> d
     `month_start`), and (unless `periods` is off) the end of a quarter or fiscal year
     (taken as a calendar year)."""
     found: list[date] = []
-    for day, month, year in DAY_MONTH_YEAR.findall(text):
-        found.append(date(int(year), MONTHS[month.lower()], int(day)))
-    for month, day, year in MONTH_DAY_YEAR.findall(text):
-        found.append(date(int(year), MONTHS[month.lower()], int(day)))
+
+    def take_day(year: str, month: str, day: str) -> bool:
+        """Note a date, if it's a real one. Regression (test suite, 2026-11-06): "June 31,
+        2026", or "$4.75 Jun 2026" read as day 75, lost the whole brief."""
+        try:
+            found.append(date(int(year), MONTHS[month.lower()], int(day)))
+        except ValueError:
+            return False
+        return True
+
+    def day_first(match: re.Match) -> str:
+        day, month, year = match.groups()
+        return "" if take_day(year, month, day) else f" {month} {year}"
+
+    def month_first(match: re.Match) -> str:
+        month, day, year = match.groups()
+        take_day(year, month, day)
+        return ""
+
     # "8 October 2026" must not also count as "October 2026", the end of the month.
-    rest = MONTH_DAY_YEAR.sub("", DAY_MONTH_YEAR.sub("", text))
+    rest = MONTH_DAY_YEAR.sub(month_first, DAY_MONTH_YEAR.sub(day_first, text))
     for month, year in MONTH_YEAR.findall(rest):
         month_number = MONTHS[month.lower()]
         if month_start:

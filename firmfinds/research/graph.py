@@ -56,7 +56,12 @@ from firmfinds.research.checks import (
     published_phones,
     published_team_emails,
 )
-from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
+from firmfinds.research.fact_check import (
+    apply_checks,
+    claims_to_check,
+    evidence_text,
+    unchecked_count,
+)
 from firmfinds.research.leaders import review_ceos
 from firmfinds.research.prompts import (
     FACT_CHECK_SYSTEM,
@@ -652,7 +657,13 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         brief, note = check_financial_summary(brief)
         removed += [note] if note else []
         step.output = answer.model_dump_json()
-    return {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}
+    update = {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}
+    if skipped := unchecked_count(claims, answer.checks):
+        update["errors"] = [
+            f"The fact check gave no verdict on {skipped} of {len(claims)} claims, so they are "
+            "marked as not fully confirmed."
+        ]
+    return update
 
 
 def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:

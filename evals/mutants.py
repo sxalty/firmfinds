@@ -52,8 +52,8 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/research/checks.py",
-        "unsupported := numbers_in(bullet.text) - fact_numbers",
-        "unsupported := set()",
+        "(unsupported := unsupported_numbers(bullet.text, fact_numbers))",
+        "(unsupported := set())",
         "an invented financial figure is kept",
     ),
     (
@@ -106,8 +106,8 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/research/fact_check.py",
-        '            bullet.tag = "unconfirmed"',
-        "            pass",
+        'elif check.verdict == "partly":\n            bullet.tag = "unconfirmed"',
+        'elif check.verdict == "partly":\n            pass',
         "partly supported claims aren't labeled",
     ),
     (
@@ -273,8 +273,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/graph.py",
-        "bonus = OFFICIAL_BONUS if is_official(result.url, official_domain) else 0",
-        "bonus = 0",
+        "OFFICIAL_BONUS if filing or is_official(result.url, official_domain) else 0",
+        "0",
         "the company's own pages lose their ranking boost",
     ),
     (
@@ -363,7 +363,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/discovery/websites.py",
-        "blocked = error.code in (401, 403, 429)",
+        "blocked = error.code in (400, 401, 403, 429)",
         "blocked = False",
         "a site that blocks checks is called unreachable",
     ),
@@ -381,7 +381,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/checks.py",
-        "    extra = numbers_in(brief.financial_summary) - shown",
+        "    extra = unsupported_numbers(brief.financial_summary, shown)",
         "    extra = set()",
         "the 'What this means' line can cite a figure the brief doesn't show",
     ),
@@ -402,6 +402,202 @@ FAKE_BUGS += [
         "        if label.lower() not in labels",
         "        if False",
         "a skipped profitability figure gets no 'not found' line",
+    ),
+]
+
+
+# Round 3: privacy, limits, failures and the trust rules the first two rounds missed, each one
+# undetected by the tests before the test-suite round of 2026-11-06.
+FAKE_BUGS += [
+    (
+        "firmfinds/accounts/briefs.py",
+        '"SELECT brief FROM saved_briefs WHERE user_id = %s AND id = %s", (user_id, brief_id)',
+        '"SELECT brief FROM saved_briefs WHERE %s IS NOT NULL AND id = %s", (user_id, brief_id)',
+        "any account can open any saved brief by its number",
+    ),
+    (
+        "firmfinds/accounts/briefs.py",
+        '"DELETE FROM saved_briefs WHERE user_id = %s RETURNING id"',
+        '"DELETE FROM saved_briefs WHERE %s IS NOT NULL RETURNING id"',
+        "'Delete all my briefs' deletes everyone's",
+    ),
+    (
+        "firmfinds/accounts/briefs.py",
+        '"SELECT id, company, saved_at, brief FROM saved_briefs WHERE user_id = %s"',
+        '"SELECT id, company, saved_at, brief FROM saved_briefs WHERE %s IS NOT NULL"',
+        "Ask your briefs answers from other accounts' briefs",
+    ),
+    (
+        "firmfinds/accounts/saved_items.py",
+        '"SELECT {columns} FROM {table} WHERE user_id = %s ORDER BY saved_at DESC"',
+        '"SELECT {columns} FROM {table} WHERE %s IS NOT NULL ORDER BY saved_at DESC"',
+        "everyone's saved jobs and companies are listed",
+    ),
+    (
+        "firmfinds/accounts/settings.py",
+        '        self.store.run("DELETE FROM saved_jobs WHERE user_id = %s", (user_id,))\n',
+        "",
+        "deleting an account leaves its saved jobs in the database",
+    ),
+    (
+        "firmfinds/accounts/settings.py",
+        '        self.store.run("DELETE FROM auth.users WHERE id = %s", (user_id,))\n',
+        "",
+        "deleting an account leaves its sign-in working",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        '" AND kind = ANY(%s) AND guest_hash IS NOT NULL"',
+        '" AND kind = ANY(%s)"',
+        "accounts' uses eat up the guests' shared pool on the live site",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '            use(visitor, "ask")\n',
+        "",
+        "questions to Ask your briefs have no limit",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "            saved_jobs.delete_all(user_id)\n",
+        "",
+        "deleting an account leaves its saved jobs in memory",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '        if not same_website(record, start["website"]):\n',
+        "        if False:\n",
+        "another company with the same name is shown as 'what changed'",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "        except Exception:  # an answer from a job source in a shape nobody expected\n",
+        "        except ZeroDivisionError:\n",
+        "an unexpected job search failure is a raw server error",
+    ),
+    (
+        "firmfinds/web/app.py",
+        """            except Exception:
+                return JSONResponse({"error": ASK_FAILED}, status_code=503)""",
+        """            except ZeroDivisionError:
+                return JSONResponse({"error": ASK_FAILED}, status_code=503)""",
+        "the AI being down on Ask is a raw server error",
+    ),
+    (
+        "firmfinds/web/app.py",
+        """        except Exception:
+            return JSONResponse({"error": message}, status_code=503)""",
+        """        except ZeroDivisionError:
+            return JSONResponse({"error": message}, status_code=503)""",
+        "the database being down on saved lists is a raw server error",
+    ),
+    (
+        "firmfinds/web/app.py",
+        'return JSONResponse({k: v for k, v in brief.items() if k != "research"})',
+        "return JSONResponse(brief)",
+        "the research record is sent to the page",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "        if not amount_backed_up(value, currency, known)\n",
+        "        if value not in known\n",
+        "$500 million is accepted for a fact of ¥500 million",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "|crores?|lakhs?|tỷ|triệu|tn|bn|mn|t|b|m|k)",
+        "|tn|bn|mn|t|b|m)",
+        "$500K is accepted for a fact of $500 million",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "    if section in DATED_SECTIONS and is_impossible_date(bullet.text):\n",
+        "    if False:\n",
+        "a date like June 31 loses the whole brief",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "    cleaned, note = check_financial_summary(cleaned)\n",
+        "    note = None\n",
+        "the 'What this means' line isn't checked against the figures shown",
+    ),
+    (
+        "firmfinds/research/graph.py",
+        """        brief, note = check_financial_summary(brief)
+        removed += [note] if note else []
+""",
+        "",
+        "the 'What this means' line keeps a figure the fact-checker removed",
+    ),
+    (
+        "firmfinds/research/graph.py",
+        "    if skipped := unchecked_count(claims, answer.checks):\n",
+        "    if skipped := 0:\n",
+        "a reader isn't told the fact-checker skipped claims",
+    ),
+    (
+        "firmfinds/research/changes.py",
+        """        except ValueError:
+            return False
+        return True""",
+        """        except ZeroDivisionError:
+            return False
+        return True""",
+        "an impossible date in an old brief loses the new brief",
+    ),
+    (
+        "firmfinds/research/fact_check.py",
+        '            bullet.tag = "unconfirmed"\n        elif check.verdict in REMOVE:',
+        "            continue\n        elif check.verdict in REMOVE:",
+        "a claim the fact-checker skipped looks checked",
+    ),
+    (
+        "firmfinds/research/fact_check.py",
+        'PASSAGE_TAG = re.compile(r"<\\s{0,3}/?\\s{0,3}passage\\b[^<>]*>?", re.IGNORECASE)',
+        'PASSAGE_TAG = re.compile(r"</?passage>")',
+        "a web page can close its quote with </PASSAGE> and talk to the fact-checker",
+    ),
+    (
+        "firmfinds/research/fact_check.py",
+        """title = clean_passage(" ".join(source.title.split()))""",
+        "title = source.title",
+        "a web page's title can write claims of its own for the fact-checker",
+    ),
+    (
+        "firmfinds/research/update.py",
+        "    except (AttributeError, KeyError, TypeError, ValueError):\n        return False",
+        "    except ZeroDivisionError:\n        return False",
+        "a damaged saved record is a raw server error",
+    ),
+    (
+        "firmfinds/ask/answer.py",
+        'if verdicts.get(i, "contradicted") not in REMOVE',
+        'if verdicts.get(i, "supported") not in REMOVE',
+        "Ask shows a sentence the fact-checker skipped",
+    ),
+    (
+        "firmfinds/research/update.py",
+        "    if not same_website(record, website):\n        return False",
+        "    if False:\n        return False",
+        "an update reuses the facts of another company with the same name",
+    ),
+    (
+        "firmfinds/research/update.py",
+        "return usable and since_last >= UPDATE_AFTER and since_full < FULL_AFTER",
+        "return usable and since_last >= UPDATE_AFTER",
+        "updates go on for months without full research",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "return wrong_amounts | wrong_currency | (numbers_outside_amounts(text) - known)",
+        "return wrong_amounts | wrong_currency",
+        "an invented figure with no unit is kept",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "        if in_another_currency(value, currency, known)\n",
+        "        if False\n",
+        "$500,000,000 is accepted for a fact of €500,000,000",
     ),
 ]
 
@@ -460,7 +656,9 @@ def main() -> int:
             survived.append(effect)
     tried = len(FAKE_BUGS) - skipped
     print(f"\n{tried - len(survived)}/{tried} fake bugs caught ({skipped} skipped).")
-    return 1 if survived else 0
+    if skipped:
+        print("Skipped fake bugs test nothing: update them to today's code.")
+    return 1 if survived or skipped else 0
 
 
 if __name__ == "__main__":

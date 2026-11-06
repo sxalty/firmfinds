@@ -51,8 +51,8 @@ firmfinds/
 tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI)
 evals/          checks against real services: fact-checker set, contacts, replays, models, fake
                 bugs, the page in a real browser, Lumen under pressure (lumen_pressure.py),
-                passage pickers (structured_retrieval.py), the website list
-                (known_websites.py); and the laptop's start command (local_server.py)
+                the website list (known_websites.py); and the laptop's start command
+                (local_server.py)
 db/             the tables (schema.sql) and the website list (known_websites.sql), run in Supabase
 ```
 
@@ -117,4 +117,7 @@ Tests live next to their folder's name (`tests/research/` for `firmfinds/researc
 Besides ordinary example tests there are rule-based (`test_properties.py`), consistency
 (`tests/research/test_metamorphic.py`) and failure (`tests/web/test_faults.py`) tests; the
 README lists the extra quality checks (coverage, type checker, security, unused code, and
-fake bugs planted by `evals/mutants.py`).
+fake bugs planted by `evals/mutants.py`). Whole journeys through the real routes are in
+`tests/web/test_journeys.py`, plain messages when a service fails in
+`tests/web/test_plain_failures.py`, and what the live database code asks for in
+`tests/accounts/test_database_queries.py`.
