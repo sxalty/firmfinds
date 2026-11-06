@@ -13,6 +13,7 @@ minimum; links inside sentences are exempt), and accessibility problems found by
 the standard automated checker. Screenshots go to runs/page_check/.
 """
 
+import json
 import os
 import socket
 import sys
@@ -804,8 +805,138 @@ def screens(page, base: str):
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
 
+    yield "card research after a brief", lambda: research_card_after_a_brief(page, base)
+    yield "second start refused", lambda: second_start_is_refused(page, base)
+    yield "failures in plain words", lambda: failures_in_plain_words(page, base)
+    yield "enter looks up once", lambda: enter_looks_up_once(page, base)
+    yield "small fixes", lambda: small_fixes(page, base)
+
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)
+
+
+def wait_until_research_is_free(page) -> None:
+    page.wait_for_selector("#research-button:not([disabled])")
+    page.wait_for_timeout(500)  # the run's slot comes back just after the brief is shown
+
+
+def find_companies(page) -> None:
+    page.click("#tab-discover")
+    page.click("#discover-example")
+    page.click("#discover-button")
+    page.wait_for_selector("#discover-result .company", timeout=30_000)
+    page.wait_for_timeout(500)
+
+
+def research_card_after_a_brief(page, base: str) -> None:
+    """Regression (sweep, 2026-11-06): after any brief, a card's Research dropped its
+    confirmed website and looked one up, so the brief didn't start."""
+    page.goto(base)
+    forget_past_briefs(page)
+    page.fill("#company", "Acme")
+    page.fill("#website", "acme.example")
+    page.click("#research-button")
+    page.wait_for_selector(".brief", timeout=30_000)
+    wait_until_research_is_free(page)
+    find_companies(page)
+    research = page.locator("#discover-result button", has_text="Research").first
+    with page.expect_request("**/api/research*") as request:
+        research.click()
+    if "calabrio.com" not in request.value.url:
+        raise AssertionError(f"the card's website wasn't used: {request.value.url}")
+    wait_until_research_is_free(page)
+
+
+def second_start_is_refused(page, base: str) -> None:
+    """A card's Research during a running brief must leave the run and its form alone.
+    The server never answers until the end, when the connection drops: that must read in
+    plain words, not the browser's "NetworkError"."""
+    page.goto(base)
+    forget_past_briefs(page)
+    find_companies(page)
+    page.click("#tab-research")
+    held = []
+    page.route("**/api/research*", lambda route: held.append(route))
+    page.fill("#company", "Acme")
+    page.fill("#website", "acme.example")
+    page.click("#research-button")
+    page.wait_for_selector("#research-button[disabled]")
+    page.click("#tab-discover")
+    page.locator("#discover-result button", has_text="Research").first.click()
+    page.wait_for_selector("#research-form .form-error:has-text('still running')")
+    if page.input_value("#company") != "Acme" or len(held) != 1:
+        raise AssertionError("a second start changed the form or sent a second request")
+    held[0].abort()
+    page.wait_for_selector("#research-form .form-error:has-text('Check your connection')")
+    page.unroute("**/api/research*")
+
+
+def failures_in_plain_words(page, base: str) -> None:
+    """A stream cut short, and a sleeping server's HTML page, explained to the reader."""
+    page.goto(base)
+    forget_past_briefs(page)
+    step = {"phase": "start", "stage": "Searching the web", "failed": False}
+    body = f"event: step\ndata: {json.dumps(step)}\n\n"
+    page.route(
+        "**/api/research*",
+        lambda route: route.fulfill(status=200, content_type="text/event-stream", body=body),
+    )
+    page.fill("#company", "Acme")
+    page.fill("#website", "acme.example")
+    page.click("#research-button")
+    page.wait_for_selector("#panel-research .error-box:has-text('dropped before')")
+    page.unroute("**/api/research*")
+    page.route(
+        "**/api/website*",
+        lambda route: route.fulfill(status=502, content_type="text/html", body="<html>Bad</html>"),
+    )
+    page.fill("#website", "")
+    page.fill("#company", "Calabrio")
+    page.evaluate("lookUpWebsite()")
+    page.wait_for_selector("#website-lookup:has-text('wake up')")
+    page.unroute("**/api/website*")
+
+
+def enter_looks_up_once(page, base: str) -> None:
+    """Enter in the name box fires "change" and then submits: one lookup must answer both."""
+    page.goto(base)
+    forget_past_briefs(page)
+    asked = []
+    page.on(
+        "request",
+        lambda request: asked.append(request.url) if "/api/website" in request.url else None,
+    )
+    page.click("#company")
+    page.keyboard.type("Calabrio")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#website-lookup:not(.busy)")
+    page.wait_for_timeout(300)
+    if len(asked) != 1:
+        raise AssertionError(f"Enter sent {len(asked)} website lookups")
+
+
+def small_fixes(page, base: str) -> None:
+    """Sweep, 2026-11-06: a blocked clipboard is reported, a guest keeps one brief per
+    company whatever its capitals, and very old listings don't count days."""
+    page.goto(base)
+    forget_past_briefs(page)
+    page.fill("#company", "Acme")
+    page.fill("#website", "acme.example")
+    page.click("#research-button")
+    page.wait_for_selector(".brief", timeout=30_000)
+    wait_until_research_is_free(page)
+    page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error()); }")
+    page.click("button:has-text('Copy text')")
+    page.wait_for_selector('button:has-text("Couldn\'t copy")')
+    page.evaluate(
+        "saveBrief({ company: 'acme', html: '', markdown: '', sources: {} })",
+    )
+    stored = page.evaluate("savedBriefs().map((brief) => brief.company)")
+    if stored != ["acme"]:
+        raise AssertionError(f"a guest's briefs differ only by capitals: {stored}")
+    if page.evaluate("postedText('2020-01-01T00:00:00Z')") != "Over a year ago":
+        raise AssertionError("a very old listing should say Over a year ago")
+    page.evaluate("showSavedBriefs()")
 
 
 def main() -> int:

@@ -8,6 +8,7 @@ from firmfinds.accounts.usage import (
     SEARCHING_PAUSED,
     MemoryStore,
     Person,
+    PostgresStore,
     TavilyCreditsLeft,
     Usage,
     guest,
@@ -237,3 +238,22 @@ def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
     broke = make_usage(clock, credits_left=50)
     assert broke.try_start(PAT, "lookup_search") == SEARCHING_PAUSED
     assert callable(broke.try_start(PAT, "lookup"))  # the free AI guess still works
+
+
+def test_database_connections_are_tested_before_each_use(monkeypatch):
+    """Without this, requests failed on connections the database had dropped."""
+    import psycopg_pool
+
+    settings = {}
+
+    class RecordingPool:
+        check_connection = "test it before use"
+
+        def __init__(self, url, **kwargs):
+            settings.update(kwargs)
+
+    monkeypatch.setattr(psycopg_pool, "ConnectionPool", RecordingPool)
+
+    PostgresStore("postgresql://example").pool()
+
+    assert settings["check"] == "test it before use"

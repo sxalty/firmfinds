@@ -115,6 +115,8 @@ $("#home-link").addEventListener("click", (event) => {
 
 const ASLEEP = "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.";
 const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
+const CUT_OFF = "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
+const STILL_RUNNING = "This search is still running. Please wait for it to finish, then try again.";
 
 // The server's refusal as an Error: its own message, else `fallback`, with the status.
 async function refusal(response, fallback) {
@@ -177,6 +179,7 @@ class RunOutput {
     this.stages = new Map(); // stage label -> { started, finished, failed, element }
     this.timer = null;
     this.started = 0;
+    this.running = false;
   }
 
   seconds() {
@@ -272,6 +275,7 @@ class RunOutput {
   // Disables this tab's button while its run works, and notes on the tab that it's
   // working, then that it finished until the tab is opened.
   setBusy(busy) {
+    this.running = busy;
     const button = panels[this.name].querySelector("button[type=submit]");
     button.dataset.label ||= button.textContent;
     button.disabled = busy;
@@ -300,6 +304,13 @@ function formError(form, message, field = null) {
   }
 }
 
+// Says so and returns true while this tab's run is going. A card's Research button submits
+// the form from another tab, where the disabled button can't stop it.
+function stillRunning(output, form) {
+  if (output.running) formError(form, STILL_RUNNING);
+  return output.running;
+}
+
 async function run(output, form, url, title, doneTitle, handlers) {
   const missing = [...form.querySelectorAll("[required]")].find((input) => !input.value.trim());
   if (missing) {
@@ -323,13 +334,18 @@ async function run(output, form, url, title, doneTitle, handlers) {
       ...handlers,
       done: () => (finished = true),
     });
+    if (!finished && !failed) output.showError(CUT_OFF);
     output.stop(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped", finished && !failed);
   } catch (error) {
     output.stop("Stopped");
-    output.status.hidden = output.stages.size === 0;
+    const started = output.stages.size > 0;
+    output.status.hidden = !started;
+    // An error with a status is the server's own message; without one, the browser's own
+    // wording ("NetworkError…") would mean nothing to a reader.
+    const message = error.status ? error.message : started ? CUT_OFF : OFFLINE;
     // Bad input comes back before the run starts, so show it next to the form.
-    if (output.stages.size === 0) formError(form, error.message);
-    else output.showError(error.message);
+    if (started) output.showError(message);
+    else formError(form, message);
   } finally {
     output.setBusy(false);
     refreshUses();
@@ -339,6 +355,7 @@ async function run(output, form, url, title, doneTitle, handlers) {
 $("#research-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target;
+  if (stillRunning(outputs.research, form)) return;
   forgetStaleWebsite(); // pressing Enter right after typing a new name skips "change"
   if (form.company.value.trim() && !form.website.value.trim()) {
     if (keptName === form.company.value.trim()) {
@@ -458,6 +475,7 @@ $("#company").addEventListener("input", () => ($("#recent-brief").hidden = true)
 $("#discover-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.target;
+  if (stillRunning(outputs.discover, form)) return;
   const params = new URLSearchParams({
     industry: form.industry.value,
     location: form.location.value,
@@ -487,9 +505,9 @@ const CURRENCIES = {
   ch: "CHF", pl: "PLN", br: "BRL", mx: "MXN",
 };
 
-function money(amount, currency, compact = true) {
+function money(amount, currency, compact = true, cents = false) {
   return new Intl.NumberFormat(undefined, {
-    style: "currency", currency, maximumFractionDigits: 0, notation: compact ? "compact" : "standard",
+    style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: cents ? 2 : 0, notation: compact ? "compact" : "standard",
   }).format(amount);
 }
 
@@ -760,11 +778,16 @@ function showJobs({ criteria, company, found_company: foundCompany, exists, care
   outputs.jobs.scrollToResult();
 }
 
-function salaryText({ salary_min: low, salary_max: high, currency }) {
+const PER_PERIOD = { year: "a year", month: "a month", week: "a week", day: "a day", hour: "an hour" };
+
+// "$54–$60.50 an hour". Cards saved before pay periods were kept are all yearly.
+function salaryText({ salary_min: low, salary_max: high, currency, pay_period: period = "year" }) {
   if ((low == null && high == null) || !currency) return null;
+  const per = PER_PERIOD[period] || PER_PERIOD.year;
+  const amount = (value) => money(value, currency, false, period === "hour");
   try {
-    if (low == null || high == null || Math.round(low) === Math.round(high)) return money(low ?? high, currency, false);
-    return `${money(low, currency, false)}–${money(high, currency, false)}`;
+    if (low == null || high == null || low === high) return `${amount(low ?? high)} ${per}`;
+    return `${amount(low)}–${amount(high)} ${per}`;
   } catch {
     return null; // a currency code the browser doesn't know
   }
@@ -773,6 +796,8 @@ function salaryText({ salary_min: low, salary_max: high, currency }) {
 function postedText(iso) {
   const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
   if (Number.isNaN(days)) return null;
+  // Some listings are years old and still open: "1177 days ago" made them look abandoned.
+  if (days > 365) return "Over a year ago";
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : `${days} days ago`;
 }
 
@@ -785,7 +810,7 @@ function jobCard(job) {
 
   const facts = element("dl", "facts");
   const add = (term, value) => facts.append(element("dt", "", term), element("dd", "", value || "Not stated"));
-  add("Salary", salaryText(job) && `${salaryText(job)} a year`);
+  add("Salary", salaryText(job));
   add("Level", job.level);
   add("Posted", postedText(job.posted));
   if (job.contract) add("Type", job.contract);
@@ -819,9 +844,12 @@ function jobCard(job) {
 // starts at once; without one, its website is looked up first and Research waits.
 function researchCompany(name, website = "") {
   showTab("research");
+  if (stillRunning(outputs.research, $("#research-form"))) return; // the boxes stay as they are
   $("#company").value = name;
   if (website) {
     $("#website").value = website;
+    websiteFor = name; // the card's confirmed website belongs to this name
+    keptName = null;
     setLookup("");
     $("#research-form").requestSubmit();
   } else {
@@ -1115,24 +1143,40 @@ function useWebsite(match, matches, next = "") {
   setLookup(`✓ Found ${match.website}.${others}${next}`, "ok", matches.length > 1 ? matches : []);
 }
 
+let lookupInFlight = null; // { name, next, done }: the lookup being answered
+
 // Looks up the website for the typed name. `next` is added to the message when a site
 // is filled in (e.g. what to do now). Returns once the field is filled or a choice shown.
-async function lookUpWebsite(next = "") {
+// Pressing Enter in the name box fires "change" and then submits, so both ask at once; one
+// lookup answers both (each can cost an AI call and use up a lookup; sweep, 2026-11-06).
+function lookUpWebsite(next = "") {
   const name = $("#company").value.trim();
-  if (!name || $("#website").value.trim() || name === keptName) return;
+  if (!name || $("#website").value.trim() || name === keptName) return Promise.resolve();
+  if (lookupInFlight?.name === name) {
+    lookupInFlight.next ||= next;
+    return lookupInFlight.done;
+  }
+  const lookup = { name, next };
+  lookupInFlight = lookup;
+  lookup.done = findWebsite(lookup).finally(() => {
+    if (lookupInFlight === lookup) lookupInFlight = null;
+  });
+  return lookup.done;
+}
+
+async function findWebsite(lookup) {
+  const { name } = lookup;
   const request = ++lookupRequest;
   setLookup("Finding the website…", "busy");
   let matches = [];
   let suggestions = [];
   try {
     // Signed in, a lookup counts in the account's own limits, not the guests'.
-    const response = await fetch(`/api/website?${new URLSearchParams({ company: name })}`, { headers: signedInHeaders() });
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error);
-    matches = body.matches;
+    const body = await requestJson(`/api/website?${new URLSearchParams({ company: name })}`);
+    matches = body.matches || [];
     suggestions = body.did_you_mean || [];
   } catch (error) {
-    if (request === lookupRequest) setLookup(error.message || "Couldn't look up the website. Please enter it.", "warn");
+    if (request === lookupRequest) setLookup(error.status ? error.message : OFFLINE, "warn");
     return;
   }
   if (request !== lookupRequest || $("#company").value.trim() !== name) return; // outdated
@@ -1142,7 +1186,7 @@ async function lookUpWebsite(next = "") {
     setLookup(`Couldn't find a website for “${name}”. Please enter it.`, "warn");
     $("#website").focus();
   } else if (matches.length === 1) {
-    useWebsite(matches[0], matches, next);
+    useWebsite(matches[0], matches, lookup.next);
   } else {
     setLookup(`Several companies are called “${name}”. Which one?`, "ask", matches);
   }
@@ -1522,9 +1566,14 @@ function showBrief({ company, html, markdown, sources, changes = null, update = 
   copy.type = "button";
   copy.textContent = "Copy text";
   copy.addEventListener("click", async () => {
-    await navigator.clipboard.writeText(briefAsText(markdown));
-    copy.textContent = "Copied ✓";
-    setTimeout(() => (copy.textContent = "Copy text"), 2000);
+    try {
+      await navigator.clipboard.writeText(briefAsText(markdown));
+      copy.textContent = "Copied ✓";
+      setTimeout(() => (copy.textContent = "Copy text"), 2000);
+    } catch {
+      // e.g. a browser that blocks clipboard access: stays until it's tried again
+      copy.textContent = "Couldn't copy: select the text instead";
+    }
   });
   const brief = document.createElement("div");
   brief.className = "brief";
@@ -1714,7 +1763,9 @@ function storeBriefs(briefs) {
 }
 
 function saveBrief(brief) {
-  const others = savedBriefs().filter((saved) => saved.company !== brief.company);
+  // One per company whatever its capitals, as an account's are kept (accounts/briefs.py).
+  const name = brief.company.toLowerCase();
+  const others = savedBriefs().filter((saved) => saved.company.toLowerCase() !== name);
   storeBriefs([{ ...brief, savedAt: new Date().toISOString() }, ...others].slice(0, MAX_SAVED));
   showSavedBriefs();
 }
@@ -2418,7 +2469,7 @@ function showSearchingPaused(paused) {
   for (const name of ["research", "discover"]) {
     const panel = panels[name].querySelector(".panel");
     panel.querySelector(".searching-paused")?.remove();
-    panels[name].querySelector("button[type=submit]").disabled = paused;
+    panels[name].querySelector("button[type=submit]").disabled = paused || outputs[name].running;
     $(`#${name}-example`).disabled = paused; // "Try an example" would only be refused
     if (!paused) continue;
     const note = element("div", "notice searching-paused");

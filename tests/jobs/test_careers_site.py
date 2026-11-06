@@ -14,6 +14,7 @@ from firmfinds.jobs.careers_site import (
 from firmfinds.jobs.finder import clean_job_criteria
 from firmfinds.jobs.sources import (
     JobSearchUnavailable,
+    NotFound,
     jobs_from_smartrecruiters,
     workday_posted,
 )
@@ -289,3 +290,31 @@ def test_smartrecruiters_jobs_link_to_their_own_page():
 
     assert job.apply_url == "https://jobs.smartrecruiters.com/Equinox/744000157599199"
     assert (job.company, job.seniority, job.contract) == ("Equinox", "entry", "Full-time")
+
+
+def test_a_misspelled_name_finds_the_careers_board_under_its_websites_name():
+    """2026-11-06: "Databrick" gave no jobs, though the lookup found databricks.com
+    and Databricks' board has them."""
+    board = {
+        "jobs": [
+            {
+                "title": "Data Science Intern",
+                "absolute_url": "https://job-boards.greenhouse.io/databricks/jobs/1",
+            }
+        ]
+    }
+
+    def fetch(url, body=None):
+        if "boards/databricks/" in url:
+            return board
+        raise NotFound(url)
+
+    criteria = clean_job_criteria(company="Databrick")
+    lookup = WebsiteLookup(
+        matches=[WebsiteMatch(company="Databricks", website="https://databricks.com")]
+    )
+
+    found = jobs_on_company_site(criteria, lambda name: lookup, fetch)
+
+    assert [job.title for job in found.jobs] == ["Data Science Intern"]
+    assert found.found_company

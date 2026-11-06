@@ -5,14 +5,16 @@
 Each run streams Server-Sent Events to the page: "step" (progress in plain English),
 then "brief" or "companies" (the result), "error", and finally "done". The research
 stream ends as soon as the brief is sent; the internal review finishes in the
-background. Each person has one run at a time, and at most MAX_RUNS_AT_ONCE run in
-all (RunSlots), so a second click can't spend the free credits twice. Job searches are a
+background. Each person has one run at a time until its result is shown, and at most
+MAX_RUNS_AT_ONCE run in all (RunSlots), so a second click can't spend the free credits
+twice. Job searches are a
 few quick requests to free job sources and answer with plain JSON.
 """
 
 import contextlib
 import html
 import ipaddress
+import itertools
 import json
 import os
 import queue
@@ -210,6 +212,7 @@ class RunSlots:
     def __init__(self, size: int | None = None):
         self.size = size or max_runs_at_once()
         self.running: set[str] = set()
+        self.finishing = itertools.count()
         self.lock = threading.Lock()
 
     def take(self, key: str) -> str | None:
@@ -221,6 +224,17 @@ class RunSlots:
                 return FULL
             self.running.add(key)
             return None
+
+    def to_background(self, key: str) -> str:
+        """The person's result is shown, so they may start another run, but this one still
+        counts towards MAX_RUNS_AT_ONCE while it finishes. Returns what to give back then.
+        Regression (sweep, 2026-11-06): for up to 48 s after a brief appeared, the hidden
+        review made the next one answer "Your other search is still running"."""
+        finishing = f"{key} finishing {next(self.finishing)}"
+        with self.lock:
+            self.running.discard(key)
+            self.running.add(finishing)
+        return finishing
 
     def give_back(self, key: str) -> None:
         with self.lock:
@@ -493,8 +507,12 @@ def stream_run(
     the credits it cost, or raises Refused."""
     save_credits = begin_run(slots, key, start_use)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
+    held = key
 
     def emit(kind: str, data: dict) -> None:
+        nonlocal held
+        if kind == "finished":  # before the page hears, so it can start another at once
+            held = slots.to_background(key)
         events.put((kind, data))
 
     def watch(phase: str, step: StepRecord) -> None:
@@ -510,7 +528,7 @@ def stream_run(
         except Exception as error:
             emit("error", {"message": friendly_error(error)})
         finally:
-            slots.give_back(key)
+            slots.give_back(held)
             emit("done", {})
             if services:
                 with contextlib.suppress(Exception):  # the run is over; the cost is extra
@@ -815,6 +833,15 @@ def create_app(  # noqa: C901
             raise Refused(started, 429)
         return started
 
+    def check_limit(visitor: Person, kind: UseKind) -> None:
+        """Refused if no use is left or the counts can't be read; records nothing."""
+        try:
+            refusal = usage.refusal(visitor, kind)
+        except Exception:
+            raise Refused(USAGE_UNAVAILABLE, 503) from None
+        if refusal:
+            raise Refused(refusal, 429)
+
     @app.exception_handler(Refused)
     async def refused(request: Request, error: Refused) -> JSONResponse:
         return JSONResponse({"error": str(error)}, status_code=error.status_code)
@@ -1001,15 +1028,18 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": SIGN_IN_TO_ASK}, status_code=401)
         if not (cleaned := clean_question(question)):
             return JSONResponse({"error": BAD_QUESTION}, status_code=400)
-        try:
-            saved = briefs.everything(visitor.user_id)
-        except Exception:
-            return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
-        if not saved:
-            return JSONResponse({"error": NO_BRIEFS_TO_ASK}, status_code=404)
         if asking.take(visitor.key):
             return JSONResponse({"error": ASKING}, status_code=429)
         try:
+            # The limit first: reading every saved brief is the costly part. Regression
+            # (sweep, 2026-11-06): 200 questions over the limit read them all 200 times.
+            check_limit(visitor, "ask")
+            try:
+                saved = briefs.everything(visitor.user_id)
+            except Exception:
+                return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
+            if not saved:
+                return JSONResponse({"error": NO_BRIEFS_TO_ASK}, status_code=404)
             use(visitor, "ask")
             budget, log = ask_budget(), RunLog("ask", echo=lambda _: None)
             try:

@@ -230,6 +230,10 @@ class PostgresStore:
                     min_size=0,
                     max_size=MAX_DATABASE_CONNECTIONS,
                     timeout=10,  # waiting longer for a free connection fails plainly
+                    # Tested before each use, replacing one the database has dropped.
+                    # Regression (sweep, 2026-11-06): after a drop, the next 4 requests each
+                    # failed on a dead connection, and a brief could fail to save.
+                    check=ConnectionPool.check_connection,
                     kwargs={"autocommit": True, "connect_timeout": 10},
                     open=True,
                 )

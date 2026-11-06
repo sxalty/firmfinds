@@ -91,6 +91,7 @@ AREA_LABELS: dict[Area | None, str] = {
 # No upper limit, for sizes like "500+" (read as 500-500 before, so a 2,000-person company
 # counted as outside the range).
 NO_LIMIT = 10**9
+MAX_SIZE_DIGITS = 10
 OPEN_ABOVE = re.compile(r"\+|\bover\b|\bmore than\b|\bat least\b|\bor more\b", re.IGNORECASE)
 OPEN_BELOW = re.compile(r"\bunder\b|\bless than\b|\bup to\b|\bfewer than\b", re.IGNORECASE)
 
@@ -98,7 +99,10 @@ OPEN_BELOW = re.compile(r"\bunder\b|\bless than\b|\bup to\b|\bfewer than\b", re.
 def employee_range(size: str) -> tuple[int, int] | None:
     """'100-200', '100 to 200', or '100–200 employees' -> (100, 200); '500+' or 'over
     500' -> (500, NO_LIMIT); 'under 50' -> (1, 50)."""
-    numbers = [int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", size)]
+    found = [n.replace(",", "") for n in re.findall(r"\d[\d,]*", size)]
+    if any(len(n) > MAX_SIZE_DIGITS for n in found):
+        return None  # int() refuses thousands of digits (sweep, 2026-11-06: a server error)
+    numbers = [int(n) for n in found]
     if not numbers or min(numbers) < 1:
         return None  # a company has at least 1 person ("0" or "under 0" isn't a size)
     if len(numbers) == 1:

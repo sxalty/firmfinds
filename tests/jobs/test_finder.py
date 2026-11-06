@@ -2,7 +2,14 @@
 
 import pytest
 
-from firmfinds.jobs.finder import Found, Job, clean_job_criteria, jobs_result, title_level
+from firmfinds.jobs.finder import (
+    Found,
+    Job,
+    clean_job_criteria,
+    jobs_result,
+    matches_field,
+    title_level,
+)
 from firmfinds.research.graph import InvalidInput
 
 
@@ -136,3 +143,43 @@ def test_a_company_alone_is_enough_to_search():
     criteria = clean_job_criteria(company="  Ramp ")
 
     assert (criteria.field, criteria.company) == ("", "Ramp")
+
+
+@pytest.mark.parametrize(
+    "field, title",
+    [("AI", "Maintenance Technician"), ("IT", "Recruiter"), ("art", "Partner Manager")],
+)
+def test_a_field_is_not_matched_inside_another_word(field, title):
+    assert not matches_field(job(title, category=""), field)
+
+
+@pytest.mark.parametrize(
+    "field, title",
+    [
+        ("engineer", "Software Engineering Manager"),
+        ("analyst", "Senior Analysts"),
+        ("data analyst", "Senior Analyst, Data Platform"),
+        ("AI", "AI Researcher"),
+        ("market", "Marketing Lead"),
+    ],
+)
+def test_a_field_matches_whole_words_and_their_common_endings(field, title):
+    assert matches_field(job(title, category=""), field)
+
+
+def test_hourly_pay_is_never_compared_with_a_yearly_salary_range():
+    """$50 an hour is neither under nor inside a $40,000-$60,000 range: it's listed with
+    the jobs that don't state a yearly salary."""
+    hourly = job("Data Analyst", salary_min=50.0, salary_max=60.0, pay_period="hour")
+    criteria = clean_job_criteria(field="analyst", salary_min="40000", salary_max="60000")
+
+    result = jobs_result(criteria, Found([hourly], "Himalayas", "https://himalayas.app"))
+
+    assert result["jobs"] == []
+    assert result["not_stated"][0]["pay_period"] == "hour"
+
+
+@pytest.mark.parametrize("salary", ["²", "٣", "9" * 5000, "123456789"])
+def test_an_odd_salary_gets_a_plain_message(salary):
+    with pytest.raises(InvalidInput, match="salary"):
+        clean_job_criteria(field="analyst", salary_min=salary)

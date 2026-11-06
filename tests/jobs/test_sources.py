@@ -16,6 +16,7 @@ from firmfinds.jobs.sources import (
     fetch_json,
     find_jobs,
     himalayas_url,
+    jobs_from_greenhouse,
 )
 
 HIMALAYAS_JOB = {
@@ -280,3 +281,92 @@ def test_source_failures_are_explained_in_plain_words(monkeypatch, code, raised,
 
     with pytest.raises(raised, match=message):
         fetch_json(f"https://himalayas.app/jobs/api/search?q={code}")
+
+
+def test_old_answers_are_removed_when_a_new_one_is_kept(monkeypatch):
+    monkeypatch.setattr(sources, "cache", {"old": (-(10.0**9), {}, 10)})
+
+    sources.keep_answer("new", {}, 10)
+
+    assert list(sources.cache) == ["new"]
+
+
+def test_kept_answers_never_add_up_to_more_than_the_limit(monkeypatch):
+    """Regression (sweep, 2026-11-06): 13 real careers pages added 91 MB and nothing was
+    ever removed, so about 30 could fill the free server's memory."""
+    monkeypatch.setattr(sources, "cache", {})
+    monkeypatch.setattr(sources, "MAX_CACHED_BYTES", 100)
+
+    for name in ("first", "second", "third"):
+        sources.keep_answer(name, {}, 40)
+
+    assert list(sources.cache) == ["second", "third"]
+
+
+def greenhouse_job(**pay) -> dict:
+    return {
+        "title": "Data Analyst",
+        "absolute_url": "https://job-boards.greenhouse.io/acme/jobs/1",
+        "pay_input_ranges": [{"currency_type": "USD", **pay}],
+    }
+
+
+@pytest.mark.parametrize(
+    "pay, period",
+    [
+        ({"min_cents": 5400, "max_cents": 6000, "title": "SF Bay Area Hourly Rate"}, "hour"),
+        ({"min_cents": 5400, "max_cents": 6000, "title": "Pay", "blurb": "$54 per hour"}, "hour"),
+        ({"min_cents": 900000, "max_cents": 1600000, "title": "Base Pay (Monthly)"}, "month"),
+        ({"min_cents": 120000, "max_cents": 120000, "title": "Base Pay (Weekly)"}, "week"),
+    ],
+)
+def test_greenhouse_pay_shows_with_its_own_period(pay, period):
+    """Regression (sweep, 2026-11-06): interns' $54-$60 an hour showed as "a year"."""
+    found = jobs_from_greenhouse({"jobs": [greenhouse_job(**pay)]})[0]
+
+    assert found.pay_period == period
+    assert found.salary_max == pay["max_cents"] / 100
+
+
+@pytest.mark.parametrize(
+    "pay",
+    [
+        {"min_cents": 5400, "max_cents": 6000, "title": "Pay range"},  # no period stated
+        {"min_cents": 19000, "max_cents": 25560, "title": "Zone 2", "blurb": "Hourly staff get…"},
+        {"min_cents": 5400, "max_cents": 6000, "title": "Annual base salary", "blurb": "hourly"},
+        {"min_cents": 100, "max_cents": 100, "title": "Pay", "blurb": "per hour"},
+        {"min_cents": 20000000, "max_cents": 30590000, "title": "SF Bay Area Hourly Rate"},
+    ],
+)
+def test_greenhouse_pay_whose_period_cannot_be_told_is_not_stated(pay):
+    """Some boards give yearly pay in thousands: "255.6" isn't dollars an hour."""
+    found = jobs_from_greenhouse({"jobs": [greenhouse_job(**pay)]})[0]
+
+    assert (found.salary_min, found.salary_max, found.currency) == (None, None, "")
+
+
+@pytest.mark.parametrize(
+    "words, period",
+    [
+        ("per-hour-wage", "hour"),
+        ("per-year-salary", "year"),
+        ("1 HOUR", "hour"),
+        ("1 YEAR", "year"),
+        ("hourly", "hour"),
+        ("annual", "year"),
+        ("monthly", "month"),
+        ("bi-week-salary", None),
+        ("2 WEEK", None),
+        ("", None),
+    ],
+)
+def test_each_sources_pay_period_is_understood(words, period):
+    assert sources.pay_period(words) == period
+
+
+def test_greenhouse_yearly_pay_is_kept():
+    pay = {"min_cents": 9000000, "max_cents": 12000000, "title": "US Base Salary"}
+
+    found = jobs_from_greenhouse({"jobs": [greenhouse_job(**pay)]})[0]
+
+    assert (found.salary_min, found.salary_max, found.currency) == (90000.0, 120000.0, "USD")

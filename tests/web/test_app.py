@@ -1,4 +1,6 @@
 import json
+import threading
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -13,7 +15,15 @@ from firmfinds.jobs.finder import Found
 from firmfinds.jobs.sources import JobSearchUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
-from firmfinds.web.app import brief_html, create_app, stage_label
+from firmfinds.web.app import (
+    BUSY,
+    FULL,
+    RunSlots,
+    brief_html,
+    create_app,
+    stage_label,
+    stream_run,
+)
 from tests.ask.test_answer import DATADOG, RAMP
 from tests.fakes import FakeLLM, FakeSearch, run_slot_freed, site_result
 from tests.jobs.test_finder import job
@@ -1219,3 +1229,78 @@ def test_the_saved_page_is_the_app_page(tmp_path):
     page = client.get("/saved")
 
     assert page.status_code == 200 and 'id="saved-tabs"' in page.text
+
+
+def test_the_next_run_can_start_once_a_result_is_shown():
+    """Regression (sweep, 2026-11-06): the hidden review made the next brief answer "Your
+    other search is still running" for up to 48 s after a brief appeared."""
+    slots = RunSlots(size=2)
+    assert slots.take("pat") is None
+
+    finishing = slots.to_background("pat")
+
+    assert slots.take("pat") is None
+    slots.give_back(finishing)
+    assert slots.take("pat") == BUSY
+
+
+def test_a_run_finishing_in_the_background_still_counts_towards_the_limit():
+    slots = RunSlots(size=1)
+    slots.take("pat")
+
+    finishing = slots.to_background("pat")
+
+    assert slots.take("sam") == FULL
+    slots.give_back(finishing)
+    assert slots.take("sam") is None
+
+
+def test_a_person_can_start_again_while_the_last_run_finishes_behind_it():
+    slots = RunSlots(size=2)
+    finish_review, review_began = threading.Event(), threading.Event()
+
+    def work(services, emit):
+        emit("brief", {"company": "Acme"})
+        emit("finished", {})
+        review_began.set()
+        finish_review.wait(timeout=5)
+
+    def make_services(label, budget, log):
+        return SimpleNamespace(budget=SimpleNamespace(credits_used=0))
+
+    def start_use():
+        return lambda credits: None
+
+    stream_run(slots, "pat", make_services, "Acme", None, work, start_use)
+    assert review_began.wait(timeout=5)
+
+    assert slots.take("pat") is None
+    assert len(slots.running) == 2
+
+    slots.give_back("pat")
+    finish_review.set()
+
+
+def test_questions_over_the_limit_never_read_the_saved_briefs(tmp_path, monkeypatch):
+    """Regression (sweep, 2026-11-06): 200 questions at a limit of 1 an hour read every
+    saved brief 200 times."""
+    from firmfinds.accounts.briefs import MemoryBriefs
+
+    class CountingBriefs(MemoryBriefs):
+        reads = 0
+
+        def everything(self, user_id):
+            CountingBriefs.reads += 1
+            return super().everything(user_id)
+
+    monkeypatch.setenv("QUESTIONS_PER_HOUR_SIGNED_IN", "1")
+    briefs = CountingBriefs()
+    briefs.save("user-1", "Ramp", RAMP.brief)
+    app, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+
+    ask(client, "Who runs Ramp?")
+    answers = [ask(client, "Who runs Ramp?").status_code for _ in range(5)]
+
+    assert answers == [429] * 5
+    assert CountingBriefs.reads == 1
+    assert not app.state.asking.busy()
