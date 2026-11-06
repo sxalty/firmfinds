@@ -1035,7 +1035,9 @@ def create_app(  # noqa: C901
             questions = usage.store.count_since(now - timedelta(days=7), ("ask",))
             credits_left = usage.credits_left()
             recent_reports = reports.since(now - timedelta(days=DAYS_SHOWN))
-            data = dashboard_data(run_stats, now, credits_left, questions, recent_reports)
+            data = dashboard_data(
+                run_stats, now, credits_left, questions, recent_reports, usage.credit_reserve
+            )
         except Exception:
             return JSONResponse({"error": DASHBOARD_UNAVAILABLE}, status_code=503)
         return JSONResponse(data)

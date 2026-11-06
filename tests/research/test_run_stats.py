@@ -4,7 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 from firmfinds.research.run_stats import (
     MemoryRunStats,
+    backups_used,
     dashboard_data,
+    new_briefs_left,
     run_summary,
 )
 
@@ -54,6 +56,45 @@ def test_a_run_is_summed_up_with_its_cost_and_quality():
     assert summary["backup_models"] == ["beam-1.0"]
     assert summary["errors"] == 1
     assert summary["accuracy"] == 4 and summary["completeness"] is None
+
+
+def test_a_jobs_first_model_is_not_a_backup_even_if_another_job_backs_up_with_it():
+    steps = [
+        {"name": "9 fact_check", "model": "beam-1.0"},  # the fact-checker's main model
+        {"name": "A2 answer", "model": "beam-1.0"},  # Ask's main model
+        {"name": "6 analyst (people)", "model": "qwen3.8-flash"},
+        {"name": "7 write_brief", "model": "qwen3.6-35b-a3b"},
+        {"name": "11 expert_review", "model": "qwen3.6-35b-a3b"},
+        {"name": "5 extract_sources"},  # no AI in this step
+    ]
+
+    assert backups_used(steps) == []
+    assert backups_used([{"name": "9 fact_check", "model": "qwen3.6-35b-a3b"}]) == [
+        "qwen3.6-35b-a3b"
+    ]
+    assert backups_used([{"name": "6 analyst (people)", "model": "qwen3.6-35b-a3b"}]) == [
+        "qwen3.6-35b-a3b"
+    ]
+
+
+def test_new_briefs_left_stops_at_the_credit_reserve():
+    assert new_briefs_left(476, 100) == 34
+    assert new_briefs_left(100, 100) == 0
+    assert new_briefs_left(40, 100) == 0  # below the reserve is none left, not negative
+    assert new_briefs_left(None, 100) is None  # Tavily couldn't be read
+
+
+def test_the_dashboard_shows_each_jobs_models_and_how_many_briefs_had_errors():
+    stats = MemoryRunStats()
+    stats.add(run_summary(log(NOW, error="Timeout"), BRIEF))
+    stats.add(run_summary(log(NOW - timedelta(hours=1)), BRIEF))
+
+    data = dashboard_data(stats, NOW, credits_left=476, questions_week=0, credit_reserve=100)
+
+    assert data["this_week"]["error_share"] == 0.5
+    assert data["new_briefs_left"] == 34 and data["credit_reserve"] == 100
+    checker = next(row for row in data["models"] if row["job"] == "Fact-checker")
+    assert checker["main"] == "beam-1.0" and "beam-1.0" not in checker["backups"]
 
 
 def test_the_mode_says_how_the_run_searched():
