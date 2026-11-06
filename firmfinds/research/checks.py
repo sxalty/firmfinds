@@ -21,7 +21,7 @@
 
 import re
 from datetime import date, datetime, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 import phonenumbers
@@ -332,6 +332,155 @@ def unsupported_numbers(text: str, known: set[str]) -> set[str]:
     return wrong_amounts | wrong_currency | (numbers_outside_amounts(text) - known)
 
 
+# How pages write the same number differently: "82,6", "20.600", "1 200", "257.0".
+DECIMAL_ZEROS = re.compile(r"(?<=\d)[.,]0{1,2}(?!\d)")
+DIGIT_SEPARATOR = re.compile(r"(?<=\d)(?:[.,]|[\s\u00a0\u202f](?=\d{3}(?!\d)))(?=\d)")
+# Dates have their own stricter rules (year_in_sources, date_as_stated), and may come from
+# an article's published date rather than its text.
+DATE_IN_TEXT = re.compile(
+    r"\b20\d\d-\d{1,2}(?:-\d{1,2})?\b"
+    r"|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}(?:st|nd|rd|th)?\b"
+    r"(?:, \d{4})?"
+    r"|\b\d{1,2}(?:st|nd|rd|th)? (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b"
+)
+MIN_FIGURE_DIGITS = 2
+MAX_ADDED_SOURCES = 2
+
+
+def digit_runs(text: str) -> set[str]:
+    """Each number in a page as bare digits, however it's written, so "82.6" is found in a
+    Vietnamese page's "82,6" and "20,600" in "20.600" (Zalo, 2026-11-06). Lenient on purpose:
+    it only decides that a number is on a page, before a line is removed or a source added."""
+    plain = DECIMAL_ZEROS.sub("", text)
+    return {*re.findall(r"\d+", plain), *re.findall(r"\d+", DIGIT_SEPARATOR.sub("", plain))}
+
+
+def bare_digits(number: str) -> str:
+    return re.sub(r"\D", "", number)
+
+
+def invented_numbers(text: str, fact_numbers: set[str], pages: list[Source]) -> set[str]:
+    """Numbers in a line that no fact and none of these pages states. Outside financials the
+    writer may use a detail from a page it cites, so only a number in neither is invented
+    (Sinch's "EUR 21.5 million" was on no page of its run and reached a brief, 2026-11-06)."""
+    text = DATE_IN_TEXT.sub(" ", text)
+    unsupported = unsupported_numbers(text, fact_numbers)
+    if not unsupported:
+        return set()
+    content = " ".join(f"{page.title} {page.content}" for page in pages)
+    unsupported &= unsupported_numbers(text, figures_in(content))
+    on_a_page = digit_runs(content)
+    return {number for number in unsupported if bare_digits(number) not in on_a_page}
+
+
+def source_printing(
+    number: str, facts: list[Fact], by_id: dict[int, Source], skip: list[int]
+) -> int | None:
+    """A strong page, given by an analyst for a fact stating this number, that prints it."""
+    digits = bare_digits(number)
+    for fact in facts:
+        if number not in numbers_in(fact.claim):
+            continue
+        for source_id in fact.source_ids:
+            source = by_id.get(source_id)
+            if (
+                source
+                and source_id not in skip
+                and not is_weak_financial_source(source.url)
+                and digits in digit_runs(source.content)
+            ):
+                return source_id
+    return None
+
+
+def add_figure_sources(bullet: Bullet, facts: list[Fact], by_id: dict[int, Source]) -> None:
+    """Cites the page a financial figure came from when the pages cited don't print it, so a
+    reader who clicks can find it and the fact-checker reads the right page (2026-11-06: 3%
+    of saved lines with a figure, such as Canva's 31.2 million paid users). Only adds: the
+    source must be one the analyst gave for that figure, and must print it."""
+    cited = {digits for i in bullet.source_ids for digits in digit_runs(by_id[i].content)}
+    most = len(bullet.source_ids) + MAX_ADDED_SOURCES
+    for number in sorted(numbers_in(bullet.text)):
+        digits = bare_digits(number)
+        if len(digits.rstrip("0")) < MIN_FIGURE_DIGITS or YEAR.fullmatch(digits) or digits in cited:
+            continue
+        found = source_printing(number, facts, by_id, bullet.source_ids)
+        if found is not None and len(bullet.source_ids) < most:
+            bullet.source_ids.append(found)
+            cited |= digit_runs(by_id[found].content)
+
+
+def checked_growth(
+    growth: list[Bullet], valid_ids: set[int], fact_numbers: set[str], sources: list[Source]
+) -> tuple[list[Bullet], list[str]]:
+    """The analysis lines that stay, and why others went. An analysis may use any page of
+    the run, cited or not."""
+    kept: list[Bullet] = []
+    removed: list[str] = []
+    for bullet in growth:
+        bullet.tag = "analysis"
+        bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
+        if invented := invented_numbers(bullet.text, fact_numbers, sources):
+            removed.append(
+                f"growth: {', '.join(sorted(invented))} not found in any fact or source, "
+                f"in “{bullet.text}”"
+            )
+        else:
+            kept.append(bullet)
+    return kept, removed
+
+
+def fact_amounts(facts: list[Fact]) -> list[tuple[Decimal, str, str | None]]:
+    """Each amount the facts state plainly, as (its value, as written, its currency)."""
+    found = []
+    for fact in facts:
+        for match in AMOUNT_PATTERN.finditer(fact.claim):
+            if re.fullmatch(rf"{AMOUNT_NUMBER}\s{{0,3}}\w+", match.group(0)):
+                number, unit = match.group(1), match.group(2).lower()
+                value = Decimal(number.replace(",", "")).scaleb(UNIT_POWERS[unit])
+                found.append((value, match.group(0), currency_around(fact.claim, match)))
+    return found
+
+
+def rounds_to(value: Decimal, written: Decimal, power: int) -> bool:
+    """Whether `written`, in this unit and to the decimals it shows, is `value` rounded."""
+    step = Decimal(1).scaleb(written.as_tuple().exponent)  # type: ignore[arg-type]
+    return value.scaleb(-power).quantize(step, rounding=ROUND_HALF_UP) == written
+
+
+def restore_rounded_amounts(text: str, facts: list[Fact]) -> str:
+    """A rounded amount becomes the exact one it was rounded from: "$3.68 billion" ->
+    "$3,679.9 million". Removing such lines lost true figures (Starbucks' cash, Meta's revenue,
+    2026-11-06); keeping them rounded would lose the rule that a figure matches its source.
+    Only when exactly one sourced amount, in a matching currency, rounds to it, and it shows
+    at least two digits: "$4 billion" could be many things. An invented figure matches none."""
+    amounts = fact_amounts(facts)
+
+    def exact(match: re.Match) -> str:
+        unit = match.group(2).lower()
+        written = Decimal(match.group(1).replace(",", ""))
+        if len(written.as_tuple().digits) < MIN_FIGURE_DIGITS:
+            return match.group(0)
+        currency = currency_around(text, match)
+        options = {
+            value: shown
+            for value, shown, fact_currency in amounts
+            if currency is None
+            or fact_currency is None
+            or fact_currency in same_currency_as(currency)
+        }
+        if written.scaleb(UNIT_POWERS[unit]) in options:
+            return match.group(0)
+        rounded = [
+            shown
+            for value, shown in options.items()
+            if rounds_to(value, written, UNIT_POWERS[unit])
+        ]
+        return rounded[0] if len(rounded) == 1 else match.group(0)
+
+    return AMOUNT_PATTERN.sub(exact, text)
+
+
 def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple[Brief, list[str]]:
     """Return a cleaned copy of the brief and a description of each removed claim."""
     valid_ids = {source.id for source in sources}
@@ -352,8 +501,12 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
         kept: list[Bullet] = []
         for bullet in getattr(cleaned, section):
             tidy_bullet(section, bullet, valid_ids)
+            if section == "financials":
+                bullet.text = restore_rounded_amounts(bullet.text, facts)
             verdict, reason = judge_bullet(section, bullet, by_id, fact_numbers)
             if verdict == "keep":
+                if section == "financials":
+                    add_figure_sources(bullet, facts, by_id)
                 kept.append(bullet)
             elif verdict == "remove":
                 removed.append(reason)
@@ -363,9 +516,10 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
         # Newest first, whatever order the writer used (Foodics: June 2026 before August).
         setattr(cleaned, section, sorted(getattr(cleaned, section), key=newest_first))
 
-    for bullet in cleaned.growth:
-        bullet.tag = "analysis"
-        bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
+    cleaned.growth, removed_growth = checked_growth(
+        cleaned.growth, valid_ids, fact_numbers, sources
+    )
+    removed += removed_growth
 
     cleaned.people = merge_people(cleaned.people)
     cleaned.financial_summary = TYPED_CITATION.sub("", cleaned.financial_summary).strip()
@@ -470,6 +624,27 @@ OPENING_DAY = re.compile(
 )
 
 
+def number_problem(
+    section: str, bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]
+) -> str | None:
+    """Why a line's numbers can't stay, if so. A financial figure must match a sourced fact;
+    elsewhere a number may also come from a page the line cites."""
+    if section == "financials":
+        if unsupported := unsupported_numbers(bullet.text, fact_numbers):
+            return (
+                f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
+                f"fact, in “{bullet.text}”"
+            )
+        return None
+    pages = [by_id[i] for i in bullet.source_ids]
+    if invented := invented_numbers(bullet.text, fact_numbers, pages):
+        return (
+            f"{section}: {', '.join(sorted(invented))} not found in any fact or cited page, "
+            f"in “{bullet.text}”"
+        )
+    return None
+
+
 def judge_bullet(
     section: str, bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]
 ) -> tuple[Verdict, str]:
@@ -500,11 +675,8 @@ def judge_bullet(
         return "leave out", ""  # a guessed year is no better than no date
     if section in DATED_SECTIONS:
         bullet.text = date_as_stated(bullet, by_id)
-    if section == "financials" and (unsupported := unsupported_numbers(bullet.text, fact_numbers)):
-        return "remove", (
-            f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
-            f"fact, in “{bullet.text}”"
-        )
+    if problem := number_problem(section, bullet, by_id, fact_numbers):
+        return "remove", problem
     return "keep", ""
 
 
