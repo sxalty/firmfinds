@@ -35,6 +35,7 @@ from firmfinds.jobs.finder import (
     Job,
     JobCriteria,
     Level,
+    PayPeriod,
     matches_field,
 )
 
@@ -46,6 +47,32 @@ TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 20_000_000  # a large company's careers page with descriptions is ~6 MB
 CACHE_SECONDS = 30 * 60
 MAX_CACHED = 300
+# Of the answers' JSON text; in memory they take about 3 times that (measured 2026-11-06:
+# OpenAI's careers page is 14.5 MB of text and 46 MB in memory). Without this limit, about
+# 30 careers pages could fill the free server's 512 MB.
+MAX_CACHED_BYTES = 20_000_000
+# Greenhouse states no pay period of its own, only a title for the range ("SF Bay Area
+# Hourly Rate") that many leave plain. No yearly pay is under MIN_YEARLY_PAY. A plain range
+# under that is hourly only if its text says so and it could be an hourly rate: some boards
+# give yearly pay in thousands ("255.6" for an engineer), whatever their text mentions.
+MIN_YEARLY_PAY = 1000
+MIN_HOURLY_PAY, MAX_HOURLY_PAY = 5, 150
+YEARLY_WORDS = re.compile(r"\b(annual|annually|year|yearly|salary)\b", re.IGNORECASE)
+HOURLY_WORDS = re.compile(r"\b(hour|hourly)\b", re.IGNORECASE)
+PAY_PERIODS: dict[str, PayPeriod] = {
+    "hour": "hour",
+    "hourly": "hour",
+    "day": "day",
+    "daily": "day",
+    "week": "week",
+    "weekly": "week",
+    "month": "month",
+    "monthly": "month",
+    "year": "year",
+    "yearly": "year",
+    "annual": "year",
+    "annually": "year",
+}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
 COMPANY_SUFFIXES = re.compile(
     r"\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|technologies|labs)\b\.?"
@@ -66,8 +93,20 @@ class NotFound(Exception):
 
 # ----- Asking a source, with answers kept for a while -----
 
-cache: dict[str, tuple[float, Any]] = {}
+cache: dict[str, tuple[float, Any, int]] = {}  # key: (when it was kept, answer, its size)
 cache_lock = threading.Lock()
+
+
+def keep_answer(key: str, data: Any, size: int) -> None:
+    """Keep an answer, removing old answers first, then the oldest until everything fits."""
+    with cache_lock:
+        now = time.monotonic()
+        for old in [k for k, kept in cache.items() if now - kept[0] >= CACHE_SECONDS]:
+            del cache[old]
+        cache.pop(key, None)
+        cache[key] = (now, data, size)
+        while len(cache) > MAX_CACHED or sum(kept[2] for kept in cache.values()) > MAX_CACHED_BYTES:
+            del cache[next(iter(cache))]
 
 
 def fetch_json(url: str, body: dict | None = None) -> Any:
@@ -86,7 +125,8 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
     try:
         # Safe to open: only the fixed https job-source addresses in this file.
         with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
-            data = json.loads(response.read(MAX_RESPONSE_BYTES))
+            answer = response.read(MAX_RESPONSE_BYTES)
+        data = json.loads(answer)
     except urllib.error.HTTPError as error:
         if error.code == 404:
             raise NotFound(url) from error
@@ -97,10 +137,7 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
         raise JobSearchUnavailable(UNREACHABLE) from error
     except (OSError, ValueError) as error:
         raise JobSearchUnavailable(UNREACHABLE) from error
-    with cache_lock:
-        if len(cache) >= MAX_CACHED:
-            del cache[next(iter(cache))]
-        cache[key] = (time.monotonic(), data)
+    keep_answer(key, data, len(answer))
     return data
 
 
@@ -151,7 +188,7 @@ def job_from_himalayas(result: dict) -> Job | None:
         if 0 < len(countries) <= 3
         else ("many countries" if countries else "anywhere")
     )
-    annual = result.get("salaryPeriod") in (None, "annual")
+    period = pay_period(result.get("salaryPeriod") or "year")
     seniority: Level | None = next(
         (SENIORITY_LEVELS[s] for s in result.get("seniority") or [] if s in SENIORITY_LEVELS),
         None,
@@ -160,9 +197,10 @@ def job_from_himalayas(result: dict) -> Job | None:
         title=title,
         company=text(result.get("companyName")),
         location=f"Remote ({where})",
-        salary_min=number(result.get("minSalary")) if annual else None,
-        salary_max=number(result.get("maxSalary")) if annual else None,
-        currency=text(result.get("currency")) if annual else "",
+        salary_min=number(result.get("minSalary")) if period else None,
+        salary_max=number(result.get("maxSalary")) if period else None,
+        currency=text(result.get("currency")) if period else "",
+        pay_period=period or "year",
         seniority=seniority,
         posted=from_unix(result.get("pubDate")),
         contract=text(result.get("employmentType")),
@@ -289,14 +327,16 @@ def jobs_from_greenhouse(data: Any) -> list[Job]:
         if not title or not url.startswith("https://"):
             continue
         pay = next(iter(result.get("pay_input_ranges") or []), {})
+        period = greenhouse_pay_period(pay)
         jobs.append(
             Job(
                 title=title,
                 company=text(result.get("company_name")),
                 location=text((result.get("location") or {}).get("name")),
-                salary_min=cents(pay.get("min_cents")),
-                salary_max=cents(pay.get("max_cents")),
-                currency=text(pay.get("currency_type")) if pay else "",
+                salary_min=cents(pay.get("min_cents")) if period else None,
+                salary_max=cents(pay.get("max_cents")) if period else None,
+                currency=text(pay.get("currency_type")) if period else "",
+                pay_period=period or "year",
                 seniority=None,
                 posted=text(result.get("first_published") or result.get("updated_at")),
                 contract="",
@@ -308,6 +348,37 @@ def jobs_from_greenhouse(data: Any) -> list[Job]:
     return jobs
 
 
+def pay_period(words: Any) -> PayPeriod | None:
+    """The period words name, "1 HOUR" and "per-hour-wage" included; None when they name
+    none, or a multiple of one ("bi-week-salary", "2 WEEK") that a card can't say simply."""
+    said = str(words).lower()
+    if re.search(r"\bbi\b|\b[2-9]\d* ", said):
+        return None
+    return next(
+        (PAY_PERIODS[word] for word in re.findall(r"[a-z]+", said) if word in PAY_PERIODS), None
+    )
+
+
+def greenhouse_pay_period(pay: dict) -> PayPeriod | None:
+    """What a Greenhouse range is per, or None when it can't be told, so it isn't shown:
+    "$54-$60" an hour was shown as a yearly salary (sweep, 2026-11-06)."""
+    title = text(pay.get("title"))
+    amounts = [cents(pay.get("min_cents")), cents(pay.get("max_cents"))]
+    stated = [amount for amount in amounts if amount is not None]
+    if not stated:
+        return None
+    named = pay_period(title)
+    highest = max(stated)
+    if named == "hour" and highest >= MIN_YEARLY_PAY:
+        return None  # Databricks' "Hourly Rate" of $305,900: one of the two is wrong
+    if named and named != "year":
+        return named
+    if highest >= MIN_YEARLY_PAY:
+        return "year"
+    says_hourly = HOURLY_WORDS.search(text(pay.get("blurb"))) and not YEARLY_WORDS.search(title)
+    return "hour" if says_hourly and MIN_HOURLY_PAY <= highest <= MAX_HOURLY_PAY else None
+
+
 def jobs_from_lever(data: Any) -> list[Job]:
     jobs = []
     for result in data if isinstance(data, list) else []:
@@ -316,15 +387,16 @@ def jobs_from_lever(data: Any) -> list[Job]:
             continue
         categories = result.get("categories") or {}
         pay = result.get("salaryRange") or {}
-        yearly = "year" in str(pay.get("interval", ""))
+        period = pay_period(pay.get("interval", ""))
         jobs.append(
             Job(
                 title=title,
                 company="",
                 location=text(categories.get("location")),
-                salary_min=number(pay.get("min")) if yearly else None,
-                salary_max=number(pay.get("max")) if yearly else None,
-                currency=text(pay.get("currency")) if yearly else "",
+                salary_min=number(pay.get("min")) if period else None,
+                salary_max=number(pay.get("max")) if period else None,
+                currency=text(pay.get("currency")) if period else "",
+                pay_period=period or "year",
                 seniority=None,
                 posted=from_unix(number(result.get("createdAt")), milliseconds=True),
                 contract=text(categories.get("commitment")),
@@ -342,7 +414,7 @@ def jobs_from_ashby(data: Any) -> list[Job]:
         title, url = text(result.get("title")), str(result.get("jobUrl") or "")
         if not title or not url.startswith("https://") or result.get("isListed") is False:
             continue
-        pay = yearly_ashby_salary(result.get("compensation") or {})
+        pay = ashby_salary(result.get("compensation") or {})
         location = text(result.get("location"))
         if result.get("isRemote") and "remote" not in location.lower():
             location = f"{location} · Remote" if location else "Remote"
@@ -354,6 +426,7 @@ def jobs_from_ashby(data: Any) -> list[Job]:
                 salary_min=number(pay.get("minValue")),
                 salary_max=number(pay.get("maxValue")),
                 currency=text(pay.get("currencyCode")),
+                pay_period=pay_period(pay.get("interval", "")) or "year",
                 seniority=None,
                 posted=text(result.get("publishedAt")),
                 contract=re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text(result.get("employmentType"))),
@@ -459,10 +532,11 @@ def workday_posted(posted: str, today: datetime | None = None) -> str:
     return (today - timedelta(days=days)).isoformat()
 
 
-def yearly_ashby_salary(compensation: dict) -> dict:
+def ashby_salary(compensation: dict) -> dict:
+    """The first salary whose period a card can state."""
     for tier in compensation.get("compensationTiers") or []:
         for part in tier.get("components") or []:
-            if part.get("compensationType") == "Salary" and "YEAR" in str(part.get("interval")):
+            if part.get("compensationType") == "Salary" and pay_period(part.get("interval")):
                 return part
     return {}
 

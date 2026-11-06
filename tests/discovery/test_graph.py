@@ -569,3 +569,8 @@ def test_a_size_below_one_person_is_refused(size):
     # Regression (property test): "0" became 0-0 employees and "under 0" became 1-0.
     with pytest.raises(InvalidInput, match="isn't a size"):
         clean_criteria("B2B SaaS", "Chicago", size)
+
+
+def test_a_size_of_thousands_of_digits_gets_a_plain_message():
+    with pytest.raises(InvalidInput, match="size"):
+        clean_criteria("software", "Minnesota", "9" * 5000)

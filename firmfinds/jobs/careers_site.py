@@ -15,6 +15,7 @@ are visited (the same checks as the website check in discovery/websites.py).
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from html import unescape
 from urllib.parse import urljoin
 
@@ -27,6 +28,8 @@ from firmfinds.jobs.sources import (
     FetchJson,
     JobSearchUnavailable,
     NotFound,
+    board_slugs,
+    careers_page_jobs,
     careers_pages,
     fetch_json,
     job_for,
@@ -140,6 +143,18 @@ def found_on(jobs: list[Job], criteria: JobCriteria, service: str, url: str) -> 
     )
 
 
+def careers_board_of(criteria: JobCriteria, fetch: FetchJson) -> Found | None:
+    """The jobs on a careers board under the website's name, or None; not asked again when
+    the website's name is one the company's own name already tried."""
+    if set(board_slugs(criteria.company, criteria.website)) == set(board_slugs(criteria.company)):
+        return None
+    try:
+        found = careers_page_jobs(criteria, fetch)
+    except JobSearchUnavailable:
+        return None
+    return found if found.found_company else None
+
+
 def jobs_on_company_site(
     criteria: JobCriteria,
     look_up: LookUp,
@@ -157,6 +172,11 @@ def jobs_on_company_site(
             meant = tuple(match.company for match in lookup.did_you_mean)
             return Found([], "", "", found_company=False, exists=False, did_you_mean=meant)
         website = lookup.matches[0].website
+        # The name as typed had no careers board, but its website's name may ("Databrick"
+        # found databricks.com, whose board is under "databricks"; 2026-11-06).
+        found = careers_board_of(replace(criteria, website=website), fetch)
+        if found:
+            return found
     site = homepage(website)
     if not site:
         return Found([], "", "", found_company=False)

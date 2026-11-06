@@ -19,6 +19,7 @@ from firmfinds.research.graph import InvalidInput
 MAX_FIELD_CHARS = 80
 MAX_SALARY = 10_000_000
 Level = Literal["entry", "junior", "mid", "senior"]
+PayPeriod = Literal["year", "month", "week", "day", "hour"]
 LEVEL_NAMES = {"entry": "Entry level", "junior": "Junior", "mid": "Mid level", "senior": "Senior"}
 CHOOSABLE_LEVELS = ("entry", "junior", "senior")
 
@@ -99,6 +100,7 @@ class Job:
     category: str
     description: str
     apply_url: str
+    pay_period: PayPeriod = "year"  # what salary_min and salary_max are per
 
 
 @dataclass(frozen=True)
@@ -149,7 +151,9 @@ def salary(text: str) -> int | None:
     text = text.strip()
     if not text:
         return None
-    if not text.isdigit() or int(text) > MAX_SALARY:
+    # isascii: "²" counts as a digit but int() refuses it. The length: int() also refuses
+    # thousands of digits (sweep, 2026-11-06: both were server errors).
+    if not (text.isascii() and text.isdigit()) or len(text) > 8 or int(text) > MAX_SALARY:
         raise InvalidInput("Pick a salary range from the list.")
     return int(text) or None
 
@@ -171,8 +175,10 @@ def job_level(job: Job) -> Level | None:
 
 def salary_fit(job: Job, criteria: JobCriteria) -> bool | None:
     """Whether the job's pay overlaps the chosen range: None when there's no range, or the
-    job states no salary in this country's currency."""
+    job states no yearly salary in this country's currency (the ranges are yearly)."""
     if criteria.salary_min is None and criteria.salary_max is None:
+        return None
+    if job.pay_period != "year":
         return None
     if job.currency != COUNTRIES[criteria.country][1] or (
         job.salary_min is None and job.salary_max is None
@@ -186,11 +192,15 @@ def salary_fit(job: Job, criteria: JobCriteria) -> bool | None:
 
 
 def matches_field(job: Job, field: str) -> bool:
-    """Every word of the field appears in the title or category ("data analyst" matches
-    "Senior Analyst, Data Platform"). It filters a company's careers page, which has no
-    search of its own, and puts Himalayas' matching jobs first."""
+    """Every word of the field is a word of the title or category, maybe with a common
+    ending ("data analyst" matches "Senior Analysts, Data Platform"; "engineer" matches
+    "Engineering Manager"; "AI" doesn't match "Maintenance"). It filters a company's careers
+    page, which has no search of its own, and puts Himalayas' matching jobs first."""
     text = f"{job.title} {job.category}".lower()
-    return all(word in text for word in re.findall(r"\w+", field.lower()))
+    return all(
+        re.search(rf"\b{word}(?:s|es|ing|ed|ers?)?\b", text)
+        for word in re.findall(r"\w+", field.lower())
+    )
 
 
 def sorted_jobs(jobs: list[Job], criteria: JobCriteria) -> tuple[list[Job], list[Job]]:
@@ -231,6 +241,7 @@ def job_view(job: Job) -> dict:
         "salary_min": job.salary_min,
         "salary_max": job.salary_max,
         "currency": job.currency,
+        "pay_period": job.pay_period,
         "level": LEVEL_NAMES[level] if level else None,
         "posted": job.posted,
         "contract": job.contract,
