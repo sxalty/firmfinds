@@ -52,8 +52,8 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/research/checks.py",
-        "(unsupported := unsupported_numbers(bullet.text, fact_numbers))",
-        "(unsupported := set())",
+        "if unsupported := unsupported_numbers(bullet.text, fact_numbers):",
+        "if unsupported := set():",
         "an invented financial figure is kept",
     ),
     (
@@ -598,6 +598,48 @@ FAKE_BUGS += [
         "        if in_another_currency(value, currency, known)\n",
         "        if False\n",
         "$500,000,000 is accepted for a fact of €500,000,000",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "    if invented := invented_numbers(bullet.text, fact_numbers, pages):\n",
+        "    if invented := set():\n",
+        "a deal's invented figure reaches the brief",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "        if invented := invented_numbers(bullet.text, fact_numbers, sources):\n",
+        "        if invented := set():\n",
+        "an analysis line's invented figure reaches the brief",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "    return {number for number in unsupported if bare_digits(number) not in on_a_page}",
+        "    return unsupported",
+        "a true number written 82,6 on its page removes the line",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "                    add_figure_sources(bullet, facts, by_id)\n",
+        "                    pass\n",
+        "a financial figure cites a page that doesn't print it",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "                and digits in digit_runs(source.content)\n",
+        "",
+        "a page that doesn't print the figure is added as its source",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "return rounded[0] if len(rounded) == 1 else match.group(0)",
+        "return rounded[0] if rounded else match.group(0)",
+        "a rounded figure that fits two sourced amounts becomes one of them",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "                bullet.text = restore_rounded_amounts(bullet.text, facts)\n",
+        "                pass\n",
+        "a true rounded figure loses its whole line",
     ),
 ]
 

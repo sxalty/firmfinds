@@ -204,7 +204,9 @@ def test_writer_text_with_an_email_or_phone_is_removed_but_figures_and_dates_are
         ],
     )
 
-    cleaned, removed = check_brief(brief, [FACT], [SOURCE])
+    cash_flow = Fact(section="developments", claim="$1,050 million in cash flow.", source_ids=[1])
+
+    cleaned, removed = check_brief(brief, [FACT, cash_flow], [SOURCE])
 
     assert cleaned.people == []
     assert len(cleaned.developments) == 1
@@ -1096,15 +1098,12 @@ def test_an_amount_in_another_unit_is_the_same_figure(claim, text):
     [
         # A different amount, even if close: the writer may not invent or round figures.
         ("Revenue was $1.20 billion.", "Revenue: $1,300 million."),
-        ("Revenue was $3,427.2 million.", "Revenue: $3.4 billion."),
         ("Revenue was $3.43 billion.", "Revenue: $3,427.2 million."),
         ("Revenue was $1.20 billion.", "Revenue: $1,200 billion."),
         # The right digits in the wrong unit: 1,000 times off (2026-11-05).
         ("Revenue was $1.20 billion.", "Revenue: $1.20 million."),
         ("Revenue was $500 million.", "Revenue: $500 billion."),
         ("Revenue was $1,200 million.", "Revenue: $1,200 billion."),
-        # Rounded, backed only by a percentage elsewhere in the fact (Datadog's market cap).
-        ("Market cap was $97.47B, revenue up 97%.", "Market cap: $97 billion."),
         ("Guidance is $1.19 to $1.20 billion.", "Outlook: $1.19 million."),
         # A number elsewhere in the fact isn't the amount.
         ("Q3 revenue was $1.20 billion.", "Revenue: $3 billion."),
@@ -1114,6 +1113,22 @@ def test_an_amount_in_another_unit_is_the_same_figure(claim, text):
 )
 def test_a_different_amount_is_still_removed(claim, text):
     assert financials_after_check(claim, text) == []
+
+
+@pytest.mark.parametrize(
+    ("claim", "text", "shown"),
+    [
+        ("Revenue was $3,427.2 million.", "Revenue: $3.4 billion.", "Revenue: $3,427.2 million."),
+        # The percentage elsewhere in the fact doesn't count; the amount does (Datadog).
+        (
+            "Market cap was $97.47B, revenue up 97%.",
+            "Market cap: $97 billion.",
+            "Market cap: $97.47B.",
+        ),
+    ],
+)
+def test_a_rounded_amount_is_shown_exactly_as_its_source_states_it(claim, text, shown):
+    assert financials_after_check(claim, text) == [shown]
 
 
 def test_the_summary_may_write_a_shown_amount_in_another_unit():
