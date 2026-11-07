@@ -2,9 +2,9 @@
 
     uv run python -m evals.fact_check [rounds]
 
-Uses the real AI model (Lumen; about one call per round, no Tavily). A planted error
-counts as caught if it is removed (not supported / contradicted) or flagged (partly). A
-true claim should come back "supported"; removing one is a false alarm.
+Uses the real AI model (Lumen; one or two calls per round, as the app makes, no Tavily).
+A planted error counts as caught if it is removed (not supported / contradicted) or
+flagged (partly). A true claim should come back "supported"; removing one is a false alarm.
 """
 
 import json
@@ -13,9 +13,14 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from firmfinds.core.models import Brief, Bullet, ClaimChecks, Source
+from firmfinds.core.models import Brief, Bullet, ClaimCheck, ClaimChecks, Source
 from firmfinds.core.run_log import RunLog, StepRecord
-from firmfinds.research.fact_check import claims_to_check, evidence_text
+from firmfinds.research.fact_check import (
+    after_second_look,
+    claims_to_check,
+    evidence_text,
+    marked_for_removal,
+)
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM
 from firmfinds.services import real_services
 
@@ -41,15 +46,24 @@ def load_cases() -> tuple[Brief, list[dict], dict[int, Source]]:
 
 
 def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
-    """One real fact-check; returns claim text -> verdict."""
+    """One real fact-check as the app runs it, with its second look at removals; returns
+    claim text -> verdict, and prints how many removals the second look turned into flags."""
     services = real_services("fact-check eval", log=RunLog("eval", echo=lambda _: None))
     claims = claims_to_check(brief)
     # Named like the app's step, so Lumen uses the same (careful) model as real briefs.
     step = StepRecord(name="9 fact_check", started_at="", input="")
-    answer = services.llm.structured(
-        ClaimChecks, FACT_CHECK_SYSTEM, f"{ABOUT}\n\n{evidence_text(claims, sources)}", step
-    )
-    by_id = {check.claim_id: check.verdict for check in answer.checks}
+
+    def ask(to_check: list) -> list[ClaimCheck]:
+        user = f"{ABOUT}\n\n{evidence_text(to_check, sources)}"
+        return services.llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, user, step).checks
+
+    checks = ask(claims)
+    if rechecked := marked_for_removal(checks):
+        merged = after_second_look(checks, rechecked, ask([claims[i] for i in rechecked]))
+        doubted = [claims[c.claim_id][1].text[:50] for c in merged if c not in checks]
+        print(f"Second look: {len(rechecked)} removals, {len(doubted)} kept as flags {doubted}")
+        checks = merged
+    by_id = {check.claim_id: check.verdict for check in checks}
     return {bullet.text: by_id.get(i, "missing") for i, (_, bullet) in enumerate(claims)}
 
 

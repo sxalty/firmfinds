@@ -49,7 +49,7 @@ NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 AMOUNT_NUMBER = r"\d+(?:,\d+)*(?:\.\d+)?"
 AMOUNT_UNIT = (
     r"\)?\s{0,3}(?:[A-Z]{3}\s{1,3})?"
-    r"(trillion|billion|million|thousand|crores?|lakhs?|tỷ|triệu|tn|bn|mn|t|b|m|k)\b"
+    r"(trillion|billion|million|thousand|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k)\b"
 )
 AMOUNT_PATTERN = re.compile(rf"(?<![\w.,])({AMOUNT_NUMBER}){AMOUNT_UNIT}", re.IGNORECASE)
 # A range may say the unit once: "$1.19 to $1.20 billion" also means $1.19 billion. Only
@@ -60,7 +60,7 @@ AMOUNT_RANGE = re.compile(
     rf"{AMOUNT_NUMBER}{AMOUNT_UNIT}",
     re.IGNORECASE,
 )
-UNIT_POWERS = {"m": 6, "mn": 6, "million": 6, "b": 9, "bn": 9, "billion": 9}
+UNIT_POWERS = {"m": 6, "mn": 6, "mm": 6, "million": 6, "b": 9, "bn": 9, "billion": 9}
 UNIT_POWERS |= {"t": 12, "tn": 12, "trillion": 12, "k": 3, "thousand": 3}
 UNIT_POWERS |= {"lakh": 5, "lakhs": 5, "crore": 7, "crores": 7, "tỷ": 9, "triệu": 6}
 # The currency an amount is in. A plain "$" could be any dollar and "¥" either yen or yuan,
@@ -324,12 +324,19 @@ def unsupported_numbers(text: str, known: set[str]) -> set[str]:
         for number, value, currency in amounts_in(text)
         if not amount_backed_up(value, currency, known)
     }
+    written_out = written_out_amounts(text)
     wrong_currency = {
         value.removeprefix("=")
-        for value, currency in written_out_amounts(text)
+        for value, currency in written_out
         if in_another_currency(value, currency, known)
     }
-    return wrong_amounts | wrong_currency | (numbers_outside_amounts(text) - known)
+    # "$100,000" is "$100K" (Datadog's customers over $100K were removed twice, 2026-10-29).
+    backed_in_full = {
+        value.removeprefix("=")
+        for value, currency in written_out
+        if amount_backed_up(value, currency, known)
+    }
+    return wrong_amounts | wrong_currency | (numbers_outside_amounts(text) - known - backed_in_full)
 
 
 # How pages write the same number differently: "82,6", "20.600", "1 200", "257.0".
@@ -431,15 +438,54 @@ def checked_growth(
 
 
 def fact_amounts(facts: list[Fact]) -> list[tuple[Decimal, str, str | None]]:
-    """Each amount the facts state plainly, as (its value, as written, its currency)."""
+    """Each amount the facts state plainly, as (its value, as written, its currency).
+    "1,972mm" is shown as "1,972 million" (Nubank, 2026-11-05)."""
     found = []
     for fact in facts:
         for match in AMOUNT_PATTERN.finditer(fact.claim):
             if re.fullmatch(rf"{AMOUNT_NUMBER}\s{{0,3}}\w+", match.group(0)):
                 number, unit = match.group(1), match.group(2).lower()
                 value = Decimal(number.replace(",", "")).scaleb(UNIT_POWERS[unit])
-                found.append((value, match.group(0), currency_around(fact.claim, match)))
+                shown = f"{number} million" if unit == "mm" else match.group(0)
+                found.append((value, shown, currency_around(fact.claim, match)))
     return found
+
+
+MIN_WRITTEN_OUT_DIGITS = 7  # "$5,065,640,247,296", not "2,200 customers"
+MIN_ROUNDED_DIGITS = 3
+
+
+def written_out_amounts_in_facts(facts: list[Fact]) -> list[tuple[Decimal, str]]:
+    """Each amount a fact writes out in full with its currency, as (value, currency)."""
+    found = []
+    for fact in facts:
+        outside = AMOUNT_PATTERN.sub(" ", CURRENCY_TOUCHING.sub(r"\1 ", fact.claim))
+        for match in NUMBER_PATTERN.finditer(outside):
+            digits = match.group().replace(",", "")
+            currency = currency_around(outside, match)
+            if currency and digits.isdigit() and len(digits) >= MIN_WRITTEN_OUT_DIGITS:
+                found.append((Decimal(digits), currency))
+    return found
+
+
+def rounded_from_written_out(text: str, facts: list[Fact]) -> set[str]:
+    """Figures in a line that round, to at least three digits, an amount a fact writes out
+    in full: "$5.07 trillion" from Apple's "$5,065,640,247,296" market cap (2026-10-29). These
+    stay rounded, since the exact figure would be unreadable; they count as backed up."""
+    written_out = written_out_amounts_in_facts(facts)
+    accepted: set[str] = set()
+    for match in AMOUNT_PATTERN.finditer(text):
+        written = Decimal(match.group(1).replace(",", ""))
+        if len(written.as_tuple().digits) < MIN_ROUNDED_DIGITS:
+            continue
+        power = UNIT_POWERS[match.group(2).lower()]
+        currency = currency_around(text, match)
+        for value, fact_currency in written_out:
+            matching = currency is None or fact_currency in same_currency_as(currency)
+            if matching and rounds_to(value, written, power):
+                rounded = whole_value(match.group(1), power)
+                accepted |= {rounded, with_currency(rounded, currency)}
+    return accepted
 
 
 def rounds_to(value: Decimal, written: Decimal, power: int) -> bool:
@@ -503,7 +549,11 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
             tidy_bullet(section, bullet, valid_ids)
             if section == "financials":
                 bullet.text = restore_rounded_amounts(bullet.text, facts)
-            verdict, reason = judge_bullet(section, bullet, by_id, fact_numbers)
+                line_numbers = fact_numbers | rounded_from_written_out(bullet.text, facts)
+                removed += trim_unsupported_parts(bullet, by_id, line_numbers)
+            else:
+                line_numbers = fact_numbers
+            verdict, reason = judge_bullet(section, bullet, by_id, line_numbers)
             if verdict == "keep":
                 if section == "financials":
                     add_figure_sources(bullet, facts, by_id)
@@ -579,6 +629,20 @@ TYPED_TAG = re.compile(
 )
 
 
+PERCENT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s?%")
+
+
+def rounded_percents(summary: str, shown: list[str]) -> set[str]:
+    """The summary's whole percentages that a percentage shown above rounds to: "Growing
+    14%" from "up 13.7%" (Qualcomm, 2026-10-29). "13%" from "13.66%" is not rounding."""
+    wholes = {
+        str(Decimal(value).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        for text in shown
+        for value in PERCENT.findall(text)
+    }
+    return {value for value in PERCENT.findall(summary) if value in wholes}
+
+
 def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
     """Keep the "What this means" line only if it uses figures shown in the financials
     and there are at least two of them; it is the AI's reading, so it may not add any.
@@ -587,7 +651,9 @@ def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
         return brief, None
     figures = [b for b in brief.financials if b.tag != "unavailable"]
     shown = set().union(*(figures_in(b.text) for b in figures)) if figures else set()
-    extra = unsupported_numbers(brief.financial_summary, shown)
+    extra = unsupported_numbers(brief.financial_summary, shown) - rounded_percents(
+        brief.financial_summary, [b.text for b in figures]
+    )
     cleaned = brief.model_copy(update={"financial_summary": ""})
     if extra:
         return cleaned, (
@@ -627,10 +693,12 @@ OPENING_DAY = re.compile(
 def number_problem(
     section: str, bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]
 ) -> str | None:
-    """Why a line's numbers can't stay, if so. A financial figure must match a sourced fact;
-    elsewhere a number may also come from a page the line cites."""
+    """Why a line's numbers can't stay, if so. A financial figure must match a sourced fact
+    or be printed exactly on a strong page the line cites; elsewhere a number may also come
+    from a page the line cites, however it's written."""
     if section == "financials":
-        if unsupported := unsupported_numbers(bullet.text, fact_numbers):
+        known = financial_known(bullet, by_id, fact_numbers)
+        if unsupported := unsupported_numbers(bullet.text, known):
             return (
                 f"financials: {', '.join(sorted(unsupported))} not found in any sourced "
                 f"fact, in “{bullet.text}”"
@@ -643,6 +711,65 @@ def number_problem(
             f"in “{bullet.text}”"
         )
     return None
+
+
+MIN_PAGE_NUMBER_DIGITS = 3  # "4,720 customers" may come from the page; "5" or "23%" may not
+
+
+def page_figures(content: str) -> set[str]:
+    """What a cited page can back up in a financial line: each amount, by exact value and
+    currency, and each plain number with at least three significant digits."""
+    return {
+        figure
+        for figure in figures_in(content)
+        if figure.startswith("=") or len(bare_digits(figure).strip("0")) >= MIN_PAGE_NUMBER_DIGITS
+    }
+
+
+def financial_known(bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]) -> set[str]:
+    """The figures a financial line may use: the facts', and those its strong cited pages
+    print. Datadog's "$257 million" non-GAAP operating income and its "$1.01-1.03 billion"
+    guidance were on the page cited and in no fact, so true lines went (2026-10-29)."""
+    known = set(fact_numbers)
+    for source_id in bullet.source_ids:
+        source = by_id.get(source_id)
+        if source and not is_weak_financial_source(source.url):
+            known |= page_figures(f"{source.title} {source.content}")
+    return known
+
+
+LINE_LABEL = re.compile(r"^([A-Z][\w ,/&()-]{0,40}):\s+")
+LINE_PART_BREAK = re.compile(r"(;\s+|(?<=\.)\s+(?=[A-Z]))")
+
+
+def trim_unsupported_parts(
+    bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]
+) -> list[str]:
+    """Drop the sentences or "; " parts of a financial line whose numbers aren't backed up,
+    when another part is, and return a note for each part dropped. One wrong number took
+    the whole line: "Revenue: Q3 2026 was $1.20 billion …; Full-year 2025 was $3.43
+    billion …" lost its true Q3 figure, and the brief said "Revenue: not found" (Datadog,
+    2026-11-05). A line with no part backed up is left whole, for judge_bullet to remove."""
+    known = financial_known(bullet, by_id, fact_numbers)
+    label_match = LINE_LABEL.match(bullet.text)
+    label = label_match.group(0) if label_match else ""
+    pieces = LINE_PART_BREAK.split(bullet.text[len(label) :])
+    parts, breaks = pieces[0::2], pieces[1::2] + [""]
+    bad = [unsupported_numbers(part, known) for part in parts]
+    if len(parts) < 2 or not any(bad) or all(bad):
+        return []
+    kept = [(part, sep) for part, sep, wrong in zip(parts, breaks, bad, strict=True) if not wrong]
+    text = "".join(part + sep for part, sep in kept[:-1]) + kept[-1][0]
+    text = text.rstrip(" ;,")
+    if bullet.text.rstrip().endswith(".") and not text.endswith("."):
+        text += "."
+    bullet.text = label + text[0].upper() + text[1:]
+    return [
+        f"financials: {', '.join(sorted(wrong))} not found in any sourced fact or cited page, "
+        f"so “{part.strip()}” was left out"
+        for part, wrong in zip(parts, bad, strict=True)
+        if wrong
+    ]
 
 
 def judge_bullet(
@@ -1390,3 +1517,39 @@ def lead_with_newest_revenue(
             bullet.tag = tag or bullet.tag
             break
     return updated
+
+
+# ----- How fresh a market cap is -----
+
+MARKET_CAP_LINE = re.compile(r"^market cap", re.IGNORECASE)
+MARKET_CAP_FRESH_MONTHS = 3
+MAY_BE_OUTDATED = " (may be outdated)"
+DATE_NOT_STATED = " (date not stated; may be outdated)"
+
+
+def months_between(earlier: tuple[int, int], later: tuple[int, int]) -> int:
+    return (later[0] - earlier[0]) * 12 + later[1] - earlier[1]
+
+
+def mark_stale_market_cap(brief: Brief, today: date | None = None) -> Brief:
+    """Mark a market cap that may no longer hold: one dated more than three months ago, or
+    one naming no date. A share price moves daily, yet briefs showed Datadog's $78.61 billion
+    from an undated FY2024 profile and VNG's from September 2024 as if current (2026-11-07).
+    A mark rather than a removal, like a former CEO's: it's often the only figure found.
+    Run after the fact check, so it doesn't judge the words."""
+    now = today or date.today()
+    marked = brief.model_copy(deep=True)
+    for bullet in marked.financials:
+        if bullet.tag in ("unavailable", "outdated") or not MARKET_CAP_LINE.match(bullet.text):
+            continue
+        if bullet.text.endswith((MAY_BE_OUTDATED, DATE_NOT_STATED)):
+            continue  # already marked, as when an update keeps a line
+        stated = latest_month_named(bullet.text)
+        if stated is None:
+            mark = DATE_NOT_STATED
+        elif months_between(stated, (now.year, now.month)) > MARKET_CAP_FRESH_MONTHS:
+            mark = MAY_BE_OUTDATED
+        else:
+            continue
+        bullet.text = bullet.text.rstrip(" .") + mark
+    return marked

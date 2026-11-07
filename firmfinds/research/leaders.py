@@ -8,7 +8,10 @@ runs still claimed him. So code decides, from what the sources show. Who is curr
 
     1. An acting or interim CEO: they are there because the last one left.
     2. Otherwise whoever Wikipedia names as CEO.
-    3. Otherwise whoever has clearly the most sources.
+    3. Otherwise whoever has clearly the most sources. A page on the company's own site that
+       names them its CEO ("Acme's CEO Jane Roe") counts twice, so a real CEO cited only
+       there isn't outvoted by news about someone else (2026-11-07). Not more than that:
+       an old press release on the site may name a former CEO.
 
 With none of these, nothing changes: the code doesn't guess. The others are marked "may
 be outdated" (2026-11-05: a mark rather than removal, as the code can't be sure), or
@@ -93,7 +96,20 @@ def wikipedia_names_as_ceo(name: str, sources: list[Source]) -> bool:
     return False
 
 
-def current_ceo(titles: list[CeoTitle], sources: list[Source]) -> tuple[str | None, bool]:
+OWN_SITE_WEIGHT = 2
+
+
+def source_weight(name: str, company: str, source: Source) -> int:
+    """How much a source counts for a person being CEO: twice for the company's own page
+    naming them its CEO, once otherwise."""
+    if source.official and names_company_as_ceo(name, company, source, current_only=True):
+        return OWN_SITE_WEIGHT
+    return 1
+
+
+def current_ceo(
+    titles: list[CeoTitle], sources: list[Source], company: str
+) -> tuple[str | None, bool]:
     """(who is current, or None if the sources don't show it; whether a change is known)."""
     names = {title.name for title in titles}
     newest = {title.name for title in titles if title.newest}
@@ -102,7 +118,13 @@ def current_ceo(titles: list[CeoTitle], sources: list[Source]) -> tuple[str | No
     named = {name for name in names if wikipedia_names_as_ceo(name, sources)}
     if len(named) == 1:
         return named.pop(), False
-    counts = {t.name: len(set(t.source_ids)) for t in titles}
+    by_id = {source.id: source for source in sources}
+    counts: dict[str, int] = {}
+    for title in titles:
+        weights = {
+            i: source_weight(title.name, company, by_id[i]) for i in title.source_ids if i in by_id
+        }
+        counts[title.name] = max(counts.get(title.name, 0), sum(weights.values()))
     top = max(counts, key=lambda name: counts[name])
     others = [count for name, count in counts.items() if name != top]
     if counts[top] >= MANY_MORE and all(counts[top] >= MANY_MORE * count for count in others):
@@ -115,9 +137,22 @@ def only_a_signature(name: str, company: str, source_ids: list[int], sources: li
     which company they lead, as under a customer's quote. "said Jane Roe, CEO of Acme" and
     "Acme's CEO Jane Roe" name it; "Jane RoeCo-founder & CEO" doesn't."""
     cited = [source for source in sources if source.id in source_ids]
-    surname = name.split()[-1]
-    words = [re.escape(word) for word in normalized(company).split() if len(word) >= 3]
-    if not cited or not all(source.official for source in cited) or not words:
+    if not cited or not all(source.official for source in cited) or not company_words(company):
+        return False
+    return not any(names_company_as_ceo(name, company, source) for source in cited)
+
+
+def company_words(company: str) -> list[str]:
+    return [re.escape(word) for word in normalized(company).split() if len(word) >= 3]
+
+
+def names_company_as_ceo(
+    name: str, company: str, source: Source, current_only: bool = False
+) -> bool:
+    """Whether a page names this person the company's CEO near their surname: "said Jane
+    Roe, CEO of Acme" or "Acme's CEO Jane Roe"; with `current_only`, not "former CEO"."""
+    words = company_words(company)
+    if not words:
         return False
     company_name = "|".join(words)
     says_company = re.compile(
@@ -126,13 +161,14 @@ def only_a_signature(name: str, company: str, source_ids: list[int], sources: li
         rf"(?:{company_name})\b",
         re.IGNORECASE,
     )
-    for source in cited:
-        for match in re.finditer(re.escape(surname), source.content):
-            if says_company.search(
-                source.content[max(0, match.start() - NEAR) : match.end() + NEAR]
-            ):
-                return False
-    return True
+    for match in re.finditer(re.escape(name.split()[-1]), source.content):
+        near = source.content[max(0, match.start() - NEAR) : match.end() + NEAR]
+        found = says_company.search(near)
+        if found and not (
+            current_only and PAST_WORDS.search(near[max(0, found.start() - 20) : found.end()])
+        ):
+            return True
+    return False
 
 
 def warning_about_signature(
@@ -168,7 +204,7 @@ def review_ceos(brief: Brief, company: str, sources: list[Source]) -> Brief:
     for titles in people_titles(brief, company).values():
         if len({title.name for title in titles}) < 2:
             continue
-        current, change_known = current_ceo(titles, sources)
+        current, change_known = current_ceo(titles, sources, company)
         if current is None:
             continue
         for title in titles:

@@ -255,3 +255,53 @@ def test_the_mark_reaches_the_finished_brief():
     result = finalize(state, SimpleNamespace(context=services))
     assert "Rahul Roy-Chowdhury, CEO of Grammarly (may be outdated)" in result["markdown"]
     assert "Shishir Mehrotra, CEO of Grammarly (may be outdated)" not in result["markdown"]
+
+
+def test_the_companys_own_page_naming_its_ceo_is_not_outvoted_two_to_one():
+    # A real CEO cited only on the company's site, against news naming someone else twice:
+    # before 2026-11-07 the news won, two sources to one.
+    people = [
+        ("Jane Roe, CEO of Acme", [1]),
+        ("John Doe, CEO of Acme", [2, 3]),
+    ]
+    sources = [
+        source(1, "Meet Acme's CEO Jane Roe.", "https://acme.example/about", official=True),
+        source(2, "said John Doe, CEO of Acme."),
+        source(3, "John Doe, CEO of Acme, spoke."),
+    ]
+    assert people_after(people, sources) == [
+        "Jane Roe, CEO of Acme",
+        "John Doe, CEO of Acme",
+    ]
+
+
+def test_the_own_site_counts_only_twice_so_wide_news_coverage_still_wins():
+    # An old press release on the site may name a former CEO.
+    people = [
+        ("Jane Roe, CEO of Acme", [1]),
+        ("John Doe, CEO of Acme", [2, 3, 4, 5]),
+    ]
+    sources = [
+        source(1, "said Jane Roe, CEO of Acme.", "https://acme.example/press", official=True),
+        *(source(i, f"John Doe, CEO of Acme, said ({i}).") for i in (2, 3, 4, 5)),
+    ]
+    assert people_after(people, sources) == [
+        "Jane Roe, CEO of Acme (may be outdated)",
+        "John Doe, CEO of Acme",
+    ]
+
+
+def test_a_former_ceo_on_the_companys_own_site_counts_once():
+    people = [
+        ("Jane Roe, CEO of Acme", [1]),
+        ("John Doe, CEO of Acme", [2, 3]),
+    ]
+    sources = [
+        source(1, "Jane Roe, former CEO of Acme.", "https://acme.example/a", official=True),
+        source(2, "said John Doe, CEO of Acme."),
+        source(3, "John Doe, CEO of Acme, spoke."),
+    ]
+    assert people_after(people, sources) == [
+        "Jane Roe, CEO of Acme (may be outdated)",
+        "John Doe, CEO of Acme",
+    ]
