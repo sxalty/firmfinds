@@ -25,6 +25,7 @@ from firmfinds.core.models import (
     REVIEW_CRITERIA,
     AnalystFindings,
     Brief,
+    Bullet,
     ClaimChecks,
     ExpertReview,
     Recommendation,
@@ -46,20 +47,24 @@ from firmfinds.core.urls import (
     on_host,
 )
 from firmfinds.discovery.websites import homepage
+from firmfinds.research.amounts import with_standard_amounts
 from firmfinds.research.checks import (
     check_brief,
     check_contacts,
     check_financial_summary,
     facts_with_strong_sources,
     lead_with_newest_revenue,
+    mark_stale_market_cap,
     missing_headlines,
     published_phones,
     published_team_emails,
 )
 from firmfinds.research.fact_check import (
+    after_second_look,
     apply_checks,
     claims_to_check,
     evidence_text,
+    marked_for_removal,
     unchecked_count,
 )
 from firmfinds.research.leaders import review_ceos
@@ -643,22 +648,35 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
             return {}
         sources = {source.id: source for source in all_sources(state)}
         about = brief.tldr[0].text if brief.tldr else ""
-        user = (
-            f"The brief is about {state['company']} ({state['website']}): {about}\n\n"
-            f"{evidence_text(claims, sources)}"
-        )
+
+        def ask_checker(to_check: list[tuple[str, Bullet]]) -> ClaimChecks:
+            user = (
+                f"The brief is about {state['company']} ({state['website']}): {about}\n\n"
+                f"{evidence_text(to_check, sources)}"
+            )
+            return services.llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, user, step)
+
         try:
-            answer = services.llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, user, step)
+            answer = ask_checker(claims)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
             return {"errors": [f"The fact check couldn't run: {plain_error(error)}"]}
-        brief, removed = apply_checks(brief, claims, answer.checks)
+        checks = answer.checks
+        if rechecked := marked_for_removal(checks):
+            try:
+                second = ask_checker([claims[i] for i in rechecked]).checks
+            except Exception as error:
+                # The first look stands: it is a full check, just without its second opinion.
+                step.error = f"second look: {type(error).__name__}: {error}"
+                second = []
+            checks = after_second_look(checks, rechecked, second)
+        brief, removed = apply_checks(brief, claims, checks)
         # A removed figure may be one the "What this means" line relied on.
         brief, note = check_financial_summary(brief)
         removed += [note] if note else []
-        step.output = answer.model_dump_json()
+        step.output = ClaimChecks(checks=checks).model_dump_json()
     update = {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}
-    if skipped := unchecked_count(claims, answer.checks):
+    if skipped := unchecked_count(claims, checks):
         update["errors"] = [
             f"The fact check gave no verdict on {skipped} of {len(claims)} claims, so they are "
             "marked as not fully confirmed."
@@ -673,10 +691,11 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
         backup_note = runtime.context.llm.backup_note()
         # After the fact check, so it doesn't judge the words "may be outdated".
         brief = review_ceos(state["brief"], state["company"], all_sources(state))
+        brief = mark_stale_market_cap(brief)
         markdown = render_markdown(
             state["company"],
             state["website"],
-            brief,
+            with_standard_amounts(brief),
             all_sources(state),
             state.get("removed_claims", []),
             state.get("errors", []),

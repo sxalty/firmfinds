@@ -26,7 +26,8 @@ firmfinds/
                 account keeps: saved briefs (briefs.py), settings (settings.py), saved jobs
                 and companies with their cards (saved_items.py)
   research/     the brief workflow (graph.py), the AI's instructions (prompts.py), code checks
-                (checks.py), which CEO is current (leaders.py), the AI fact-checker
+                (checks.py), money amounts shown as a number and a word (amounts.py), which CEO is current
+                (leaders.py), the AI fact-checker
                 (fact_check.py), hover quotes (evidence.py),
                 turning the brief into text (render.py), reading pages ourselves
                 (page_reader.py), what changed since the last brief (changes.py), what a saved

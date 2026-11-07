@@ -9,6 +9,11 @@ sources; one model call judges every claim from those passages only.
     partly         keep, labeled "⚠ Not fully confirmed by its source"
     not_supported  remove, and say why under Reliability notes
     contradicted   remove, and say what the source says instead
+
+A claim marked for removal gets a second look in a second call. Given the same input the
+checker flipped keep-or-remove on about 2% of real claims (2026-11-05), so a true claim could
+go by chance. It goes only if the second look agrees; otherwise it stays, labeled "⚠ Not
+fully confirmed", since the checker doubted it once (2026-11-07).
 """
 
 import re
@@ -70,6 +75,34 @@ def published_on(source: Source) -> str:
     (debug round, 2026-11-01)."""
     published = parse_date(source.published_date)
     return f", published {published.day} {published:%B %Y}" if published else ""
+
+
+def marked_for_removal(checks: list[ClaimCheck]) -> list[int]:
+    """The claim ids the checker would remove, in order."""
+    return sorted({check.claim_id for check in checks if check.verdict in REMOVE})
+
+
+def after_second_look(
+    checks: list[ClaimCheck], rechecked: list[int], second: list[ClaimCheck]
+) -> list[ClaimCheck]:
+    """The first look's verdicts, with each removal the second look doesn't repeat turned
+    into "partly". `second` numbers claims by their place in `rechecked`. A claim the
+    second look gives no verdict on keeps the first one: nothing says it was wrong."""
+    second_verdicts = {
+        rechecked[check.claim_id]: check for check in second if 0 <= check.claim_id < len(rechecked)
+    }
+    merged = []
+    for check in checks:
+        again = second_verdicts.get(check.claim_id)
+        if check.verdict in REMOVE and again is not None and again.verdict not in REMOVE:
+            check = check.model_copy(
+                update={
+                    "verdict": "partly",
+                    "reason": f"Doubted on one of two checks: {check.reason}",
+                }
+            )
+        merged.append(check)
+    return merged
 
 
 def unchecked_count(claims: list[tuple[str, Bullet]], checks: list[ClaimCheck]) -> int:

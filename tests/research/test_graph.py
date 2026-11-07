@@ -42,7 +42,7 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
     ):
         assert f"## {heading}" in markdown
     assert "Acme sells monitoring software. [1]" in markdown
-    assert "**Reported:** Revenue: $2,684 million (fiscal 2025). [1]" in markdown
+    assert "**Reported:** Revenue: $2.684 billion (fiscal 2025). [1]" in markdown
     assert "**Not found in sources:** Funding" in markdown
     assert "**Analysis:** AI products could expand the market." in markdown
     assert "[1] Company website — https://acme.example" in markdown
@@ -289,7 +289,7 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
     state = run_research("Acme", "acme.example", services)
     log_path = services.log.save(services.budget, {})
 
-    assert "Revenue: $2,684 million" in state["markdown"]
+    assert "Revenue: $2.684 billion" in state["markdown"]
     financials = next(
         s
         for s in json.loads(log_path.read_text())["steps"]
