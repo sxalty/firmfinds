@@ -166,6 +166,7 @@
   --find-match: #fde68a;
   --find-current: #f59e0b;
   --bar-height: 60px;
+  --stack: 20px;
   /* Chart bars (dashboard), checked with the dataviz validator against each surface. */
   --chart-bar: #2f5bd3;
   color-scheme: light;
@@ -815,11 +816,24 @@ li .link-button {
   font-weight: 700;
   color: var(--accent);
 }
-@media (min-width: 1320px) {
+/* Beside the page from 940 CSS pixels up, so they stay on a zoomed-in laptop (on
+   2026-11-08): the panels narrow to 160px and the page gives up width, down to about 70
+   characters a line. Below that they live in the Menu. */
+@media (min-width: 940px) {
+  :root {
+    --side-gap: 32px;
+    --side-width: clamp(160px, calc((100vw - 916px) / 2), 240px);
+    --main-width: min(820px, calc(100vw - 2 * var(--side-width) - 2 * var(--side-gap) - 32px));
+  }
+  main,
+  .page-header,
+  .page-footer {
+    max-width: var(--main-width);
+  }
   .side-panel {
     position: fixed;
     top: calc(var(--bar-height) + 24px);
-    width: 240px;
+    width: var(--side-width);
     max-height: calc(100vh - var(--bar-height) - 48px);
     margin: 0;
     padding: 0;
@@ -828,7 +842,7 @@ li .link-button {
   /* Aligned toward the brief. */
   .brief-outline {
     display: block;
-    left: calc(50% - 410px - 260px);
+    left: calc(50% - var(--main-width) / 2 - var(--side-width) - var(--side-gap));
     text-align: right;
   }
   .brief-outline .link-button {
@@ -838,7 +852,7 @@ li .link-button {
     display: none !important;
   }
   .saved-briefs {
-    left: calc(50% + 410px + 20px);
+    left: calc(50% + var(--main-width) / 2 + var(--side-gap));
   }
 }
 
@@ -847,8 +861,17 @@ li .link-button {
 .notice.update-notice p {
   font-weight: 400;
 }
+/* Its button beside the text (2026-11-08). */
+.notice.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
 .update-notice p {
-  margin: 0 0 8px;
+  flex: 1 1 320px;
+  margin: 0;
 }
 
 /* What changed since the last brief, like a git diff right in each changed section:
@@ -859,7 +882,6 @@ li .link-button {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  margin: 0 0 12px;
 }
 .changes-bar p {
   margin: 0;
@@ -959,7 +981,6 @@ li .link-button {
   flex-wrap: wrap;
   gap: 12px;
   justify-content: flex-end;
-  margin-bottom: 8px;
 }
 .brief h1 {
   margin-top: 0;
@@ -1704,12 +1725,12 @@ dialog.report-dialog::backdrop {
 /* One place for past briefs at each size (2026-10-30): beside the page on wide
    screens; on narrower ones in the menu (collapsed), not at the bottom of the page. The
    menu itself is on every screen, for Settings and Dashboard. */
-@media (min-width: 1320px) {
+@media (min-width: 940px) {
   .menu-narrow {
     display: none;
   }
 }
-@media (max-width: 1319px) {
+@media (max-width: 939px) {
   .saved-briefs {
     display: none;
   }
@@ -1982,4 +2003,23 @@ dialog.help-dialog::backdrop {
   color: var(--warn-text);
   font-size: 0.85em;
   white-space: nowrap;
+}
+
+/* One gap between the blocks stacked in a result, and under a note at the top of a panel,
+   so nothing touches (2026-11-08). */
+.result > * + * {
+  margin-top: var(--stack);
+}
+.panel > .notice {
+  margin: 0 0 var(--stack);
+}
+
+/* Between the side panels the page is too narrow for the four full tab names. */
+@media (min-width: 940px) and (max-width: 1080px) {
+  .label-long {
+    display: none;
+  }
+  .label-short {
+    display: inline;
+  }
 }

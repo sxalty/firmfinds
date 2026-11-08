@@ -418,12 +418,12 @@ $("#research-form").addEventListener("submit", async (event) => {
 function updateNotice(company, { since }, nothingNew) {
   const notice = element("div", "notice update-notice");
   const found = nothingNew
-    ? "no new results, news, or deals since then."
-    : "new results, news, and deals were searched for, and what changed is marked below.";
+    ? "no new results, news, or deals."
+    : "new results, news, and deals are marked below.";
   const text = element("p");
   text.append(
-    `Updated from your brief of ${savedDate(since)}: ${found}`,
-    " The overview and people were reused from that brief, not checked again; Full research checks everything (one use).",
+    `Updated from your ${savedDate(since)} brief: ${found}`,
+    " The overview and people were reused, not checked again; Full research checks everything (one use).",
   );
   notice.append(text);
   const full = element("button", "small", "Full research");
@@ -2229,7 +2229,7 @@ const savedBriefsHome = document.createComment("past briefs go back here");
 $("#saved-briefs").before(savedBriefsHome);
 
 // Too small for the side panels: In this brief and Your past briefs are in the menu.
-const sidePanelsHidden = window.matchMedia("(max-width: 1319px)");
+const sidePanelsHidden = window.matchMedia("(max-width: 939px)");
 
 $("#briefs-button").addEventListener("click", () => {
   if (sidePanelsHidden.matches) $("#briefs-drawer-list").append($("#saved-briefs"));
