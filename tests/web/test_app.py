@@ -639,7 +639,6 @@ def test_a_signed_in_research_uses_one_of_six_and_saves_its_cost(tmp_path):
         6,
     )
     assert limits["next_back_at"]
-    assert store.rows[0]["credits"] is not None
 
 
 def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):

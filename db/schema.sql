@@ -12,8 +12,6 @@ create table if not exists usage_events (
   guest_hash text,
   kind text not null,
   started_at timestamptz not null default now(),
-  -- Search credits the use cost, saved when it finishes.
-  tavily_credits numeric,
   -- Every row belongs to exactly one of the two.
   check ((user_id is null) <> (guest_hash is null))
 );
@@ -179,3 +177,6 @@ create table if not exists known_websites (
 );
 alter table known_websites enable row level security;
 revoke all on table known_websites from anon, authenticated;
+
+-- The app stopped using this column on 2026-11-08. Run only after that code is live.
+alter table usage_events drop column if exists tavily_credits;

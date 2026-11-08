@@ -1,494 +1,902 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>FirmFinds</title>
-  <meta name="description" content="Free company research before a sales call or an interview: a brief where every fact links to its source.">
-  <!-- What a link to the site shows when it's pasted into a chat or a post. -->
-  <meta property="og:type" content="website">
-  <meta property="og:site_name" content="FirmFinds">
-  <meta property="og:title" content="FirmFinds: free company research">
-  <meta property="og:description" content="A brief on any company before a sales call or an interview, where every fact links to its source.">
-  <meta property="og:url" content="https://firmfinds.com/">
-  <meta property="og:image" content="https://firmfinds.com/static/icon-512.png">
-  <meta name="twitter:card" content="summary">
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="icon" href="/favicon.ico" sizes="48x48">
-  <link rel="apple-touch-icon" href="/static/icon-512.png">
-  <script src="/static/display-settings.js"></script>
-  <link rel="stylesheet" href="/static/style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js" integrity="sha384-dl/4LkSyQ4uEucc48NM6VDZLAjLLq9yMzZ5JLXumBq7Ld33XBof73hseOqPhO89+" crossorigin="anonymous" defer></script>
-  <script src="/static/app.js" defer></script>
-</head>
-<body>
-  <a class="skip-link" href="#main">Skip to the form</a>
-  <!-- Top bar (2026-10-28). "Menu" is a labeled button, not a
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FirmFinds</title>
+    <meta
+      name="description"
+      content="Free company research before a sales call or an interview: a brief where every fact links to its source."
+    />
+    <!-- What a link to the site shows when it's pasted into a chat or a post. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FirmFinds" />
+    <meta property="og:title" content="FirmFinds: free company research" />
+    <meta
+      property="og:description"
+      content="A brief on any company before a sales call or an interview, where every fact links to its source."
+    />
+    <meta property="og:url" content="https://firmfinds.com/" />
+    <meta property="og:image" content="https://firmfinds.com/static/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="apple-touch-icon" href="/static/icon-512.png" />
+    <script src="/static/display-settings.js"></script>
+    <link rel="stylesheet" href="/static/style.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js"
+      integrity="sha384-dl/4LkSyQ4uEucc48NM6VDZLAjLLq9yMzZ5JLXumBq7Ld33XBof73hseOqPhO89+"
+      crossorigin="anonymous"
+      defer
+    ></script>
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to the form</a>
+    <!-- Top bar (2026-10-28). "Menu" is a labeled button, not a
        bare icon: hidden navigation is found less and slows people down (Nielsen Norman
        Group; 2026-10-30). Wide screens show its contents beside the page instead. -->
-  <header class="top-bar">
-    <button type="button" class="top-bar-menu" id="briefs-button" aria-haspopup="dialog" aria-controls="briefs-drawer">
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      Menu
-    </button>
-    <!-- Back to the main page from /saved; on the main page, back to its top (2026-10-31). -->
-    <h1 class="top-bar-name"><a href="/" id="home-link">FirmFinds</a></h1>
-    <div class="top-bar-actions account" id="account">
-      <button type="button" class="icon-button" id="find-button" aria-label="Find on this page" aria-expanded="false" aria-controls="find-bar">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.5 15.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <header class="top-bar">
+      <button
+        type="button"
+        class="top-bar-menu"
+        id="briefs-button"
+        aria-haspopup="dialog"
+        aria-controls="briefs-drawer"
+      >
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path
+            d="M3 6h18M3 12h18M3 18h18"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+        Menu
       </button>
-      <button type="button" class="small" id="sign-in-button" hidden>Sign in</button>
-      <button type="button" class="small" id="sign-out-button" hidden>Log out</button>
-    </div>
-    <!-- Find on this page, like Ctrl+F: highlights matches; Enter goes to the next one. -->
-    <form class="find-bar" id="find-bar" role="search" hidden>
-      <label class="visually-hidden" for="find-input">Find on this page</label>
-      <input id="find-input" type="search" placeholder="Find on this page" autocomplete="off">
-      <span class="find-count" id="find-count" aria-live="polite"></span>
-      <button type="button" class="icon-button" id="find-previous" aria-label="Previous match">↑</button>
-      <button type="submit" class="icon-button" aria-label="Next match">↓</button>
-      <button type="button" class="icon-button" id="find-close" aria-label="Close find">✕</button>
-    </form>
-  </header>
-
-  <section class="page-header" aria-label="About FirmFinds">
-    <p class="tagline">Free company research before a sales call or an interview: a one-page brief where every fact links to its source.</p>
-    <p class="uses" id="uses" aria-live="polite"></p>
-  </section>
-
-  <!-- Settings (2026-10-30): display for everyone; briefs and account when signed in.
-       Signed in, choices are kept with the account; guests' stay in their browser. -->
-  <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
-    <div class="dialog-close-row">
-      <h2 id="settings-title">Settings</h2>
-      <button type="button" class="link-button" id="settings-close">Close</button>
-    </div>
-    <p class="hint" id="settings-status" role="status"></p>
-    <h3 class="settings-heading">Display</h3>
-    <div id="settings-display"></div>
-    <div id="settings-account" hidden>
-      <h3 class="settings-heading">Account</h3>
-      <div class="settings-actions">
-        <button type="button" id="settings-delete-briefs">Delete all my briefs…</button>
-        <button type="button" class="danger-link" id="settings-delete-account">Delete my account…</button>
+      <!-- Back to the main page from /saved; on the main page, back to its top (2026-10-31). -->
+      <h1 class="top-bar-name"><a href="/" id="home-link">FirmFinds</a></h1>
+      <div class="top-bar-actions account" id="account">
+        <button
+          type="button"
+          class="icon-button"
+          id="find-button"
+          aria-label="Find on this page"
+          aria-expanded="false"
+          aria-controls="find-bar"
+        >
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <circle
+              cx="10.5"
+              cy="10.5"
+              r="6.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            />
+            <path
+              d="M15.5 15.5 21 21"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+        <button type="button" class="small" id="sign-in-button" hidden>Sign in</button>
+        <button type="button" class="small" id="sign-out-button" hidden>Log out</button>
       </div>
-    </div>
-    <p class="hint" id="settings-guest-note">You're not signed in: these settings stay in this browser. Sign in to keep them on every device.</p>
-  </dialog>
+      <!-- Find on this page, like Ctrl+F: highlights matches; Enter goes to the next one. -->
+      <form class="find-bar" id="find-bar" role="search" hidden>
+        <label class="visually-hidden" for="find-input">Find on this page</label>
+        <input id="find-input" type="search" placeholder="Find on this page" autocomplete="off" />
+        <span class="find-count" id="find-count" aria-live="polite"></span>
+        <button type="button" class="icon-button" id="find-previous" aria-label="Previous match">
+          ↑
+        </button>
+        <button type="submit" class="icon-button" aria-label="Next match">↓</button>
+        <button type="button" class="icon-button" id="find-close" aria-label="Close find">✕</button>
+      </form>
+    </header>
 
-  <!-- About FirmFinds (2026-10-30; first called "How FirmFinds works"): how a brief
+    <section class="page-header" aria-label="About FirmFinds">
+      <p class="tagline">
+        Free company research before a sales call or an interview: a one-page brief where every fact
+        links to its source.
+      </p>
+      <p class="uses" id="uses" aria-live="polite"></p>
+    </section>
+
+    <!-- Settings (2026-10-30): display for everyone; briefs and account when signed in.
+       Signed in, choices are kept with the account; guests' stay in their browser. -->
+    <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
+      <div class="dialog-close-row">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" class="link-button" id="settings-close">Close</button>
+      </div>
+      <p class="hint" id="settings-status" role="status"></p>
+      <h3 class="settings-heading">Display</h3>
+      <div id="settings-display"></div>
+      <div id="settings-account" hidden>
+        <h3 class="settings-heading">Account</h3>
+        <div class="settings-actions">
+          <button type="button" id="settings-delete-briefs">Delete all my briefs…</button>
+          <button type="button" class="danger-link" id="settings-delete-account">
+            Delete my account…
+          </button>
+        </div>
+      </div>
+      <p class="hint" id="settings-guest-note">
+        You're not signed in: these settings stay in this browser. Sign in to keep them on every
+        device.
+      </p>
+    </dialog>
+
+    <!-- About FirmFinds (2026-10-30; first called "How FirmFinds works"): how a brief
        is made, an example brief with its parts explained, the labels, and what's stored.
        The label wording matches the hover explanations in briefs (web/app.py TAG_TIPS). -->
-  <dialog class="help-dialog" id="help-dialog" aria-labelledby="help-title">
-    <div class="dialog-close-row">
-      <h2 id="help-title">About FirmFinds</h2>
-      <button type="button" class="link-button" id="help-close">Close</button>
-    </div>
-    <p>FirmFinds turns a company's name into a one-page brief before a sales call or an interview. An AI reads public web pages and writes only what those pages say, with a link to the source of every fact.</p>
+    <dialog class="help-dialog" id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-close-row">
+        <h2 id="help-title">About FirmFinds</h2>
+        <button type="button" class="link-button" id="help-close">Close</button>
+      </div>
+      <p>
+        FirmFinds turns a company's name into a one-page brief before a sales call or an interview.
+        An AI reads public web pages and writes only what those pages say, with a link to the source
+        of every fact.
+      </p>
 
-    <h3>How a brief is made</h3>
-    <ol class="help-steps">
-      <li>It reads the company's own website: its homepage, about, partners, and contact pages.</li>
-      <li>It searches the web for the company's finances, news, deals, and leaders, and reads the best pages.</li>
-      <li>Four AI analysts each pull facts from those pages: the business, the finances, news and deals, and the people.</li>
-      <li>A writer turns the facts into the brief. Every line must cite the page it came from.</li>
-      <li>A fact-checker compares each claim with its source and removes what the source doesn't say. What it removed is listed under Reliability notes.</li>
-      <li>Signed in, the brief is saved to Your past briefs, so it opens on any device without searching again.</li>
-    </ol>
-
-    <h3>An example, part by part</h3>
-    <p class="hint">A made-up company, Acme, to show what each part of a brief means.</p>
-    <div class="help-sample" aria-label="Example brief for a made-up company">
-      <h2>Financial transparency</h2>
-      <ul>
-        <li><strong>Reported:</strong> Revenue: $3.43 billion in fiscal 2025. <span class="help-cite">[1]</span> <span class="help-marker" aria-label="part 1">1</span></li>
-        <li><strong>Estimate:</strong> Valuation: about $60 billion (2026). <span class="help-cite">[2]</span> <span class="help-marker" aria-label="part 2">2</span></li>
-        <li><strong>Not found in sources:</strong> Profitability: not found in the sources checked <span class="help-marker" aria-label="part 3">3</span></li>
-      </ul>
-      <h2>People to know</h2>
-      <ul>
-        <li>Jane Doe, CEO <span class="help-cite">[3]</span> · Email: jane.doe@acme.example <span class="help-cite">[3]</span> <span class="help-marker" aria-label="part 4">4</span></li>
-      </ul>
-      <h2>Reliability notes</h2>
-      <ul>
-        <li>Removed by fact check: “Acme is the market leader”: no source says so. <span class="help-marker" aria-label="part 5">5</span></li>
-      </ul>
-      <h2>Sources</h2>
-      <ol class="help-sources">
-        <li>[1] Acme reports fourth-quarter and full-year results — acme.example <span class="help-marker" aria-label="part 6">6</span></li>
+      <h3>How a brief is made</h3>
+      <ol class="help-steps">
+        <li>
+          It reads the company's own website: its homepage, about, partners, and contact pages.
+        </li>
+        <li>
+          It searches the web for the company's finances, news, deals, and leaders, and reads the
+          best pages.
+        </li>
+        <li>
+          Four AI analysts each pull facts from those pages: the business, the finances, news and
+          deals, and the people.
+        </li>
+        <li>
+          A writer turns the facts into the brief. Every line must cite the page it came from.
+        </li>
+        <li>
+          A fact-checker compares each claim with its source and removes what the source doesn't
+          say. What it removed is listed under Reliability notes.
+        </li>
+        <li>
+          Signed in, the brief is saved to Your past briefs, so it opens on any device without
+          searching again.
+        </li>
       </ol>
-    </div>
-    <ol class="help-parts">
-      <li><strong>Reported</strong>: officially reported by the company, for example in an earnings release or a filing. The [1] is its source.</li>
-      <li><strong>Estimate</strong>: a third-party estimate, not a figure the company reported.</li>
-      <li><strong>Not found in sources</strong>: we looked for it but didn't find it in the sources we read. It may still exist elsewhere. Missing figures are shown so you don't have to guess.</li>
-      <li>Contact details appear only when a source published them. Click one to copy it.</li>
-      <li><strong>Reliability notes</strong>: what the fact-checker removed, and anything else to be careful about.</li>
-      <li><strong>Sources</strong>: each number in the brief is a page here. Hover over a number in a brief (or tap it on a phone) to see the passage it comes from.</li>
-    </ol>
 
-    <h3>Other labels</h3>
-    <dl class="help-labels">
-      <dt>⚠ Sources conflict</dt><dd>The sources disagree. Compare the cited sources before relying on it.</dd>
-      <dt>⚠ May be outdated</dt><dd>This information is more than 12 months old.</dd>
-      <dt>Analysis</dt><dd>The AI's interpretation of the cited facts, not an established fact. "Growth potential" is all analysis.</dd>
-      <dt>⚠ Partly confirmed</dt><dd>The fact-checker found the main point in the cited source, but not every detail (such as a date or figure). Check the source.</dd>
-      <dt>⚠ Note at the top</dt><dd>The main AI model was down, so a backup model wrote part of the brief. Check its facts with extra care.</dd>
-    </dl>
-
-    <h3>Saving jobs and companies</h3>
-    <p>Press Save job on a job, or Save on a company, to keep it. Menu → Saved shows them as the same cards, to apply, research, or download your companies as a spreadsheet (CSV). Press Saved ✓ to remove one. Signed in, they're kept with your account on any device; otherwise only in this browser.</p>
-
-    <h3>When you research a company again</h3>
-    <p>Signed in, a new brief shows what changed since your last one: new lines in green with +, the lines they replace in red with −. "Show changes" turns the marks off.</p>
-
-    <h3>If something looks wrong</h3>
-    <p>Use <strong>Report a problem</strong> on the brief: pick the line and what's wrong. Reports help us check briefs, and don't record who sent them.</p>
-
-    <h3>What's stored</h3>
-    <ul>
-      <li><strong>Not signed in:</strong> your past briefs and settings stay in this browser. To apply the hourly limits, uses are counted by a scrambled form of your network address, never the address itself.</li>
-      <li><strong>Signed in:</strong> your briefs, your settings, and your uses (for the hourly limits) are kept with your account. Settings can delete all your briefs, or your whole account.</li>
-      <li><strong>Without who you are:</strong> problem reports, each brief's cost and quality figures, and the public web links a brief cited (so the next brief on that company needs fewer searches).</li>
-      <li>The AI runs on the University of Illinois' Lumen service; web searches use Tavily. FirmFinds reads web pages itself, as "FirmFinds", and only where a site's robots.txt allows it.</li>
-    </ul>
-
-    <h3>Limits</h3>
-    <p>A brief or a company search is one use: 3 an hour for guests, 6 signed in. FirmFinds has a free monthly allowance of web searches; when it runs out, new research pauses until it resets, while Find jobs, Ask your briefs, and past briefs keep working.</p>
-  </dialog>
-
-  <!-- A confirm screen before anything is deleted (2026-10-30). -->
-  <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
-    <form id="confirm-form">
-      <h2 id="confirm-title"></h2>
-      <p id="confirm-message"></p>
-      <div id="confirm-typed" hidden>
-        <label for="confirm-input">Type <strong id="confirm-phrase"></strong> to confirm</label>
-        <input id="confirm-input" autocomplete="off">
+      <h3>An example, part by part</h3>
+      <p class="hint">A made-up company, Acme, to show what each part of a brief means.</p>
+      <div class="help-sample" aria-label="Example brief for a made-up company">
+        <h2>Financial transparency</h2>
+        <ul>
+          <li>
+            <strong>Reported:</strong> Revenue: $3.43 billion in fiscal 2025.
+            <span class="help-cite">[1]</span>
+            <span class="help-marker" aria-label="part 1">1</span>
+          </li>
+          <li>
+            <strong>Estimate:</strong> Valuation: about $60 billion (2026).
+            <span class="help-cite">[2]</span>
+            <span class="help-marker" aria-label="part 2">2</span>
+          </li>
+          <li>
+            <strong>Not found in sources:</strong> Profitability: not found in the sources checked
+            <span class="help-marker" aria-label="part 3">3</span>
+          </li>
+        </ul>
+        <h2>People to know</h2>
+        <ul>
+          <li>
+            Jane Doe, CEO <span class="help-cite">[3]</span> · Email: jane.doe@acme.example
+            <span class="help-cite">[3]</span>
+            <span class="help-marker" aria-label="part 4">4</span>
+          </li>
+        </ul>
+        <h2>Reliability notes</h2>
+        <ul>
+          <li>
+            Removed by fact check: “Acme is the market leader”: no source says so.
+            <span class="help-marker" aria-label="part 5">5</span>
+          </li>
+        </ul>
+        <h2>Sources</h2>
+        <ol class="help-sources">
+          <li>
+            [1] Acme reports fourth-quarter and full-year results — acme.example
+            <span class="help-marker" aria-label="part 6">6</span>
+          </li>
+        </ol>
       </div>
-      <p class="form-error" id="confirm-error" role="alert" hidden></p>
-      <div class="confirm-actions">
-        <button type="button" id="confirm-cancel">Cancel</button>
-        <button type="submit" class="danger" id="confirm-ok">Delete</button>
-      </div>
-    </form>
-  </dialog>
+      <ol class="help-parts">
+        <li>
+          <strong>Reported</strong>: officially reported by the company, for example in an earnings
+          release or a filing. The [1] is its source.
+        </li>
+        <li>
+          <strong>Estimate</strong>: a third-party estimate, not a figure the company reported.
+        </li>
+        <li>
+          <strong>Not found in sources</strong>: we looked for it but didn't find it in the sources
+          we read. It may still exist elsewhere. Missing figures are shown so you don't have to
+          guess.
+        </li>
+        <li>Contact details appear only when a source published them. Click one to copy it.</li>
+        <li>
+          <strong>Reliability notes</strong>: what the fact-checker removed, and anything else to be
+          careful about.
+        </li>
+        <li>
+          <strong>Sources</strong>: each number in the brief is a page here. Hover over a number in
+          a brief (or tap it on a phone) to see the passage it comes from.
+        </li>
+      </ol>
 
-  <!-- The menu, on every screen (2026-10-30): Dashboard for admins, Settings, About.
+      <h3>Other labels</h3>
+      <dl class="help-labels">
+        <dt>⚠ Sources conflict</dt>
+        <dd>The sources disagree. Compare the cited sources before relying on it.</dd>
+        <dt>⚠ May be outdated</dt>
+        <dd>This information is more than 12 months old.</dd>
+        <dt>Analysis</dt>
+        <dd>
+          The AI's interpretation of the cited facts, not an established fact. "Growth potential" is
+          all analysis.
+        </dd>
+        <dt>⚠ Partly confirmed</dt>
+        <dd>
+          The fact-checker found the main point in the cited source, but not every detail (such as a
+          date or figure). Check the source.
+        </dd>
+        <dt>⚠ Note at the top</dt>
+        <dd>
+          The main AI model was down, so a backup model wrote part of the brief. Check its facts
+          with extra care.
+        </dd>
+      </dl>
+
+      <h3>Saving jobs and companies</h3>
+      <p>
+        Press Save job on a job, or Save on a company, to keep it. Menu → Saved shows them as the
+        same cards, to apply, research, or download your companies as a spreadsheet (CSV). Press
+        Saved ✓ to remove one. Signed in, they're kept with your account on any device; otherwise
+        only in this browser.
+      </p>
+
+      <h3>When you research a company again</h3>
+      <p>
+        Signed in, a new brief shows what changed since your last one: new lines in green with +,
+        the lines they replace in red with −. "Show changes" turns the marks off.
+      </p>
+
+      <h3>If something looks wrong</h3>
+      <p>
+        Use <strong>Report a problem</strong> on the brief: pick the line and what's wrong. Reports
+        help us check briefs, and don't record who sent them.
+      </p>
+
+      <h3>What's stored</h3>
+      <ul>
+        <li>
+          <strong>Not signed in:</strong> your past briefs and settings stay in this browser. To
+          apply the hourly limits, uses are counted by a scrambled form of your network address,
+          never the address itself.
+        </li>
+        <li>
+          <strong>Signed in:</strong> your briefs, your settings, and your uses (for the hourly
+          limits) are kept with your account. Settings can delete all your briefs, or your whole
+          account.
+        </li>
+        <li>
+          <strong>Without who you are:</strong> problem reports, each brief's cost and quality
+          figures, and the public web links a brief cited (so the next brief on that company needs
+          fewer searches).
+        </li>
+        <li>
+          The AI runs on the University of Illinois' Lumen service; web searches use Tavily.
+          FirmFinds reads web pages itself, as "FirmFinds", and only where a site's robots.txt
+          allows it.
+        </li>
+      </ul>
+
+      <h3>Limits</h3>
+      <p>
+        A brief or a company search is one use: 3 an hour for guests, 6 signed in. FirmFinds has a
+        free monthly allowance of web searches; when it runs out, new research pauses until it
+        resets, while Find jobs, Ask your briefs, and past briefs keep working.
+      </p>
+    </dialog>
+
+    <!-- A confirm screen before anything is deleted (2026-10-30). -->
+    <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+      <form id="confirm-form">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-message"></p>
+        <div id="confirm-typed" hidden>
+          <label for="confirm-input">Type <strong id="confirm-phrase"></strong> to confirm</label>
+          <input id="confirm-input" autocomplete="off" />
+        </div>
+        <p class="form-error" id="confirm-error" role="alert" hidden></p>
+        <div class="confirm-actions">
+          <button type="button" id="confirm-cancel">Cancel</button>
+          <button type="submit" class="danger" id="confirm-ok">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- The menu, on every screen (2026-10-30): Dashboard for admins, Settings, About.
        Their icons are Material Design icons (assignment, settings, info; Apache License
        2.0), drawn in the text's color.
        When the screen is too small for the side panels, In this brief and Your past briefs
        are here too, collapsed until opened. -->
-  <dialog class="drawer" id="briefs-drawer" aria-labelledby="briefs-drawer-title">
-    <!-- No Close button (2026-10-31): Escape or a tap on the dimmed page closes it;
+    <dialog class="drawer" id="briefs-drawer" aria-labelledby="briefs-drawer-title">
+      <!-- No Close button (2026-10-31): Escape or a tap on the dimmed page closes it;
          the panel is at most 90% wide, so some of the page always shows. -->
-    <div class="dialog-close-row">
-      <h2 id="briefs-drawer-title">Menu</h2>
-    </div>
-    <section class="menu-section menu-narrow">
-      <button type="button" class="menu-toggle" id="jump-toggle" aria-expanded="false" aria-controls="jump-list">
-        In this brief <span class="menu-toggle-sign" aria-hidden="true">▸</span>
-      </button>
-      <ol class="side-list" id="jump-list" hidden></ol>
-      <p class="side-note" id="jump-empty" hidden>Open a brief to jump to one of its sections.</p>
-    </section>
-    <section class="menu-section menu-narrow">
-      <button type="button" class="menu-toggle" id="briefs-toggle" aria-expanded="false" aria-controls="briefs-drawer-list">
-        Your past briefs <span class="menu-toggle-sign" aria-hidden="true">▸</span>
-      </button>
-      <div id="briefs-drawer-list" hidden></div>
-    </section>
-    <!-- Saved jobs and companies, on their own page (/saved; 2026-10-31). -->
-    <section class="menu-section">
-      <a class="menu-toggle" id="menu-saved-button" href="/saved"><svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/></svg><span class="menu-label">Saved</span></a>
-    </section>
-    <section class="menu-section" id="menu-dashboard" hidden></section>
-    <section class="menu-section">
-      <button type="button" class="menu-toggle" id="menu-settings-button"><svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span class="menu-label">Settings</span></button>
-    </section>
-    <section class="menu-section">
-      <button type="button" class="menu-toggle" id="menu-help-button"><svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg><span class="menu-label">About</span></button>
-    </section>
-  </dialog>
-
-  <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
-    <form method="dialog" class="dialog-close-row">
-      <h2 id="sign-in-title">Sign in</h2>
-      <button class="link-button" aria-label="Close">Close</button>
-    </form>
-    <div id="sign-in-choices">
-      <p class="dialog-intro">Signed in, you get <span id="signed-in-uses">6</span> uses an hour instead of <span id="guest-uses">3</span>.</p>
-      <div class="provider-buttons">
-        <button type="button" data-provider="google">Continue with Google</button>
-        <button type="button" data-provider="github">Continue with GitHub</button>
+      <div class="dialog-close-row">
+        <h2 id="briefs-drawer-title">Menu</h2>
       </div>
-      <p class="divider"><span>or with email</span></p>
-      <form id="sign-in-form" novalidate>
-        <div class="field">
-          <label for="sign-in-email">Email</label>
-          <input id="sign-in-email" type="email" autocomplete="email" required>
-        </div>
-        <div class="field">
-          <label for="sign-in-password">Password</label>
-          <input id="sign-in-password" type="password" autocomplete="current-password">
-        </div>
-        <div class="actions">
-          <button type="submit" class="primary">Sign in</button>
-          <button type="button" class="link-button" id="forgot-password">Forgot password?</button>
-        </div>
-        <p class="switch-view">New here? <button type="button" class="link-button" data-view="sign-up">Create an account</button></p>
+      <section class="menu-section menu-narrow">
+        <button
+          type="button"
+          class="menu-toggle"
+          id="jump-toggle"
+          aria-expanded="false"
+          aria-controls="jump-list"
+        >
+          In this brief <span class="menu-toggle-sign" aria-hidden="true">▸</span>
+        </button>
+        <ol class="side-list" id="jump-list" hidden></ol>
+        <p class="side-note" id="jump-empty" hidden>Open a brief to jump to one of its sections.</p>
+      </section>
+      <section class="menu-section menu-narrow">
+        <button
+          type="button"
+          class="menu-toggle"
+          id="briefs-toggle"
+          aria-expanded="false"
+          aria-controls="briefs-drawer-list"
+        >
+          Your past briefs <span class="menu-toggle-sign" aria-hidden="true">▸</span>
+        </button>
+        <div id="briefs-drawer-list" hidden></div>
+      </section>
+      <!-- Saved jobs and companies, on their own page (/saved; 2026-10-31). -->
+      <section class="menu-section">
+        <a class="menu-toggle" id="menu-saved-button" href="/saved"
+          ><svg
+            class="menu-icon"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path
+              d="M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"
+            /></svg
+          ><span class="menu-label">Saved</span></a
+        >
+      </section>
+      <section class="menu-section" id="menu-dashboard" hidden></section>
+      <section class="menu-section">
+        <button type="button" class="menu-toggle" id="menu-settings-button">
+          <svg
+            class="menu-icon"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path
+              d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"
+            /></svg
+          ><span class="menu-label">Settings</span>
+        </button>
+      </section>
+      <section class="menu-section">
+        <button type="button" class="menu-toggle" id="menu-help-button">
+          <svg
+            class="menu-icon"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path
+              d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
+            /></svg
+          ><span class="menu-label">About</span>
+        </button>
+      </section>
+    </dialog>
+
+    <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
+      <form method="dialog" class="dialog-close-row">
+        <h2 id="sign-in-title">Sign in</h2>
+        <button class="link-button" aria-label="Close">Close</button>
       </form>
-      <form id="sign-up-form" novalidate hidden>
-        <div class="field">
-          <label for="sign-up-email">Email</label>
-          <input id="sign-up-email" type="email" autocomplete="email" required>
+      <div id="sign-in-choices">
+        <p class="dialog-intro">
+          Signed in, you get <span id="signed-in-uses">6</span> uses an hour instead of
+          <span id="guest-uses">3</span>.
+        </p>
+        <div class="provider-buttons">
+          <button type="button" data-provider="google">Continue with Google</button>
+          <button type="button" data-provider="github">Continue with GitHub</button>
         </div>
-        <div class="field">
-          <label for="sign-up-password">Password</label>
-          <input id="sign-up-password" type="password" autocomplete="new-password" minlength="8" required>
-          <p class="field-hint">At least 8 characters.</p>
-        </div>
-        <div class="field">
-          <label for="sign-up-confirm">Confirm password</label>
-          <input id="sign-up-confirm" type="password" autocomplete="new-password" required>
-        </div>
-        <p class="field-hint agree-note">By creating an account, you agree to the <a href="/legal" target="_blank" rel="noopener noreferrer">Privacy and Terms</a>.</p>
-        <button type="submit" class="primary">Create account</button>
-        <p class="switch-view">Already have an account? <button type="button" class="link-button" data-view="sign-in">Sign in</button></p>
-      </form>
-    </div>
-    <form id="new-password-form" novalidate hidden>
-      <p class="dialog-intro">Choose a new password for your account.</p>
-      <div class="field">
-        <label for="new-password">New password</label>
-        <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+        <p class="divider"><span>or with email</span></p>
+        <form id="sign-in-form" novalidate>
+          <div class="field">
+            <label for="sign-in-email">Email</label>
+            <input id="sign-in-email" type="email" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="sign-in-password">Password</label>
+            <input id="sign-in-password" type="password" autocomplete="current-password" />
+          </div>
+          <div class="actions">
+            <button type="submit" class="primary">Sign in</button>
+            <button type="button" class="link-button" id="forgot-password">Forgot password?</button>
+          </div>
+          <p class="switch-view">
+            New here?
+            <button type="button" class="link-button" data-view="sign-up">Create an account</button>
+          </p>
+        </form>
+        <form id="sign-up-form" novalidate hidden>
+          <div class="field">
+            <label for="sign-up-email">Email</label>
+            <input id="sign-up-email" type="email" autocomplete="email" required />
+          </div>
+          <div class="field">
+            <label for="sign-up-password">Password</label>
+            <input
+              id="sign-up-password"
+              type="password"
+              autocomplete="new-password"
+              minlength="8"
+              required
+            />
+            <p class="field-hint">At least 8 characters.</p>
+          </div>
+          <div class="field">
+            <label for="sign-up-confirm">Confirm password</label>
+            <input id="sign-up-confirm" type="password" autocomplete="new-password" required />
+          </div>
+          <p class="field-hint agree-note">
+            By creating an account, you agree to the
+            <a href="/legal" target="_blank" rel="noopener noreferrer">Privacy and Terms</a>.
+          </p>
+          <button type="submit" class="primary">Create account</button>
+          <p class="switch-view">
+            Already have an account?
+            <button type="button" class="link-button" data-view="sign-in">Sign in</button>
+          </p>
+        </form>
       </div>
-      <button type="submit" class="primary">Save new password</button>
-    </form>
-    <p class="dialog-message" id="sign-in-message" role="status" hidden></p>
-  </dialog>
+      <form id="new-password-form" novalidate hidden>
+        <p class="dialog-intro">Choose a new password for your account.</p>
+        <div class="field">
+          <label for="new-password">New password</label>
+          <input
+            id="new-password"
+            type="password"
+            autocomplete="new-password"
+            minlength="8"
+            required
+          />
+        </div>
+        <button type="submit" class="primary">Save new password</button>
+      </form>
+      <p class="dialog-message" id="sign-in-message" role="status" hidden></p>
+    </dialog>
 
-  <main id="main" tabindex="-1">
-    <div class="tabs" role="tablist" aria-label="What do you want to do?">
-      <button class="tab" role="tab" id="tab-research" aria-controls="panel-research" aria-selected="true">
-        <span class="label-long">Research a company</span><span class="label-short">Research</span>
-      </button>
-      <button class="tab" role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" tabindex="-1">
-        <span class="label-long">Find companies</span><span class="label-short">Companies</span>
-      </button>
-      <button class="tab" role="tab" id="tab-jobs" aria-controls="panel-jobs" aria-selected="false" tabindex="-1">
-        <span class="label-long">Find jobs</span><span class="label-short">Jobs</span>
-      </button>
-      <button class="tab" role="tab" id="tab-ask" aria-controls="panel-ask" aria-selected="false" tabindex="-1">
-        <span class="label-long">Ask your briefs</span><span class="label-short">Ask</span>
-      </button>
-    </div>
+    <main id="main" tabindex="-1">
+      <div class="tabs" role="tablist" aria-label="What do you want to do?">
+        <button
+          class="tab"
+          role="tab"
+          id="tab-research"
+          aria-controls="panel-research"
+          aria-selected="true"
+        >
+          <span class="label-long">Research a company</span
+          ><span class="label-short">Research</span>
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          id="tab-discover"
+          aria-controls="panel-discover"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          <span class="label-long">Find companies</span><span class="label-short">Companies</span>
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          id="tab-jobs"
+          aria-controls="panel-jobs"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          <span class="label-long">Find jobs</span><span class="label-short">Jobs</span>
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          id="tab-ask"
+          aria-controls="panel-ask"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          <span class="label-long">Ask your briefs</span><span class="label-short">Ask</span>
+        </button>
+      </div>
 
-    <!-- The Saved page (/saved): the same layout with its own two tabs; app.js shows these
+      <!-- The Saved page (/saved): the same layout with its own two tabs; app.js shows these
          instead of the four above. Each saved item is drawn as the card it was saved from. -->
-    <div class="tabs" role="tablist" id="saved-tabs" aria-label="Saved" hidden>
-      <button class="tab" role="tab" id="tab-saved-jobs" aria-controls="panel-saved-jobs" aria-selected="true">Saved jobs</button>
-      <button class="tab" role="tab" id="tab-saved-companies" aria-controls="panel-saved-companies" aria-selected="false" tabindex="-1">Saved companies</button>
-    </div>
-    <div class="tab-page" id="panel-saved-jobs" role="tabpanel" aria-labelledby="tab-saved-jobs" hidden>
-      <section class="panel">
-        <h2 class="visually-hidden">Saved jobs</h2>
-        <p class="panel-intro">Jobs you saved from Find jobs. Press Saved ✓ on a job to remove it.</p>
-        <p class="muted" id="saved-jobs-where"></p>
-        <p class="saved-empty" id="saved-jobs-empty" role="status" hidden></p>
-        <ol class="companies jobs saved-cards" id="saved-jobs-list"></ol>
-      </section>
-    </div>
-    <div class="tab-page" id="panel-saved-companies" role="tabpanel" aria-labelledby="tab-saved-companies" hidden>
-      <section class="panel">
-        <h2 class="visually-hidden">Saved companies</h2>
-        <p class="panel-intro">Companies you saved from Find companies. Research one, or download them all as a spreadsheet. Press Saved ✓ on a company to remove it.</p>
-        <p class="muted" id="saved-companies-where"></p>
-        <button type="button" id="saved-companies-download" hidden>Download as CSV</button>
-        <p class="saved-empty" id="saved-companies-empty" role="status" hidden></p>
-        <ol class="companies saved-cards" id="saved-companies-list"></ol>
-      </section>
-    </div>
-
-    <div class="tab-page" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
-      <section class="panel">
-        <p class="panel-intro">The brief covers what they do, their finances, recent news, deals, people to know, how to reach them, and questions to ask.</p>
-        <form id="research-form" novalidate>
-          <div class="field">
-            <label for="company">Company name</label>
-            <input id="company" name="company" required maxlength="100" placeholder="e.g. Datadog" autocomplete="organization">
-          </div>
-          <div class="field">
-            <label for="website">Company website <span class="optional">(optional)</span></label>
-            <input id="website" name="website" placeholder="Leave blank and we'll find it" inputmode="url" autocomplete="url">
-            <div class="lookup" id="website-lookup" aria-live="polite"></div>
-            <p class="field-hint">Makes sure we research the right company when names are similar.</p>
-          </div>
-          <p class="form-error" id="research-form-error" role="alert" hidden></p>
-          <div class="notice recent-brief" id="recent-brief" role="status" hidden></div>
-          <div class="actions">
-            <button type="submit" class="primary" id="research-button">Research</button>
-            <button type="button" class="link-button" id="research-example">Try an example: Datadog</button>
-          </div>
-          <p class="hint">Takes about a minute or two.</p>
-        </form>
-      </section>
-    </div>
-
-    <div class="tab-page" id="panel-discover" role="tabpanel" aria-labelledby="tab-discover" hidden>
-      <section class="panel">
-        <p class="panel-intro">Not sure who to approach? Describe the companies you're looking for and pick one to research.</p>
-        <form id="discover-form" novalidate>
-          <div class="field">
-            <label for="industry">Industry</label>
-            <input id="industry" name="industry" required maxlength="80" placeholder="e.g. B2B SaaS">
-          </div>
-          <div class="field">
-            <label for="location">Location</label>
-            <input id="location" name="location" required maxlength="80" placeholder="e.g. Minnesota Twin Cities">
-          </div>
-          <div class="field">
-            <label for="size">Company size</label>
-            <select id="size" name="size">
-              <option value="">Any size</option>
-              <option value="1-10">1–10 employees</option>
-              <option value="11-50">11–50 employees</option>
-              <option value="51-200">51–200 employees</option>
-              <option value="201-500">201–500 employees</option>
-              <option value="501-1000">501–1,000 employees</option>
-              <option value="1001-5000">1,001–5,000 employees</option>
-              <option value="5001+">More than 5,000 employees</option>
-            </select>
-            <p class="field-hint">Used to rank the list, not to hide companies, since many don't publish their size.</p>
-          </div>
-          <p class="form-error" id="discover-form-error" role="alert" hidden></p>
-          <div class="actions">
-            <button type="submit" class="primary" id="discover-button">Find companies</button>
-            <button type="button" class="link-button" id="discover-example">Try an example: B2B SaaS in the Twin Cities</button>
-          </div>
-          <p class="hint">Takes under a minute and finds up to 12 companies.</p>
-        </form>
-      </section>
-    </div>
-
-    <div class="tab-page" id="panel-jobs" role="tabpanel" aria-labelledby="tab-jobs" hidden>
-      <section class="panel">
-        <p class="panel-intro">Looking for work? Find current job offers, then research the company before you apply or interview.</p>
-        <form id="jobs-form" novalidate>
-          <div class="field">
-            <label for="job-field">Field or job title</label>
-            <input id="job-field" name="field" maxlength="80" placeholder="e.g. Data analyst">
-            <p class="field-hint">Optional when you enter a company: leave it blank to see all its jobs.</p>
-          </div>
-          <div class="field">
-            <label for="job-company">Company <span class="optional">(optional)</span></label>
-            <input id="job-company" name="company" maxlength="80" placeholder="e.g. Ramp" autocomplete="organization">
-            <input type="hidden" id="job-website" name="website">
-            <p class="field-hint">With a company, you get the jobs on its own careers page, in every location. Without one, you get remote jobs from many companies.</p>
-          </div>
-          <div class="field">
-            <label for="job-country">Country you'd work from</label>
-            <select id="job-country" name="country">
-              <option value="us">United States</option>
-              <option value="gb">United Kingdom</option>
-              <option value="ca">Canada</option>
-              <option value="au">Australia</option>
-              <option value="nz">New Zealand</option>
-              <option value="in">India</option>
-              <option value="sg">Singapore</option>
-              <option value="za">South Africa</option>
-              <option value="de">Germany</option>
-              <option value="fr">France</option>
-              <option value="nl">Netherlands</option>
-              <option value="be">Belgium</option>
-              <option value="at">Austria</option>
-              <option value="es">Spain</option>
-              <option value="it">Italy</option>
-              <option value="ch">Switzerland</option>
-              <option value="pl">Poland</option>
-              <option value="br">Brazil</option>
-              <option value="mx">Mexico</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="job-salary">Salary a year</label>
-            <select id="job-salary" name="salary">
-              <option value="">Any salary</option>
-            </select>
-            <p class="field-hint">In the country's currency. Jobs that don't state a salary in it are listed after the matches.</p>
-          </div>
-          <div class="field">
-            <label for="job-level">Level</label>
-            <select id="job-level" name="level">
-              <option value="">Any level</option>
-              <option value="entry">Entry level</option>
-              <option value="junior">Junior</option>
-              <option value="senior">Senior</option>
-            </select>
-            <p class="field-hint">From the job title (e.g. “Graduate” is entry level, “Associate” is junior, “Lead” is senior), or the level the job site gives. Jobs that don't say are listed after the matches, not hidden.</p>
-          </div>
-          <p class="form-error" id="jobs-form-error" role="alert" hidden></p>
-          <div class="actions">
-            <button type="submit" class="primary" id="jobs-button">Find jobs</button>
-            <button type="button" class="link-button" id="jobs-example">Try an example: entry-level remote data analyst</button>
-          </div>
-          <p class="hint">Takes a few seconds, a little longer when we look on the company's own website. Doesn't use your hourly uses.</p>
-        </form>
-      </section>
-    </div>
-
-    <div class="tab-page" id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
-      <section class="panel">
-        <p class="panel-intro">Ask a question across the briefs saved to your account. Answers come only from what your briefs say, with links to their sources, and are fact-checked like a brief.</p>
-        <p class="notice" id="ask-sign-in" hidden>Asking needs briefs saved to your account. <button type="button" class="link-button" id="ask-sign-in-button">Sign in</button>, then research a company: its brief is saved, and you can ask about it here.</p>
-        <form id="ask-form" novalidate>
-          <div class="field">
-            <label for="question">Your question</label>
-            <input id="question" name="question" maxlength="300" placeholder="e.g. Which of my companies raised money in 2026?">
-            <p class="field-hint">About one company or several. Questions nothing in your briefs answers get “Not found in your briefs”, not a guess.</p>
-          </div>
-          <p class="form-error" id="ask-form-error" role="alert" hidden></p>
-          <div class="actions">
-            <button type="submit" class="primary" id="ask-button">Ask</button>
-            <button type="button" class="link-button" id="ask-example">Try: Which of my companies raised money or made a deal in 2026?</button>
-          </div>
-          <p class="hint">Takes about 10 to 20 seconds. Doesn't use your hourly briefs or search credits.</p>
-        </form>
-      </section>
-    </div>
-  </main>
-
-  <nav class="side-panel brief-outline" id="brief-outline" aria-labelledby="brief-outline-title" hidden>
-    <h2 class="side-title" id="brief-outline-title">In this brief</h2>
-    <ol class="side-list" id="brief-outline-list"></ol>
-  </nav>
-
-  <aside class="side-panel saved-briefs" id="saved-briefs" aria-labelledby="saved-briefs-title">
-    <h2 class="side-title" id="saved-briefs-title">Your past briefs</h2>
-    <p class="side-note" id="saved-briefs-where">Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a brief.</p>
-    <ul class="side-list" id="saved-briefs-list"></ul>
-    <p class="side-note" id="saved-briefs-empty" role="status">Briefs you research appear here.</p>
-    <button type="button" class="link-button" id="saved-briefs-delete-all" hidden>Delete all</button>
-  </aside>
-
-  <!-- Each tab gets its own copy (app.js), so a run in one tab never replaces another's result. -->
-  <template id="run-output">
-    <section class="status" aria-live="polite" hidden>
-      <div class="status-title-row">
-        <h2 class="status-title">Working…</h2>
-        <button type="button" class="link-button progress-toggle" aria-expanded="false" hidden>Show the steps</button>
+      <div class="tabs" role="tablist" id="saved-tabs" aria-label="Saved" hidden>
+        <button
+          class="tab"
+          role="tab"
+          id="tab-saved-jobs"
+          aria-controls="panel-saved-jobs"
+          aria-selected="true"
+        >
+          Saved jobs
+        </button>
+        <button
+          class="tab"
+          role="tab"
+          id="tab-saved-companies"
+          aria-controls="panel-saved-companies"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Saved companies
+        </button>
       </div>
-      <ol class="progress"></ol>
-    </section>
-    <section class="error-box" role="alert" hidden></section>
-    <section class="result" hidden></section>
-  </template>
+      <div
+        class="tab-page"
+        id="panel-saved-jobs"
+        role="tabpanel"
+        aria-labelledby="tab-saved-jobs"
+        hidden
+      >
+        <section class="panel">
+          <h2 class="visually-hidden">Saved jobs</h2>
+          <p class="panel-intro">
+            Jobs you saved from Find jobs. Press Saved ✓ on a job to remove it.
+          </p>
+          <p class="muted" id="saved-jobs-where"></p>
+          <p class="saved-empty" id="saved-jobs-empty" role="status" hidden></p>
+          <ol class="companies jobs saved-cards" id="saved-jobs-list"></ol>
+        </section>
+      </div>
+      <div
+        class="tab-page"
+        id="panel-saved-companies"
+        role="tabpanel"
+        aria-labelledby="tab-saved-companies"
+        hidden
+      >
+        <section class="panel">
+          <h2 class="visually-hidden">Saved companies</h2>
+          <p class="panel-intro">
+            Companies you saved from Find companies. Research one, or download them all as a
+            spreadsheet. Press Saved ✓ on a company to remove it.
+          </p>
+          <p class="muted" id="saved-companies-where"></p>
+          <button type="button" id="saved-companies-download" hidden>Download as CSV</button>
+          <p class="saved-empty" id="saved-companies-empty" role="status" hidden></p>
+          <ol class="companies saved-cards" id="saved-companies-list"></ol>
+        </section>
+      </div>
 
-  <footer class="page-footer">
-    <p>Briefs are written by AI from public web pages. Check anything important using the linked sources.</p>
-    <p>Job offers come from <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a> and companies' own careers pages.</p>
-    <p><a href="/legal">Privacy and Terms</a> · Contact: <a href="mailto:hello@firmfinds.com">hello@firmfinds.com</a></p>
-    <p>Built at the University of Illinois.</p>
-  </footer>
-</body>
+      <div class="tab-page" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
+        <section class="panel">
+          <p class="panel-intro">
+            The brief covers what they do, their finances, recent news, deals, people to know, how
+            to reach them, and questions to ask.
+          </p>
+          <form id="research-form" novalidate>
+            <div class="field">
+              <label for="company">Company name</label>
+              <input
+                id="company"
+                name="company"
+                required
+                maxlength="100"
+                placeholder="e.g. Datadog"
+                autocomplete="organization"
+              />
+            </div>
+            <div class="field">
+              <label for="website">Company website <span class="optional">(optional)</span></label>
+              <input
+                id="website"
+                name="website"
+                placeholder="Leave blank and we'll find it"
+                inputmode="url"
+                autocomplete="url"
+              />
+              <div class="lookup" id="website-lookup" aria-live="polite"></div>
+              <p class="field-hint">
+                Makes sure we research the right company when names are similar.
+              </p>
+            </div>
+            <p class="form-error" id="research-form-error" role="alert" hidden></p>
+            <div class="notice recent-brief" id="recent-brief" role="status" hidden></div>
+            <div class="actions">
+              <button type="submit" class="primary" id="research-button">Research</button>
+              <button type="button" class="link-button" id="research-example">
+                Try an example: Datadog
+              </button>
+            </div>
+            <p class="hint">Takes about a minute or two.</p>
+          </form>
+        </section>
+      </div>
+
+      <div
+        class="tab-page"
+        id="panel-discover"
+        role="tabpanel"
+        aria-labelledby="tab-discover"
+        hidden
+      >
+        <section class="panel">
+          <p class="panel-intro">
+            Not sure who to approach? Describe the companies you're looking for and pick one to
+            research.
+          </p>
+          <form id="discover-form" novalidate>
+            <div class="field">
+              <label for="industry">Industry</label>
+              <input
+                id="industry"
+                name="industry"
+                required
+                maxlength="80"
+                placeholder="e.g. B2B SaaS"
+              />
+            </div>
+            <div class="field">
+              <label for="location">Location</label>
+              <input
+                id="location"
+                name="location"
+                required
+                maxlength="80"
+                placeholder="e.g. Minnesota Twin Cities"
+              />
+            </div>
+            <div class="field">
+              <label for="size">Company size</label>
+              <select id="size" name="size">
+                <option value="">Any size</option>
+                <option value="1-10">1–10 employees</option>
+                <option value="11-50">11–50 employees</option>
+                <option value="51-200">51–200 employees</option>
+                <option value="201-500">201–500 employees</option>
+                <option value="501-1000">501–1,000 employees</option>
+                <option value="1001-5000">1,001–5,000 employees</option>
+                <option value="5001+">More than 5,000 employees</option>
+              </select>
+              <p class="field-hint">
+                Used to rank the list, not to hide companies, since many don't publish their size.
+              </p>
+            </div>
+            <p class="form-error" id="discover-form-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="submit" class="primary" id="discover-button">Find companies</button>
+              <button type="button" class="link-button" id="discover-example">
+                Try an example: B2B SaaS in the Twin Cities
+              </button>
+            </div>
+            <p class="hint">Takes under a minute and finds up to 12 companies.</p>
+          </form>
+        </section>
+      </div>
+
+      <div class="tab-page" id="panel-jobs" role="tabpanel" aria-labelledby="tab-jobs" hidden>
+        <section class="panel">
+          <p class="panel-intro">
+            Looking for work? Find current job offers, then research the company before you apply or
+            interview.
+          </p>
+          <form id="jobs-form" novalidate>
+            <div class="field">
+              <label for="job-field">Field or job title</label>
+              <input id="job-field" name="field" maxlength="80" placeholder="e.g. Data analyst" />
+              <p class="field-hint">
+                Optional when you enter a company: leave it blank to see all its jobs.
+              </p>
+            </div>
+            <div class="field">
+              <label for="job-company">Company <span class="optional">(optional)</span></label>
+              <input
+                id="job-company"
+                name="company"
+                maxlength="80"
+                placeholder="e.g. Ramp"
+                autocomplete="organization"
+              />
+              <input type="hidden" id="job-website" name="website" />
+              <p class="field-hint">
+                With a company, you get the jobs on its own careers page, in every location. Without
+                one, you get remote jobs from many companies.
+              </p>
+            </div>
+            <div class="field">
+              <label for="job-country">Country you'd work from</label>
+              <select id="job-country" name="country">
+                <option value="us">United States</option>
+                <option value="gb">United Kingdom</option>
+                <option value="ca">Canada</option>
+                <option value="au">Australia</option>
+                <option value="nz">New Zealand</option>
+                <option value="in">India</option>
+                <option value="sg">Singapore</option>
+                <option value="za">South Africa</option>
+                <option value="de">Germany</option>
+                <option value="fr">France</option>
+                <option value="nl">Netherlands</option>
+                <option value="be">Belgium</option>
+                <option value="at">Austria</option>
+                <option value="es">Spain</option>
+                <option value="it">Italy</option>
+                <option value="ch">Switzerland</option>
+                <option value="pl">Poland</option>
+                <option value="br">Brazil</option>
+                <option value="mx">Mexico</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="job-salary">Salary a year</label>
+              <select id="job-salary" name="salary">
+                <option value="">Any salary</option>
+              </select>
+              <p class="field-hint">
+                In the country's currency. Jobs that don't state a salary in it are listed after the
+                matches.
+              </p>
+            </div>
+            <div class="field">
+              <label for="job-level">Level</label>
+              <select id="job-level" name="level">
+                <option value="">Any level</option>
+                <option value="entry">Entry level</option>
+                <option value="junior">Junior</option>
+                <option value="senior">Senior</option>
+              </select>
+              <p class="field-hint">
+                From the job title (e.g. “Graduate” is entry level, “Associate” is junior, “Lead” is
+                senior), or the level the job site gives. Jobs that don't say are listed after the
+                matches, not hidden.
+              </p>
+            </div>
+            <p class="form-error" id="jobs-form-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="submit" class="primary" id="jobs-button">Find jobs</button>
+              <button type="button" class="link-button" id="jobs-example">
+                Try an example: entry-level remote data analyst
+              </button>
+            </div>
+            <p class="hint">
+              Takes a few seconds, a little longer when we look on the company's own website.
+              Doesn't use your hourly uses.
+            </p>
+          </form>
+        </section>
+      </div>
+
+      <div class="tab-page" id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
+        <section class="panel">
+          <p class="panel-intro">
+            Ask a question across the briefs saved to your account. Answers come only from what your
+            briefs say, with links to their sources, and are fact-checked like a brief.
+          </p>
+          <p class="notice" id="ask-sign-in" hidden>
+            Asking needs briefs saved to your account.
+            <button type="button" class="link-button" id="ask-sign-in-button">Sign in</button>, then
+            research a company: its brief is saved, and you can ask about it here.
+          </p>
+          <form id="ask-form" novalidate>
+            <div class="field">
+              <label for="question">Your question</label>
+              <input
+                id="question"
+                name="question"
+                maxlength="300"
+                placeholder="e.g. Which of my companies raised money in 2026?"
+              />
+              <p class="field-hint">
+                About one company or several. Questions nothing in your briefs answers get “Not
+                found in your briefs”, not a guess.
+              </p>
+            </div>
+            <p class="form-error" id="ask-form-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="submit" class="primary" id="ask-button">Ask</button>
+              <button type="button" class="link-button" id="ask-example">
+                Try: Which of my companies raised money or made a deal in 2026?
+              </button>
+            </div>
+            <p class="hint">
+              Takes about 10 to 20 seconds. Doesn't use your hourly briefs or search credits.
+            </p>
+          </form>
+        </section>
+      </div>
+    </main>
+
+    <nav
+      class="side-panel brief-outline"
+      id="brief-outline"
+      aria-labelledby="brief-outline-title"
+      hidden
+    >
+      <h2 class="side-title" id="brief-outline-title">In this brief</h2>
+      <ol class="side-list" id="brief-outline-list"></ol>
+    </nav>
+
+    <aside class="side-panel saved-briefs" id="saved-briefs" aria-labelledby="saved-briefs-title">
+      <h2 class="side-title" id="saved-briefs-title">Your past briefs</h2>
+      <p class="side-note" id="saved-briefs-where">
+        Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a
+        brief.
+      </p>
+      <ul class="side-list" id="saved-briefs-list"></ul>
+      <p class="side-note" id="saved-briefs-empty" role="status">
+        Briefs you research appear here.
+      </p>
+      <button type="button" class="link-button" id="saved-briefs-delete-all" hidden>
+        Delete all
+      </button>
+    </aside>
+
+    <!-- Each tab gets its own copy (app.js), so a run in one tab never replaces another's result. -->
+    <template id="run-output">
+      <section class="status" aria-live="polite" hidden>
+        <div class="status-title-row">
+          <h2 class="status-title">Working…</h2>
+          <button type="button" class="link-button progress-toggle" aria-expanded="false" hidden>
+            Show the steps
+          </button>
+        </div>
+        <ol class="progress"></ol>
+      </section>
+      <section class="error-box" role="alert" hidden></section>
+      <section class="result" hidden></section>
+    </template>
+
+    <footer class="page-footer">
+      <p>
+        Briefs are written by AI from public web pages. Check anything important using the linked
+        sources.
+      </p>
+      <p>
+        Job offers come from
+        <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a> and
+        companies' own careers pages.
+      </p>
+      <p>
+        <a href="/legal">Privacy and Terms</a> · Contact:
+        <a href="mailto:hello@firmfinds.com">hello@firmfinds.com</a>
+      </p>
+      <p>Built at the University of Illinois.</p>
+    </footer>
+  </body>
 </html>

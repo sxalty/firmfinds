@@ -5,8 +5,18 @@ const $ = (selector) => document.querySelector(selector);
 
 // ----- Tabs -----
 
-const tabs = { research: $("#tab-research"), discover: $("#tab-discover"), jobs: $("#tab-jobs"), ask: $("#tab-ask") };
-const panels = { research: $("#panel-research"), discover: $("#panel-discover"), jobs: $("#panel-jobs"), ask: $("#panel-ask") };
+const tabs = {
+  research: $("#tab-research"),
+  discover: $("#tab-discover"),
+  jobs: $("#tab-jobs"),
+  ask: $("#tab-ask"),
+};
+const panels = {
+  research: $("#panel-research"),
+  discover: $("#panel-discover"),
+  jobs: $("#panel-jobs"),
+  ask: $("#panel-ask"),
+};
 const tabOrder = Object.keys(tabs);
 let currentTab = "research";
 let briefCompany = ""; // of the brief in the Research tab, for the browser tab's title
@@ -113,9 +123,11 @@ $("#home-link").addEventListener("click", (event) => {
 
 // ----- Talking to the server -----
 
-const ASLEEP = "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.";
+const ASLEEP =
+  "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.";
 const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
-const CUT_OFF = "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
+const CUT_OFF =
+  "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
 const STILL_RUNNING = "This search is still running. Please wait for it to finish, then try again.";
 
 // The server's refusal as an Error: its own message, else `fallback`, with the status.
@@ -127,7 +139,10 @@ async function refusal(response, fallback) {
 // A signed-in request whose answer is JSON. A refused one throws refusal(); an error with
 // no status means the server couldn't be reached.
 async function requestJson(path, options = {}, fallback = ASLEEP) {
-  const response = await fetch(path, { ...options, headers: { ...signedInHeaders(), ...options.headers } });
+  const response = await fetch(path, {
+    ...options,
+    headers: { ...signedInHeaders(), ...options.headers },
+  });
   if (!response.ok) throw await refusal(response, fallback);
   return response.json().catch(() => ({}));
 }
@@ -269,7 +284,8 @@ class RunOutput {
 
   // Scrolls to the result only if its tab is open, so a run elsewhere can't move the page.
   scrollToResult() {
-    if (currentTab === this.name) this.result.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (currentTab === this.name)
+      this.result.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // Disables this tab's button while its run works, and notes on the tab that it's
@@ -383,9 +399,16 @@ $("#research-form").addEventListener("submit", async (event) => {
   const params = new URLSearchParams({ company: form.company.value, website: form.website.value });
   if (form.dataset.fullResearch === company.toLowerCase()) params.set("full", "true");
   delete form.dataset.fullResearch;
-  run(outputs.research, form, `/api/research?${params}`, `Researching ${company}`, `Brief for ${company} is ready`, {
-    brief: showBrief,
-  });
+  run(
+    outputs.research,
+    form,
+    `/api/research?${params}`,
+    `Researching ${company}`,
+    `Brief for ${company} is ready`,
+    {
+      brief: showBrief,
+    },
+  );
 });
 
 // An update reuses the last brief's overview and people and searches only for what changes
@@ -424,7 +447,9 @@ async function recentBrief(company) {
     const items = await pastBriefs().list();
     const age = (item) => Date.now() - new Date(item.savedAt);
     return (
-      items.find((i) => i.company.toLowerCase() === company.toLowerCase() && age(i) < RECENT_HOURS * 3600e3) || null
+      items.find(
+        (i) => i.company.toLowerCase() === company.toLowerCase() && age(i) < RECENT_HOURS * 3600e3,
+      ) || null
     );
   } catch {
     return null; // past briefs unreachable: research as usual
@@ -446,7 +471,8 @@ function offerRecentBrief(recent) {
     offer.hidden = true;
     try {
       const brief = await pastBriefs().open(recent);
-      if (!brief) throw new Error("That brief isn't saved anymore. Press Research to research it again.");
+      if (!brief)
+        throw new Error("That brief isn't saved anymore. Press Research to research it again.");
       showBrief(brief);
     } catch (error) {
       formError($("#research-form"), error.message);
@@ -463,7 +489,11 @@ function offerRecentBrief(recent) {
   const actions = element("div", "job-actions");
   actions.append(open, again);
   offer.replaceChildren(
-    element("p", "", `You researched ${recent.company} ${timeAgo(recent.savedAt)}. Open that brief for free, or research again (one use and new searches).`),
+    element(
+      "p",
+      "",
+      `You researched ${recent.company} ${timeAgo(recent.savedAt)}. Open that brief for free, or research again (one use and new searches).`,
+    ),
     actions,
   );
   offer.hidden = false;
@@ -490,24 +520,92 @@ $("#discover-form").addEventListener("submit", (event) => {
 
 // Salary bands per currency, in whole yearly amounts: [lowest, highest or null].
 const SALARY_BANDS = {
-  default: [[0, 40000], [40000, 60000], [60000, 80000], [80000, 100000], [100000, 150000], [150000, null]],
-  GBP: [[0, 25000], [25000, 35000], [35000, 50000], [50000, 70000], [70000, 100000], [100000, null]],
-  EUR: [[0, 30000], [30000, 45000], [45000, 60000], [60000, 80000], [80000, 100000], [100000, null]],
-  INR: [[0, 300000], [300000, 600000], [600000, 1000000], [1000000, 2000000], [2000000, null]],
-  ZAR: [[0, 200000], [200000, 400000], [400000, 700000], [700000, null]],
-  BRL: [[0, 36000], [36000, 60000], [60000, 120000], [120000, 240000], [240000, null]],
-  MXN: [[0, 120000], [120000, 240000], [240000, 480000], [480000, null]],
-  PLN: [[0, 60000], [60000, 100000], [100000, 160000], [160000, null]],
+  default: [
+    [0, 40000],
+    [40000, 60000],
+    [60000, 80000],
+    [80000, 100000],
+    [100000, 150000],
+    [150000, null],
+  ],
+  GBP: [
+    [0, 25000],
+    [25000, 35000],
+    [35000, 50000],
+    [50000, 70000],
+    [70000, 100000],
+    [100000, null],
+  ],
+  EUR: [
+    [0, 30000],
+    [30000, 45000],
+    [45000, 60000],
+    [60000, 80000],
+    [80000, 100000],
+    [100000, null],
+  ],
+  INR: [
+    [0, 300000],
+    [300000, 600000],
+    [600000, 1000000],
+    [1000000, 2000000],
+    [2000000, null],
+  ],
+  ZAR: [
+    [0, 200000],
+    [200000, 400000],
+    [400000, 700000],
+    [700000, null],
+  ],
+  BRL: [
+    [0, 36000],
+    [36000, 60000],
+    [60000, 120000],
+    [120000, 240000],
+    [240000, null],
+  ],
+  MXN: [
+    [0, 120000],
+    [120000, 240000],
+    [240000, 480000],
+    [480000, null],
+  ],
+  PLN: [
+    [0, 60000],
+    [60000, 100000],
+    [100000, 160000],
+    [160000, null],
+  ],
 };
 const CURRENCIES = {
-  us: "USD", gb: "GBP", ca: "CAD", au: "AUD", nz: "NZD", in: "INR", sg: "SGD", za: "ZAR",
-  de: "EUR", fr: "EUR", nl: "EUR", be: "EUR", at: "EUR", es: "EUR", it: "EUR",
-  ch: "CHF", pl: "PLN", br: "BRL", mx: "MXN",
+  us: "USD",
+  gb: "GBP",
+  ca: "CAD",
+  au: "AUD",
+  nz: "NZD",
+  in: "INR",
+  sg: "SGD",
+  za: "ZAR",
+  de: "EUR",
+  fr: "EUR",
+  nl: "EUR",
+  be: "EUR",
+  at: "EUR",
+  es: "EUR",
+  it: "EUR",
+  ch: "CHF",
+  pl: "PLN",
+  br: "BRL",
+  mx: "MXN",
 };
 
 function money(amount, currency, compact = true, cents = false) {
   return new Intl.NumberFormat(undefined, {
-    style: "currency", currency, minimumFractionDigits: 0, maximumFractionDigits: cents ? 2 : 0, notation: compact ? "compact" : "standard",
+    style: "currency",
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: cents ? 2 : 0,
+    notation: compact ? "compact" : "standard",
   }).format(amount);
 }
 
@@ -518,8 +616,12 @@ function fillSalaryBands() {
   any.value = "";
   select.replaceChildren(any);
   for (const [low, high] of SALARY_BANDS[currency] || SALARY_BANDS.default) {
-    const text = high == null ? `${money(low, currency)} or more`
-      : low === 0 ? `Up to ${money(high, currency)}` : `${money(low, currency)}–${money(high, currency)}`;
+    const text =
+      high == null
+        ? `${money(low, currency)} or more`
+        : low === 0
+          ? `Up to ${money(high, currency)}`
+          : `${money(low, currency)}–${money(high, currency)}`;
     const option = element("option", "", text);
     option.value = `${low}-${high ?? ""}`;
     select.append(option);
@@ -638,7 +740,11 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
   if (!sentences.length) {
     result.append(
       element("p", "answer-none", "Not found in your briefs."),
-      element("p", "muted", `Searched ${searched.briefs} saved ${searched.briefs === 1 ? "brief" : "briefs"}. Nothing in their sources answers this, so there is no guess. Research the company again, or ask another way.`),
+      element(
+        "p",
+        "muted",
+        `Searched ${searched.briefs} saved ${searched.briefs === 1 ? "brief" : "briefs"}. Nothing in their sources answers this, so there is no guess. Research the company again, or ask another way.`,
+      ),
     );
     outputs.ask.scrollToResult();
     return;
@@ -656,12 +762,19 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
       link.title = source.title;
       item.append(link);
     }
-    if (sentence.unconfirmed) item.append(" ", element("span", "partly-mark", "⚠ Partly confirmed"));
+    if (sentence.unconfirmed)
+      item.append(" ", element("span", "partly-mark", "⚠ Partly confirmed"));
     answer.append(item);
   }
   result.append(answer);
   if (removed) {
-    result.append(element("p", "muted", `The fact check removed ${removed} ${removed === 1 ? "sentence" : "sentences"} its sources didn't state.`));
+    result.append(
+      element(
+        "p",
+        "muted",
+        `The fact check removed ${removed} ${removed === 1 ? "sentence" : "sentences"} its sources didn't state.`,
+      ),
+    );
   }
   result.append(element("h3", "", "Sources"));
   const list = element("ol", "answer-sources");
@@ -677,7 +790,8 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
     open.addEventListener("click", () => openAnswerBrief(source));
     item.append(link, element("span", "muted", ` · ${source.company} · `), open);
     // The brief lines this source backs: what the answer was written from.
-    for (const line of source.lines) item.append(element("blockquote", "answer-quote", `Your brief: ${line}`));
+    for (const line of source.lines)
+      item.append(element("blockquote", "answer-quote", `Your brief: ${line}`));
     list.append(item);
   }
   result.append(list);
@@ -686,7 +800,10 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
 
 async function openAnswerBrief(source) {
   try {
-    const brief = await accountBriefs.open({ key: source.brief_id, savedAt: source.brief_saved_at });
+    const brief = await accountBriefs.open({
+      key: source.brief_id,
+      savedAt: source.brief_saved_at,
+    });
     showTab("research");
     showBrief(brief);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -704,7 +821,11 @@ function appendJobs(list, jobs) {
   const rest = jobs.slice(JOBS_AT_ONCE);
   if (rest.length) {
     const item = element("li");
-    const more = element("button", "small", `Show ${Math.min(rest.length, JOBS_AT_ONCE)} more of ${rest.length}`);
+    const more = element(
+      "button",
+      "small",
+      `Show ${Math.min(rest.length, JOBS_AT_ONCE)} more of ${rest.length}`,
+    );
     more.type = "button";
     more.addEventListener("click", () => {
       item.remove();
@@ -715,14 +836,29 @@ function appendJobs(list, jobs) {
   }
 }
 
-function showJobs({ criteria, company, found_company: foundCompany, exists, careers_url: careersUrl, did_you_mean: didYouMean, source, source_url: sourceUrl, jobs, not_stated: unstated }) {
+function showJobs({
+  criteria,
+  company,
+  found_company: foundCompany,
+  exists,
+  careers_url: careersUrl,
+  did_you_mean: didYouMean,
+  source,
+  source_url: sourceUrl,
+  jobs,
+  not_stated: unstated,
+}) {
   const result = outputs.jobs.freshResult();
   if (company && !exists) {
     result.append(
       element("h2", "", `We couldn't find a company called “${company}”`),
-      element("p", "", didYouMean.length
-        ? "Did you mean one of these?"
-        : "Check the spelling, or leave the company blank to search remote jobs at many companies instead."),
+      element(
+        "p",
+        "",
+        didYouMean.length
+          ? "Did you mean one of these?"
+          : "Check the spelling, or leave the company blank to search remote jobs at many companies instead.",
+      ),
     );
     if (didYouMean.length) {
       const actions = element("div", "job-actions");
@@ -737,7 +873,11 @@ function showJobs({ criteria, company, found_company: foundCompany, exists, care
   } else if (company && !foundCompany) {
     result.append(
       element("h2", "", `${company} lists its jobs on its own site`),
-      element("p", "", "We couldn't read its job list here: some careers sites build the list in your browser, or ask automatic readers to stay away. Open it there, or search LinkedIn."),
+      element(
+        "p",
+        "",
+        "We couldn't read its job list here: some careers sites build the list in your browser, or ask automatic readers to stay away. Open it there, or search LinkedIn.",
+      ),
     );
     const actions = element("div", "job-actions");
     if (careersUrl) {
@@ -745,27 +885,48 @@ function showJobs({ criteria, company, found_company: foundCompany, exists, care
       site.className = "button primary small";
       actions.append(site);
     }
-    const linkedin = externalLink(`https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(company)}`, "Jobs on LinkedIn ↗");
+    const linkedin = externalLink(
+      `https://www.linkedin.com/jobs/search/?keywords=${encodeURIComponent(company)}`,
+      "Jobs on LinkedIn ↗",
+    );
     linkedin.className = "button small";
     actions.append(linkedin);
     result.append(actions);
   } else if (jobs.length + unstated.length === 0) {
     result.append(
       element("h2", "", "No jobs found"),
-      element("p", "", company
-        ? `${company}'s careers page has no current jobs matching this. Try a broader field, or leave it blank to see all its jobs.`
-        : "No current remote offers match this. Try a broader field (e.g. “analyst”), pick “Any salary”, or “Any level”."),
+      element(
+        "p",
+        "",
+        company
+          ? `${company}'s careers page has no current jobs matching this. Try a broader field, or leave it blank to see all its jobs.`
+          : "No current remote offers match this. Try a broader field (e.g. “analyst”), pick “Any salary”, or “Any level”.",
+      ),
     );
   } else {
     result.append(
       element("h2", "", `${jobs.length + unstated.length} jobs: ${criteria}`),
-      element("p", "muted", "Apply opens the job's own page. Research a company before you apply to get its brief and contacts."),
+      element(
+        "p",
+        "muted",
+        "Apply opens the job's own page. Research a company before you apply to get its brief and contacts.",
+      ),
     );
     const list = element("ol", "companies jobs");
     appendJobs(list, jobs);
     if (unstated.length) {
-      if (jobs.length) list.append(element("li", "group-heading", "These don't state the level or salary you picked"));
-      else list.append(element("li", "group-heading", "None state the level or salary you picked, so here are the jobs that don't say"));
+      if (jobs.length)
+        list.append(
+          element("li", "group-heading", "These don't state the level or salary you picked"),
+        );
+      else
+        list.append(
+          element(
+            "li",
+            "group-heading",
+            "None state the level or salary you picked, so here are the jobs that don't say",
+          ),
+        );
       appendJobs(list, unstated);
     }
     result.append(list);
@@ -778,7 +939,13 @@ function showJobs({ criteria, company, found_company: foundCompany, exists, care
   outputs.jobs.scrollToResult();
 }
 
-const PER_PERIOD = { year: "a year", month: "a month", week: "a week", day: "a day", hour: "an hour" };
+const PER_PERIOD = {
+  year: "a year",
+  month: "a month",
+  week: "a week",
+  day: "a day",
+  hour: "an hour",
+};
 
 // "$54–$60.50 an hour". Cards saved before pay periods were kept are all yearly.
 function salaryText({ salary_min: low, salary_max: high, currency, pay_period: period = "year" }) {
@@ -806,10 +973,13 @@ function jobCard(job) {
   const heading = element("div", "company-heading");
   heading.append(element("h3", "", job.title));
   card.append(heading);
-  card.append(element("p", "job-employer", [job.company, job.location].filter(Boolean).join(" · ")));
+  card.append(
+    element("p", "job-employer", [job.company, job.location].filter(Boolean).join(" · ")),
+  );
 
   const facts = element("dl", "facts");
-  const add = (term, value) => facts.append(element("dt", "", term), element("dd", "", value || "Not stated"));
+  const add = (term, value) =>
+    facts.append(element("dt", "", term), element("dd", "", value || "Not stated"));
   add("Salary", salaryText(job));
   add("Level", job.level);
   add("Posted", postedText(job.posted));
@@ -834,7 +1004,15 @@ function jobCard(job) {
     actions.append(research);
   }
   if (job.apply_url) {
-    actions.append(savedJobs.button({ title: job.title, company: job.company || "", location: job.location || "", url: job.apply_url, card: job }));
+    actions.append(
+      savedJobs.button({
+        title: job.title,
+        company: job.company || "",
+        location: job.location || "",
+        url: job.apply_url,
+        card: job,
+      }),
+    );
   }
   card.append(actions);
   return card;
@@ -869,7 +1047,17 @@ function researchCompany(name, website = "") {
 
 const MAX_SAVED_ITEMS = 100; // jobs or companies each, as the server keeps (MAX_SAVED)
 
-function savedList({ slug, noun, storageKey, apiPath, sameAs, saveLabel, empty, drawCards, onShow = () => {} }) {
+function savedList({
+  slug,
+  noun,
+  storageKey,
+  apiPath,
+  sameAs,
+  saveLabel,
+  empty,
+  drawCards,
+  onShow = () => {},
+}) {
   let items = []; // the latest list, newest first, each with a `key`
   let request = 0;
   const id = (part) => $(`#saved-${slug}-${part}`);
@@ -886,26 +1074,38 @@ function savedList({ slug, noun, storageKey, apiPath, sameAs, saveLabel, empty, 
     try {
       localStorage.setItem(storageKey, JSON.stringify(list.slice(0, MAX_SAVED_ITEMS)));
     } catch {
-      throw new Error(`This browser won't keep saved ${noun} (storage is blocked). Sign in to keep them with your account.`);
+      throw new Error(
+        `This browser won't keep saved ${noun} (storage is blocked). Sign in to keep them with your account.`,
+      );
     }
   };
   const inAccount = {
     where: "Saved to your account, on any device.",
-    list: async () => (await requestJson(apiPath, {}, unreachable)).items.map((item) => ({ ...item, key: item.id })),
-    save: (item) => requestJson(apiPath, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(item),
-    }, unreachable),
+    list: async () =>
+      (await requestJson(apiPath, {}, unreachable)).items.map((item) => ({
+        ...item,
+        key: item.id,
+      })),
+    save: (item) =>
+      requestJson(
+        apiPath,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(item),
+        },
+        unreachable,
+      ),
     remove: (item) => requestJson(`${apiPath}/${item.key}`, { method: "DELETE" }, unreachable),
   };
   const inBrowser = {
     where: "Saved in this browser only. Sign in to keep them on any device.",
     list: async () => stored().map((item) => ({ ...item, key: sameAs(item) })),
-    save: async (item) => store([
-      { ...item, saved_at: new Date().toISOString() },
-      ...stored().filter((saved) => sameAs(saved) !== sameAs(item)),
-    ]),
+    save: async (item) =>
+      store([
+        { ...item, saved_at: new Date().toISOString() },
+        ...stored().filter((saved) => sameAs(saved) !== sameAs(item)),
+      ]),
     remove: async (item) => store(stored().filter((saved) => sameAs(saved) !== item.key)),
   };
   const place = () => (accessToken ? inAccount : inBrowser);
@@ -986,11 +1186,25 @@ const savedJobs = savedList({
   apiPath: "/api/saved-jobs",
   sameAs: (job) => job.url,
   saveLabel: "Save job",
-  empty: { text: "No saved jobs yet. In Find jobs, press Save job on any job to keep it here.", action: "Go to Find jobs", tab: "jobs" },
+  empty: {
+    text: "No saved jobs yet. In Find jobs, press Save job on any job to keep it here.",
+    action: "Go to Find jobs",
+    tab: "jobs",
+  },
   // Jobs saved before cards were kept are drawn from what was saved then.
-  drawCards: (items) => items.map((item) => jobCard(hasCard(item)
-    ? item.card
-    : { title: item.title, company: item.company, location: item.location, apply_url: item.url })),
+  drawCards: (items) =>
+    items.map((item) =>
+      jobCard(
+        hasCard(item)
+          ? item.card
+          : {
+              title: item.title,
+              company: item.company,
+              location: item.location,
+              apply_url: item.url,
+            },
+      ),
+    ),
 });
 
 const savedCompanies = savedList({
@@ -1001,10 +1215,16 @@ const savedCompanies = savedList({
   // The same name and website is the same company (as the server keeps them).
   sameAs: (company) => `${company.name}\n${company.website}`,
   saveLabel: "Save",
-  empty: { text: "No saved companies yet. In Find companies, press Save on any company to keep it here.", action: "Go to Find companies", tab: "discover" },
+  empty: {
+    text: "No saved companies yet. In Find companies, press Save on any company to keep it here.",
+    action: "Go to Find companies",
+    tab: "discover",
+  },
   drawCards: (items) => {
     const numberFor = sourceNumbers();
-    return items.map((item) => companyCard(hasCard(item) ? item.card : companyFromFields(item), numberFor, item.search));
+    return items.map((item) =>
+      companyCard(hasCard(item) ? item.card : companyFromFields(item), numberFor, item.search),
+    );
   },
   onShow: (items) => {
     $("#saved-companies-download").hidden = items.length === 0;
@@ -1031,7 +1251,9 @@ function companyFromFields(item) {
   };
 }
 
-$("#saved-companies-download").addEventListener("click", () => downloadCompaniesCsv(savedCompanies.items()));
+$("#saved-companies-download").addEventListener("click", () =>
+  downloadCompaniesCsv(savedCompanies.items()),
+);
 
 $("#menu-saved-button").addEventListener("click", (event) => {
   event.preventDefault();
@@ -1042,7 +1264,15 @@ $("#menu-saved-button").addEventListener("click", (event) => {
 
 // A spreadsheet of the saved companies, made in the browser (no request, works for guests).
 function downloadCompaniesCsv(companies) {
-  const header = ["Name", "Website", "What it does", "Based in", "Employees", "Found by searching", "Saved on"];
+  const header = [
+    "Name",
+    "Website",
+    "What it does",
+    "Based in",
+    "Employees",
+    "Found by searching",
+    "Saved on",
+  ];
   const rows = companies.map((company) => [
     company.name,
     company.website,
@@ -1104,7 +1334,12 @@ function forgetStaleWebsite() {
 // model mistook for a misspelling). It isn't looked up again; its website is asked for.
 let keptName = null;
 
-function setLookup(text, tone = "", choices = [], onChoose = (match) => useWebsite(match, choices)) {
+function setLookup(
+  text,
+  tone = "",
+  choices = [],
+  onChoose = (match) => useWebsite(match, choices),
+) {
   const box = $("#website-lookup");
   box.replaceChildren();
   box.className = `lookup ${tone}`;
@@ -1138,7 +1373,10 @@ function suggestSpelling(name, suggestions) {
 function useWebsite(match, matches, next = "") {
   $("#website").value = match.website;
   websiteFor = $("#company").value.trim();
-  const others = matches.length > 1 ? " Pick another below if that's the wrong company." : " Change it if that's the wrong company.";
+  const others =
+    matches.length > 1
+      ? " Pick another below if that's the wrong company."
+      : " Change it if that's the wrong company.";
   // One message for every site, including those that refuse our visit (2026-11-04).
   setLookup(`✓ Found ${match.website}.${others}${next}`, "ok", matches.length > 1 ? matches : []);
 }
@@ -1225,10 +1463,41 @@ $("#discover-example").addEventListener("click", () => {
 // display-settings.js applies the browser's copy before the page is first drawn.
 
 const SETTING_CHOICES = [
-  ["theme", "Theme", [["system", "Match my device"], ["light", "Light"], ["dark", "Dark"]]],
-  ["text_size", "Text size", [["normal", "Normal"], ["larger", "Larger"], ["largest", "Largest"]]],
-  ["font", "Font", [["atkinson", "Atkinson Hyperlegible Next"], ["noto", "Noto Sans"], ["lato", "Lato"]]],
-  ["spacing", "Spacing", [["comfortable", "Comfortable"], ["compact", "Compact"]]],
+  [
+    "theme",
+    "Theme",
+    [
+      ["system", "Match my device"],
+      ["light", "Light"],
+      ["dark", "Dark"],
+    ],
+  ],
+  [
+    "text_size",
+    "Text size",
+    [
+      ["normal", "Normal"],
+      ["larger", "Larger"],
+      ["largest", "Largest"],
+    ],
+  ],
+  [
+    "font",
+    "Font",
+    [
+      ["atkinson", "Atkinson Hyperlegible Next"],
+      ["noto", "Noto Sans"],
+      ["lato", "Lato"],
+    ],
+  ],
+  [
+    "spacing",
+    "Spacing",
+    [
+      ["comfortable", "Comfortable"],
+      ["compact", "Compact"],
+    ],
+  ],
 ];
 const FONT_PREVIEW = { atkinson: "Atkinson Hyperlegible Next", noto: "Noto Sans", lato: "Lato" };
 let readerSettings = storedSettings();
@@ -1266,11 +1535,15 @@ function changeSetting(name, value) {
 
 async function saveSettingsToAccount() {
   try {
-    readerSettings = await requestJson("/api/account/settings", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(readerSettings),
-    }, "Couldn't save your settings.");
+    readerSettings = await requestJson(
+      "/api/account/settings",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(readerSettings),
+      },
+      "Couldn't save your settings.",
+    );
     keepSettings();
   } catch (error) {
     settingsStatus(`${error.message} They still apply in this browser.`);
@@ -1299,7 +1572,8 @@ function showSettings() {
       const input = label.querySelector("input");
       input.checked = value === chosen;
       input.addEventListener("change", () => changeSetting(name, value));
-      if (name === "font") label.lastChild.style.fontFamily = `"${FONT_PREVIEW[value]}", system-ui, sans-serif`;
+      if (name === "font")
+        label.lastChild.style.fontFamily = `"${FONT_PREVIEW[value]}", system-ui, sans-serif`;
       group.append(label);
     }
     return group;
@@ -1378,15 +1652,20 @@ $("#settings-delete-briefs").addEventListener("click", confirmDeleteAllBriefs);
 $("#settings-delete-account").addEventListener("click", () => {
   confirmScreen({
     title: "Delete your account?",
-    message: "This deletes your account, your saved briefs, your settings, and your usage history. It can't be undone.",
+    message:
+      "This deletes your account, your saved briefs, your settings, and your usage history. It can't be undone.",
     confirmLabel: "Delete my account",
     phrase: "delete my account",
     action: async (typed) => {
-      await requestJson("/api/account/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: typed }),
-      }, "Couldn't delete your account. Please try again.");
+      await requestJson(
+        "/api/account/delete",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ confirm: typed }),
+        },
+        "Couldn't delete your account. Please try again.",
+      );
       $("#settings-dialog").close();
       await auth?.auth.signOut();
       alert("Your account and everything kept about it were deleted.");
@@ -1430,9 +1709,15 @@ function openReport(company, brief) {
   cancel.addEventListener("click", () => dialog.close());
   top.append(title, cancel);
   const which = element("fieldset", "report-lines");
-  which.append(element("legend", "", "Which line?"), ...lines.map((line) => choice("line", line, line)));
+  which.append(
+    element("legend", "", "Which line?"),
+    ...lines.map((line) => choice("line", line, line)),
+  );
   const why = element("fieldset");
-  why.append(element("legend", "", "What's wrong?"), ...Object.entries(REPORT_REASONS).map(([value, text]) => choice("reason", value, text)));
+  why.append(
+    element("legend", "", "What's wrong?"),
+    ...Object.entries(REPORT_REASONS).map(([value, text]) => choice("reason", value, text)),
+  );
   const noteLabel = element("label", "report-note-label", "Anything else? ");
   noteLabel.append(element("span", "optional", "(optional)"));
   const note = element("textarea");
@@ -1445,7 +1730,11 @@ function openReport(company, brief) {
   error.hidden = true;
   const send = element("button", "primary", "Send report");
   send.type = "submit";
-  const privacy = element("p", "hint", `About the brief on ${company}. We don't record who sent it.`);
+  const privacy = element(
+    "p",
+    "hint",
+    `About the brief on ${company}. We don't record who sent it.`,
+  );
   form.append(top, which, why, noteLabel, note, error, send, privacy);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -1453,7 +1742,9 @@ function openReport(company, brief) {
     const reason = form.querySelector("input[name=reason]:checked")?.value;
     error.hidden = Boolean(line && reason);
     if (!line || !reason) {
-      error.textContent = line ? "Please choose what's wrong." : "Please choose the line that has the problem.";
+      error.textContent = line
+        ? "Please choose what's wrong."
+        : "Please choose the line that has the problem.";
       return;
     }
     send.disabled = true;
@@ -1465,8 +1756,13 @@ function openReport(company, brief) {
         body: JSON.stringify({ company, line, reason, note: note.value }),
       });
       const body = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(body.error || "Couldn't send your report. Please try again.");
-      const thanks = element("p", "report-thanks", "Thanks. Your report helps us check this brief.");
+      if (!response.ok)
+        throw new Error(body.error || "Couldn't send your report. Please try again.");
+      const thanks = element(
+        "p",
+        "report-thanks",
+        "Thanks. Your report helps us check this brief.",
+      );
       thanks.setAttribute("role", "status");
       const done = element("button", "primary", "Close");
       done.type = "button";
@@ -1493,12 +1789,17 @@ function openReport(company, brief) {
 const BACKUP_NOTE = "The main AI model was down";
 
 function showBackupNote(brief) {
-  const line = [...brief.querySelectorAll("li")].find((item) => item.textContent.startsWith(BACKUP_NOTE));
+  const line = [...brief.querySelectorAll("li")].find((item) =>
+    item.textContent.startsWith(BACKUP_NOTE),
+  );
   if (!line) return;
   const note = element("p", "backup-note");
   note.setAttribute("role", "note");
   const message = element("span");
-  message.append(element("strong", "", "Note: "), `${line.textContent.trim()} Check its facts against the linked sources with extra care.`);
+  message.append(
+    element("strong", "", "Note: "),
+    `${line.textContent.trim()} Check its facts against the linked sources with extra care.`,
+  );
   const icon = element("span", "backup-icon", "⚠");
   icon.setAttribute("aria-hidden", "true"); // "Note:" says it in words
   note.append(icon, message);
@@ -1531,22 +1832,40 @@ function printBrief(company) {
   const title = document.title;
   document.title = `FirmFinds_${company.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "")}`;
   document.body.classList.add("printing-brief");
-  window.addEventListener("afterprint", () => {
-    document.title = title;
-    document.body.classList.remove("printing-brief");
-  }, { once: true });
+  window.addEventListener(
+    "afterprint",
+    () => {
+      document.title = title;
+      document.body.classList.remove("printing-brief");
+    },
+    { once: true },
+  );
   window.print();
 }
 
 // `savedAt` is set when a past brief is reopened from this browser: it isn't saved again.
-function showBrief({ company, html, markdown, sources, changes = null, update = null, savedAt = null }) {
+function showBrief({
+  company,
+  html,
+  markdown,
+  sources,
+  changes = null,
+  update = null,
+  savedAt = null,
+}) {
   briefSources = sources;
   briefCompany = company;
   const result = outputs.research.freshResult();
   if (savedAt) {
     outputs.research.status.hidden = true;
     outputs.research.error.hidden = true;
-    result.append(element("p", "notice", `Saved brief from ${savedDate(savedAt)}. Research ${company} again for the latest.`));
+    result.append(
+      element(
+        "p",
+        "notice",
+        `Saved brief from ${savedDate(savedAt)}. Research ${company} again for the latest.`,
+      ),
+    );
   } else if (accessToken) {
     showSavedBriefs(); // the server saved it to the account before sending it
   } else {
@@ -1586,7 +1905,8 @@ function showBrief({ company, html, markdown, sources, changes = null, update = 
   toolbar.append(download, copy, report);
   result.append(toolbar);
   // An update's note already says when nothing is new.
-  if (changes && !(update && nothingNew && !savedAt)) result.append(markChanges(brief, changes, result));
+  if (changes && !(update && nothingNew && !savedAt))
+    result.append(markChanges(brief, changes, result));
   result.append(brief);
   briefOutlineSections = [...brief.querySelectorAll(":scope > h2")];
   showOutline();
@@ -1602,7 +1922,13 @@ function markChanges(brief, { since, sections }, result) {
   const bar = element("div", "changes-bar");
   const count = sections.reduce((total, section) => total + section.lines.length, 0);
   if (!count) {
-    bar.append(element("p", "muted", `No changes since ${savedDate(since)}: nothing new since your last brief on this company.`));
+    bar.append(
+      element(
+        "p",
+        "muted",
+        `No changes since ${savedDate(since)}: nothing new since your last brief on this company.`,
+      ),
+    );
     return bar;
   }
   for (const section of sections) markSection(brief, section);
@@ -1613,23 +1939,37 @@ function markChanges(brief, { since, sections }, result) {
   const label = element("label", "", ` Show changes since ${savedDate(since)} (${count})`);
   label.htmlFor = toggle.id;
   label.prepend(toggle);
-  toggle.addEventListener("change", () => result.classList.toggle("changes-hidden", !toggle.checked));
+  toggle.addEventListener("change", () =>
+    result.classList.toggle("changes-hidden", !toggle.checked),
+  );
   result.classList.remove("changes-hidden");
   const legend = element("span", "changes-legend");
-  legend.append(element("span", "change-added", "+ new"), " ", element("span", "change-removed", "− before"));
+  legend.append(
+    element("span", "change-added", "+ new"),
+    " ",
+    element("span", "change-removed", "− before"),
+  );
   bar.append(legend, label); // the key left, the checkbox right
   return bar;
 }
 
-const plainText = (text) => text.toLowerCase().replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim();
+const plainText = (text) =>
+  text
+    .toLowerCase()
+    .replace(/\[\d+\]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 // Marks one section's changes in place. A changed line's old version goes right above
 // its new one; anything not found in the brief is added at the end of the section.
 function markSection(brief, { title, lines }) {
-  const heading = [...brief.querySelectorAll(":scope > h2")].find((h) => h.textContent.trim() === title);
+  const heading = [...brief.querySelectorAll(":scope > h2")].find(
+    (h) => h.textContent.trim() === title,
+  );
   if (!heading) return;
   let list = heading.nextElementSibling;
-  while (list && list.tagName !== "UL" && list.tagName !== "OL" && list.tagName !== "H2") list = list.nextElementSibling;
+  while (list && list.tagName !== "UL" && list.tagName !== "OL" && list.tagName !== "H2")
+    list = list.nextElementSibling;
   if (!list || list.tagName === "H2") {
     list = element("ul");
     heading.after(list);
@@ -1664,7 +2004,10 @@ function markItem(item, kind) {
   const sign = element("span", "change-sign", kind === "added" ? "+" : "−");
   sign.setAttribute("aria-hidden", "true");
   // Screen readers hear a word, since they can't see the color or the sign.
-  item.prepend(sign, element("span", "visually-hidden change-word", kind === "added" ? "New: " : "Before: "));
+  item.prepend(
+    sign,
+    element("span", "visually-hidden change-word", kind === "added" ? "New: " : "Before: "),
+  );
 }
 
 // ----- Side panels: the brief's sections (left) and past briefs (right) -----
@@ -1692,7 +2035,8 @@ function showOutline() {
   const outline = $("#brief-outline");
   const list = $("#brief-outline-list");
   const sections = briefOutlineSections.filter((section) => section.isConnected);
-  outline.hidden = onSavedPage || currentTab !== "research" || outputs.research.result.hidden || !sections.length;
+  outline.hidden =
+    onSavedPage || currentTab !== "research" || outputs.research.result.hidden || !sections.length;
   if (outline.hidden) return;
   const buttons = sections.map((section) => {
     const button = element("button", "link-button", section.textContent);
@@ -1700,11 +2044,13 @@ function showOutline() {
     button.addEventListener("click", () => jumpTo(section));
     return button;
   });
-  list.replaceChildren(...buttons.map((button) => {
-    const item = element("li");
-    item.append(button);
-    return item;
-  }));
+  list.replaceChildren(
+    ...buttons.map((button) => {
+      const item = element("li");
+      item.append(button);
+      return item;
+    }),
+  );
   markCurrentSection();
 }
 
@@ -1718,21 +2064,27 @@ function markCurrentSection(chosen = null) {
     chosen ||
     (atEnd && sections.at(-1)) ||
     sections.findLast((s) => s.getBoundingClientRect().top < window.innerHeight / 3);
-  $("#brief-outline-list").querySelectorAll("button").forEach((button, i) => {
-    button.setAttribute("aria-current", String(sections[i] === (current || sections[0])));
-  });
+  $("#brief-outline-list")
+    .querySelectorAll("button")
+    .forEach((button, i) => {
+      button.setAttribute("aria-current", String(sections[i] === (current || sections[0])));
+    });
 }
 
 let markScheduled = false;
 let markedByClickAt = 0;
-window.addEventListener("scroll", () => {
-  if (markScheduled || $("#brief-outline").hidden || Date.now() - markedByClickAt < 1000) return;
-  markScheduled = true;
-  requestAnimationFrame(() => {
-    markScheduled = false;
-    markCurrentSection();
-  });
-}, { passive: true });
+window.addEventListener(
+  "scroll",
+  () => {
+    if (markScheduled || $("#brief-outline").hidden || Date.now() - markedByClickAt < 1000) return;
+    markScheduled = true;
+    requestAnimationFrame(() => {
+      markScheduled = false;
+      markCurrentSection();
+    });
+  },
+  { passive: true },
+);
 
 function savedBriefs() {
   try {
@@ -1771,7 +2123,11 @@ function saveBrief(brief) {
 }
 
 function savedDate(iso) {
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return new Date(iso).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 // Where past briefs live: the signed-in account (saved by the server after each brief, on
@@ -1782,15 +2138,24 @@ const briefsRequest = (path, method = "GET") => requestJson(path, { method }, BR
 const accountBriefs = {
   where: "Saved to your account, on any device. Opening one doesn't use a brief.",
   list: async () =>
-    (await briefsRequest("/api/briefs")).briefs.map((b) => ({ key: b.id, company: b.company, savedAt: b.saved_at })),
-  open: async (item) => ({ ...(await briefsRequest(`/api/briefs/${item.key}`)), savedAt: item.savedAt }),
+    (await briefsRequest("/api/briefs")).briefs.map((b) => ({
+      key: b.id,
+      company: b.company,
+      savedAt: b.saved_at,
+    })),
+  open: async (item) => ({
+    ...(await briefsRequest(`/api/briefs/${item.key}`)),
+    savedAt: item.savedAt,
+  }),
   remove: (item) => briefsRequest(`/api/briefs/${item.key}`, "DELETE"),
   removeAll: () => briefsRequest("/api/briefs", "DELETE"),
 };
 
 const browserBriefs = {
-  where: "Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a brief.",
-  list: async () => savedBriefs().map((b) => ({ key: b.company, company: b.company, savedAt: b.savedAt })),
+  where:
+    "Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a brief.",
+  list: async () =>
+    savedBriefs().map((b) => ({ key: b.company, company: b.company, savedAt: b.savedAt })),
   open: async (item) => savedBriefs().find((b) => b.company === item.key),
   remove: async (item) => storeBriefs(savedBriefs().filter((b) => b.company !== item.key)),
   removeAll: async () => storeBriefs([]),
@@ -1885,23 +2250,26 @@ $("#briefs-toggle").addEventListener("click", () => {
 
 // The open brief's sections, under "Jump to spot"; choosing one closes the menu and goes.
 function showJumpList(open) {
-  const sections = currentTab === "research" && !outputs.research.result.hidden
-    ? briefOutlineSections.filter((section) => section.isConnected)
-    : [];
+  const sections =
+    currentTab === "research" && !outputs.research.result.hidden
+      ? briefOutlineSections.filter((section) => section.isConnected)
+      : [];
   $("#jump-toggle").setAttribute("aria-expanded", String(open));
   $("#jump-list").hidden = !open || !sections.length;
   $("#jump-empty").hidden = !open || sections.length > 0;
-  $("#jump-list").replaceChildren(...sections.map((section) => {
-    const button = element("button", "link-button", section.textContent);
-    button.type = "button";
-    button.addEventListener("click", () => {
-      briefsDrawer.close();
-      jumpTo(section);
-    });
-    const item = element("li");
-    item.append(button);
-    return item;
-  }));
+  $("#jump-list").replaceChildren(
+    ...sections.map((section) => {
+      const button = element("button", "link-button", section.textContent);
+      button.type = "button";
+      button.addEventListener("click", () => {
+        briefsDrawer.close();
+        jumpTo(section);
+      });
+      const item = element("li");
+      item.append(button);
+      return item;
+    }),
+  );
 }
 
 $("#jump-toggle").addEventListener("click", () => {
@@ -1948,10 +2316,10 @@ function sortedCompanies(companies, sortName) {
   const rank = (company) => key(company) ?? Infinity;
   return companies
     .map((company, index) => ({ company, index }))
-    .sort((a, b) =>
-      a.company.group - b.company.group ||
-      rank(a.company) - rank(b.company) ||
-      a.index - b.index)
+    .sort(
+      (a, b) =>
+        a.company.group - b.company.group || rank(a.company) - rank(b.company) || a.index - b.index,
+    )
     .map(({ company }) => company);
 }
 
@@ -1982,13 +2350,21 @@ function showCompanies({ criteria, headings, companies, note }) {
   if (companies.length === 0) {
     result.append(
       element("h2", "", "No companies found"),
-      element("p", "", "The web sources didn't name companies matching this. Try a broader industry (e.g. “software”) or a larger area (e.g. “Minnesota”)."),
+      element(
+        "p",
+        "",
+        "The web sources didn't name companies matching this. Try a broader industry (e.g. “software”) or a larger area (e.g. “Minnesota”).",
+      ),
     );
     return;
   }
   result.append(
     element("h2", "", `${companies.length} companies: ${criteria}`),
-    element("p", "muted", "Pick one to research. [Numbers] link to sources; ≈ marks an AI estimate where the sources didn't say."),
+    element(
+      "p",
+      "muted",
+      "Pick one to research. [Numbers] link to sources; ≈ marks an AI estimate where the sources didn't say.",
+    ),
   );
   if (note) result.append(element("p", "notice", note));
 
@@ -2006,7 +2382,9 @@ function showCompanies({ criteria, headings, companies, note }) {
   result.append(controls);
 
   const list = element("ol", "companies");
-  select.addEventListener("change", () => renderCompanies(list, companies, select.value, headings, criteria));
+  select.addEventListener("change", () =>
+    renderCompanies(list, companies, select.value, headings, criteria),
+  );
   renderCompanies(list, companies, "best", headings, criteria);
   result.append(list);
 }
@@ -2016,10 +2394,15 @@ function companyCard(company, numberFor, criteria) {
   const heading = element("div", "company-heading");
   heading.append(element("h3", "", company.name));
   const ok = company.site_status === "confirmed";
-  const badge = element("span", `badge ${ok ? "ok" : "warn"}`, company.site_label.replace(/^[✓⚠] /, ""));
+  const badge = element(
+    "span",
+    `badge ${ok ? "ok" : "warn"}`,
+    company.site_label.replace(/^[✓⚠] /, ""),
+  );
   heading.append(withTip(badge, SITE_TIPS[company.site_status]));
   card.append(heading);
-  if (company.website) card.append(externalLink(company.website, company.website.replace("https://", "")));
+  if (company.website)
+    card.append(externalLink(company.website, company.website.replace("https://", "")));
 
   const facts = element("dl", "facts");
   // A fact is either sourced (shown with its source numbers) or an AI estimate (≈).
@@ -2041,7 +2424,8 @@ function companyCard(company, numberFor, criteria) {
     return detail;
   };
   const add = (term, detail, notes = []) => {
-    for (const [text, tipText] of notes) detail.append(" · ", withTip(element("span", "note", text), tipText));
+    for (const [text, tipText] of notes)
+      detail.append(" · ", withTip(element("span", "note", text), tipText));
     facts.append(element("dt", "", term), detail);
   };
   const doesNotes = company.maybe_services ? [["may be a services firm", MAYBE_SERVICES_TIP]] : [];
@@ -2049,7 +2433,10 @@ function companyCard(company, numberFor, criteria) {
   const locationNotes = [];
   if (company.distance_miles != null) {
     const miles = company.distance_miles;
-    locationNotes.push([miles < 5 ? "under 5 mi away" : `${miles.toLocaleString()} mi away`, DISTANCE_TIP]);
+    locationNotes.push([
+      miles < 5 ? "under 5 mi away" : `${miles.toLocaleString()} mi away`,
+      DISTANCE_TIP,
+    ]);
   }
   if (company.area_label) locationNotes.push([company.area_label, OUTSIDE_AREA_TIP]);
   add("Based in", fact(company.location, company.location_is_ai), locationNotes);
@@ -2073,7 +2460,9 @@ function companyCard(company, numberFor, criteria) {
     button.addEventListener("click", () => researchCompany(company.name, company.research_website));
     actions.append(button);
   } else {
-    card.append(element("p", "muted small", "Research needs a confirmed website, so it isn't offered here."));
+    card.append(
+      element("p", "muted small", "Research needs a confirmed website, so it isn't offered here."),
+    );
   }
   const jobs = element("button", "small", `Jobs at ${company.name} →`);
   jobs.type = "button";
@@ -2113,24 +2502,34 @@ let tipTarget = null;
 let briefSources = {};
 
 const STAGE_TIPS = {
-  "Reading the company's website": "Reading its homepage, about, partners, and contact pages, so we research the right company.",
-  "Planning the searches": "Choosing what to search for: products, finances, news, deals, and people.",
+  "Reading the company's website":
+    "Reading its homepage, about, partners, and contact pages, so we research the right company.",
+  "Planning the searches":
+    "Choosing what to search for: products, finances, news, deals, and people.",
   "Searching the web": "Running several web searches at the same time.",
-  "Choosing the best sources": "Keeping the most relevant pages, preferring the company's own and recent ones.",
+  "Choosing the best sources":
+    "Keeping the most relevant pages, preferring the company's own and recent ones.",
   "Reading the sources": "Reading the full text of the chosen pages.",
-  "Understanding the business": "An AI analyst finds what the company does and how it makes money, with sources.",
-  "Checking the finances": "An AI analyst collects reported figures and keeps them apart from estimates.",
-  "Looking for news and deals": "An AI analyst finds recent news, acquisitions, and partnerships, with dates.",
+  "Understanding the business":
+    "An AI analyst finds what the company does and how it makes money, with sources.",
+  "Checking the finances":
+    "An AI analyst collects reported figures and keeps them apart from estimates.",
+  "Looking for news and deals":
+    "An AI analyst finds recent news, acquisitions, and partnerships, with dates.",
   "Finding the right people": "An AI analyst finds leaders and official ways to reach the company.",
   "Writing the brief": "An AI writer turns the sourced facts into the brief.",
-  "Checking every claim has a source": "Removes anything without a source and any number not found in a source.",
-  "Fact-checking claims against their sources": "An AI fact-checker reads each claim's cited sources and removes claims they don't support.",
-  "Formatting": "Adding the source list and freshness warnings.",
+  "Checking every claim has a source":
+    "Removes anything without a source and any number not found in a source.",
+  "Fact-checking claims against their sources":
+    "An AI fact-checker reads each claim's cited sources and removes claims they don't support.",
+  Formatting: "Adding the source list and freshness warnings.",
   "Reading company lists": "Reading the top pages that list companies.",
   "Collecting companies": "An AI lists every company the sources name.",
-  "Shortlisting": "Removing duplicates and obvious consultancies, keeping the most promising.",
-  "Estimating location and size": "An AI estimates where each company is based and how big it is, where the sources didn't say.",
-  "Checking what each company does": "An AI checks whether each one sells its own software or provides services.",
+  Shortlisting: "Removing duplicates and obvious consultancies, keeping the most promising.",
+  "Estimating location and size":
+    "An AI estimates where each company is based and how big it is, where the sources didn't say.",
+  "Checking what each company does":
+    "An AI checks whether each one sells its own software or provides services.",
   "Finding websites": "An AI suggests homepages for companies that have none.",
   "Visiting websites": "Opening each website to confirm it's the right company.",
 };
@@ -2139,15 +2538,18 @@ const SITE_TIPS = {
   confirmed: "We opened this website and found the company's name on it.",
   blocked: "The site refused our automatic visit. It may still be right: open it to check.",
   unreachable: "The site didn't open when we tried. It may be down or have moved.",
-  redirected: "This website now sends visitors to another company's site, which often means it was acquired.",
+  redirected:
+    "This website now sends visitors to another company's site, which often means it was acquired.",
   name_not_on_page: "We found a website, but it didn't mention this company, so it isn't shown.",
-  name_not_in_address: "A website was suggested, but it didn't open and its address doesn't contain the company's name, so it isn't shown.",
+  name_not_in_address:
+    "A website was suggested, but it didn't open and its address doesn't contain the company's name, so it isn't shown.",
   missing: "No source listed a website, and we couldn't confirm one.",
 };
 
 const SIZE_TIPS = {
   in_range: "The company's size overlaps the range you picked.",
-  outside_range: "The company's size is outside the range you picked. It's still listed in case it's useful.",
+  outside_range:
+    "The company's size is outside the range you picked. It's still listed in case it's useful.",
 };
 
 const AI_ESTIMATE_TIP =
@@ -2261,7 +2663,9 @@ document.addEventListener(
     } catch {
       copied = false; // e.g. a browser that blocks clipboard access
     }
-    button.dataset.tip = copied ? "Copied ✓" : "Couldn't copy. Select the text and copy it instead.";
+    button.dataset.tip = copied
+      ? "Copied ✓"
+      : "Couldn't copy. Select the text and copy it instead.";
     showTip(button);
     setTimeout(() => {
       button.dataset.tip = COPY_TIP;
@@ -2313,7 +2717,11 @@ function findOnPage(query) {
     for (const root of FIND_ROOTS.map((selector) => $(selector)).filter(Boolean)) {
       for (const node of visibleTextNodes(root)) {
         const text = node.textContent.toLowerCase();
-        for (let at = text.indexOf(needle); at !== -1; at = text.indexOf(needle, at + needle.length)) {
+        for (
+          let at = text.indexOf(needle);
+          at !== -1;
+          at = text.indexOf(needle, at + needle.length)
+        ) {
           const range = new Range();
           range.setStart(node, at);
           range.setEnd(node, at + needle.length);
@@ -2329,7 +2737,11 @@ function findOnPage(query) {
 function showFindMatch() {
   const count = $("#find-count");
   const query = $("#find-input").value.trim();
-  count.textContent = !query ? "" : findMatches.length ? `${findIndex + 1} of ${findMatches.length}` : "No matches";
+  count.textContent = !query
+    ? ""
+    : findMatches.length
+      ? `${findIndex + 1} of ${findMatches.length}`
+      : "No matches";
   if (!window.CSS?.highlights) return; // older browsers: the count still works
   CSS.highlights.set("find-match", new Highlight(...findMatches));
   const current = findMatches[findIndex];
@@ -2343,7 +2755,8 @@ function showFindMatch() {
 
 function stepFind(direction) {
   // The page may have changed (a brief finished): search again if a match went away.
-  if (findMatches.some((range) => !range.startContainer.isConnected)) findOnPage($("#find-input").value);
+  if (findMatches.some((range) => !range.startContainer.isConnected))
+    findOnPage($("#find-input").value);
   if (!findMatches.length) return;
   findIndex = (findIndex + direction + findMatches.length) % findMatches.length;
   showFindMatch();
@@ -2474,9 +2887,18 @@ function showSearchingPaused(paused) {
     if (!paused) continue;
     const note = element("div", "notice searching-paused");
     note.setAttribute("role", "status");
-    note.append(element("p", "", "New research is paused: FirmFinds has used this month's free web searches. It works again when the monthly allowance resets."));
+    note.append(
+      element(
+        "p",
+        "",
+        "New research is paused: FirmFinds has used this month's free web searches. It works again when the monthly allowance resets.",
+      ),
+    );
     const still = element("p", "searching-paused-still", "These still work: ");
-    for (const [tab, label] of [["jobs", "Find jobs"], ["ask", "Ask your briefs"]]) {
+    for (const [tab, label] of [
+      ["jobs", "Find jobs"],
+      ["ask", "Ask your briefs"],
+    ]) {
       const go = element("button", "link-button", label);
       go.type = "button";
       go.addEventListener("click", () => showTab(tab));
@@ -2504,7 +2926,8 @@ function showDashboardButton() {
   if (inMenu.firstChild) return;
   const entry = element("button", "menu-toggle");
   // Material Design's "assignment" (clipboard) icon, like the menu's others (index.html).
-  entry.innerHTML = '<svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg><span class="menu-label">Dashboard</span>';
+  entry.innerHTML =
+    '<svg class="menu-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor"><path d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg><span class="menu-label">Dashboard</span>';
   entry.type = "button";
   entry.id = "dashboard-button";
   entry.addEventListener("click", async () => {
@@ -2626,7 +3049,8 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   signInMessage("Working…");
   const { data, error } = await auth.auth.signUp({ email, password, options: backHere() });
   if (error) signInMessage(error.message, true);
-  else if (data.session) $("#sign-in-dialog").close(); // signed in straight away
+  else if (data.session)
+    $("#sign-in-dialog").close(); // signed in straight away
   else signInMessage("Check your email and click the link to confirm your account.");
 });
 

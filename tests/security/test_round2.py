@@ -148,11 +148,11 @@ def test_the_hourly_and_daily_windows_hold_at_their_exact_edges():
     usage = Usage(MemoryStore(), lambda: None, clock=clock)
     account = Person(user_id="u")
     for _ in range(6):
-        assert callable(usage.try_start(account, "research"))
+        assert usage.try_start(account, "research") is None
     clock.now += timedelta(minutes=59, seconds=59)
     assert isinstance(usage.try_start(account, "research"), str)  # 1 s early: still full
     clock.now += timedelta(seconds=1)
-    assert callable(usage.try_start(account, "research"))  # exactly an hour: one is back
+    assert usage.try_start(account, "research") is None  # exactly an hour: one is back
 
     everyone = Usage(MemoryStore(), lambda: None, clock=clock)
     for n in range(40):
@@ -160,7 +160,7 @@ def test_the_hourly_and_daily_windows_hold_at_their_exact_edges():
     clock.now += timedelta(hours=23, minutes=59)
     assert isinstance(everyone.try_start(Person(user_id="late"), "research"), str)
     clock.now += timedelta(minutes=1)
-    assert callable(everyone.try_start(Person(user_id="late"), "research"))
+    assert everyone.try_start(Person(user_id="late"), "research") is None
 
 
 # ----- Every AI answer is capped (Engorgio, ICLR 2025; OWASP LLM10:2025) -----

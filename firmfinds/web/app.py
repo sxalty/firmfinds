@@ -489,15 +489,13 @@ def friendly_error(error: Exception) -> str:
     return "Something went wrong while searching. Please try again in a minute."
 
 
-def begin_run(
-    slots: RunSlots, key: str, start_use: Callable[[], Callable[[float], None]]
-) -> Callable[[float], None]:
-    """Take a run slot and record the use. Returns a function that saves the run's credits
-    when it ends, or raises Refused saying why it can't start (slot given back)."""
+def begin_run(slots: RunSlots, key: str, start_use: Callable[[], None]) -> None:
+    """Take a run slot and record the use, or raise Refused saying why it can't start (slot
+    given back)."""
     if refusal := slots.take(key):
         raise Refused(refusal, 429)
     try:
-        return start_use()
+        start_use()
     except Refused:
         slots.give_back(key)
         raise
@@ -510,12 +508,11 @@ def stream_run(
     label: str,
     budget: Budget | None,
     work: Callable[[Services, Callable[[str, dict], None]], None],
-    start_use: Callable[[], Callable[[float], None]],
+    start_use: Callable[[], None],
 ) -> Response:
     """Run `work` in the background and stream its events; one run per person, and only
-    within the usage limits. `start_use` records the use and returns a function that saves
-    the credits it cost, or raises Refused."""
-    save_credits = begin_run(slots, key, start_use)
+    within the usage limits. `start_use` records the use or raises Refused."""
+    begin_run(slots, key, start_use)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
     held = key
 
@@ -530,19 +527,14 @@ def stream_run(
             emit("step", {"phase": phase, "stage": stage, "failed": bool(step.error)})
 
     def worker() -> None:
-        services = None
         try:
             log = RunLog(label, echo=lambda _: None, watch=watch)
-            services = make_services(label, budget, log)
-            work(services, emit)
+            work(make_services(label, budget, log), emit)
         except Exception as error:
             emit("error", {"message": friendly_error(error)})
         finally:
             slots.give_back(held)
             emit("done", {})
-            if services:
-                with contextlib.suppress(Exception):  # the run is over; the cost is extra
-                    save_credits(services.budget.credits_used)
 
     threading.Thread(target=worker, daemon=True).start()
 
@@ -832,16 +824,15 @@ def create_app(  # noqa: C901
         signed_in = sign_in.person(request.headers.get("authorization"))
         return signed_in or guest(visitor_address(request), salt)
 
-    def use(visitor: Person, kind: UseKind) -> Callable[[float], None]:
-        """Record one use; returns the function that saves its credits. Refused when the
-        counts can't be read (503) or no use is left (429)."""
+    def use(visitor: Person, kind: UseKind) -> None:
+        """Record one use. Refused when the counts can't be read (503) or no use is left
+        (429)."""
         try:
-            started = usage.try_start(visitor, kind)
+            refusal = usage.try_start(visitor, kind)
         except Exception:
             raise Refused(USAGE_UNAVAILABLE, 503) from None
-        if isinstance(started, str):
-            raise Refused(started, 429)
-        return started
+        if refusal:
+            raise Refused(refusal, 429)
 
     def check_limit(visitor: Person, kind: UseKind) -> None:
         """Refused if no use is left or the counts can't be read; records nothing."""
@@ -1180,14 +1171,14 @@ def create_app(  # noqa: C901
                     return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
                 if match := known_websites.find(name):
                     return JSONResponse({"matches": [match.model_dump()], "did_you_mean": []})
-            started = usage.try_start(visitor, "lookup")
-            if isinstance(started, str):
-                return JSONResponse({"error": started}, status_code=429)
+            refusal = usage.try_start(visitor, "lookup")
+            if refusal:
+                return JSONResponse({"error": refusal}, status_code=429)
             services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
 
             def may_search() -> bool:
                 """The paid fallback search has its own, smaller limits."""
-                return not isinstance(usage.try_start(visitor, "lookup_search"), str)
+                return usage.try_start(visitor, "lookup_search") is None
 
             lookup = find_company_websites(name, services, may_search)
         except InvalidInput as error:
@@ -1243,12 +1234,12 @@ def create_app(  # noqa: C901
             """Whether the company exists: 1 AI call, never a search credit (don't
             spend anything more on a company that doesn't exist)."""
             try:
-                started = usage.try_start(visitor, "lookup")
+                refusal = usage.try_start(visitor, "lookup")
                 services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
             except Exception as error:
                 raise JobSearchUnavailable(CHECK_UNAVAILABLE) from error
-            if isinstance(started, str):
-                raise JobSearchUnavailable(started)
+            if refusal:
+                raise JobSearchUnavailable(refusal)
             return find_company_websites(
                 name, services, may_search=lambda: False, known=known_websites
             )

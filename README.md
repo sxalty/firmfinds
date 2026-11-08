@@ -84,7 +84,10 @@ The free service sleeps after 15 minutes without visitors, so the first visit af
 ```
 uv run pytest
 uv run ruff check . && uv run ruff format --check .
+npx prettier@3.3.3 --check "firmfinds/web/static/*.{js,css,html}"
 ```
+
+Python follows ruff; the page's JavaScript, CSS and HTML follow Prettier (`.prettierrc.json`). Replace `--check` with `--write` to format them.
 
 Tests use fake Tavily and AI services, so they need no API keys. `tests/security/` holds the abuse tests: attempts to get around the limits, overload the server, or run up the Tavily and Lumen bills, built from 2020–2026 security research (see "Abuse and limits" in `docs/DESIGN.md`). They mirror the code's folders (`tests/research/` tests `firmfinds/research/`, and so on) and include four kinds beyond ordinary examples (see "Testing" in `docs/DESIGN.md`): property-based tests (`test_properties.py`, with Hypothesis), metamorphic tests (`tests/research/test_metamorphic.py`), fault injection (`tests/web/test_faults.py`), and a real-database test that runs only when `TEST_DATABASE_URL` is set:
 

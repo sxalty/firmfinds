@@ -163,12 +163,8 @@ class UsageStore(Protocol):
         """How many uses of these kinds everyone (or all guests) started since `since`."""
         ...
 
-    def record_start(self, person: Person, kind: UseKind, at: datetime) -> int:
-        """Save one use and return its id."""
-        ...
-
-    def record_credits(self, use_id: int, credits: float) -> None:
-        """Save the search credits a finished use cost."""
+    def record_start(self, person: Person, kind: UseKind, at: datetime) -> None:
+        """Save one use."""
         ...
 
 
@@ -197,12 +193,8 @@ class MemoryStore:
             for row in self.rows
         )
 
-    def record_start(self, person: Person, kind: UseKind, at: datetime) -> int:
-        self.rows.append({"person": person, "kind": kind, "started_at": at, "credits": None})
-        return len(self.rows) - 1
-
-    def record_credits(self, use_id: int, credits: float) -> None:
-        self.rows[use_id]["credits"] = credits
+    def record_start(self, person: Person, kind: UseKind, at: datetime) -> None:
+        self.rows.append({"person": person, "kind": kind, "started_at": at})
 
 
 # At most this many open database connections, shared by every request. Opening one per
@@ -274,16 +266,12 @@ class PostgresStore:
             query = "SELECT count(*) FROM usage_events WHERE started_at > %s AND kind = ANY(%s)"
         return self.run(query, (since, list(kinds)))[0][0]
 
-    def record_start(self, person: Person, kind: UseKind, at: datetime) -> int:
-        rows = self.run(
+    def record_start(self, person: Person, kind: UseKind, at: datetime) -> None:
+        self.run(
             "INSERT INTO usage_events (user_id, guest_hash, kind, started_at)"
-            " VALUES (%s, %s, %s, %s) RETURNING id",
+            " VALUES (%s, %s, %s, %s)",
             (person.user_id, person.guest_hash, kind, at),
         )
-        return rows[0][0]
-
-    def record_credits(self, use_id: int, credits: float) -> None:
-        self.run("UPDATE usage_events SET tavily_credits = %s WHERE id = %s", (credits, use_id))
 
 
 class TavilyCreditsLeft:
@@ -401,14 +389,13 @@ class Usage:
         left = self.credits_left()
         return left is not None and left < self.credit_reserve
 
-    def try_start(self, person: Person, kind: UseKind) -> str | Callable[[float], None]:
-        """Record one use and return a function that saves its credits when it finishes, or
-        return why it can't start now (and record nothing)."""
+    def try_start(self, person: Person, kind: UseKind) -> str | None:
+        """Record one use, or return why it can't start now (and record nothing)."""
         with self.lock:
             if refusal := self.refusal(person, kind):
                 return refusal
-            use_id = self.store.record_start(person, kind, self.clock())
-        return lambda credits: self.store.record_credits(use_id, credits)
+            self.store.record_start(person, kind, self.clock())
+        return None
 
     def refusal(self, person: Person, kind: UseKind) -> str | None:
         pool = self.pool_for(kind)

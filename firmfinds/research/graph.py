@@ -679,7 +679,7 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     if skipped := unchecked_count(claims, checks):
         update["errors"] = [
             f"The fact check gave no verdict on {skipped} of {len(claims)} claims, so they are "
-            "marked as not fully confirmed."
+            "marked as partly confirmed."
         ]
     return update
 
