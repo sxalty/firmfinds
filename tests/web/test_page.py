@@ -70,7 +70,7 @@ def test_keyboard_users_can_skip_to_the_form():
 
 
 def test_buttons_and_menus_are_at_least_44_pixels_tall():
-    assert re.search(r"button, \.button, select \{ min-height: 44px; \}", CSS)
+    assert re.search(r"button,\s*\.button,\s*select\s*\{\s*min-height: 44px;\s*\}", CSS)
 
 
 # ----- Colour contrast (WCAG AA: 4.5 to 1 for normal text) -----

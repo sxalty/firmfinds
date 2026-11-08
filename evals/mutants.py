@@ -52,7 +52,7 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/research/checks.py",
-        "if unsupported := unsupported_numbers(bullet.text, fact_numbers):",
+        "if unsupported := unsupported_numbers(bullet.text, known):",
         "if unsupported := set():",
         "an invented financial figure is kept",
     ),
@@ -505,8 +505,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/checks.py",
-        "|crores?|lakhs?|tỷ|triệu|tn|bn|mn|t|b|m|k)",
-        "|tn|bn|mn|t|b|m)",
+        "|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k)",
+        "|tn|bn|mn|mm|t|b|m)",
         "$500K is accepted for a fact of $500 million",
     ),
     (
@@ -531,7 +531,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/graph.py",
-        "    if skipped := unchecked_count(claims, answer.checks):\n",
+        "    if skipped := unchecked_count(claims, checks):\n",
         "    if skipped := 0:\n",
         "a reader isn't told the fact-checker skipped claims",
     ),
@@ -589,7 +589,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/checks.py",
-        "return wrong_amounts | wrong_currency | (numbers_outside_amounts(text) - known)",
+        "return wrong_amounts | wrong_currency | "
+        "(numbers_outside_amounts(text) - known - backed_in_full)",
         "return wrong_amounts | wrong_currency",
         "an invented figure with no unit is kept",
     ),

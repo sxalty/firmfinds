@@ -542,7 +542,7 @@ def test_long_pages_are_kept_whole_for_retrieval(tmp_path):
 
     class LongPages(FakeSearch):
         def extract(self, urls, step):
-            return {url: long_page for url in urls}
+            return dict.fromkeys(urls, long_page)
 
     services, _ = fake_services(tmp_path, search=LongPages())
     source = Source(id=1, url="https://news.example/a", title="A", groups=["overview"])

@@ -35,7 +35,7 @@ class PaidReads:
     def extract(self, urls, step):
         self.asked += urls
         step.credits += 1
-        return {url: "# From Tavily" for url in urls}
+        return dict.fromkeys(urls, "# From Tavily")
 
 
 def test_pages_we_can_read_are_free_and_tavily_never_reads_the_rest():

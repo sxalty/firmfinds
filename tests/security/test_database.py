@@ -95,12 +95,11 @@ def test_hostile_text_is_stored_as_text(text):
     started = datetime.now(UTC) - timedelta(seconds=1)
     try:
         reports.add({"company": text, "line": text, "reason": "other", "note": text})
-        use = store.record_start(person, "research", datetime.now(UTC))
+        store.record_start(person, "research", datetime.now(UTC))
 
         found = [r for r in reports.since(started) if r["company"] == text]
         assert found and found[0]["line"] == text and found[0]["note"] == text
         assert len(store.starts_since(person, started, ("research",))) == 1
-        assert store.run("SELECT count(*) FROM usage_events WHERE id = %s", (use,)) == [(1,)]
     finally:
         store.run("DELETE FROM brief_reports WHERE company = %s", (text,))
         store.run("DELETE FROM usage_events WHERE guest_hash = %s", (person.guest_hash,))

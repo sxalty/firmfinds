@@ -48,7 +48,7 @@ def make_usage(clock, credits_left=None, store=None) -> Usage:
 
 def use_up(usage, person, count, clock, minutes_apart=0):
     for _ in range(count):
-        assert callable(usage.try_start(person, "research"))
+        assert usage.try_start(person, "research") is None
         clock.wait(minutes_apart)
 
 
@@ -67,7 +67,7 @@ def test_research_and_company_searches_share_one_pool(clock):
     usage = make_usage(clock)
     use_up(usage, PAT, 5, clock)
 
-    assert callable(usage.try_start(PAT, "discover"))
+    assert usage.try_start(PAT, "discover") is None
     refusal = usage.try_start(PAT, "discover")
 
     assert (
@@ -96,7 +96,7 @@ def test_guests_get_3_and_are_told_signing_in_gives_6(clock):
         "Guests get 3 uses an hour, and they're used up. Sign in for 6 an hour, "
         "or try again in 30 minutes."
     )
-    assert callable(usage.try_start(PAT, "research"))  # others aren't affected
+    assert usage.try_start(PAT, "research") is None  # others aren't affected
     assert usage.allowance(GUEST).as_json()["signed_in_allowed"] == 6
 
 
@@ -109,9 +109,9 @@ def test_guests_are_stored_as_a_hash_never_the_address():
 def test_everyone_together_gets_15_an_hour(clock):
     usage = make_usage(clock)
     for n in range(6):
-        assert callable(usage.try_start(guest(f"10.0.0.{n}", "s"), "research"))
+        assert usage.try_start(guest(f"10.0.0.{n}", "s"), "research") is None
     for n in range(9):
-        assert callable(usage.try_start(Person(user_id=f"user-{n}"), "research"))
+        assert usage.try_start(Person(user_id=f"user-{n}"), "research") is None
 
     refusal = usage.try_start(PAT, "research")
 
@@ -125,21 +125,17 @@ def test_nothing_starts_when_the_credit_reserve_is_reached(clock):
 
 
 def usage_refusal(clock, credits_left):
-    started = make_usage(clock, credits_left).try_start(PAT, "research")
-    return None if callable(started) else started
+    return make_usage(clock, credits_left).try_start(PAT, "research")
 
 
-def test_a_refused_try_records_nothing_and_a_finished_one_saves_its_credits(clock):
+def test_a_refused_try_records_nothing(clock):
     store = MemoryStore()
     usage = make_usage(clock, store=store)
-    finish = usage.try_start(PAT, "research")
-    finish(11.0)
-    use_up(usage, PAT, 5, clock)
+    use_up(usage, PAT, 6, clock)
 
     usage.try_start(PAT, "research")  # refused
 
     assert len(store.rows) == 6
-    assert store.rows[0]["credits"] == 11.0
 
 
 def test_tavily_credits_are_asked_at_most_every_5_minutes():
@@ -166,7 +162,7 @@ def test_a_use_exactly_an_hour_old_no_longer_counts_for_everyone(clock, monkeypa
 
     clock.wait(60)
 
-    assert callable(usage.try_start(PAT, "research"))
+    assert usage.try_start(PAT, "research") is None
 
 
 def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
@@ -190,7 +186,7 @@ def test_all_guests_share_one_pool_so_faking_an_address_gains_nothing(clock):
     usage = make_usage(clock)
     started = [usage.try_start(guest(f"198.51.100.{n}", "s"), "research") for n in range(10)]
 
-    assert sum(callable(s) for s in started) == 6
+    assert sum(s is None for s in started) == 6
     assert started[6].startswith("Guests together get 6 uses an hour")
 
 
@@ -199,7 +195,7 @@ def test_guests_using_up_their_pool_never_lock_out_signed_in_people(clock):
     for n in range(20):
         usage.try_start(guest(f"198.51.100.{n}", "s"), "research")
 
-    assert callable(usage.try_start(PAT, "research"))
+    assert usage.try_start(PAT, "research") is None
 
 
 def test_everyone_together_gets_40_a_day(clock):
@@ -208,7 +204,7 @@ def test_everyone_together_gets_40_a_day(clock):
     started = 0
     for hour in range(6):
         for n in range(10):
-            started += callable(usage.try_start(Person(user_id=f"u{hour}-{n}"), "research"))
+            started += usage.try_start(Person(user_id=f"u{hour}-{n}"), "research") is None
         clock.wait(60)
 
     assert started == 40
@@ -226,7 +222,7 @@ def test_website_lookups_have_their_own_pools_and_do_not_use_up_briefs(clock):
     usage = make_usage(clock)
     lookups = [usage.try_start(GUEST, "lookup") for _ in range(11)]
 
-    assert sum(callable(started) for started in lookups) == 10
+    assert sum(started is None for started in lookups) == 10
     assert usage.allowance(GUEST).left == 3
 
 
@@ -234,10 +230,10 @@ def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
     usage = make_usage(clock)
     searches = [usage.try_start(GUEST, "lookup_search") for _ in range(3)]
 
-    assert sum(callable(started) for started in searches) == 2
+    assert sum(started is None for started in searches) == 2
     broke = make_usage(clock, credits_left=50)
     assert broke.try_start(PAT, "lookup_search") == SEARCHING_PAUSED
-    assert callable(broke.try_start(PAT, "lookup"))  # the free AI guess still works
+    assert broke.try_start(PAT, "lookup") is None  # the free AI guess still works
 
 
 def test_database_connections_are_tested_before_each_use(monkeypatch):

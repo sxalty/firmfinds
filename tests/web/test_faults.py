@@ -60,19 +60,6 @@ def test_a_brief_whose_services_all_fail_ends_in_plain_words(tmp_path, broken):
     assert any(kind in ("error", "brief") for kind, _ in received)
 
 
-def test_the_database_vanishing_before_the_cost_is_saved_still_finishes_the_brief(tmp_path):
-    class GoneAfterStart(MemoryStore):
-        def record_credits(self, use_id, credits):
-            raise ConnectionError("server closed the connection unexpectedly")
-
-    app, client = make_client(tmp_path, usage=Usage(GoneAfterStart(), lambda: None))
-
-    received = events(research(client))
-
-    assert [kind for kind, _ in received][-2:] == ["brief", "done"]
-    assert run_slot_freed(app)
-
-
 def test_a_second_click_while_a_brief_runs_is_told_to_wait_and_uses_nothing(tmp_path):
     store = MemoryStore()
     app, client = make_client(tmp_path, usage=Usage(store, lambda: None))

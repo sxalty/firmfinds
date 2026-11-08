@@ -76,7 +76,6 @@ the two use each other. `services.py` builds the bundle from `ai`, `core`, `disc
 | 4 | `web/app.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company |
 | 5 | `research/graph.py` (LangGraph) | Steps 1–11: read the company's pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render, internal review |
 | 6 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"), then the brief's HTML |
-| 7 | `accounts/usage.py` | When the run ends, the credits it cost are saved with the use |
 
 The run log (every step's input, output, time and cost) is saved to `runs/` by
 `core/run_log.py`. On Render that folder is wiped on restart.
