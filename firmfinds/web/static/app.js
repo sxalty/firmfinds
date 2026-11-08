@@ -2606,7 +2606,7 @@ $("#sign-in-form").addEventListener("submit", (event) => {
   if (!email) return;
   const password = $("#sign-in-password").value;
   if (!password) {
-    signInMessage("Enter your password, or use “Email me a sign-in link instead”.", true);
+    signInMessage("Enter your password, or use “Forgot password?”.", true);
     $("#sign-in-password").focus();
     return;
   }
@@ -2628,15 +2628,6 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   if (error) signInMessage(error.message, true);
   else if (data.session) $("#sign-in-dialog").close(); // signed in straight away
   else signInMessage("Check your email and click the link to confirm your account.");
-});
-
-$("#email-link").addEventListener("click", () => {
-  const email = emailEntered();
-  if (!email) return;
-  tryAuth(
-    () => auth.auth.signInWithOtp({ email, options: backHere() }),
-    "Check your email for a sign-in link.",
-  );
 });
 
 $("#forgot-password").addEventListener("click", () => {

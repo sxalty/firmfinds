@@ -4,6 +4,18 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FirmFinds</title>
+  <meta name="description" content="Free company research before a sales call or an interview: a brief where every fact links to its source.">
+  <!-- What a link to the site shows when it's pasted into a chat or a post. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="FirmFinds">
+  <meta property="og:title" content="FirmFinds: free company research">
+  <meta property="og:description" content="A brief on any company before a sales call or an interview, where every fact links to its source.">
+  <meta property="og:url" content="https://firmfinds.com/">
+  <meta property="og:image" content="https://firmfinds.com/static/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="/static/icon-512.png">
   <script src="/static/display-settings.js"></script>
   <link rel="stylesheet" href="/static/style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.3/dist/umd/supabase.min.js" integrity="sha384-dl/4LkSyQ4uEucc48NM6VDZLAjLLq9yMzZ5JLXumBq7Ld33XBof73hseOqPhO89+" crossorigin="anonymous" defer></script>
@@ -220,9 +232,8 @@
           <label for="sign-in-password">Password</label>
           <input id="sign-in-password" type="password" autocomplete="current-password">
         </div>
-        <button type="submit" class="primary">Sign in</button>
-        <div class="actions secondary-actions">
-          <button type="button" class="link-button" id="email-link">Email me a sign-in link instead</button>
+        <div class="actions">
+          <button type="submit" class="primary">Sign in</button>
           <button type="button" class="link-button" id="forgot-password">Forgot password?</button>
         </div>
         <p class="switch-view">New here? <button type="button" class="link-button" data-view="sign-up">Create an account</button></p>
@@ -241,6 +252,7 @@
           <label for="sign-up-confirm">Confirm password</label>
           <input id="sign-up-confirm" type="password" autocomplete="new-password" required>
         </div>
+        <p class="field-hint agree-note">By creating an account, you agree to the <a href="/legal" target="_blank" rel="noopener noreferrer">Privacy and Terms</a>.</p>
         <button type="submit" class="primary">Create account</button>
         <p class="switch-view">Already have an account? <button type="button" class="link-button" data-view="sign-in">Sign in</button></p>
       </form>
@@ -475,6 +487,8 @@
   <footer class="page-footer">
     <p>Briefs are written by AI from public web pages. Check anything important using the linked sources.</p>
     <p>Job offers come from <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a> and companies' own careers pages.</p>
+    <p><a href="/legal">Privacy and Terms</a> · Contact: <a href="mailto:hello@firmfinds.com">hello@firmfinds.com</a></p>
+    <p>Built at the University of Illinois.</p>
   </footer>
 </body>
 </html>

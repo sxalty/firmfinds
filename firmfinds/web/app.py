@@ -31,9 +31,11 @@ from typing import Any, cast
 import markdown
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
 from firmfinds.accounts.saved_items import (
@@ -846,6 +848,15 @@ def create_app(  # noqa: C901
     async def refused(request: Request, error: Refused) -> JSONResponse:
         return JSONResponse({"error": str(error)}, status_code=error.status_code)
 
+    @app.exception_handler(StarletteHTTPException)
+    async def page_not_found(request: Request, error: StarletteHTTPException) -> Response:
+        """A person who mistypes an address gets a page with a way home; the page's own
+        calls and files still get a plain error."""
+        is_page = not request.url.path.startswith(("/api/", "/static/"))
+        if error.status_code == 404 and is_page:
+            return FileResponse(STATIC_DIR / "not-found.html", status_code=404)
+        return await http_exception_handler(request, error)
+
     headers = security_headers(content_security_policy())
 
     @app.middleware("http")
@@ -871,6 +882,15 @@ def create_app(  # noqa: C901
     @app.get("/saved")
     def saved_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
+
+    @app.get("/legal")
+    def privacy_and_terms_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "legal.html")
+
+    # Browsers and search engines ask for this address on their own.
+    @app.get("/favicon.ico")
+    def favicon() -> FileResponse:
+        return FileResponse(STATIC_DIR / "favicon.ico")
 
     @app.get("/health")
     def health() -> dict:
