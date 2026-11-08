@@ -6,7 +6,7 @@ doesn't say. For each claim, code picks the best-matching passages from its cite
 sources; one model call judges every claim from those passages only.
 
     supported      keep
-    partly         keep, labeled "⚠ Not fully confirmed by its source"
+    partly         keep, marked "⚠ Partly confirmed" after its citations
     not_supported  remove, and say why under Reliability notes
     contradicted   remove, and say what the source says instead
 

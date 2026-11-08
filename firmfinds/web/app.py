@@ -101,6 +101,7 @@ from firmfinds.research.graph import (
     save_research_run,
 )
 from firmfinds.research.history import research_record
+from firmfinds.research.render import UNCONFIRMED_MARK
 from firmfinds.research.reports import BadReport, ReportStore, clean_report, reports_for
 from firmfinds.research.run_stats import (
     DAYS_SHOWN,
@@ -334,9 +335,11 @@ TAG_TIPS = {
     "⚠ Sources conflict": "The sources disagree. Compare the cited sources before relying on it.",
     "⚠ May be outdated": "This information is more than 12 months old.",
     "Analysis": "The AI's interpretation of the cited facts, not an established fact.",
-    "⚠ Not fully confirmed by its source": "The fact-checker found the main point in the "
-    "cited source, but not every detail (such as a date or figure). Check the source.",
 }
+UNCONFIRMED_TIP = (
+    "The fact-checker found the main point in the cited source, but not every detail (such "
+    "as a date or figure). Check the source."
+)
 
 
 def link(url: str, text: str | None = None) -> str:
@@ -443,6 +446,11 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
             f'<strong class="tag" tabindex="0" data-tip="{html.escape(tip, quote=True)}">'
             f"{label}:</strong>",
         )
+    body_html = body_html.replace(
+        f"<strong>{UNCONFIRMED_MARK}</strong>",
+        f'<span class="partly-mark" tabindex="0" '
+        f'data-tip="{html.escape(UNCONFIRMED_TIP, quote=True)}">{UNCONFIRMED_MARK}</span>',
+    )
     items = "".join(
         f'<li id="src-{number}"><span class="source-number">[{number}]</span> '
         f"{link(html.escape(source['url'], quote=True), html.escape(source['title']))} "

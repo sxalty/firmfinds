@@ -2,6 +2,8 @@
 left thinking it was. The "What this means" line may only use figures the brief still
 shows, after the code checks and again after the fact-checker."""
 
+import re
+
 from firmfinds.ask.answer import Answer, AnswerSentence, SearchWords, answer_question
 from firmfinds.core.models import (
     AnalystFindings,
@@ -74,7 +76,7 @@ def test_an_empty_answer_from_the_fact_checker_is_told_to_the_reader(tmp_path):
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
-    assert "**⚠ Not fully confirmed by its source:** Acme sells monitoring software." in markdown
+    assert re.search(r"Acme sells monitoring software\.[^\n]*\*\*⚠ Partly confirmed\*\*", markdown)
     assert "The fact check gave no verdict on" in markdown
 
 
@@ -83,7 +85,7 @@ def test_a_full_answer_from_the_fact_checker_adds_no_warning(tmp_path):
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
-    assert "Not fully confirmed" not in markdown
+    assert "Partly confirmed" not in markdown
     assert "no verdict" not in markdown
 
 

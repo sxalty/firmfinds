@@ -29,6 +29,7 @@ from phonenumbers import geocoder, shortnumberinfo
 
 from firmfinds.core.models import (
     CITED_SECTIONS,
+    CONTACT_CHANNELS,
     Brief,
     Bullet,
     CompanyChannel,
@@ -933,16 +934,40 @@ def date_forms(day: datetime, month: bool = False) -> list[str]:
     return forms + [f"{day:%B} {day.year}"] if month else forms
 
 
+QUARTER_PREFIX = re.compile(r"Q([1-4]) (?:FY ?)?(20\d\d)", re.IGNORECASE)
+YEAR_IN_PREFIX = re.compile(r"\b(20\d\d)\b")
+LONGEST_DATE = 25  # longer text before a colon is a sentence, not a date
+
+
 def newest_first(bullet: Bullet) -> tuple[int, int, int]:
     """Sort key for dated bullets: 'August 24, 2026: …' before 'June 2026: …' before
     '2019: …'. Undated text sorts last (a bullet without a year was already removed)."""
     prefix = bullet.text.split(":", 1)[0].split(" (")[0].strip()
-    for pattern, parts in (("%B %d, %Y", 3), ("%b %d, %Y", 3), ("%B %Y", 2), ("%Y", 1)):
+    for pattern, parts in (
+        ("%B %d, %Y", 3),
+        ("%b %d, %Y", 3),
+        ("%B %Y", 2),
+        ("%b %Y", 2),
+        ("%Y-%m-%d", 3),
+        ("%Y-%m", 2),
+        ("%Y", 1),
+    ):
         try:
             day = datetime.strptime(prefix, pattern)
         except ValueError:
             continue
         return (-day.year, -day.month if parts > 1 else 0, -day.day if parts > 2 else 0)
+    # "Q4 2026" counts from the quarter's first month, as a month without a day does in
+    # "What changed"; it sorted below 2025 (Datadog, 2026-11-07).
+    if quarter := QUARTER_PREFIX.fullmatch(prefix):
+        return (-int(quarter.group(2)), -(3 * int(quarter.group(1)) - 2), 0)
+    # "2017-2024", "First half of 2025": as the year it ends in.
+    if (
+        ":" in bullet.text
+        and len(prefix) <= LONGEST_DATE
+        and (years := YEAR_IN_PREFIX.findall(prefix))
+    ):
+        return (-int(years[-1]), 0, 0)
     return (0, 0, 0)
 
 
@@ -1150,7 +1175,28 @@ def check_contacts(
             removed.append(
                 f"channels: the {channel.channel} contact, not shown on the company's site"
             )
-    return kept_contacts, kept_channels, removed
+    return kept_contacts, phones_shown_once(kept_channels), removed
+
+
+def phones_shown_once(channels: list[CompanyChannel]) -> list[CompanyChannel]:
+    """One line per phone number, on the first team shown: five of 60 briefs listed a number
+    twice under different labels. A copy with an extension replaces one without, and two
+    different extensions are two lines."""
+    in_display_order = sorted(
+        enumerate(channels), key=lambda item: CONTACT_CHANNELS.index(item[1].channel)
+    )
+    shown: dict[int, CompanyChannel] = {}
+    for place, channel in in_display_order:
+        number, _, extension = channel.value.partition(" (press")
+        twins = (i for i, kept in shown.items() if kept.value.split(" (press")[0] == number)
+        twin = next(twins, None) if "@" not in number else None
+        if twin is None:
+            shown[place] = channel
+        elif extension and " (press" not in shown[twin].value:
+            shown[twin] = shown[twin].model_copy(update={"value": channel.value})
+        elif extension and shown[twin].value != channel.value:
+            shown[place] = channel
+    return [shown[place] for place in sorted(shown)]
 
 
 def phone_region(official_domain: str) -> str:

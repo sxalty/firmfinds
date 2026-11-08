@@ -1,6 +1,8 @@
 """A claim the fact-checker would remove gets a second look (2026-11-07): it flipped
 keep-or-remove on about 2% of real claims, so a true line could go by chance."""
 
+import re
+
 from firmfinds.core.models import ClaimCheck
 from firmfinds.research.fact_check import after_second_look, marked_for_removal
 from firmfinds.research.graph import run_research
@@ -63,7 +65,7 @@ def test_a_claim_doubted_once_reaches_the_brief_labeled(tmp_path):
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
     assert llm.fact_checks == 2
-    assert "**⚠ Not fully confirmed by its source:** Launched Acme AI" in markdown
+    assert re.search(r"- [^\n]*Launched Acme AI[^\n]*\*\*⚠ Partly confirmed\*\*", markdown)
 
 
 def test_with_nothing_to_remove_there_is_no_second_call(tmp_path):

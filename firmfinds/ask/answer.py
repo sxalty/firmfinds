@@ -35,7 +35,7 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.chunks import bm25, tokens
 from firmfinds.core.models import ClaimChecks
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM, SOURCE_SAFETY
-from firmfinds.research.render import CHANNELS_TITLE, FACT_SECTIONS
+from firmfinds.research.render import CHANNELS_TITLE, FACT_SECTIONS, UNCONFIRMED_MARK
 from firmfinds.services import Services
 
 MAX_PASSAGES = 16
@@ -68,7 +68,7 @@ class Passage:
     section: str
     text: str
     sources: list[dict]  # url, title, details
-    unconfirmed: bool = False  # "⚠ Not fully confirmed by its source" in the brief
+    unconfirmed: bool = False  # marked "⚠ Partly confirmed" in the brief
 
     def searchable(self) -> str:
         """Without the company's name, which would make every one of its lines match a
@@ -172,10 +172,12 @@ def passages_in(saved: SavedBriefText) -> list[Passage]:
         text = line.lstrip()[2:]
         cited = CITATION.findall(text) or shared
         text = WORD_TAG.sub("", CITATION.sub("", text)).strip()
-        label, unconfirmed = "", False
-        if match := LABEL.match(text):
+        marked = f"**{UNCONFIRMED_MARK}**" in text
+        text = text.replace(f"**{UNCONFIRMED_MARK}**", "").strip()
+        label, unconfirmed = "", marked
+        if match := LABEL.match(text):  # briefs saved before 2026-11-08 open with the label
             label, text = match.group(1), text[match.end() :]
-            unconfirmed = label.startswith("⚠")
+            unconfirmed = marked or label.startswith("⚠")
         if not nested:
             parent = label if label not in TAG_LABELS and not unconfirmed else ""
         if not nested and parent:
