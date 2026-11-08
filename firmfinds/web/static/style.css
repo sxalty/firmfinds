@@ -347,12 +347,19 @@ dialog.sign-in::backdrop { background: rgb(0 0 0 / 0.45); }
 .provider-buttons { display: grid; gap: 10px; }
 .divider { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: var(--muted); font-size: 0.9rem; }
 .divider::before, .divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
-.secondary-actions { margin-top: 14px; }
 .switch-view { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--border); }
 .dialog-message { margin: 16px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--ok-bg); color: var(--ok-text); font-weight: 600; }
 .dialog-message.error { background: var(--error-bg); color: var(--error-text); }
 .tagline { margin: 4px 0 24px; color: var(--muted); }
 .page-footer { padding-top: 32px; padding-bottom: 32px; color: var(--muted); font-size: 0.9rem; }
+.field-hint.agree-note { margin: 0 0 20px; }
+#forgot-password { margin-left: auto; }
+/* Privacy and Terms, and the page-not-found page. */
+p.top-bar-name { font-weight: 700; }
+.plain-page { padding-top: 24px; }
+.plain-page h1 { margin-top: 0; }
+.plain-page h2 { margin-top: 36px; scroll-margin-top: calc(var(--bar-height) + 16px); }
+.plain-page h3 { margin-top: 24px; font-size: 1.15rem; }
 
 /* Tabs */
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
@@ -572,6 +579,8 @@ a, a:visited { color: var(--link); }
   .facts dd { margin-bottom: 6px; }
   /* Phones: the main button spans the form, and sign-in takes the whole screen. */
   .actions > button.primary, dialog.sign-in button.primary { width: 100%; }
+  /* Forgot password stays beside Sign in on phones too (2026-11-08). */
+  dialog.sign-in .actions > button.primary { width: auto; flex: 1; }
   dialog.sign-in {
     width: 100%;
     max-width: 100%;
@@ -956,3 +965,7 @@ dialog.help-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 .help-labels dt { font-weight: 700; margin-top: 8px; }
 .help-labels dd { margin: 2px 0 0; }
 
+
+/* Reading text stays near 70 characters a line, which readers prefer; em follows the
+   reader's text size. Forms and briefs keep the page's width (2026-11-08). */
+.tagline, .panel-intro, .page-footer p, .plain-page p, .plain-page li { max-width: 31em; }

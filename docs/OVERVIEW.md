@@ -20,7 +20,7 @@ company's jobs from its own careers page, with no keys, AI, or Tavily credits.
 ```
 firmfinds/
   __main__.py   terminal commands: python -m firmfinds research | discover | serve
-  web/          the FastAPI server (app.py) and the page (static/: index.html, app.js, style.css)
+  web/          the FastAPI server (app.py) and the page (static/: index.html, app.js, style.css, legal.html, not-found.html)
   accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
                 from the environment and writing a wait in words (limits.py), and what an
                 account keeps: saved briefs (briefs.py), settings (settings.py), saved jobs
