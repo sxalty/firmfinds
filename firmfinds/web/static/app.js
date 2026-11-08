@@ -646,7 +646,6 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
   const answer = element("ul", "answer");
   for (const sentence of sentences) {
     const item = element("li");
-    if (sentence.unconfirmed) item.append(element("strong", "", "⚠ Not fully confirmed by its source: "));
     item.append(sentence.text, " ");
     for (const number of sentence.sources) {
       const source = sources.find((s) => s.number === number);
@@ -657,6 +656,7 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
       link.title = source.title;
       item.append(link);
     }
+    if (sentence.unconfirmed) item.append(" ", element("span", "partly-mark", "⚠ Partly confirmed"));
     answer.append(item);
   }
   result.append(answer);

@@ -615,7 +615,7 @@ a, a:visited { color: var(--link); }
 /* Hover previews: a dotted underline marks anything that explains itself. */
 /* Previews open on hover or click, so they use the normal pointer, not a "?". */
 [data-tip], .citation { cursor: pointer; }
-.note[data-tip], .tag[data-tip], .progress li[data-tip] {
+.note[data-tip], .tag[data-tip], .partly-mark[data-tip], .progress li[data-tip] {
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 3px;
 }
@@ -969,3 +969,6 @@ dialog.help-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
 /* Reading text stays near 70 characters a line, which readers prefer; em follows the
    reader's text size. Forms and briefs keep the page's width (2026-11-08). */
 .tagline, .panel-intro, .page-footer p, .plain-page p, .plain-page li { max-width: 31em; }
+
+/* After a line's citations, so a mostly confirmed line still reads normally (2026-11-08). */
+.partly-mark { color: var(--warn-text); font-size: 0.85em; white-space: nowrap; }

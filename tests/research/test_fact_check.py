@@ -1,3 +1,5 @@
+import re
+
 from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
 from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
@@ -81,7 +83,7 @@ def test_a_contradicted_claim_is_removed_from_the_finished_brief_and_explained(t
         "Removed by fact check: developments: “Launched Acme AI (2026-06-10).”: fake reason"
         in markdown
     )
-    assert "**⚠ Not fully confirmed by its source:** Acme sells monitoring software." in markdown
+    assert re.search(r"Acme sells monitoring software\.[^\n]*\*\*⚠ Partly confirmed\*\*", markdown)
 
 
 def test_if_the_fact_check_fails_the_brief_is_kept_and_the_problem_noted(tmp_path):

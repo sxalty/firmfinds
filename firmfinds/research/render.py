@@ -1,5 +1,6 @@
 """Turns a checked brief into Markdown with a numbered source list."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
@@ -46,8 +47,10 @@ TAG_LABELS = {
     "conflicting": "⚠ Sources conflict",
     "outdated": "⚠ May be outdated",
     "analysis": "Analysis",
-    "unconfirmed": "⚠ Not fully confirmed by its source",
 }
+# After a line's citations, not before it: a bold label opening a line that is nearly all
+# confirmed read as an alarm (2026-11-08; three of Datadog's five TL;DR lines).
+UNCONFIRMED_MARK = "⚠ Partly confirmed"
 
 STALE_AFTER = timedelta(days=365)
 # Always shown, found or not, so readers see what is missing instead of guessing (on
@@ -55,6 +58,9 @@ STALE_AFTER = timedelta(days=365)
 # for companies without a market cap: a public company's private rounds are old news.
 CORE_FIGURES = ("Revenue", "Profitability")
 PRIVATE_FIGURES = ("Funding", "Valuation")
+# How a public company reports, unless the figures also give a funding round. "Fiscal year"
+# isn't enough: a nonprofit and private companies say it too (replay, 2026-11-08).
+PUBLIC_REPORTING = re.compile(r"(?<!\bno )\bGAAP\b")  # Notion: "no GAAP figures"
 CHANNEL_TITLES = {
     "partnerships": "Partnerships",
     "sales": "Sales",
@@ -101,6 +107,9 @@ class Citer:
 
 
 def render_bullet(bullet: Bullet, cite: Citer) -> str:
+    if bullet.tag == "unconfirmed":
+        citations = cite(bullet.source_ids)
+        return f"- {bullet.text} {citations} **{UNCONFIRMED_MARK}**".replace("  ", " ")
     label = f"**{TAG_LABELS[bullet.tag]}:** " if bullet.tag else ""
     return f"- {label}{bullet.text} {cite(bullet.source_ids)}".rstrip()
 
@@ -112,14 +121,28 @@ def with_core_figures(financials: list[Bullet]) -> list[Bullet]:
         return financials
     # "Not found" only for core figures: Ramp's brief listed six empty slots (clutter).
     core = {label.lower() for label in (*CORE_FIGURES, *PRIVATE_FIGURES, "Market cap")}
-    financials = [b for b in financials if b.tag != "unavailable" or label_of(b) in core]
+    found = " ".join(b.text for b in financials if b.tag != "unavailable")
+    # Private rounds are old news for a public company, so its gap to show is the market cap.
+    real = {label_of(b) for b in financials if b.tag != "unavailable"}
+    reports_publicly = bool(PUBLIC_REPORTING.search(found)) and "funding" not in real
+    public = "market cap" in real or reports_publicly
+    private = {label.lower() for label in PRIVATE_FIGURES}
+    financials = [
+        b
+        for b in financials
+        if b.tag != "unavailable"
+        or (label_of(b) in core and not (public and label_of(b) in private))
+    ]
     labels = {label_of(b) for b in financials}
     # A Funding line may give the valuation ("valuing the company at $60 billion"), and
     # then a "Valuation: not found" line under it would contradict it (Ramp).
     funding = " ".join(b.text.lower() for b in financials if label_of(b) == "funding")
     if "valu" in funding:
         labels.add("valuation")
-    wanted = CORE_FIGURES + (PRIVATE_FIGURES if "market cap" not in labels else ())
+    if public:
+        wanted = (*CORE_FIGURES, "Market cap")
+    else:
+        wanted = CORE_FIGURES + (PRIVATE_FIGURES if "market cap" not in labels else ())
     return financials + [
         Bullet(text=f"{label}: not found in the sources checked", tag="unavailable")
         for label in wanted

@@ -9,7 +9,7 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 - **Never invent.** Claims without a source are removed. Financial figures must come from a sourced fact. Missing data is shown as "Not publicly available."
 - **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
 
-## Code layout (2026-10-22)
+## Code layout (updated 2026-11-08)
 
 ```
 firmfinds/
@@ -18,8 +18,9 @@ firmfinds/
   core/         shared pieces: data shapes (models), Tavily search (search), run limits
                 (budget), the run log, source numbering (sources), page text (pages),
                 retrieval within a page (chunks), URLs, checks on visitors' text (text)
-  research/     the brief workflow: graph, prompts, code checks, fact-check, evidence
-                (hover quotes), rendering the brief, reading pages ourselves (page_reader),
+  research/     the brief workflow: graph, prompts, code checks, money amounts (amounts),
+                current CEO (leaders), fact-check, evidence (hover quotes), the Wikipedia
+                article (wikipedia), rendering the brief, reading pages ourselves (page_reader),
                 what changed since the last brief (changes), what a saved brief keeps
                 (history), update mode (update), shared links, problem reports (reports),
                 and the dashboard's run summaries (run_stats)
@@ -33,7 +34,7 @@ firmfinds/
                 the environment and waits in words (limits), saved briefs (briefs),
                 settings, saved jobs and companies (saved_items)
   web/          the FastAPI server (app) and the page (static/)
-db/schema.sql   the database table, run once in Supabase
+db/             the tables (schema.sql) and the website list (known_websites.sql), run in Supabase
 ```
 
 `core` and `accounts` use nothing else in the app. The rest don't point one way:
@@ -63,7 +64,7 @@ where to change what.
  [2] plan_queries ──── code (query templates per section; no overview search
         │               when a Wikipedia article was found)
         │
-        ├──► [3] search × ~6       parallel, Tavily Search (basic)
+        ├──► [3] search × 8–9      parallel, Tavily Search (basic)
         │
  [4] select_sources ── code (dedupe, rank, cap at 10)
         │
@@ -86,8 +87,8 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 
 | # | Node | LLM? | Input → Output | Tools |
 |---|---|---|---|---|
-| 1 | fetch_profile | No | company, website → homepage, about, partners, contact, and contact-us pages (up to 5 pages cost 1 credit); partners and contact pages go to the People analyst only | Tavily Extract |
-| 2 | plan_queries | No | company → 8 queries (two find partnership and sales contacts: emails, phone numbers, the partner program); news limited to the past year | — |
+| 1 | fetch_profile | No | company, website → homepage, about, partners, contact, and contact-us pages; partners and contact pages go to the People analyst only | Read by the app (Trafilatura), free |
+| 2 | plan_queries | No | company → 9 queries, or 8 when a Wikipedia article replaces the overview search (two find partnership and sales contacts: emails, phone numbers, the partner program); news limited to the past year | — |
 | 3 | search | No | one query → results (url, title, snippet, score, date) | Tavily Search |
 | 4 | select_sources | No | all results → ≤10 URLs, preferring official, recent, and varied sources | — |
 | 5 | extract_sources | No | URLs → numbered sources with full text; failures skipped | Read by the app (Trafilatura), never by Tavily |
@@ -95,7 +96,7 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 | 7 | write_brief | Yes | facts → 7-section brief with [n] citations | AI (careful) |
 | 8 | check_brief | No | brief + facts + contacts → moves source numbers the writer typed into the text ("[10]") into citations; removes uncited claims, financial numbers not found in facts, and any email or phone in the writer's text (noted under Reliability notes); quietly leaves out people without a title, and developments or deals without a date or whose year their source doesn't state (or isn't the article's own date); writes numeric dates in words; checks contact details (dropped ones are only logged) and adds team emails and phone lines the analyst missed | — |
 | 9 | fact_check | Yes | brief + the passages its claims cite → supported / partly / not supported / contradicted per claim (see Fact-checker) | AI (check) |
-| 10 | finalize | No | brief + sources → final brief with source list, dates, ⚠ on sources older than 12 months | — |
+| 10 | finalize | No | brief + sources → final brief with source list, dates, ⚠ on sources older than 12 months; marks market caps over 3 months old or undated; shows money as a number and a word ("$1.972 billion", `amounts.py`, display only) | — |
 | 11 | expert_review | Yes | final brief + sources → scores (1–5) for accuracy, source support, completeness, relevance, clarity, decision usefulness; missing information; specific recommendations or "no changes needed". Runs after finalize so it cannot change the brief; recorded only in the run log, never shown to users. The verdict is set in code from whether there are recommendations. | AI (careful) |
 
 ### Brief sections
@@ -145,7 +146,7 @@ credits_used, errors        every step
 
 - **Retries:** each API call is retried twice with growing waits on rate limits and server errors. When the AI says it is overloaded ("503: high demand") or out of requests for the minute, calls wait 5, 15, then 30 seconds and try again while the run has time (two briefs once failed after spending their search credits). Errors shown to readers are in plain words ("the AI service was busy"); details stay in the run log. A failed brief says that trying again uses no more search credits, since searches are cached for 24 hours in Supabase, which survives the server sleeping (only there: Render's disk is wiped, so nothing is cached on it; without a database nothing is cached). A failed query is logged and skipped. A failed analyst leaves its section as "Couldn't research this section" instead of stopping the brief.
 - **Per-brief limits:** at most 15 Tavily credits, 25 AI calls, and 150 seconds. If a limit is hit, the brief is written from what is available and says so.
-- **Development cache:** Tavily responses are cached locally, so re-running the same company costs 0 credits. Tests use recorded fake responses and need no API keys.
+- **Search cache:** Tavily responses are kept for 24 hours in Supabase (`search_cache`), so re-running the same company soon after costs almost nothing; runs without a database cache nothing. Tests use recorded fake responses and need no API keys.
 
 ## Logging (instead of LangSmith)
 
@@ -209,7 +210,7 @@ Sources get internal ids as they are collected, and only some are cited, so show
 
 ## Fact-checker
 
-Step **[9] fact_check** runs after the code checks: for every cited claim in TL;DR, Financial transparency, Recent developments, Past business deals, and People to know, code picks the best-matching passages (each with its neighboring sentences) from the sources it cites, and one AI call judges each claim from those passages only. Its input starts with which company the brief is about (name, website, and the first TL;DR line), so a claim about a different organization with the same name (VNG AG, a German gas company, in VNG's brief) is not supported. The answer format asks for the reason before the verdict: with the verdict first, the model wrote "the passages do not state her current title" and still answered "supported". Each detail is checked separately: every number must belong to the same measure and period, a date needs its year in the passage, and a title must be held now at this company (not a past job). Verdicts: supported (kept), partly (kept, labeled "⚠ Not fully confirmed by its source"), not supported or contradicted (removed, with the reason under Reliability notes). If the call fails, the brief is kept and the problem noted. Cost: one AI call, no Tavily credits.
+Step **[9] fact_check** runs after the code checks: for every cited claim in TL;DR, Financial transparency, Recent developments, Past business deals, and People to know, code picks the best-matching passages (each with its neighboring sentences) from the sources it cites, and one AI call judges each claim from those passages only. Its input starts with which company the brief is about (name, website, and the first TL;DR line), so a claim about a different organization with the same name (VNG AG, a German gas company, in VNG's brief) is not supported. The answer format asks for the reason before the verdict: with the verdict first, the model wrote "the passages do not state her current title" and still answered "supported". Each detail is checked separately: every number must belong to the same measure and period, a date needs its year in the passage, and a title must be held now at this company (not a past job). Verdicts: supported (kept), partly (kept, marked "⚠ Partly confirmed" after its citations), not supported or contradicted (removed, with the reason under Reliability notes). Removals get a second look (2026-11-07): the checker is asked again about only those claims, and a removal the second look does not repeat becomes "partly". If the call fails, the brief is kept and the problem noted. Cost: one AI call, no Tavily credits.
 
 Passages reach the model marked as quoted page text, and the instructions say that text speaking about the check, and the model's own memory, aren't evidence. Each claim's passages are chosen to show its figures, years, names and titles (`claim_details` in `research/evidence.py`; the owner's structured query, 2026-11-04). The fact-checker has its own model, `beam-1.0`, with the writer's model as its backup.
 
@@ -257,13 +258,13 @@ Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in 
 
 Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
 
-## RAG (part A built 2026-10-27; part B planned)
+## RAG (part A built 2026-10-27; part B built 2026-10-29)
 
-The pipeline already writes only from what it retrieves from the web. (A) Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts and the reviewer read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (a retrieval check since removed, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures). (B) Ask your briefs: saved briefs' chunks in Supabase with pgvector, for a question box that answers only from the user's saved sources, with citations and a fact check.
+The pipeline already writes only from what it retrieves from the web. (A) Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts and the reviewer read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (a retrieval check since removed, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures). (B) Ask your briefs (`ask/answer.py`): built without embeddings or pgvector. BM25 picks passages from the account's saved briefs, and the answer uses only those, with citations and a fact check.
 
-## Agent memory (planned, 2026-10-18)
+## Agent memory (dropped)
 
-Short notes the agents write for their next run, never cited as sources. A per-user company notebook (useful pages, pages to skip, same-name companies to avoid, dated facts to re-confirm) is read by a new first step, by page selection, and by the analysts. App-wide lessons from the hidden reviewer's recurring advice enter the agents' instructions only after the owner approves them and the evals pass. The main copy of all saved data is in the server database; the browser keeps recent briefs. Details and order: `PLAN.md`.
+The company notebook was dropped on 2026-11-04 because update mode and shared links already reuse past research, and lessons from reviews on 2026-11-05. See Decisions in `PLAN.md`.
 
 ## Phases
 
@@ -274,11 +275,11 @@ Short notes the agents write for their next run, never cited as sources. A per-u
 | Prototype step 3 ✅ | Local web page: research and discovery with live progress; added: website lookup, hover previews, sorting, location and size estimates | ~1.5 h planned, ~5 h actual |
 | Milestone 2 (mostly ✅) | ✅ LLM fact-checker; ✅ "Research this" button; ✅ trust and edge-case work (titles, dates, contact emails and phone numbers, other countries, misspelled names); fix loop acting on the expert review on hold (the owner chose to keep the fixed workflow) | ~3 h planned, ~8 h actual |
 | Milestone 3 ✅ (v2.0) | ✅ Switch the AI to UIUC Lumen, version 1.0; ✅ online on Render; ✅ database and sign-in (Supabase) with uses per hour; ✅ renamed FirmFinds and code regrouped; ✅ test and quality round; ✅ phones and accessibility | ~14 h planned |
-| Milestone 4 | Smarter briefs: retrieval within a brief (RAG part A) | ~3 h |
-| Milestone 5 | History and memory: saved briefs and history, Ask your briefs (RAG part B), agent memory company notebook, comparison heatmap | ~13 h |
-| Milestone 6 | More features: revenue trend chart, timeline of developments and deals, export, discovery shortlist and map, quality dashboard, agent memory lessons from reviews | ~15 h |
+| Milestone 4 ✅ | Smarter briefs: retrieval within a brief (RAG part A) | ~3 h |
+| Milestone 5 ✅ | ✅ Saved briefs and history; ✅ Ask your briefs (RAG part B); company notebook and comparison heatmap dropped | ~13 h |
+| Milestone 6 ✅ | ✅ PDF export; ✅ saved companies (discovery shortlist); ✅ quality dashboard; revenue chart, timeline, map and lessons from reviews dropped | ~15 h |
 | Long term | Running it as a product | — |
 
-The order and reasons are in `PLAN.md` under Next (the owner's roadmap, 2026-10-16).
+What is left is in `PLAN.md` under Next, and the reasons for each change are under Decisions.
 
 Test companies: Datadog (datadoghq.com) for the prototype, then a private company (for example Ramp) to test estimates and missing figures.

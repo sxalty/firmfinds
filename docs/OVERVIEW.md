@@ -52,7 +52,8 @@ firmfinds/
 tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI)
 evals/          checks against real services: fact-checker set, contacts, replays, models, fake
                 bugs, the page in a real browser, Lumen under pressure (lumen_pressure.py),
-                the website list (known_websites.py); and the laptop's start command
+                the website list (known_websites.py), shared links (shared_links.py), how many
+                people the site holds (load_test.py); and the laptop's start command
                 (local_server.py)
 db/             the tables (schema.sql) and the website list (known_websites.sql), run in Supabase
 ```
@@ -91,6 +92,9 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | How the brief looks as text | `research/render.py` |
 | Uses per hour, credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
 | The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |
+| Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
+| The "⚠ Partly confirmed" mark | `research/render.py` (`UNCONFIRMED_MARK`) and its hover text in `web/app.py` |
+| Which missing figures a brief lists | `research/render.py` (`with_core_figures`) |
 | A new web address the page calls | `web/app.py` → `create_app` |
 | Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
 | How a job title's level is read, job search limits | `jobs/finder.py` (`LEVEL_WORDS`); the `"jobs"` pool in `accounts/usage.py` |

@@ -31,7 +31,7 @@ uv run python -m firmfinds serve
 
 To test on a laptop whose `.env` has the live `DATABASE_URL`, use `uv run python -m evals.local_server` instead: the same app and data, but uses are counted in memory, so testing can't use up the live site's limits.
 
-Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress) and **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button), and **Find jobs** (a field or job title, a country, salary range and level → remote jobs from Himalayas; or a company → the jobs on its own Greenhouse, Lever or Ashby careers page, also from "Jobs at …" on each company card. Each job has Apply, LinkedIn and "Research" buttons. No keys needed, and a job search doesn't use an hourly use). If a name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?" and lets you keep the name as typed. Before any credits are spent, the website is opened to check it mentions the company. In a brief, click an email or phone number to copy it. Each person runs one search at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, and password reset; the line under the title shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
+Then open http://127.0.0.1:8000. Four tabs: **Research a company** (a name, and optionally the website, which it can find for you → a cited brief, with live progress), **Find companies** (industry, location, size → up to 12 companies to sort, each with a "Research" button), and **Find jobs** (a field or job title, a country, salary range and level → remote jobs from Himalayas; or a company → the jobs on its own Greenhouse, Lever, Ashby, SmartRecruiters or Workday careers page, also from "Jobs at …" on each company card. Each job has Apply, LinkedIn and "Research" buttons. No keys needed, and a job search doesn't use an hourly use), and **Ask your briefs** (signed in: questions answered only from your saved briefs). If a name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?" and lets you keep the name as typed. Before any credits are spent, the website is opened to check it mentions the company. In a brief, click an email or phone number to copy it. Each person runs one search at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, and password reset; the line under the title shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
 
 ## Run from the terminal
 
@@ -39,7 +39,7 @@ Then open http://127.0.0.1:8000. Three tabs: **Research a company** (a name, and
 uv run python -m firmfinds research "Datadog" datadoghq.com
 ```
 
-A brief costs up to 15 Tavily credits (about 8 for the planned searches, 7 when the company has a Wikipedia article, which then replaces the overview search, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in Supabase's `search_cache` table (`db/schema.sql`), and only there, so repeating a run mostly reuses them even after the server sleeps. Runs without a database (terminal runs and evals on a laptop) cache nothing and pay for every search. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
+A brief costs up to 15 Tavily credits (about 9 for the planned searches, 8 when the company has a Wikipedia article, which then replaces the overview search, plus up to 4 the ReAct agents may spend on their own) and about 10–18 AI calls (at most 25), so the free tier covers roughly 65 briefs a month. Tavily responses are cached for 24 hours in Supabase's `search_cache` table (`db/schema.sql`), and only there, so repeating a run mostly reuses them even after the server sleeps. Runs without a database (terminal runs and evals on a laptop) cache nothing and pay for every search. Each run writes a log (every step, including each agent's reasoning, tool calls, and stop reason, plus the internal expert review), the brief, its sources, and a readable `_review.md` of the internal expert review to `runs/`. The review is for the developer only and never appears in the brief.
 
 ### Find companies to research
 
@@ -54,6 +54,10 @@ Returns up to 12 companies named in web sources: those in your area first, then 
 Menu → Settings: theme, text size, font (Atkinson Hyperlegible Next, Noto Sans, Lato; files and licences in `firmfinds/web/static/fonts/`), and spacing. Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Signed in, Settings can also delete all briefs or the whole account, each after a confirm screen.
 
 Menu → Saved opens `/saved`: Saved jobs and Saved companies, each drawn as the exact card it was saved from (Save job on Find jobs, Save on Find companies), with Download as CSV for companies. Signed in, they're kept in the `saved_jobs` and `saved_companies` tables; guests' stay in the browser.
+
+## Site pages
+
+`/legal` is one Privacy and Terms page (`firmfinds/web/static/legal.html`); every screen's footer links to it and gives the contact address. An address that doesn't exist gets `not-found.html`, while `/api/` calls and missing files under `/static/` still get a plain JSON error. If the page changes, update its effective date and, before an important change, show a notice on the home page, as it promises.
 
 ## Quality dashboard
 
@@ -71,7 +75,7 @@ Render deploys `main` from GitHub on every push.
 4. Wait for the first deploy (a few minutes), then open the `onrender.com` link.
 5. Custom domain (optional): in the service's **Settings → Custom Domains**, add the domain and `www.` version; at the DNS provider, add a CNAME for each pointing to the `onrender.com` name, set to **DNS only** on Cloudflare (proxying it a second time can block Render's certificate and changes the visitor address the app reads from `CF-Connecting-IP`). Then add the domain to Supabase's Site URL and Redirect URLs.
 
-The free service sleeps after 15 minutes without visitors, so the first visit afterwards waits about a minute. Its disk is wiped on restart, so run logs start over; uses and the 24-hour search cache are kept in Supabase. Sign-up, sign-in-link and password-reset emails are sent through Brevo from `noreply@firmfinds.com` (set in Supabase's SMTP settings, not in code); the domain is authenticated in Brevo (DKIM) and has a DMARC record set to quarantine. Mail to `hello@`, `reports@` and `noreply@firmfinds.com` is forwarded to the project's Gmail by Cloudflare Email Routing.
+The free service sleeps after 15 minutes without visitors, so the first visit afterwards waits about a minute. Its disk is wiped on restart, so run logs start over; uses and the 24-hour search cache are kept in Supabase. Sign-up and password-reset emails are sent through Brevo from `noreply@firmfinds.com` (set in Supabase's SMTP settings, not in code); the domain is authenticated in Brevo (DKIM) and has a DMARC record set to quarantine. Mail to `hello@`, `reports@` and `noreply@firmfinds.com` is forwarded to the project's Gmail by Cloudflare Email Routing.
 
 **Uses left** protect the free Tavily credits and Lumen coins (a brief costs up to 15 credits and about 0.05 coins; Lumen refills 0.1 coins an hour). A brief or a company search is one use, and each comes back 60 minutes after it started. Defaults, changeable as environment settings without code (see `pools_from_env` in `firmfinds/accounts/usage.py` for all of them): `USES_PER_HOUR_SIGNED_IN=6`, `USES_PER_HOUR_GUEST=3`, `USES_PER_HOUR_ALL_GUESTS=6` (all guests together), `USES_PER_HOUR_ALL=15` and `USES_PER_DAY_ALL=40` (everyone together), `CREDIT_RESERVE=100` (nothing that searches starts when Tavily has fewer free credits left this month). Website lookups and their paid fallback search have their own, smaller pools. Questions to Ask your briefs (signed in only) have their own pool: `QUESTIONS_PER_HOUR_SIGNED_IN=20`; they use no search credits. Links every brief cites are shared in the `shared_links` table for a month (see `firmfinds/research/shared_links.py`), so a repeat company costs about half the Tavily credits; `uv run python -m evals.shared_links "Company" website` measures it. At most 5 runs go at once (`MAX_RUNS_AT_ONCE`), one per person: an account across all its devices and tabs, a guest by network. `uv run python -m evals.parallel [accounts] [--real]` runs briefs for several pseudo accounts at once and prints their times and the server's peak memory (free with offline fakes; `--real` uses Lumen and today's cached searches). They also apply on your laptop; raise them in `.env` if they get in the way.
 
@@ -91,7 +95,7 @@ TEST_DATABASE_URL="<a throwaway database, never the live one>" uv run pytest tes
 Quality checks (each should report no problems):
 
 ```
-uv run pytest --cov=firmfinds --cov-branch      # line and branch coverage (95% with branches)
+uv run pytest --cov=firmfinds --cov-branch      # line and branch coverage (97% with branches)
 uv run --with pyright pyright                    # type checker
 uv run --with bandit bandit -q -r firmfinds      # security check
 uv run --with vulture vulture firmfinds --min-confidence 80   # unused code
@@ -124,7 +128,7 @@ uv run python -m evals.contacts main
 uv run python -m evals.contacts emerging
 ```
 
-To plant 94 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
+To plant 101 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
 
 ```
 uv run python -m evals.mutants
@@ -140,6 +144,12 @@ Before merging a change to the code checks, see what it does to every saved brie
 
 ```
 uv run python -m evals.replay_checks
+```
+
+To see what everyone's shared links save, one company researched twice (one full brief, about 13 credits, plus the second run):
+
+```
+uv run python -m evals.shared_links "Notion" notion.so
 ```
 
 To pressure test Lumen's models, under load and on 30 cases built to trick the fact-checker, such as prompt injections and claims the model remembers but the source doesn't state (Lumen coins only):

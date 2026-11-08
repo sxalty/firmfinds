@@ -19,7 +19,7 @@ from calendar import monthrange
 from datetime import date, datetime
 
 from firmfinds.core.chunks import tokens
-from firmfinds.research.render import section_bullets
+from firmfinds.research.render import UNCONFIRMED_MARK, section_bullets
 
 LABEL = re.compile(r"^\*\*[^*]+:\*\*\s*")  # "**Reported:** "
 CITATIONS = re.compile(r"(?:\s*\[\d+\])+\s*$")
@@ -57,11 +57,16 @@ LEADER = re.compile(
 )
 
 
+def without_mark(bullet: str) -> str:
+    return bullet.replace(f" **{UNCONFIRMED_MARK}**", "").strip()
+
+
 def bullets(markdown: str) -> dict[str, list[str]]:
     """Each section's bullets as plain text: no labels, citations, or contact details."""
     return {
         section: [
-            CONTACT.sub("", CITATIONS.sub("", LABEL.sub("", b.strip()))).strip() for b in found
+            CONTACT.sub("", CITATIONS.sub("", LABEL.sub("", without_mark(b)))).strip()
+            for b in found
         ]
         for section, found in section_bullets(markdown).items()
     }
