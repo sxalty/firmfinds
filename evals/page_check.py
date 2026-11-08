@@ -40,6 +40,7 @@ SIZES = {
     "tablet": (768, 1024, "light"),
     "desktop": (1280, 900, "light"),
     # Wide enough for the side panels: sections left, past briefs right (2026-10-28).
+    "zoomed laptop": (960, 700, "dark"),
     "wide": (1440, 900, "light"),
 }
 SHOTS = Path("runs/page_check")
@@ -238,7 +239,7 @@ def open_briefs_panel(page, base: str) -> None:
     # in the menu, collapsed until opened (not at the bottom of the page).
     if not page.is_visible("#briefs-button"):
         raise AssertionError("the Menu button should be on every screen")
-    if page.viewport_size["width"] >= 1320:
+    if page.viewport_size["width"] >= 940:
         if not page.is_visible("#saved-briefs-list li"):
             raise AssertionError("wide screens show past briefs beside the page")
         page.click("#briefs-button")
@@ -264,7 +265,7 @@ def open_brief_from_panel(page) -> None:
 
 def open_jump_list(page) -> None:
     """Menu → Jump to spot lists the open brief's sections (narrower screens only)."""
-    if page.viewport_size["width"] >= 1320:
+    if page.viewport_size["width"] >= 940:
         return  # the sections show beside the page there
     page.click("#briefs-button")
     page.click("#jump-toggle")
@@ -274,7 +275,7 @@ def open_jump_list(page) -> None:
 
 
 def jump_to_section(page) -> None:
-    if page.viewport_size["width"] >= 1320:
+    if page.viewport_size["width"] >= 940:
         return
     page.click("#jump-list >> text=People to know")
     page.wait_for_timeout(800)  # the smooth scroll
@@ -698,7 +699,7 @@ def screens(page, base: str):
         page.wait_for_selector(".brief", timeout=30_000)
         if "Acme" not in page.inner_text("#saved-briefs-list"):
             raise AssertionError("the brief is missing from Your past briefs")
-        wide = page.viewport_size["width"] >= 1320
+        wide = page.viewport_size["width"] >= 940
         if page.is_visible("#brief-outline") != wide:
             raise AssertionError(f"the section list should show only on wide screens ({wide})")
         check_tab_title(page)
