@@ -827,7 +827,7 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
       item.append(link);
     }
     if (sentence.unconfirmed)
-      item.append(" ", element("span", "partly-mark", "⚠ Partly confirmed"));
+      item.append(" ", element("span", "tag tone-caution partly-mark", "⚠ Partly confirmed"));
     answer.append(item);
   }
   result.append(answer);

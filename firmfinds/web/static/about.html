@@ -28,24 +28,22 @@
     </li>
   </ol>
 
-  <h2>An example, part by part</h2>
+  <h2>An example</h2>
   <p class="hint">A made-up company, Acme, to show what each part of a brief means.</p>
   <div class="help-sample" aria-label="Example brief for a made-up company">
     <h3>Financial transparency</h3>
     <ul>
       <li>
-        <strong>Reported:</strong> Revenue: $3.43 billion in fiscal 2025.
+        <strong class="tag tone-confirmed">Reported</strong>: Revenue: $3.43 billion in fiscal 2025.
         <span class="help-cite">[1]</span>
-        <span class="help-marker" aria-label="part 1">1</span>
       </li>
       <li>
-        <strong>Estimate:</strong> Valuation: about $60 billion (2026).
+        <strong class="tag tone-info">Estimate</strong>: Valuation: about $60 billion (2026).
         <span class="help-cite">[2]</span>
-        <span class="help-marker" aria-label="part 2">2</span>
       </li>
       <li>
-        <strong>Not found in sources:</strong> Profitability: not found in the sources checked
-        <span class="help-marker" aria-label="part 3">3</span>
+        <strong class="tag tone-neutral">Not found in sources</strong>: Profitability: not found in
+        the sources checked
       </li>
     </ul>
     <h3>People to know</h3>
@@ -53,70 +51,71 @@
       <li>
         Jane Doe, CEO <span class="help-cite">[3]</span> · Email: jane.doe@acme.example
         <span class="help-cite">[3]</span>
-        <span class="help-marker" aria-label="part 4">4</span>
       </li>
     </ul>
     <h3>Reliability notes</h3>
     <ul>
-      <li>
-        Removed by fact check: “Acme is the market leader”: no source says so.
-        <span class="help-marker" aria-label="part 5">5</span>
-      </li>
+      <li>Removed by fact check: “Acme is the market leader”: no source says so.</li>
     </ul>
     <h3>Sources</h3>
     <ol class="help-sources">
-      <li>
-        [1] Acme reports fourth-quarter and full-year results — acme.example
-        <span class="help-marker" aria-label="part 6">6</span>
-      </li>
+      <li>[1] Acme reports fourth-quarter and full-year results — acme.example</li>
     </ol>
   </div>
-  <ol class="help-parts">
-    <li>
-      <strong>Reported</strong>: officially reported by the company, for example in an earnings
-      release or a filing. The [1] is its source.
-    </li>
-    <li><strong>Estimate</strong>: a third-party estimate, not a figure the company reported.</li>
-    <li>
-      <strong>Not found in sources</strong>: we looked for it but didn't find it in the sources we
-      read. It may still exist elsewhere. Missing figures are shown so you don't have to guess.
-    </li>
-    <li>Contact details appear only when a source published them. Click one to copy it.</li>
-    <li>
-      <strong>Reliability notes</strong>: what the fact-checker removed, and anything else to be
-      careful about.
-    </li>
-    <li>
-      <strong>Sources</strong>: each number in the brief is a page here. Hover over a number in a
-      brief (or tap it on a phone) to see the passage it comes from.
-    </li>
-  </ol>
-
-  <h2>Other labels</h2>
+  <h2>What the labels mean</h2>
+  <h3>What each line is</h3>
   <dl class="help-labels">
-    <dt>⚠ Sources conflict</dt>
+    <dt><span class="tag tone-confirmed">Reported</span></dt>
+    <dd>Officially reported by the company, for example in an earnings release or a filing.</dd>
+    <dt><span class="tag tone-info">Estimate</span></dt>
+    <dd>A third-party estimate, not a figure the company reported.</dd>
+    <dt><span class="tag tone-ai">Analysis</span></dt>
+    <dd>
+      FirmFinds' reading of the cited facts, not an established fact. "What this means" and "Growth
+      potential" are analysis.
+    </dd>
+    <dt><span class="tag tone-neutral">Not found in sources</span></dt>
+    <dd>
+      We looked for it but didn't find it in the sources we read. It may still exist elsewhere.
+      Missing figures are shown so you don't have to guess.
+    </dd>
+  </dl>
+  <h3>Warnings</h3>
+  <dl class="help-labels">
+    <dt><span class="tag tone-problem">⚠ Sources conflict</span></dt>
     <dd>The sources disagree. Compare the cited sources before relying on it.</dd>
-    <dt>⚠ May be outdated</dt>
+    <dt><span class="tag tone-caution">⚠ May be outdated</span></dt>
     <dd>
       This information is more than 12 months old. A market cap gets a "(may be outdated)" note
       sooner, after 3 months or when no date is given, and a former CEO's title can get one too.
     </dd>
-    <dt>Analysis</dt>
-    <dd>
-      The AI's interpretation of the cited facts, not an established fact. "Growth potential" is all
-      analysis.
-    </dd>
-    <dt>⚠ Partly confirmed</dt>
+    <dt><span class="tag tone-caution">⚠ Partly confirmed</span></dt>
     <dd>
       The fact-checker found the main point in the cited source, but not every detail (such as a
       date or figure). Check the source.
     </dd>
-    <dt>⚠ Note at the top</dt>
+    <dt><span class="tag tone-caution">⚠ Note at the top</span></dt>
     <dd>
       The main AI model was down, so a backup model wrote part of the brief. Check its facts with
       extra care.
     </dd>
   </dl>
+
+  <h2>The rest of a brief</h2>
+  <ul class="help-parts">
+    <li>
+      <strong>Contact details</strong> appear only when a source published them. Click one to copy
+      it.
+    </li>
+    <li>
+      <strong>Reliability notes</strong> show what the fact-checker removed, and anything else to be
+      careful about.
+    </li>
+    <li>
+      <strong>Sources</strong> list the pages behind each number, such as [1]. Hover over a number
+      in a brief (or tap it on a phone) to see the passage it comes from.
+    </li>
+  </ul>
 
   <h2>Saving jobs and companies</h2>
   <p>

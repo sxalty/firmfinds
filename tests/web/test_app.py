@@ -18,6 +18,8 @@ from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import (
     BUSY,
     FULL,
+    TAG_TIPS,
+    TAG_TONES,
     RunSlots,
     brief_html,
     create_app,
@@ -292,10 +294,33 @@ def test_quotes_from_sources_cannot_inject_html():
     assert "&quot;&gt;&lt;script&gt;" in html
 
 
+def test_every_label_has_a_color_with_one_meaning():
+    assert set(TAG_TONES) == set(TAG_TIPS)
+    assert TAG_TONES["Reported"] == "tone-confirmed"
+    assert TAG_TONES["⚠ Sources conflict"] == "tone-problem"
+    assert TAG_TONES["⚠ May be outdated"] == "tone-caution"
+
+
+def test_outdated_notes_are_colored_but_never_inside_a_hover():
+    markdown_brief = (
+        "- Market cap: $9 billion (date not stated; may be outdated) [1]\n"
+        "- Jane Doe, former CEO (may be outdated) [1]\n\n"
+        "## Sources\n[1] Page — https://acme.example/a\n"
+    )
+    contents = {"https://acme.example/a": "Jane Doe, former CEO (may be outdated) of Acme."}
+
+    page = brief_html(markdown_brief, contents)["html"]
+
+    assert '<span class="tag tone-caution">(date not stated; may be outdated)</span>' in page
+    assert '<span class="tag tone-caution">(may be outdated)</span>' in page
+    assert 'data-quote="<span' not in page and '(may be outdated)</span>"' not in page
+
+
 def test_labels_explain_themselves_on_hover():
     html = brief_html(BRIEF)["html"]
 
-    assert '<strong class="tag" tabindex="0" data-tip="Officially reported by the company' in html
+    tag = '<strong class="tag tone-confirmed" tabindex="0" '
+    assert f'{tag}data-tip="Officially reported by the company' in html
 
 
 def test_a_well_known_company_gets_its_listed_website_with_no_ai_call(tmp_path):
