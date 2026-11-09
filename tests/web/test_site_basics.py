@@ -2,6 +2,7 @@
 them, a real page for a mistyped address, and an icon and link preview (2026-11-08)."""
 
 import re
+import struct
 
 import pytest
 from fastapi.testclient import TestClient
@@ -102,10 +103,44 @@ def test_the_site_has_an_icon_and_a_link_preview(client):
     page = client.get("/").text
 
     assert client.get("/favicon.ico").status_code == 200
-    for icon in ("/static/favicon.svg", "/static/icon-512.png"):
+    # The ?v= number goes up with a new icon: browsers keep tab icons long after a page changes.
+    for icon in ("/static/favicon.svg?v=3", "/static/icon-512.png"):
         assert f'href="{icon}"' in page and client.get(icon).status_code == 200
     for tag in ('name="description"', 'property="og:title"', 'property="og:description"'):
         assert tag in page
+
+
+@pytest.mark.parametrize("path", ["/", "/legal", "/no-such-page"])
+def test_the_top_bar_shows_the_logo_named_for_screen_readers(client, path):
+    page = client.get(path).text
+
+    assert 'aria-label="FirmFinds"' in page
+    assert '<use href="/static/logo.svg#logo"' in page
+    logo = client.get("/static/logo.svg")
+    assert logo.status_code == 200
+    assert 'id="logo"' in logo.text and 'fill="currentColor"' in logo.text  # follows the theme
+
+
+def test_about_explains_when_a_line_may_be_outdated(client):
+    page = " ".join(client.get("/about").text.split())
+
+    assert "more than 12 months old" in page
+    assert "after 3 months or when no date is given" in page
+
+
+def test_a_shared_link_shows_a_wide_preview_image(client):
+    page = client.get("/").text
+    image_address = re.search(r'property="og:image" content="https://firmfinds\.com(/[^"]+)"', page)
+
+    assert image_address, "the page names no preview image on the site"
+    image = client.get(image_address[1])
+    assert image.status_code == 200
+    assert image.headers["content-type"] == "image/png"
+    # A PNG states its width and height as two 4-byte numbers, starting at byte 16.
+    assert struct.unpack(">II", image.content[16:24]) == (1200, 630)
+    assert 'property="og:image:width" content="1200"' in page
+    assert 'property="og:image:height" content="630"' in page
+    assert 'name="twitter:card" content="summary_large_image"' in page
 
 
 # ----- Addresses and what search engines read (2026-11-08) -----

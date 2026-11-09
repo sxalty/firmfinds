@@ -703,8 +703,8 @@ class ToolPage:
 TOOL_PAGES = {
     "/": ToolPage(
         "FirmFinds: Free Company Research with Cited Sources",
-        "Free company research before a sales call or an interview: a brief where every fact "
-        "links to its source.",
+        "A free personal research suite for job hunts and sales calls: research companies, "
+        "find jobs, and check every fact against its source.",
     ),
     "/companies": ToolPage(
         "Find Companies by Industry and Location | FirmFinds",
