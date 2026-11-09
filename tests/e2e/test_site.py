@@ -246,6 +246,16 @@ def test_a_phone_can_research_and_nothing_scrolls_sideways(phone: FirmFinds):
     assert phone.page.evaluate(SIDEWAYS_SCROLL) <= 0
 
 
+def test_a_phone_fits_the_logo_and_sign_in_on_one_row(phone: FirmFinds):
+    phone.open()
+
+    logo = phone.page.get_by_role("img", name="FirmFinds").bounding_box()
+    sign_in = phone.page.get_by_role("button", name="Sign in", exact=True).bounding_box()
+
+    assert logo and logo["width"] > 0
+    assert sign_in and sign_in["x"] + sign_in["width"] <= phone.page.viewport_size["width"]
+
+
 def test_a_phone_finds_past_briefs_and_sections_in_the_menu(phone: FirmFinds):
     phone.open()
     phone.research()

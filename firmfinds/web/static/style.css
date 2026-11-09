@@ -330,8 +330,20 @@ main,
   color: inherit;
   text-decoration: none;
 }
-#home-link:hover {
-  text-decoration: underline;
+#home-link:hover .site-logo {
+  opacity: 0.75;
+}
+/* Sized in em so it follows the reader's text size setting. */
+.site-logo {
+  display: block;
+  height: 1.35em;
+  width: auto;
+}
+/* Narrow phones: small enough that Menu, the logo, Search and Sign in share one row. */
+@media (max-width: 430px) {
+  .site-logo {
+    height: 1.05em;
+  }
 }
 /* The Saved page (/saved). */
 #saved-companies-download {
@@ -505,9 +517,6 @@ dialog.sign-in::backdrop {
   margin-left: auto;
 }
 /* Privacy and Terms, and the page-not-found page. */
-p.top-bar-name {
-  font-weight: 700;
-}
 .plain-page {
   padding-top: 24px;
 }
