@@ -106,3 +106,71 @@ def test_the_site_has_an_icon_and_a_link_preview(client):
         assert f'href="{icon}"' in page and client.get(icon).status_code == 200
     for tag in ('name="description"', 'property="og:title"', 'property="og:description"'):
         assert tag in page
+
+
+# ----- Addresses and what search engines read (2026-11-08) -----
+
+CANONICAL = re.compile(r'rel="canonical" href="([^"]+)"')
+
+
+@pytest.mark.parametrize(
+    ("path", "title_part"),
+    [
+        ("/", "Free Company Research"),
+        ("/companies", "Find Companies"),
+        ("/jobs", "Find Remote Jobs"),
+        ("/ask", "Ask Your Company Briefs"),
+        ("/saved", "Saved"),
+        ("/about", "About FirmFinds"),
+        ("/sample", "Sample Company Research Brief"),
+        ("/legal", "Privacy and Terms"),
+    ],
+)
+def test_each_page_has_its_own_title_and_names_its_real_address(client, path, title_part):
+    page = client.get(path)
+
+    assert page.status_code == 200
+    assert title_part in re.search(r"<title>([^<]+)</title>", page.text).group(1)
+    assert CANONICAL.findall(page.text) == [f"https://firmfinds.com{path}"]
+
+
+@pytest.mark.parametrize("path", ["/", "/companies", "/jobs", "/about", "/sample", "/legal"])
+def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
+    assert client.head(path).status_code == 200
+    assert 'name="robots"' not in client.get(path).text
+
+
+@pytest.mark.parametrize("path", ["/ask", "/saved"])
+def test_pages_that_need_an_account_stay_out_of_search(client, path):
+    assert '<meta name="robots" content="noindex" />' in client.get(path).text
+    assert path not in client.get("/sitemap.xml").text
+
+
+def test_robots_keeps_crawlers_off_the_api_and_points_to_the_sitemap(client):
+    robots = client.get("/robots.txt").text
+
+    assert "Disallow: /api/" in robots
+    assert "Sitemap: https://firmfinds.com/sitemap.xml" in robots
+
+
+def test_the_sitemap_lists_only_the_real_public_addresses(client):
+    answer = client.get("/sitemap.xml")
+
+    assert answer.headers["content-type"].startswith("application/xml")
+    listed = re.findall(r"<loc>https://firmfinds.com([^<]*)</loc>", answer.text)
+    assert sorted(listed) == ["/", "/about", "/companies", "/jobs", "/legal", "/sample"]
+
+
+def test_search_engines_can_follow_links_to_each_tool(client):
+    """Google finds pages through plain links, and the sitemap alone rarely earns a sitelink."""
+    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', client.get("/").text)
+
+    assert {"/", "/companies", "/jobs", "/sample", "/about"} <= set(links)
+
+
+def test_the_sample_brief_is_in_the_page_itself_for_search_engines(client):
+    page = client.get("/sample").text
+
+    assert "Financial transparency" in page
+    assert 'class="citation"' in page
+    assert 'class="copy"' not in page  # this page has no script to copy with

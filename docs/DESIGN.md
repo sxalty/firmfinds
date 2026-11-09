@@ -184,7 +184,7 @@ Separate from the research graph, because the user chooses which company to rese
 
 ## Web page (prototype step 3)
 
-`firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with two tabs, Research and Find companies. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
+`firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with four tabs (Research, Find companies, Find jobs, Ask your briefs), each at its own address. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
 
 - **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second search gets "Another search is still running", so free credits can't be spent twice.
 - **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Copyable emails and phone numbers are made only from text matching an email or the app's phone format. Discovery cards are built with text-only DOM calls.

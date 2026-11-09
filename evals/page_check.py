@@ -337,8 +337,8 @@ def open_about(page, base: str) -> None:
     page.goto(base)
     page.click("#briefs-button")
     page.click("#menu-help-button")
-    page.wait_for_selector("#help-dialog[open] .help-sample")
-    text = page.inner_text("#help-dialog")
+    page.wait_for_selector(".help-sample")
+    text = page.inner_text("main")
     for part in ("How a brief is made", "An example, part by part", "What's stored", "Estimate"):
         if part not in text:
             raise AssertionError(f"About is missing {part!r}")
@@ -671,7 +671,7 @@ def check_tab_title(page) -> None:
     """The browser tab names the open brief, only while the Research tab shows it."""
     expect_tab_title(page, "Acme · FirmFinds")
     page.click("#tab-jobs")
-    expect_tab_title(page, "FirmFinds")
+    expect_tab_title(page, "Find Remote Jobs and Research the Employer | FirmFinds")
     page.click("#tab-research")
     expect_tab_title(page, "Acme · FirmFinds")
 
@@ -692,7 +692,7 @@ def screens(page, base: str):
     def brief():
         page.goto(base)
         forget_past_briefs(page)
-        expect_tab_title(page, "FirmFinds")
+        expect_tab_title(page, "FirmFinds: Free Company Research with Cited Sources")
         page.fill("#company", "Acme")
         page.fill("#website", "acme.example")
         page.click("#research-button")
@@ -805,6 +805,7 @@ def screens(page, base: str):
 
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
+    yield "sample brief", lambda: page.goto(f"{base}/sample")
 
     yield "card research after a brief", lambda: research_card_after_a_brief(page, base)
     yield "second start refused", lambda: second_start_is_refused(page, base)

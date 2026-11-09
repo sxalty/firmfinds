@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>FirmFinds</title>
+    <title>FirmFinds: Free Company Research with Cited Sources</title>
+    <link rel="canonical" href="https://firmfinds.com/" />
     <meta
       name="description"
       content="Free company research before a sales call or an interview: a brief where every fact links to its source."
@@ -101,7 +102,7 @@
 
     <section class="page-header" aria-label="About FirmFinds">
       <p class="tagline">
-        Free company research before a sales call or an interview: a one-page brief where every fact
+        Free company research before a sales call or an interview: a short brief where every fact
         links to its source.
       </p>
       <p class="uses" id="uses" aria-live="polite"></p>
@@ -129,188 +130,6 @@
       <p class="hint" id="settings-guest-note">
         You're not signed in: these settings stay in this browser. Sign in to keep them on every
         device.
-      </p>
-    </dialog>
-
-    <!-- About FirmFinds (2026-10-30; first called "How FirmFinds works"): how a brief
-       is made, an example brief with its parts explained, the labels, and what's stored.
-       The label wording matches the hover explanations in briefs (web/app.py TAG_TIPS). -->
-    <dialog class="help-dialog" id="help-dialog" aria-labelledby="help-title">
-      <div class="dialog-close-row">
-        <h2 id="help-title">About FirmFinds</h2>
-        <button type="button" class="link-button" id="help-close">Close</button>
-      </div>
-      <p>
-        FirmFinds turns a company's name into a one-page brief before a sales call or an interview.
-        An AI reads public web pages and writes only what those pages say, with a link to the source
-        of every fact.
-      </p>
-
-      <h3>How a brief is made</h3>
-      <ol class="help-steps">
-        <li>
-          It reads the company's own website: its homepage, about, partners, and contact pages.
-        </li>
-        <li>
-          It searches the web for the company's finances, news, deals, and leaders, and reads the
-          best pages.
-        </li>
-        <li>
-          Four AI analysts each pull facts from those pages: the business, the finances, news and
-          deals, and the people.
-        </li>
-        <li>
-          A writer turns the facts into the brief. Every line must cite the page it came from.
-        </li>
-        <li>
-          A fact-checker compares each claim with its source and removes what the source doesn't
-          say. What it removed is listed under Reliability notes.
-        </li>
-        <li>
-          Signed in, the brief is saved to Your past briefs, so it opens on any device without
-          searching again.
-        </li>
-      </ol>
-
-      <h3>An example, part by part</h3>
-      <p class="hint">A made-up company, Acme, to show what each part of a brief means.</p>
-      <div class="help-sample" aria-label="Example brief for a made-up company">
-        <h2>Financial transparency</h2>
-        <ul>
-          <li>
-            <strong>Reported:</strong> Revenue: $3.43 billion in fiscal 2025.
-            <span class="help-cite">[1]</span>
-            <span class="help-marker" aria-label="part 1">1</span>
-          </li>
-          <li>
-            <strong>Estimate:</strong> Valuation: about $60 billion (2026).
-            <span class="help-cite">[2]</span>
-            <span class="help-marker" aria-label="part 2">2</span>
-          </li>
-          <li>
-            <strong>Not found in sources:</strong> Profitability: not found in the sources checked
-            <span class="help-marker" aria-label="part 3">3</span>
-          </li>
-        </ul>
-        <h2>People to know</h2>
-        <ul>
-          <li>
-            Jane Doe, CEO <span class="help-cite">[3]</span> · Email: jane.doe@acme.example
-            <span class="help-cite">[3]</span>
-            <span class="help-marker" aria-label="part 4">4</span>
-          </li>
-        </ul>
-        <h2>Reliability notes</h2>
-        <ul>
-          <li>
-            Removed by fact check: “Acme is the market leader”: no source says so.
-            <span class="help-marker" aria-label="part 5">5</span>
-          </li>
-        </ul>
-        <h2>Sources</h2>
-        <ol class="help-sources">
-          <li>
-            [1] Acme reports fourth-quarter and full-year results — acme.example
-            <span class="help-marker" aria-label="part 6">6</span>
-          </li>
-        </ol>
-      </div>
-      <ol class="help-parts">
-        <li>
-          <strong>Reported</strong>: officially reported by the company, for example in an earnings
-          release or a filing. The [1] is its source.
-        </li>
-        <li>
-          <strong>Estimate</strong>: a third-party estimate, not a figure the company reported.
-        </li>
-        <li>
-          <strong>Not found in sources</strong>: we looked for it but didn't find it in the sources
-          we read. It may still exist elsewhere. Missing figures are shown so you don't have to
-          guess.
-        </li>
-        <li>Contact details appear only when a source published them. Click one to copy it.</li>
-        <li>
-          <strong>Reliability notes</strong>: what the fact-checker removed, and anything else to be
-          careful about.
-        </li>
-        <li>
-          <strong>Sources</strong>: each number in the brief is a page here. Hover over a number in
-          a brief (or tap it on a phone) to see the passage it comes from.
-        </li>
-      </ol>
-
-      <h3>Other labels</h3>
-      <dl class="help-labels">
-        <dt>⚠ Sources conflict</dt>
-        <dd>The sources disagree. Compare the cited sources before relying on it.</dd>
-        <dt>⚠ May be outdated</dt>
-        <dd>This information is more than 12 months old.</dd>
-        <dt>Analysis</dt>
-        <dd>
-          The AI's interpretation of the cited facts, not an established fact. "Growth potential" is
-          all analysis.
-        </dd>
-        <dt>⚠ Partly confirmed</dt>
-        <dd>
-          The fact-checker found the main point in the cited source, but not every detail (such as a
-          date or figure). Check the source.
-        </dd>
-        <dt>⚠ Note at the top</dt>
-        <dd>
-          The main AI model was down, so a backup model wrote part of the brief. Check its facts
-          with extra care.
-        </dd>
-      </dl>
-
-      <h3>Saving jobs and companies</h3>
-      <p>
-        Press Save job on a job, or Save on a company, to keep it. Menu → Saved shows them as the
-        same cards, to apply, research, or download your companies as a spreadsheet (CSV). Press
-        Saved ✓ to remove one. Signed in, they're kept with your account on any device; otherwise
-        only in this browser.
-      </p>
-
-      <h3>When you research a company again</h3>
-      <p>
-        Signed in, a new brief shows what changed since your last one: new lines in green with +,
-        the lines they replace in red with −. "Show changes" turns the marks off.
-      </p>
-
-      <h3>If something looks wrong</h3>
-      <p>
-        Use <strong>Report a problem</strong> on the brief: pick the line and what's wrong. Reports
-        help us check briefs, and don't record who sent them.
-      </p>
-
-      <h3>What's stored</h3>
-      <ul>
-        <li>
-          <strong>Not signed in:</strong> your past briefs and settings stay in this browser. To
-          apply the hourly limits, uses are counted by a scrambled form of your network address,
-          never the address itself.
-        </li>
-        <li>
-          <strong>Signed in:</strong> your briefs, your settings, and your uses (for the hourly
-          limits) are kept with your account. Settings can delete all your briefs, or your whole
-          account.
-        </li>
-        <li>
-          <strong>Without who you are:</strong> problem reports, each brief's cost and quality
-          figures, and the public web links a brief cited (so the next brief on that company needs
-          fewer searches).
-        </li>
-        <li>
-          The AI runs on the University of Illinois' Lumen service; web searches use Tavily.
-          FirmFinds reads web pages itself, as "FirmFinds", and only where a site's robots.txt
-          allows it.
-        </li>
-      </ul>
-
-      <h3>Limits</h3>
-      <p>
-        A brief or a company search is one use: 3 an hour for guests, 6 signed in. FirmFinds has a
-        free monthly allowance of web searches; when it runs out, new research pauses until it
-        resets, while Find jobs, Ask your briefs, and past briefs keep working.
       </p>
     </dialog>
 
@@ -384,6 +203,22 @@
           ><span class="menu-label">Saved</span></a
         >
       </section>
+      <section class="menu-section">
+        <a class="menu-toggle" id="menu-sample-button" href="/sample"
+          ><svg
+            class="menu-icon"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path
+              d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"
+            /></svg
+          ><span class="menu-label">Sample brief</span></a
+        >
+      </section>
       <section class="menu-section" id="menu-dashboard" hidden></section>
       <section class="menu-section">
         <button type="button" class="menu-toggle" id="menu-settings-button">
@@ -402,7 +237,7 @@
         </button>
       </section>
       <section class="menu-section">
-        <button type="button" class="menu-toggle" id="menu-help-button">
+        <a class="menu-toggle" id="menu-help-button" href="/about">
           <svg
             class="menu-icon"
             viewBox="0 0 24 24"
@@ -415,7 +250,7 @@
               d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
             /></svg
           ><span class="menu-label">About</span>
-        </button>
+        </a>
       </section>
     </dialog>
 
@@ -501,47 +336,53 @@
     </dialog>
 
     <main id="main" tabindex="-1">
+      <!-- page content -->
+      <!-- Real links, so search engines can follow them to each tool; app.js switches tabs without reloading. -->
       <div class="tabs" role="tablist" aria-label="What do you want to do?">
-        <button
+        <a
           class="tab"
           role="tab"
           id="tab-research"
+          href="/"
           aria-controls="panel-research"
           aria-selected="true"
         >
           <span class="label-long">Research a company</span
           ><span class="label-short">Research</span>
-        </button>
-        <button
+        </a>
+        <a
           class="tab"
           role="tab"
           id="tab-discover"
+          href="/companies"
           aria-controls="panel-discover"
           aria-selected="false"
           tabindex="-1"
         >
           <span class="label-long">Find companies</span><span class="label-short">Companies</span>
-        </button>
-        <button
+        </a>
+        <a
           class="tab"
           role="tab"
           id="tab-jobs"
+          href="/jobs"
           aria-controls="panel-jobs"
           aria-selected="false"
           tabindex="-1"
         >
           <span class="label-long">Find jobs</span><span class="label-short">Jobs</span>
-        </button>
-        <button
+        </a>
+        <a
           class="tab"
           role="tab"
           id="tab-ask"
+          href="/ask"
           aria-controls="panel-ask"
           aria-selected="false"
           tabindex="-1"
         >
           <span class="label-long">Ask your briefs</span><span class="label-short">Ask</span>
-        </button>
+        </a>
       </div>
 
       <!-- The Saved page (/saved): the same layout with its own two tabs; app.js shows these
@@ -643,6 +484,7 @@
               <button type="button" class="link-button" id="research-example">
                 Try an example: Datadog
               </button>
+              <a class="link-button sample-link" href="/sample">See a sample brief</a>
             </div>
             <p class="hint">Takes about a minute or two.</p>
           </form>
@@ -886,11 +728,6 @@
       <p>
         Briefs are written by AI from public web pages. Check anything important using the linked
         sources.
-      </p>
-      <p>
-        Job offers come from
-        <a href="https://himalayas.app" target="_blank" rel="noopener noreferrer">Himalayas</a> and
-        companies' own careers pages.
       </p>
       <p>
         <a href="/legal">Privacy and Terms</a> · Contact:

@@ -23,8 +23,9 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -32,7 +33,14 @@ import markdown
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -676,6 +684,111 @@ def discovery_work(criteria) -> Callable:
     return work
 
 
+# ----- Pages and what search engines read -----
+
+SITE_ADDRESS = "https://firmfinds.com"
+SAMPLE_BRIEF = Path(__file__).parent / "sample_brief.md"
+COPY_BUTTON = re.compile(r'<button type="button" class="copy"[^>]*>(.*?)</button>')
+ROBOTS = f"User-agent: *\nDisallow: /api/\n\nSitemap: {SITE_ADDRESS}/sitemap.xml\n"
+
+
+@dataclass(frozen=True)
+class ToolPage:
+    title: str
+    description: str
+    listed: bool = True  # False: needs an account or is personal, so kept out of search
+    content: str | None = None  # a page of text shown in place of the tabs
+
+
+TOOL_PAGES = {
+    "/": ToolPage(
+        "FirmFinds: Free Company Research with Cited Sources",
+        "Free company research before a sales call or an interview: a brief where every fact "
+        "links to its source.",
+    ),
+    "/companies": ToolPage(
+        "Find Companies by Industry and Location | FirmFinds",
+        "Describe the companies you're looking for by industry, location, and size, then "
+        "research the ones that fit.",
+    ),
+    "/jobs": ToolPage(
+        "Find Remote Jobs and Research the Employer | FirmFinds",
+        "Find current remote jobs or the openings on a company's own careers page, then "
+        "research the employer before you apply.",
+    ),
+    "/ask": ToolPage(
+        "Ask Your Company Briefs | FirmFinds",
+        "Ask questions across the company briefs saved to your account, answered only from "
+        "their sources.",
+        listed=False,
+    ),
+    "/saved": ToolPage(
+        "Saved | FirmFinds", "The jobs and companies you saved on FirmFinds.", listed=False
+    ),
+    "/sample": ToolPage(
+        "Sample Company Research Brief: Datadog | FirmFinds",
+        "A real FirmFinds brief on Datadog: finances, recent news, people to know, and questions "
+        "to ask, with every fact linked to its source.",
+        content="sample.html",
+    ),
+    "/about": ToolPage(
+        "About FirmFinds: How a Cited Company Brief Is Made",
+        "How FirmFinds researches a company, what each part of a brief means, and what the site "
+        "stores.",
+        content="about.html",
+    ),
+    "/legal": ToolPage(
+        "Privacy and Terms | FirmFinds",
+        "What FirmFinds keeps about you, who else handles it, how to delete it, and the terms for "
+        "using the site.",
+        content="legal.html",
+    ),
+}
+
+
+def sitemap() -> str:
+    paths = [path for path, page in TOOL_PAGES.items() if page.listed]
+    urls = "".join(f"<url><loc>{SITE_ADDRESS}{path}</loc></url>" for path in paths)
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
+    )
+
+
+@lru_cache
+def tool_page_html(path: str) -> str:
+    """The app's one page with this address's title, description, and canonical address."""
+    page = TOOL_PAGES[path]
+    head_tags = {
+        r"<title>[^<]*</title>": f"<title>{page.title}</title>"
+        + ("" if page.listed else '\n    <meta name="robots" content="noindex" />'),
+        r'(?<=name="description"\n      content=")[^"]*': page.description,
+        r'(?<=rel="canonical" href=")[^"]*': f"{SITE_ADDRESS}{path}",
+        r'(?<=property="og:url" content=")[^"]*': f"{SITE_ADDRESS}{path}",
+    }
+    text = (STATIC_DIR / "index.html").read_text()
+    for pattern, value in head_tags.items():
+        text, replaced = re.subn(pattern, value, text, count=1)
+        if not replaced:
+            raise RuntimeError(f"index.html has no tag matching {pattern}")
+    if page.content:
+        text = text.replace("<!-- page content -->", content_html(page.content))
+    return text
+
+
+def content_html(file_name: str) -> str:
+    """A text page's HTML. The sample's contacts are plain text: copying is a brief's tool."""
+    text = (STATIC_DIR / file_name).read_text()
+    if file_name != "sample.html":
+        return text
+    brief = COPY_BUTTON.sub(r"\1", brief_html(SAMPLE_BRIEF.read_text())["html"])
+    return text.replace("<!-- the brief -->", brief)
+
+
+def tool_page(path: str) -> HTMLResponse:
+    return HTMLResponse(tool_page_html(path))
+
+
 # ----- The app -----
 
 
@@ -872,19 +985,19 @@ def create_app(  # noqa: C901
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-    @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+    def add_page(path: str, make_page: Callable[[], Response]) -> None:
+        def page() -> Response:
+            return make_page()
 
-    # The Saved page (2026-10-31): the same page, showing Saved jobs and Saved
-    # companies; app.js picks the view from the address.
-    @app.get("/saved")
-    def saved_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        # HEAD too: link checkers and uptime monitors ask with it.
+        app.add_api_route(path, page, methods=["GET", "HEAD"], include_in_schema=False)
 
-    @app.get("/legal")
-    def privacy_and_terms_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "legal.html")
+    # One page with one top bar everywhere; app.js picks the view from the address, and the
+    # server gives each address its own title so search results describe the right page.
+    for path in TOOL_PAGES:
+        add_page(path, partial(tool_page, path))
+    add_page("/robots.txt", partial(PlainTextResponse, ROBOTS))
+    add_page("/sitemap.xml", partial(Response, sitemap(), media_type="application/xml"))
 
     # Browsers and search engines ask for this address on their own.
     @app.get("/favicon.ico")

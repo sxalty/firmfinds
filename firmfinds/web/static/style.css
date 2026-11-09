@@ -529,14 +529,19 @@ p.top-bar-name {
   gap: 4px;
   border-bottom: 1px solid var(--border);
 }
-.tab {
+.tab,
+.tab:visited {
+  min-height: 44px;
   padding: 12px 18px;
   border: 0;
   border-bottom: 3px solid transparent;
+  border-radius: 8px;
   background: none;
   color: var(--muted);
   font: inherit;
   font-weight: 600;
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
 }
 .tab[aria-selected="true"] {
@@ -1914,24 +1919,7 @@ dialog.confirm-dialog::backdrop {
   font-weight: 600;
 }
 
-/* About FirmFinds: a readable page in a dialog, with an example brief whose parts are
-   numbered and explained below it. */
-dialog.help-dialog {
-  width: min(720px, calc(100vw - 32px));
-  max-height: calc(100dvh - 32px);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px 24px;
-  background: var(--surface);
-  color: var(--text);
-  overflow-y: auto;
-}
-dialog.help-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
-}
-.help-dialog h3 {
-  margin: 24px 0 6px;
-}
+/* The About page: an example brief whose parts are numbered and explained below it. */
 .help-steps li,
 .help-parts li {
   margin: 4px 0;
@@ -1942,7 +1930,7 @@ dialog.help-dialog::backdrop {
   padding: 4px 16px 12px;
   background: var(--bg);
 }
-.help-sample h2 {
+.help-sample h3 {
   font-size: 1.05rem;
   margin: 14px 0 6px;
   padding-bottom: 4px;
@@ -1986,6 +1974,18 @@ dialog.help-dialog::backdrop {
 }
 .help-labels dd {
   margin: 2px 0 0;
+}
+
+/* About, Privacy and Terms, and the sample brief sit in the app's page, under its top bar,
+   in place of the tabs. */
+body:has(#page-content) :is(.page-header, #main > .tabs, #main > .tab-page) {
+  display: none;
+}
+
+.sample-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 /* Reading text stays near 70 characters a line, which readers prefer; em follows the
