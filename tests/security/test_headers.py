@@ -6,6 +6,8 @@ and no request body large enough to fill the server's memory."""
 import asyncio
 import json
 import re
+from collections.abc import Coroutine
+from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 
 import pytest
@@ -16,6 +18,13 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.web.app import MAX_BODY_BYTES, STATIC_DIR, TOO_LARGE, BodyLimit, create_app
 from tests.security.harness import services_factory
+
+
+def run_alone(coroutine: Coroutine) -> None:
+    """asyncio.run on its own thread: the browser tests keep an event loop running on the
+    main thread for the whole test session, and asyncio.run refuses to start inside one."""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pool.submit(asyncio.run, coroutine).result()
 
 
 @pytest.fixture
@@ -192,7 +201,7 @@ def through_body_limit(pieces: list[bytes], headers: list[tuple[bytes, bytes]] |
                 return
 
     scope = {"type": "http", "headers": headers or []}
-    asyncio.run(BodyLimit(reads_everything)(scope, receive, send))
+    run_alone(BodyLimit(reads_everything)(scope, receive, send))
     return read, sent
 
 
@@ -234,6 +243,6 @@ def test_anything_but_a_web_request_passes_through_untouched():
         seen.append(arguments)
 
     arguments = ({"type": "lifespan"}, object(), object())
-    asyncio.run(BodyLimit(app)(*arguments))
+    run_alone(BodyLimit(app)(*arguments))
 
     assert seen == [arguments]

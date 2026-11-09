@@ -89,6 +89,8 @@ npx prettier@3.3.3 --check "firmfinds/web/static/*.{js,css,html}"
 
 Python follows ruff; the page's JavaScript, CSS and HTML follow Prettier (`.prettierrc.json`). Replace `--check` with `--write` to format them.
 
+`uv run pytest` includes `tests/e2e/`, which uses the site as a person does: a real hidden Firefox (downloaded the first time) on the real page and server, covering research, past briefs, Find companies, Find jobs, accounts, Ask your briefs, settings, phones, the dashboard, limits and failures. Only outside services are faked (AI, search, job boards, Supabase's sign-in servers), and a test fails on any script error or any attempt to reach the internet. A failed test leaves a screenshot and a replayable trace in `runs/e2e-failures/`; open one with `uv run playwright show-trace <trace.zip>`. For only the fast tests, `uv run pytest -m "not e2e"`; to watch the browser, `uv run pytest tests/e2e --headed`; to try Chromium, `uv run pytest tests/e2e -o addopts="" --browser chromium`.
+
 Tests use fake Tavily and AI services, so they need no API keys. `tests/security/` holds the abuse tests: attempts to get around the limits, overload the server, or run up the Tavily and Lumen bills, built from 2020–2026 security research (see "Abuse and limits" in `docs/DESIGN.md`). They mirror the code's folders (`tests/research/` tests `firmfinds/research/`, and so on) and include four kinds beyond ordinary examples (see "Testing" in `docs/DESIGN.md`): property-based tests (`test_properties.py`, with Hypothesis), metamorphic tests (`tests/research/test_metamorphic.py`), fault injection (`tests/web/test_faults.py`), and a real-database test that runs only when `TEST_DATABASE_URL` is set:
 
 ```

@@ -17,16 +17,28 @@ from firmfinds.core.pages import readable_text
 from firmfinds.research.checks import PHONE_CANDIDATE
 
 TIMEOUT_SECONDS = 3.0
-ctx = mp.get_context("fork")
+START_UP_SECONDS = 60.0
+# Not "fork": copying a process that has other threads running (the browser tests' servers)
+# can deadlock the copy.
+ctx = mp.get_context("forkserver")
 
 
 def _run_readable_text(payload: str) -> None:
     readable_text(payload, 6000)
 
 
+def _report_started_then_run(started, target, args) -> None:
+    started.set()
+    target(*args)
+
+
 def completes_within(target, args, seconds: float) -> bool:
-    process = ctx.Process(target=target, args=args)
+    """The clock starts once the child is running: importing the app can take longer than
+    the limit, and a slow start isn't a hung regex."""
+    started = ctx.Event()
+    process = ctx.Process(target=_report_started_then_run, args=(started, target, args))
     process.start()
+    assert started.wait(START_UP_SECONDS), "the child process never started"
     process.join(seconds)
     if process.is_alive():
         process.terminate()

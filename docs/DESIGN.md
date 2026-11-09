@@ -256,6 +256,8 @@ Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in 
 - **Fault injection**: every search timing out, an overloaded or garbage-answering AI, the database vanishing mid-run, a second click, 10,000-character, emoji and HTML names, odd sign-in headers. Each ends in plain words with the run slot given back.
 - **Coverage-guided** (CoverUp, FSE 2025) and **mutation-guided** (Meta's ACH, FSE 2025) rounds: untested lines and branches got tests (95% → 98%), and surviving planted bugs (first `mutmut`, now the 55 targeted ones in `evals/mutants.py`) point at assertions to add. Mutation testing also exposed fakes that handed out shared objects, which made results depend on test order.
 
+**End-to-end tests** (`tests/e2e/`, 2026-11-08): a real browser on the real page and server, one server and browser profile per test, in the style of Playwright's best practices (locators by role and label, waiting assertions, independent tests). Only outside services are faked; `fake_supabase.py` answers the page's real Supabase script, and the server checks a properly signed token. Any script error or attempt to reach the internet fails the test.
+
 Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
 
 ## RAG (part A built 2026-10-27; part B built 2026-10-29)
