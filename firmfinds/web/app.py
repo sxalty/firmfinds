@@ -16,6 +16,7 @@ import html
 import ipaddress
 import itertools
 import json
+import logging
 import os
 import queue
 import re
@@ -46,6 +47,14 @@ from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
+from firmfinds.accounts.past_searches import (
+    TOOLS,
+    PastSearchStore,
+    company_search,
+    for_the_page,
+    job_search,
+    past_searches_for,
+)
 from firmfinds.accounts.saved_items import (
     COMPANIES,
     JOBS,
@@ -258,6 +267,10 @@ class RunSlots:
 SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
 BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
 BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
+PAST_SEARCHES_UNAVAILABLE = (
+    "Couldn't reach your past searches right now. Please try again in a minute."
+)
+PAST_SEARCH_GONE = "That search isn't saved anymore."
 SAVED_JOBS_UNAVAILABLE = "Couldn't reach your saved jobs right now. Please try again in a minute."
 CANT_SAVE = "That couldn't be saved: some of its details were missing or malformed."
 SAVED_COMPANIES_UNAVAILABLE = (
@@ -665,23 +678,28 @@ def research_work(
     return work
 
 
-def discovery_work(criteria) -> Callable:
+def discovery_work(criteria, remember: Callable[[dict | None], None]) -> Callable:
+    """`remember` keeps the search for a signed-in account (accounts/past_searches.py)."""
+
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         state = run_discovery(criteria, services)
         sources = sources_by_id(state)
-        emit(
-            "companies",
-            {
-                "criteria": describe_criteria(criteria),
-                "location": criteria.location,
-                "headings": group_headings(criteria.location),
-                "companies": [match_view(m, sources) for m in state.get("matches", [])],
-                "note": nothing_local_note(criteria, state.get("matches", [])),
-            },
-        )
+        answer = {
+            "criteria": describe_criteria(criteria),
+            "location": criteria.location,
+            "headings": group_headings(criteria.location),
+            "companies": [match_view(m, sources) for m in state.get("matches", [])],
+            "note": nothing_local_note(criteria, state.get("matches", [])),
+        }
+        search = company_search(criteria, answer)
+        remember(search)  # before the page hears, so its side panel can list this search
+        emit("companies", answer | {"past_search": for_the_page(search)})
         save_discovery_run(state, services)
 
     return work
+
+
+logger = logging.getLogger(__name__)
 
 
 # ----- Pages and what search engines read -----
@@ -724,6 +742,19 @@ TOOL_PAGES = {
     ),
     "/saved": ToolPage(
         "Saved | FirmFinds", "The jobs and companies you saved on FirmFinds.", listed=False
+    ),
+    "/settings": ToolPage(
+        "Settings | FirmFinds",
+        "Change FirmFinds' theme, text size, font, and spacing, or delete your briefs or account.",
+        listed=False,
+    ),
+    "/sign-in": ToolPage(
+        "Sign in | FirmFinds", "Sign in to keep your briefs on every device.", listed=False
+    ),
+    "/create-account": ToolPage(
+        "Create an account | FirmFinds",
+        "Create a free FirmFinds account to keep your briefs on every device.",
+        listed=False,
     ),
     "/sample": ToolPage(
         "Sample Company Research Brief: Datadog | FirmFinds",
@@ -899,6 +930,7 @@ def create_app(  # noqa: C901
     reports: ReportStore | None = None,
     preferences: SettingsStore | None = None,
     known_websites: KnownWebsites | None = None,
+    past_searches: PastSearchStore | None = None,
     saved_jobs: SavedStore | None = None,
     saved_companies: SavedStore | None = None,
 ) -> FastAPI:
@@ -922,6 +954,7 @@ def create_app(  # noqa: C901
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
     reports = app.state.reports = reports or reports_for(usage.store)
     preferences = app.state.preferences = preferences or settings_for(usage.store)
+    past_searches = app.state.past_searches = past_searches or past_searches_for(usage.store)
     saved_jobs = app.state.saved_jobs = saved_jobs or saved_for(usage.store, JOBS)
     saved_companies = app.state.saved_companies = saved_companies or saved_for(
         usage.store, COMPANIES
@@ -1061,6 +1094,7 @@ def create_app(  # noqa: C901
             briefs.delete_all(user_id)
             saved_jobs.delete_all(user_id)
             saved_companies.delete_all(user_id)
+            past_searches.delete_all(user_id)
             preferences.delete_account(user_id)
         except Exception:
             return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
@@ -1101,6 +1135,57 @@ def create_app(  # noqa: C901
         return or_unavailable(
             BRIEFS_UNAVAILABLE, lambda: JSONResponse({"deleted": briefs.delete_all(user_id)})
         )
+
+    def keep_search(visitor: Person, search: dict | None) -> None:
+        """Keeps a signed-in account's search; a failure never costs the reader the answer."""
+        if not search or not visitor.signed_in:
+            return
+        try:
+            past_searches.save(visitor.user_id, search)
+        except Exception as error:
+            logger.warning("Couldn't keep a past search: %s", type(error).__name__)
+
+    @app.get("/api/past-searches")
+    def past_search_list(request: Request, tool: str = "") -> Response:
+        user_id = account(request)
+        if tool not in TOOLS:
+            return JSONResponse({"error": "Pick a tool."}, status_code=400)
+        return or_unavailable(
+            PAST_SEARCHES_UNAVAILABLE,
+            lambda: JSONResponse({"items": past_searches.list(user_id, tool)}),
+        )
+
+    @app.get("/api/past-searches/{search_id}")
+    def past_search(request: Request, search_id: int) -> Response:
+        user_id = account(request)
+
+        def answer() -> Response:
+            found = past_searches.get(user_id, search_id)
+            if found is None:
+                return JSONResponse({"error": PAST_SEARCH_GONE}, status_code=404)
+            return JSONResponse(found)
+
+        return or_unavailable(PAST_SEARCHES_UNAVAILABLE, answer)
+
+    @app.delete("/api/past-searches/{search_id}")
+    def delete_past_search(request: Request, search_id: int) -> Response:
+        user_id = account(request)
+        return or_unavailable(
+            PAST_SEARCHES_UNAVAILABLE,
+            lambda: JSONResponse({"deleted": int(past_searches.delete(user_id, search_id))}),
+        )
+
+    @app.delete("/api/past-searches")
+    def delete_all_past_searches(request: Request, tool: str = "") -> Response:
+        user_id = account(request)
+        if tool not in TOOLS:
+            return JSONResponse({"error": "Pick a tool."}, status_code=400)
+
+        def answer() -> Response:
+            past_searches.delete_all(user_id, tool)
+            return JSONResponse({"deleted": True})
+
+        return or_unavailable(PAST_SEARCHES_UNAVAILABLE, answer)
 
     def saved_list(
         path: str,
@@ -1316,7 +1401,7 @@ def create_app(  # noqa: C901
             make_services,
             label,
             discovery_budget(),
-            discovery_work(criteria),
+            discovery_work(criteria, partial(keep_search, visitor)),
             lambda: use(visitor, "discover"),
         )
 
@@ -1361,7 +1446,10 @@ def create_app(  # noqa: C901
             found = find_jobs(criteria)
             if criteria.company and not found.found_company:
                 found = jobs_on_site(criteria, look_up)
-            return JSONResponse(jobs_result(criteria, found))
+            answer = jobs_result(criteria, found)
+            search = job_search(criteria, answer)
+            keep_search(visitor, search)
+            return JSONResponse(answer | {"past_search": for_the_page(search)})
         except JobSearchUnavailable as error:
             return JSONResponse({"error": str(error)}, status_code=503)
         except Exception:  # an answer from a job source in a shape nobody expected

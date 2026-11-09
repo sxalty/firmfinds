@@ -24,7 +24,8 @@ firmfinds/
   accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
                 from the environment and writing a wait in words (limits.py), and what an
                 account keeps: saved briefs (briefs.py), settings (settings.py), saved jobs
-                and companies with their cards (saved_items.py)
+                and companies with their cards (saved_items.py), past runs of the two
+                search tools (past_searches.py)
   research/     the brief workflow (graph.py), the AI's instructions (prompts.py), code checks
                 (checks.py), money amounts shown as a number and a word (amounts.py), which CEO is current
                 (leaders.py), the AI fact-checker

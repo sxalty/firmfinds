@@ -31,14 +31,16 @@ const tabAt = (path) => tabOrder.find((name) => tabAddresses[name] === path) ?? 
 let currentTab = tabAt(location.pathname);
 // About, Privacy and Terms, or the sample brief, when this address is one of them.
 let contentPage = $("#page-content");
+const contentPageAddress = location.pathname; // used only while contentPage is showing
 const contentAddresses = ["/about", "/legal", "/sample"];
 let briefCompany = ""; // of the brief in the Research tab, for the browser tab's title
 
 function showTab(name) {
   // Research or Jobs at… on a saved card, or an empty list's button
-  if (onSavedPage || contentPage) return goTo(tabAddresses[name]);
+  if (onSavedPage || onSettingsPage || contentPage) return goTo(tabAddresses[name]);
   currentTab = name;
-  if (location.pathname !== tabAddresses[name]) history.pushState({}, "", tabAddresses[name]);
+  if (location.pathname !== tabAddresses[name] && !atSignInAddress())
+    history.pushState({}, "", tabAddresses[name]);
   selectTab(tabs, panels, name);
   if (outputs[name].note.textContent === " · done") setTabNote(name, "");
   showOutline();
@@ -91,6 +93,10 @@ const savedTabs = { jobs: $("#tab-saved-jobs"), companies: $("#tab-saved-compani
 const savedPanels = { jobs: $("#panel-saved-jobs"), companies: $("#panel-saved-companies") };
 const mainTabs = $("#main > .tabs:not(#saved-tabs)");
 let onSavedPage = location.pathname === "/saved";
+let onSettingsPage = location.pathname === "/settings";
+// The sign-in pop-up's two addresses. It opens over whatever page is showing.
+const signInAddresses = { "sign-in": "/sign-in", "sign-up": "/create-account" };
+const atSignInAddress = () => Object.values(signInAddresses).includes(location.pathname);
 let savedTab = "jobs";
 
 function showSavedTab(name) {
@@ -100,12 +106,19 @@ function showSavedTab(name) {
 
 tabKeys(savedTabs, showSavedTab);
 
-// Shows the main page or the Saved page, whichever the address names.
+// Shows the main page, the Saved page, or Settings, whichever the address names.
 function showPage() {
-  if (contentPage) return; // it's already showing, in place of the tabs
-  mainTabs.hidden = onSavedPage;
+  if (contentPage) return showOutline(); // it's already showing, in place of the tabs
+  mainTabs.hidden = onSavedPage || onSettingsPage;
   $("#saved-tabs").hidden = !onSavedPage;
-  if (onSavedPage) {
+  $("#settings-page").hidden = !onSettingsPage;
+  if (onSettingsPage) {
+    for (const panel of [...Object.values(panels), ...Object.values(savedPanels)])
+      panel.hidden = true;
+    settingsStatus("");
+    showSettings();
+    showOutline();
+  } else if (onSavedPage) {
     for (const panel of Object.values(panels)) panel.hidden = true;
     showSavedTab(savedTab);
     savedJobs.show();
@@ -122,18 +135,33 @@ function showPageTitle() {
   if (contentPage) return; // the server's title for this page stays
   const briefOpen = currentTab === "research" && !outputs.research.result.hidden;
   if (onSavedPage) document.title = "Saved · FirmFinds";
+  else if (onSettingsPage) document.title = "Settings · FirmFinds";
   else
     document.title =
       briefOpen && briefCompany ? `${briefCompany} · FirmFinds` : tabTitles[currentTab];
 }
 
+// The address of the page showing, even with the sign-in pop-up's address in the bar.
+function currentPageAddress() {
+  if (contentPage) return contentPageAddress;
+  if (onSavedPage) return "/saved";
+  return onSettingsPage ? "/settings" : tabAddresses[currentTab];
+}
+
 // Shows whatever the address names.
 function followAddress() {
+  if (atSignInAddress()) return showSignInPopup();
+  // Back from the sign-in pop-up: the page behind it never changed.
+  const backFromPopup = signInOver === location.pathname;
+  signInOver = null;
+  if (signInDialog.open) signInDialog.close();
+  if (backFromPopup) return;
   if (contentAddresses.includes(location.pathname)) return location.reload();
   contentPage?.remove();
   contentPage = null;
   onSavedPage = location.pathname === "/saved";
-  if (!onSavedPage) currentTab = tabAt(location.pathname);
+  onSettingsPage = location.pathname === "/settings";
+  if (!onSavedPage && !onSettingsPage) currentTab = tabAt(location.pathname);
   showPage();
 }
 
@@ -543,7 +571,10 @@ $("#discover-form").addEventListener("submit", (event) => {
     size: form.size.value,
   });
   run(outputs.discover, form, `/api/discover?${params}`, "Finding companies", "Companies found", {
-    companies: showCompanies,
+    companies: (answer) => {
+      showCompanies(answer);
+      rememberSearch("companies", answer);
+    },
   });
 });
 
@@ -710,7 +741,9 @@ $("#jobs-form").addEventListener("submit", async (event) => {
   output.status.hidden = true;
   output.error.hidden = true;
   try {
-    showJobs(await requestJson(`/api/jobs?${params}`));
+    const answer = await requestJson(`/api/jobs?${params}`);
+    showJobs(answer);
+    rememberSearch("jobs", answer);
   } catch (error) {
     if (error.status === 400) formError(form, error.message);
     else output.showError(error.status ? error.message : OFFLINE);
@@ -1588,6 +1621,7 @@ async function loadAccountSettings() {
     readerSettings = await requestJson("/api/account/settings");
     applyDisplaySettings(readerSettings);
     keepSettings();
+    if (onSettingsPage) showSettings();
   } catch {
     // Offline or busy: this browser's copy stays in use.
   }
@@ -1610,16 +1644,22 @@ function showSettings() {
     return group;
   });
   $("#settings-display").replaceChildren(...groups);
+  showSettingsAccount();
+}
+
+// What Settings offers depends on being signed in, which can change while it's open.
+function showSettingsAccount() {
   const signedIn = Boolean(accessToken);
   $("#settings-account").hidden = !signedIn;
   $("#settings-guest-note").hidden = signedIn;
-  settingsStatus("");
-  if (briefsDrawer.open) briefsDrawer.close();
-  $("#settings-dialog").showModal();
 }
 
-$("#menu-settings-button").addEventListener("click", showSettings);
-$("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
+$("#menu-settings-button").addEventListener("click", (event) => {
+  event.preventDefault();
+  if (briefsDrawer.open) briefsDrawer.close();
+  if (onSettingsPage) window.scrollTo({ top: 0 });
+  else goTo("/settings");
+});
 
 // A confirm screen before deleting (2026-10-30). `action` runs on Confirm and may
 // throw: its message shows on the screen, which stays open to try again or cancel. With
@@ -1692,9 +1732,8 @@ $("#settings-delete-account").addEventListener("click", () => {
         },
         "Couldn't delete your account. Please try again.",
       );
-      $("#settings-dialog").close();
       await auth?.auth.signOut();
-      alert("Your account and everything kept about it were deleted.");
+      settingsStatus("Your account and everything kept about it were deleted.");
     },
   });
 });
@@ -2041,6 +2080,9 @@ function markItem(item, kind) {
 // sit on the left and past briefs on the right: a signed-in account's (any device), or
 // this browser's for guests.
 
+// Which side panels each address has; every other page has none (2026-11-09). Past
+// briefs stay in the menu on narrow screens.
+const SIDE_PANELS_AT = { "/": "briefs", "/companies": "companies", "/jobs": "jobs" };
 const SAVED_KEY = "firmfinds.savedBriefs";
 const MAX_SAVED = 12;
 let briefOutlineSections = [];
@@ -2058,6 +2100,7 @@ function jumpTo(section) {
 
 function showOutline() {
   showPageTitle();
+  document.body.dataset.side = SIDE_PANELS_AT[currentPageAddress()] ?? "";
   const outline = $("#brief-outline");
   const list = $("#brief-outline-list");
   const sections = briefOutlineSections.filter((section) => section.isConnected);
@@ -2513,6 +2556,211 @@ function companyToSave(company, criteria) {
   };
 }
 
+// ----- Your past searches -----
+// (2026-11-09): Find companies and Find jobs keep their past runs like Your past briefs.
+// Signed in, the server keeps them (accounts/past_searches.py); guests' stay in this browser.
+// Opening one shows its results again and never spends a use.
+
+const MAX_PAST_SEARCHES = 10; // of each tool, as the server keeps (MAX_PER_TOOL)
+const MAX_JOBS_KEPT = 50; // of a search, as the server keeps (MAX_JOBS_KEPT)
+const PAST_SEARCHES_UNREACHABLE = "Couldn't reach your past searches. Please try again.";
+
+function fillCompanySearch(form) {
+  const fields = $("#discover-form");
+  fields.industry.value = form.industry;
+  fields.location.value = form.location;
+  fields.size.value = form.size;
+}
+
+function fillJobSearch(form) {
+  $("#job-field").value = form.field;
+  $("#job-company").value = form.company;
+  $("#job-website").value = form.website;
+  $("#job-country").value = form.country;
+  fillSalaryBands();
+  $("#job-salary").value = form.salary;
+  $("#job-level").value = form.level;
+}
+
+const SEARCH_TOOLS = {
+  companies: {
+    output: () => outputs.discover,
+    form: $("#discover-form"),
+    fill: fillCompanySearch,
+    show: (results) => showCompanies(results),
+    button: "Find companies",
+    empty: "Company searches you run appear here.",
+  },
+  jobs: {
+    output: () => outputs.jobs,
+    form: $("#jobs-form"),
+    fill: fillJobSearch,
+    show: (results) => showJobs(results),
+    button: "Find jobs",
+    empty: "Job searches you run appear here.",
+  },
+};
+const searchRequests = { companies: 0, jobs: 0 };
+
+function searchesInBrowser(tool) {
+  const key = `firmfinds.pastSearches.${tool}`;
+  const stored = () => {
+    try {
+      return JSON.parse(localStorage.getItem(key)) || [];
+    } catch {
+      return []; // storage blocked (private window) or unreadable: nothing kept
+    }
+  };
+  // A full browser storage drops the oldest searches until the rest fit.
+  const store = (searches) => {
+    for (let kept = searches; ; kept = kept.slice(0, -1)) {
+      try {
+        if (kept.length) localStorage.setItem(key, JSON.stringify(kept));
+        else localStorage.removeItem(key);
+        return;
+      } catch {
+        if (!kept.length) return; // blocked: nothing can be kept
+      }
+    }
+  };
+  return {
+    where: "Saved in this browser only. Sign in to keep them on any device. Opening one is free.",
+    list: async () => stored(),
+    open: async (item) => stored().find((search) => search.key === item.key),
+    remove: async (item) => store(stored().filter((search) => search.key !== item.key)),
+    removeAll: async () => store([]),
+    keep: (search) =>
+      store(
+        [search, ...stored().filter((old) => old.key !== search.key)].slice(0, MAX_PAST_SEARCHES),
+      ),
+  };
+}
+
+function searchesInAccount(tool) {
+  const address = (item) => `/api/past-searches/${item.id}`;
+  return {
+    where: "Saved to your account, on any device. Opening one is free.",
+    list: async () =>
+      (await requestJson(`/api/past-searches?tool=${tool}`, {}, PAST_SEARCHES_UNREACHABLE)).items,
+    open: (item) => requestJson(address(item), {}, PAST_SEARCHES_UNREACHABLE),
+    remove: (item) => requestJson(address(item), { method: "DELETE" }, PAST_SEARCHES_UNREACHABLE),
+    removeAll: () =>
+      requestJson(
+        `/api/past-searches?tool=${tool}`,
+        { method: "DELETE" },
+        PAST_SEARCHES_UNREACHABLE,
+      ),
+  };
+}
+
+const pastSearches = (tool) => (accessToken ? searchesInAccount(tool) : searchesInBrowser(tool));
+
+// After a search: a guest's is kept here; an account's was kept by the server as it answered.
+function rememberSearch(tool, answer) {
+  const { past_search: about, ...results } = answer;
+  if (!about) return;
+  if (!accessToken) {
+    if (results.jobs) results.jobs = results.jobs.slice(0, MAX_JOBS_KEPT);
+    searchesInBrowser(tool).keep({
+      ...about,
+      results,
+      saved_at: new Date().toISOString(),
+    });
+  }
+  showPastSearches(tool);
+}
+
+async function reopenSearch(tool, place, item) {
+  const { output, form, fill, show, button } = SEARCH_TOOLS[tool];
+  if (stillRunning(output(), form)) return;
+  const empty = $(`#past-searches-${tool}-empty`);
+  try {
+    const search = await place.open(item);
+    if (!search) throw new Error("That search isn't saved anymore.");
+    formError(form, "");
+    fill(search.form);
+    show(search.results);
+    output().result.prepend(
+      element(
+        "p",
+        "notice",
+        `Searched ${savedDate(search.saved_at)}. Press ${button} to search again.`,
+      ),
+    );
+    output().scrollToResult();
+  } catch (error) {
+    empty.textContent = error.message;
+    empty.hidden = false;
+  }
+}
+
+function pastSearchItem(tool, place, item) {
+  const row = element("li");
+  const open = element("button", "link-button", item.label);
+  open.type = "button";
+  open.append(element("span", "when", savedDate(item.saved_at)));
+  open.addEventListener("click", () => reopenSearch(tool, place, item));
+  const forget = element("button", "link-button forget", "×");
+  forget.type = "button";
+  forget.setAttribute("aria-label", `Delete the search for ${item.label}`);
+  forget.addEventListener("click", async () => {
+    forget.disabled = true;
+    try {
+      await place.remove(item);
+    } finally {
+      showPastSearches(tool);
+    }
+  });
+  row.append(open, forget);
+  return row;
+}
+
+async function showPastSearches(tool) {
+  const part = (name) => $(`#past-searches-${tool}-${name}`);
+  const place = pastSearches(tool);
+  const request = ++searchRequests[tool];
+  part("where").textContent = place.where;
+  let items;
+  try {
+    items = await place.list();
+  } catch (error) {
+    if (request === searchRequests[tool]) {
+      part("empty").textContent = error.message;
+      part("empty").hidden = false;
+    }
+    return;
+  }
+  if (request !== searchRequests[tool]) return; // signed in or out meanwhile
+  part("empty").textContent = SEARCH_TOOLS[tool].empty;
+  part("empty").hidden = items.length > 0;
+  part("where").hidden = items.length === 0;
+  part("delete-all").hidden = items.length < 2;
+  part("list").replaceChildren(...items.map((item) => pastSearchItem(tool, place, item)));
+}
+
+function showAllPastSearches() {
+  for (const tool of Object.keys(SEARCH_TOOLS)) showPastSearches(tool);
+}
+
+for (const tool of Object.keys(SEARCH_TOOLS)) {
+  $(`#past-searches-${tool}-delete-all`).addEventListener("click", () => {
+    confirmScreen({
+      title: "Delete all these searches?",
+      message: accessToken
+        ? "Every past search from this tool will be deleted, on all your devices. This can't be undone."
+        : "Every past search from this tool in this browser will be deleted. This can't be undone.",
+      confirmLabel: "Delete all",
+      action: async () => {
+        try {
+          await pastSearches(tool).removeAll();
+        } finally {
+          showPastSearches(tool);
+        }
+      },
+    });
+  });
+}
+
 // ----- Hover previews -----
 // Hover (or keyboard focus) shows a preview; clicking acts. On touch screens, which
 // can't hover, the first tap on a citation shows the preview and the second opens it.
@@ -2720,7 +2968,15 @@ document.addEventListener("click", (event) => {
 // is highlighted, Enter or ↓ goes to the next one, Shift+Enter or ↑ to the previous one.
 // Browsers don't let a page open their own find bar, so this is the page's own.
 
-const FIND_ROOTS = ["main", "#brief-outline", "#saved-briefs", ".page-header", ".page-footer"];
+const FIND_ROOTS = [
+  "main",
+  "#brief-outline",
+  "#saved-briefs",
+  "#past-searches-companies",
+  "#past-searches-jobs",
+  ".page-header",
+  ".page-footer",
+];
 let findMatches = [];
 let findIndex = -1;
 
@@ -2826,6 +3082,10 @@ $("#find-input").addEventListener("keydown", (event) => {
 let auth = null; // Supabase's sign-in client, when the server has sign-in settings
 let accessToken = null;
 let uses = null; // the latest /api/limits answer
+const signInDialog = $("#sign-in-dialog");
+let signInOver = null; // the address of the page behind the sign-in pop-up, while it's open
+let signInAddedToHistory = false; // false when someone arrived at /sign-in by a link
+let settingNewPassword = false; // arrived from a password-reset email
 let usesTimer = null;
 
 function signedInHeaders() {
@@ -2885,6 +3145,7 @@ async function refreshUses() {
     uses = { error: error.status ? error.message : USES_UNREACHABLE };
   }
   showUses();
+  showSignInUses();
   showDashboardButton();
   showSearchingPaused(Boolean(uses?.searching_paused));
   // Keep "in N min" current, and fetch again when the next use comes back. A refused or
@@ -2996,25 +3257,61 @@ function showView(view) {
 }
 
 for (const link of document.querySelectorAll("[data-view]")) {
-  link.addEventListener("click", () => showView(link.dataset.view));
+  link.addEventListener("click", () => {
+    history.replaceState({}, "", signInAddresses[link.dataset.view]);
+    showView(link.dataset.view);
+  });
+}
+
+function showSignInUses() {
+  if (!uses || uses.error) return;
+  $("#signed-in-uses").textContent = uses.signed_in_allowed;
+  if (!uses.signed_in) $("#guest-uses").textContent = uses.allowed;
+}
+
+function showSignInPopup() {
+  signInOver ??= currentPageAddress();
+  showSignInUses();
+  if (!signInDialog.open) signInDialog.showModal();
+  const view = location.pathname === signInAddresses["sign-up"] ? "sign-up" : "sign-in";
+  showView(settingNewPassword ? "new-password" : view);
 }
 
 function openSignIn(view = "sign-in") {
-  if (uses) {
-    $("#signed-in-uses").textContent = uses.signed_in_allowed;
-    if (!uses.signed_in) $("#guest-uses").textContent = uses.allowed;
+  if (briefsDrawer.open) briefsDrawer.close();
+  settingNewPassword = view === "new-password";
+  if (!atSignInAddress()) {
+    signInOver = currentPageAddress();
+    signInAddedToHistory = true;
+    history.pushState({}, "", signInAddresses[view] ?? signInAddresses["sign-in"]);
   }
-  $("#sign-in-dialog").showModal();
-  showView(view);
+  showSignInPopup();
 }
+
+// Closing puts back the address of the page behind. Opened by a link from elsewhere, there's
+// nothing to go Back to, so the address is swapped instead.
+signInDialog.addEventListener("close", () => {
+  settingNewPassword = false;
+  if (!atSignInAddress()) return; // Back closed it, and the address has already changed
+  if (signInAddedToHistory) return history.back();
+  history.replaceState({}, "", signInOver);
+  signInOver = null;
+});
 
 // Runs a Supabase sign-in call, showing its error in the dialog, or `done` on success.
 async function tryAuth(call, done) {
+  if (!auth) {
+    signInMessage(
+      "Accounts aren't available right now. You can keep using FirmFinds without one.",
+      true,
+    );
+    return;
+  }
   signInMessage("Working…");
   const { error } = await call();
   if (error) signInMessage(error.message, true);
   else if (done) signInMessage(done);
-  else $("#sign-in-dialog").close();
+  else signInDialog.close();
 }
 
 function emailEntered(input = $("#sign-in-email")) {
@@ -3076,7 +3373,7 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   const { data, error } = await auth.auth.signUp({ email, password, options: backHere() });
   if (error) signInMessage(error.message, true);
   else if (data.session)
-    $("#sign-in-dialog").close(); // signed in straight away
+    signInDialog.close(); // signed in straight away
   else signInMessage("Check your email and click the link to confirm your account.");
 });
 
@@ -3136,14 +3433,17 @@ async function setUpAccounts() {
       // repeats once asked for "uses left" so often it was refused, hiding Dashboard.
       accessToken = session?.access_token ?? null;
       showAccount(session);
+      showSettingsAccount();
       showAskSignIn();
       if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
+      else if (session && !settingNewPassword && signInDialog.open) signInDialog.close();
       const account = session?.user?.id ?? null;
       if (account === signedInAs) return;
       signedInAs = account;
       loadAccountSettings();
       refreshUses();
       showSavedBriefs(); // the account's briefs when signed in, this browser's when not
+      showAllPastSearches();
       savedJobs.show(); // likewise
       savedCompanies.show();
     });
@@ -3151,6 +3451,7 @@ async function setUpAccounts() {
     showAccount(null);
     refreshUses();
     showSavedBriefs();
+    showAllPastSearches();
     savedJobs.show();
     savedCompanies.show();
   }
@@ -3158,3 +3459,4 @@ async function setUpAccounts() {
 
 setUpAccounts();
 showPage();
+if (atSignInAddress()) showSignInPopup();
