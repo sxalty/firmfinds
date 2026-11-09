@@ -357,6 +357,20 @@ TAG_TIPS = {
     "⚠ May be outdated": "This information is more than 12 months old.",
     "Analysis": "The AI's interpretation of the cited facts, not an established fact.",
 }
+# The color of each label, by what it means: green confirmed, blue information, amber caution,
+# red a problem, gray neutral, purple the AI's own view. Every label also says it in words, so
+# color is never the only signal (WCAG 1.4.1; 2026-11-09).
+TAG_TONES = {
+    "Reported": "tone-confirmed",
+    "Estimate": "tone-info",
+    "Not found in sources": "tone-neutral",
+    "⚠ Sources conflict": "tone-problem",
+    "⚠ May be outdated": "tone-caution",
+    "Analysis": "tone-ai",
+}
+ANALYSIS_LABEL = "What this means (analysis)"
+# Skips whole tags first, so a note quoted inside a hover's attribute is left alone.
+TAG_OR_OUTDATED_NOTE = re.compile(r"<[^>]+>|\((?:date not stated; )?may be outdated\)")
 UNCONFIRMED_TIP = (
     "The fact-checker found the main point in the cited source, but not every detail (such "
     "as a date or figure). Check the source."
@@ -464,12 +478,24 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
     for label, tip in TAG_TIPS.items():
         body_html = body_html.replace(
             f"<strong>{label}:</strong>",
-            f'<strong class="tag" tabindex="0" data-tip="{html.escape(tip, quote=True)}">'
-            f"{label}:</strong>",
+            f'<strong class="tag {TAG_TONES[label]}" tabindex="0" '
+            f'data-tip="{html.escape(tip, quote=True)}">{label}</strong>:',
         )
     body_html = body_html.replace(
+        f"<strong>{ANALYSIS_LABEL}:</strong>",
+        f'<strong class="tag tone-ai">{ANALYSIS_LABEL}</strong>:',
+    )
+    body_html = TAG_OR_OUTDATED_NOTE.sub(
+        lambda found: (
+            found[0]
+            if found[0].startswith("<")
+            else f'<span class="tag tone-caution">{found[0]}</span>'
+        ),
+        body_html,
+    )
+    body_html = body_html.replace(
         f"<strong>{UNCONFIRMED_MARK}</strong>",
-        f'<span class="partly-mark" tabindex="0" '
+        f'<span class="tag tone-caution partly-mark" tabindex="0" '
         f'data-tip="{html.escape(UNCONFIRMED_TIP, quote=True)}">{UNCONFIRMED_MARK}</span>',
     )
     items = "".join(

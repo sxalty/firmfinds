@@ -27,7 +27,7 @@ def test_a_partly_confirmed_line_is_marked_after_its_citations():
 def test_the_mark_explains_itself_on_the_page():
     page = brief_html("## TL;DR\n\n- Acme sells software. **⚠ Partly confirmed**\n")["html"]
 
-    assert 'class="partly-mark"' in page and "data-tip=" in page
+    assert 'class="tag tone-caution partly-mark"' in page and "data-tip=" in page
 
 
 def test_the_mark_is_not_counted_as_a_change():

@@ -163,6 +163,9 @@
   --added-text: #14532d;
   --removed-bg: #fdecec;
   --removed-text: #8a1c1c;
+  --info-text: #1a4a9c;
+  --ai-text: #5a2a9c;
+  --neutral-text: #3f4754;
   --find-match: #fde68a;
   --find-current: #f59e0b;
   --bar-height: 60px;
@@ -195,6 +198,9 @@
     --added-text: #86e0a8;
     --removed-bg: #301519;
     --removed-text: #f8a9a9;
+    --info-text: #a6c8fa;
+    --ai-text: #d0b8f7;
+    --neutral-text: #cdd3dc;
     --find-match: #5b4a0f;
     --find-current: #a16207;
     color-scheme: dark;
@@ -220,6 +226,9 @@
   --added-text: #86e0a8;
   --removed-bg: #301519;
   --removed-text: #f8a9a9;
+  --info-text: #a6c8fa;
+  --ai-text: #d0b8f7;
+  --neutral-text: #cdd3dc;
   --find-match: #5b4a0f;
   --find-current: #a16207;
   color-scheme: dark;
@@ -1102,6 +1111,42 @@ a:visited {
   display: inline-flex;
   align-items: center;
 }
+/* Labels on briefs and cards. Each tone keeps one meaning across the site (see TAG_TONES in
+   web/app.py), and every label says it in words, so color is never the only signal. */
+.tag,
+.facts .note {
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 18%, transparent);
+  print-color-adjust: exact;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.tag {
+  font-weight: 600;
+}
+.facts .note {
+  --tone: var(--neutral-text);
+}
+.tone-confirmed {
+  --tone: var(--ok-text);
+}
+.tone-info {
+  --tone: var(--info-text);
+}
+.tone-caution {
+  --tone: var(--warn-text);
+}
+.tone-problem {
+  --tone: var(--error-text);
+}
+.tone-neutral {
+  --tone: var(--neutral-text);
+}
+.tone-ai {
+  --tone: var(--ai-text);
+}
 .badge {
   padding: 2px 10px;
   border-radius: 999px;
@@ -1210,8 +1255,6 @@ a:visited {
   cursor: pointer;
 }
 .note[data-tip],
-.tag[data-tip],
-.partly-mark[data-tip],
 .progress li[data-tip] {
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 3px;
@@ -1331,7 +1374,7 @@ a:visited {
 
 /* Estimates: a quiet ≈ that explains itself on hover */
 .estimate {
-  color: var(--muted);
+  color: var(--info-text);
   font-weight: 700;
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 3px;
@@ -1955,28 +1998,27 @@ dialog.confirm-dialog::backdrop {
   list-style: none;
   padding-left: 0;
 }
-.help-marker {
-  display: inline-grid;
-  place-items: center;
-  width: 1.6em;
-  height: 1.6em;
-  margin-left: 4px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-text);
-  font-size: 0.8em;
-  font-weight: 700;
-  vertical-align: middle;
-}
 .help-parts {
   padding-left: 1.6em;
 }
-.help-labels dt {
-  font-weight: 700;
-  margin-top: 8px;
+/* The label key: labels in one column, what they mean lined up beside them. */
+.help-labels {
+  display: grid;
+  grid-template-columns: 11.5em 1fr;
+  gap: 12px 16px;
+  align-items: baseline;
 }
 .help-labels dd {
-  margin: 2px 0 0;
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .help-labels {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .help-labels dd {
+    margin-bottom: 12px;
+  }
 }
 
 /* About, Privacy and Terms, and the sample brief sit in the app's page, under its top bar,
@@ -2003,7 +2045,6 @@ body:is(:has(#page-content), :has(#settings-page:not([hidden]))) :is(.page-heade
 
 /* After a line's citations, so a mostly confirmed line still reads normally (2026-11-08). */
 .partly-mark {
-  color: var(--warn-text);
   font-size: 0.85em;
   white-space: nowrap;
 }

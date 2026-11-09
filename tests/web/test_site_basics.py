@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
-from firmfinds.web.app import create_app
+from firmfinds.web.app import TAG_TONES, create_app
 
 
 @pytest.fixture
@@ -126,6 +126,13 @@ def test_about_explains_when_a_line_may_be_outdated(client):
 
     assert "more than 12 months old" in page
     assert "after 3 months or when no date is given" in page
+
+
+def test_about_has_one_key_for_every_label_in_its_real_color(client):
+    page = client.get("/about").text
+
+    for label, tone in TAG_TONES.items():
+        assert f'<dt><span class="tag {tone}">{label}</span></dt>' in page
 
 
 def test_a_shared_link_shows_a_wide_preview_image(client):
