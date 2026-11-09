@@ -654,7 +654,7 @@ def run_tests() -> bool:
     """True if the test suite passes (so the fake bug went unnoticed)."""
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider"],
+            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", "-m", "not e2e"],
             capture_output=True,
             text=True,
             timeout=TEST_TIMEOUT_SECONDS,

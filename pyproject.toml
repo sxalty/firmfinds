@@ -23,6 +23,7 @@ dev = [
     "hypothesis>=6.140",
     "pytest>=9.1.1",
     "pytest-cov>=7.0",
+    "pytest-playwright>=0.10.0",
     "pytest-randomly>=3.16",
     "ruff>=0.17.0",
 ]
@@ -30,6 +31,9 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+# Browser tests: Firefox, and a screenshot and a replayable trace of any that fail.
+addopts = "--browser firefox --screenshot only-on-failure --full-page-screenshot --tracing retain-on-failure --output runs/e2e-failures"
+markers = ["e2e: runs in a real browser; skip with -m 'not e2e'"]
 
 [tool.pyright]
 include = ["firmfinds"]
