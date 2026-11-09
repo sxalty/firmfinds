@@ -18,12 +18,27 @@ const panels = {
   ask: $("#panel-ask"),
 };
 const tabOrder = Object.keys(tabs);
-let currentTab = "research";
+// Each tool has its own address, so links, Back, and search engines can reach it. The titles
+// match the ones the server sends for these addresses (TOOL_PAGES in web/app.py).
+const tabAddresses = { research: "/", discover: "/companies", jobs: "/jobs", ask: "/ask" };
+const tabTitles = {
+  research: "FirmFinds: Free Company Research with Cited Sources",
+  discover: "Find Companies by Industry and Location | FirmFinds",
+  jobs: "Find Remote Jobs and Research the Employer | FirmFinds",
+  ask: "Ask Your Company Briefs | FirmFinds",
+};
+const tabAt = (path) => tabOrder.find((name) => tabAddresses[name] === path) ?? "research";
+let currentTab = tabAt(location.pathname);
+// About, Privacy and Terms, or the sample brief, when this address is one of them.
+let contentPage = $("#page-content");
+const contentAddresses = ["/about", "/legal", "/sample"];
 let briefCompany = ""; // of the brief in the Research tab, for the browser tab's title
 
 function showTab(name) {
-  if (onSavedPage) goTo("/"); // Research or Jobs at… on a saved card, or an empty list's button
+  // Research or Jobs at… on a saved card, or an empty list's button
+  if (onSavedPage || contentPage) return goTo(tabAddresses[name]);
   currentTab = name;
+  if (location.pathname !== tabAddresses[name]) history.pushState({}, "", tabAddresses[name]);
   selectTab(tabs, panels, name);
   if (outputs[name].note.textContent === " · done") setTabNote(name, "");
   showOutline();
@@ -38,8 +53,14 @@ function setTabNote(name, note) {
 function tabKeys(group, show) {
   const order = Object.keys(group);
   for (const [name, tab] of Object.entries(group)) {
-    tab.addEventListener("click", () => show(name));
+    tab.addEventListener("click", (event) => {
+      // Tabs are links: Ctrl-click still opens one in a new browser tab.
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      show(name);
+    });
     tab.addEventListener("keydown", (event) => {
+      if (event.key === " ") event.preventDefault(); // a link would scroll the page
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
         const step = event.key === "ArrowRight" ? 1 : -1;
         const other = order[(order.indexOf(name) + step + order.length) % order.length];
@@ -81,6 +102,7 @@ tabKeys(savedTabs, showSavedTab);
 
 // Shows the main page or the Saved page, whichever the address names.
 function showPage() {
+  if (contentPage) return; // it's already showing, in place of the tabs
   mainTabs.hidden = onSavedPage;
   $("#saved-tabs").hidden = !onSavedPage;
   if (onSavedPage) {
@@ -97,27 +119,36 @@ function showPage() {
 
 // Names the open brief in the browser tab, so several open tabs can be told apart.
 function showPageTitle() {
+  if (contentPage) return; // the server's title for this page stays
   const briefOpen = currentTab === "research" && !outputs.research.result.hidden;
   if (onSavedPage) document.title = "Saved · FirmFinds";
-  else document.title = briefOpen && briefCompany ? `${briefCompany} · FirmFinds` : "FirmFinds";
+  else
+    document.title =
+      briefOpen && briefCompany ? `${briefCompany} · FirmFinds` : tabTitles[currentTab];
+}
+
+// Shows whatever the address names.
+function followAddress() {
+  if (contentAddresses.includes(location.pathname)) return location.reload();
+  contentPage?.remove();
+  contentPage = null;
+  onSavedPage = location.pathname === "/saved";
+  if (!onSavedPage) currentTab = tabAt(location.pathname);
+  showPage();
 }
 
 function goTo(path) {
   history.pushState({}, "", path);
-  onSavedPage = path === "/saved";
-  showPage();
+  followAddress();
   window.scrollTo({ top: 0 });
 }
 
-window.addEventListener("popstate", () => {
-  onSavedPage = location.pathname === "/saved";
-  showPage();
-});
+window.addEventListener("popstate", followAddress);
 
-// The title goes back to the main page from /saved, and to the top on the main page.
+// The title goes back to the main page from anywhere else, and to the top on the main page.
 $("#home-link").addEventListener("click", (event) => {
   event.preventDefault();
-  if (onSavedPage) goTo("/");
+  if (location.pathname !== "/") goTo("/");
   else window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
@@ -1588,11 +1619,6 @@ function showSettings() {
 }
 
 $("#menu-settings-button").addEventListener("click", showSettings);
-$("#menu-help-button").addEventListener("click", () => {
-  if (briefsDrawer.open) briefsDrawer.close();
-  $("#help-dialog").showModal();
-});
-$("#help-close").addEventListener("click", () => $("#help-dialog").close());
 $("#settings-close").addEventListener("click", () => $("#settings-dialog").close());
 
 // A confirm screen before deleting (2026-10-30). `action` runs on Confirm and may

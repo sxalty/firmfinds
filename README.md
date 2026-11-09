@@ -1,6 +1,6 @@
 # FirmFinds
 
-An agentic research tool that turns a company name into a cited one-page brief before a sales call or internship conversation, and helps find companies and jobs. Live at **https://firmfinds.com**. Built with LangGraph, Tavily, and UIUC Lumen's open models, on free tiers. See `docs/DESIGN.md` for how the workflow works.
+An agentic research tool that turns a company name into a short cited brief before a sales call or internship conversation, and helps find companies and jobs. Live at **https://firmfinds.com**. Built with LangGraph, Tavily, and UIUC Lumen's open models, on free tiers. See `docs/DESIGN.md` for how the workflow works.
 
 New to the code? Start with [`docs/OVERVIEW.md`](docs/OVERVIEW.md): a map of the folders, how one brief flows through them, and where to change what.
 
@@ -56,6 +56,8 @@ Menu → Settings: theme, text size, font (Atkinson Hyperlegible Next, Noto Sans
 Menu → Saved opens `/saved`: Saved jobs and Saved companies, each drawn as the exact card it was saved from (Save job on Find jobs, Save on Find companies), with Download as CSV for companies. Signed in, they're kept in the `saved_jobs` and `saved_companies` tables; guests' stay in the browser.
 
 ## Site pages
+
+Each tool has its own address (`/`, `/companies`, `/jobs`, `/ask`, `/saved`), and `/about`, `/sample` and `/legal` are text pages shown inside the same page; `TOOL_PAGES` in `firmfinds/web/app.py` lists their titles and descriptions and feeds `/sitemap.xml`. The sample brief is `firmfinds/web/sample_brief.md`.
 
 `/legal` is one Privacy and Terms page (`firmfinds/web/static/legal.html`); every screen's footer links to it and gives the contact address. An address that doesn't exist gets `not-found.html`, while `/api/` calls and missing files under `/static/` still get a plain JSON error. If the page changes, update its effective date and, before an important change, show a notice on the home page, as it promises.
 

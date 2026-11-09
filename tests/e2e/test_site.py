@@ -27,12 +27,149 @@ def test_the_tabs_switch_and_the_arrow_keys_move_between_them(app: FirmFinds):
 def test_about_explains_how_a_brief_is_made(app: FirmFinds):
     app.open()
 
-    app.open_menu().get_by_role("button", name="About").click()
+    app.open_menu().get_by_role("link", name="About").click()
 
-    about = app.page.get_by_role("dialog", name="About FirmFinds")
-    expect(about.get_by_role("heading", name="How a brief is made")).to_be_visible()
-    about.get_by_role("button", name="Close").click()
-    expect(about).to_be_hidden()
+    expect(app.page).to_have_url(re.compile("/about$"))
+    expect(app.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+
+
+def test_each_tool_opens_directly_from_its_own_address(app: FirmFinds):
+    for path, tab, title in (
+        ("/companies", "Find companies", "Find Companies by Industry and Location | FirmFinds"),
+        ("/jobs", "Find jobs", "Find Remote Jobs and Research the Employer | FirmFinds"),
+        ("/ask", "Ask your briefs", "Ask Your Company Briefs | FirmFinds"),
+        ("/", "Research a company", "FirmFinds: Free Company Research with Cited Sources"),
+    ):
+        app.open(path)
+        expect(app.tab(tab)).to_have_attribute("aria-selected", "true")
+        expect(app.panel(tab)).to_be_visible()
+        expect(app.page).to_have_title(title)
+
+
+def test_clicking_a_tab_keeps_what_was_typed_on_the_page(app: FirmFinds):
+    app.open()
+    company = app.panel("Research a company").get_by_role("textbox").first
+    company.fill("Datadog")
+
+    app.open_tab("Find jobs")
+    app.open_tab("Research a company")
+
+    expect(company).to_have_value("Datadog")
+
+
+def test_ctrl_click_opens_a_tool_in_a_new_browser_tab(app: FirmFinds):
+    app.open()
+
+    with app.page.context.expect_page() as opened:
+        app.tab("Find jobs").click(modifiers=["Control"])
+
+    expect(opened.value).to_have_url(re.compile("/jobs$"))
+    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
+
+
+def test_tabs_change_the_address_and_back_returns_to_the_last_tab(app: FirmFinds):
+    app.open()
+
+    app.open_tab("Find companies")
+    expect(app.page).to_have_url(re.compile("/companies$"))
+    app.open_tab("Find jobs")
+    expect(app.page).to_have_url(re.compile("/jobs$"))
+
+    app.page.go_back()
+    expect(app.page).to_have_url(re.compile("/companies$"))
+    expect(app.tab("Find companies")).to_have_attribute("aria-selected", "true")
+    app.page.go_back()
+    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
+
+
+def test_the_site_name_goes_home_from_another_tool(app: FirmFinds):
+    app.open("/jobs")
+
+    app.page.get_by_role("link", name="FirmFinds", exact=True).click()
+
+    expect(app.page).to_have_url(re.compile("/$"))
+    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
+
+
+def test_a_saved_card_opens_the_right_tool_and_address(app: FirmFinds):
+    app.open()
+    app.find_jobs()
+    app.button("Save job").click()
+    app.open_saved_page()
+
+    app.button("Research Northwind Analytics →").click()
+
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
+    expect(app.page.get_by_label("Company name")).to_have_value("Northwind Analytics")
+
+
+def test_the_menu_opens_the_sample_brief(app: FirmFinds):
+    app.open()
+
+    app.open_menu().get_by_role("link", name="Sample brief").click()
+
+    expect(app.page).to_have_url(re.compile("/sample$"))
+    expect(app.page.get_by_role("heading", name="Datadog", exact=True)).to_be_visible()
+
+
+def test_the_sample_brief_opens_without_spending_a_use(app: FirmFinds):
+    app.open()
+
+    app.page.get_by_role("link", name="See a sample brief").click()
+
+    expect(app.page).to_have_url(re.compile("/sample$"))
+    expect(app.page.get_by_role("heading", name="Datadog", exact=True)).to_be_visible()
+    expect(app.page.get_by_role("heading", name="Financial transparency")).to_be_visible()
+    expect(app.page.get_by_role("link", name="[6]", exact=True).first).to_be_visible()
+    assert app.site.uses() == 0
+
+
+@pytest.mark.parametrize(
+    ("path", "heading"),
+    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms"), ("/sample", "Datadog")],
+)
+def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path, heading):
+    app.open(path)
+
+    expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+    expect(app.tab("Research a company")).to_be_hidden()
+    expect(app.page.locator("#sign-in-button")).to_be_visible()
+    expect(app.button("Find on this page")).to_be_visible()
+    expect(app.open_menu().get_by_role("button", name="Settings")).to_be_visible()
+
+
+def test_signing_in_works_from_a_text_page(app: FirmFinds):
+    app.open("/about")
+
+    app.sign_in()
+
+    expect(app.page.get_by_role("heading", name="About FirmFinds")).to_be_visible()
+
+
+def test_a_past_brief_opens_from_a_text_page(app: FirmFinds):
+    app.open()
+    app.research()
+    app.open("/about")
+
+    app.past_briefs.get_by_role("button", name="Acme").first.click()
+
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+    expect(app.brief).to_contain_text("Acme sells monitoring software.")
+    expect(app.page.get_by_role("heading", name="How a brief is made")).to_have_count(0)
+
+    app.page.go_back()
+    expect(app.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+
+
+def test_the_site_name_leaves_a_text_page(app: FirmFinds):
+    app.open("/legal")
+
+    app.page.get_by_role("link", name="FirmFinds", exact=True).click()
+
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
+    expect(app.page.get_by_role("heading", name="Privacy and Terms")).to_have_count(0)
 
 
 def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
