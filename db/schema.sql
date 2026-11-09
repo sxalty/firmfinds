@@ -180,3 +180,20 @@ revoke all on table known_websites from anon, authenticated;
 
 -- The app stopped using this column on 2026-11-08. Run only after that code is live.
 alter table usage_events drop column if exists tavily_credits;
+
+-- Past runs of Find companies and Find jobs (2026-11-09), reopened free from the tool's side
+-- panel: each account's newest 10 of each, one row per search. Deleting the account deletes them.
+create table if not exists past_searches (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  tool text not null check (tool in ('companies', 'jobs')),
+  search_key text not null,
+  label text not null,
+  form jsonb not null,
+  results jsonb not null,
+  saved_at timestamptz not null default now(),
+  unique (user_id, tool, search_key)
+);
+create index if not exists past_searches_recent on past_searches (user_id, tool, saved_at desc);
+alter table past_searches enable row level security;
+revoke all on table past_searches from anon, authenticated;

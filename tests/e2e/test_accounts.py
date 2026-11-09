@@ -105,7 +105,6 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     app.open()
     app.sign_in()
     app.research()
-    app.page.on("dialog", lambda alert: alert.accept())
 
     settings = app.open_settings()
     settings.get_by_role("button", name="Delete my account…").click()
@@ -118,5 +117,8 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     confirm.get_by_label("Type").fill("delete my account")
     confirm.get_by_role("button", name="Delete my account").click()
 
+    expect(settings.get_by_role("status")).to_have_text(
+        "Your account and everything kept about it were deleted."
+    )
     expect(app.page.locator("#sign-in-button")).to_be_visible()
     assert app.site.briefs.rows == []

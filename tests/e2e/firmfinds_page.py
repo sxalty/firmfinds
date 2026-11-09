@@ -58,8 +58,9 @@ class FirmFinds:
         return menu
 
     def open_settings(self) -> Locator:
-        self.open_menu().get_by_role("button", name="Settings").click()
-        settings = self.page.get_by_role("dialog", name="Settings")
+        self.open_menu().get_by_role("link", name="Settings").click()
+        expect(self.page).to_have_url(re.compile("/settings$"))
+        settings = self.page.get_by_role("region", name="Settings")
         expect(settings).to_be_visible()
         return settings
 

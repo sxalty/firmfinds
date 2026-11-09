@@ -119,31 +119,6 @@
       <p class="uses" id="uses" aria-live="polite"></p>
     </section>
 
-    <!-- Settings (2026-10-30): display for everyone; briefs and account when signed in.
-       Signed in, choices are kept with the account; guests' stay in their browser. -->
-    <dialog class="settings-dialog" id="settings-dialog" aria-labelledby="settings-title">
-      <div class="dialog-close-row">
-        <h2 id="settings-title">Settings</h2>
-        <button type="button" class="link-button" id="settings-close">Close</button>
-      </div>
-      <p class="hint" id="settings-status" role="status"></p>
-      <h3 class="settings-heading">Display</h3>
-      <div id="settings-display"></div>
-      <div id="settings-account" hidden>
-        <h3 class="settings-heading">Account</h3>
-        <div class="settings-actions">
-          <button type="button" id="settings-delete-briefs">Delete all my briefs…</button>
-          <button type="button" class="danger-link" id="settings-delete-account">
-            Delete my account…
-          </button>
-        </div>
-      </div>
-      <p class="hint" id="settings-guest-note">
-        You're not signed in: these settings stay in this browser. Sign in to keep them on every
-        device.
-      </p>
-    </dialog>
-
     <!-- A confirm screen before anything is deleted (2026-10-30). -->
     <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
       <form id="confirm-form">
@@ -232,7 +207,7 @@
       </section>
       <section class="menu-section" id="menu-dashboard" hidden></section>
       <section class="menu-section">
-        <button type="button" class="menu-toggle" id="menu-settings-button">
+        <a class="menu-toggle" id="menu-settings-button" href="/settings">
           <svg
             class="menu-icon"
             viewBox="0 0 24 24"
@@ -245,7 +220,7 @@
               d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"
             /></svg
           ><span class="menu-label">Settings</span>
-        </button>
+        </a>
       </section>
       <section class="menu-section">
         <a class="menu-toggle" id="menu-help-button" href="/about">
@@ -265,6 +240,7 @@
       </section>
     </dialog>
 
+    <!-- Opens over the current page; the address changes so it can be linked (2026-11-09). -->
     <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
       <form method="dialog" class="dialog-close-row">
         <h2 id="sign-in-title">Sign in</h2>
@@ -693,6 +669,28 @@
           </form>
         </section>
       </div>
+      <!-- Settings (2026-10-30): display for everyone; briefs and account when signed in.
+       Signed in, choices are kept with the account; guests' stay in their browser. A page with
+       its own address, not a pop-up (2026-11-09). -->
+      <section class="plain-page" id="settings-page" aria-labelledby="settings-title" hidden>
+        <h1 id="settings-title">Settings</h1>
+        <p class="hint" id="settings-status" role="status"></p>
+        <h2 class="settings-heading">Display</h2>
+        <div id="settings-display"></div>
+        <div id="settings-account" hidden>
+          <h2 class="settings-heading">Account</h2>
+          <div class="settings-actions">
+            <button type="button" id="settings-delete-briefs">Delete all my briefs…</button>
+            <button type="button" class="danger-link" id="settings-delete-account">
+              Delete my account…
+            </button>
+          </div>
+        </div>
+        <p class="hint" id="settings-guest-note">
+          You're not signed in: these settings stay in this browser. Sign in to keep them on every
+          device.
+        </p>
+      </section>
     </main>
 
     <nav
@@ -704,6 +702,35 @@
       <h2 class="side-title" id="brief-outline-title">In this brief</h2>
       <ol class="side-list" id="brief-outline-list"></ol>
     </nav>
+
+    <!-- Past runs of Find companies and Find jobs, like Your past briefs (2026-11-09). -->
+    <aside
+      class="side-panel past-searches"
+      id="past-searches-companies"
+      aria-labelledby="past-searches-companies-title"
+    >
+      <h2 class="side-title" id="past-searches-companies-title">Your past searches</h2>
+      <p class="side-note" id="past-searches-companies-where"></p>
+      <ul class="side-list" id="past-searches-companies-list"></ul>
+      <p class="side-note" id="past-searches-companies-empty" role="status"></p>
+      <button type="button" class="link-button" id="past-searches-companies-delete-all" hidden>
+        Delete all
+      </button>
+    </aside>
+
+    <aside
+      class="side-panel past-searches"
+      id="past-searches-jobs"
+      aria-labelledby="past-searches-jobs-title"
+    >
+      <h2 class="side-title" id="past-searches-jobs-title">Your past searches</h2>
+      <p class="side-note" id="past-searches-jobs-where"></p>
+      <ul class="side-list" id="past-searches-jobs-list"></ul>
+      <p class="side-note" id="past-searches-jobs-empty" role="status"></p>
+      <button type="button" class="link-button" id="past-searches-jobs-delete-all" hidden>
+        Delete all
+      </button>
+    </aside>
 
     <aside class="side-panel saved-briefs" id="saved-briefs" aria-labelledby="saved-briefs-title">
       <h2 class="side-title" id="saved-briefs-title">Your past briefs</h2>

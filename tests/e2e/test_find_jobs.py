@@ -112,3 +112,44 @@ def test_each_tab_keeps_its_own_result(app: FirmFinds):
 
     app.open_tab("Find jobs")
     expect(app.page.get_by_role("heading", name="Graduate Data Analyst")).to_be_visible()
+
+
+def test_a_past_job_search_reopens_after_a_reload_without_a_new_search(app: FirmFinds):
+    app.open("/jobs")
+    panel = app.page.get_by_role("complementary", name="Your past searches")
+    expect(panel).to_contain_text("Job searches you run appear here.")
+    app.find_jobs()
+    expect(panel.get_by_role("listitem")).to_have_count(1)
+    real_search = app.site.find_jobs
+    searches_after_this: list[object] = []
+    app.site.find_jobs = lambda criteria: (
+        searches_after_this.append(criteria) or real_search(criteria)
+    )
+
+    app.page.reload()
+    app.ready()
+    panel.get_by_role("listitem").get_by_role("button").first.click()
+
+    expect(app.page.get_by_role("heading", name="Graduate Data Analyst")).to_be_visible()
+    expect(app.page.locator("#panel-jobs .notice").first).to_contain_text("Press Find jobs")
+    assert searches_after_this == []
+
+    panel.get_by_role("button", name="Delete the search").click()
+    expect(panel).to_contain_text("Job searches you run appear here.")
+
+
+def test_a_past_job_search_follows_the_account_to_another_device(
+    app: FirmFinds, second_device: Callable[[], FirmFinds]
+):
+    app.open("/jobs")
+    app.sign_in()
+    app.find_jobs()
+    panel = app.page.get_by_role("complementary", name="Your past searches")
+    expect(panel.get_by_role("listitem")).to_have_count(1)
+
+    other_device = second_device().open("/jobs")
+    other_device.sign_in()
+    other_panel = other_device.page.get_by_role("complementary", name="Your past searches")
+    other_panel.get_by_role("listitem").get_by_role("button").first.click()
+
+    expect(other_device.page.get_by_role("heading", name="Graduate Data Analyst")).to_be_visible()

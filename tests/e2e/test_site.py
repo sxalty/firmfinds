@@ -136,7 +136,7 @@ def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path
     expect(app.tab("Research a company")).to_be_hidden()
     expect(app.page.locator("#sign-in-button")).to_be_visible()
     expect(app.button("Find on this page")).to_be_visible()
-    expect(app.open_menu().get_by_role("button", name="Settings")).to_be_visible()
+    expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
 
 
 def test_signing_in_works_from_a_text_page(app: FirmFinds):
@@ -147,19 +147,21 @@ def test_signing_in_works_from_a_text_page(app: FirmFinds):
     expect(app.page.get_by_role("heading", name="About FirmFinds")).to_be_visible()
 
 
-def test_a_past_brief_opens_from_a_text_page(app: FirmFinds):
-    app.open()
-    app.research()
-    app.open("/about")
+def test_a_past_brief_opens_from_a_text_page(phone: FirmFinds):
+    phone.open()
+    phone.research()
+    phone.open("/about")
 
-    app.past_briefs.get_by_role("button", name="Acme").first.click()
+    menu = phone.open_menu()
+    menu.get_by_role("button", name="Your past briefs").click()
+    menu.get_by_role("button", name="Acme").first.click()
 
-    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-    expect(app.brief).to_contain_text("Acme sells monitoring software.")
-    expect(app.page.get_by_role("heading", name="How a brief is made")).to_have_count(0)
+    expect(phone.page).to_have_url(re.compile(f"^{re.escape(phone.site.url)}/$"))
+    expect(phone.brief).to_contain_text("Acme sells monitoring software.")
+    expect(phone.page.get_by_role("heading", name="How a brief is made")).to_have_count(0)
 
-    app.page.go_back()
-    expect(app.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+    phone.page.go_back()
+    expect(phone.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
 
 
 def test_the_site_name_leaves_a_text_page(app: FirmFinds):
@@ -184,13 +186,133 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
     expect(root).to_have_attribute("data-theme", "dark")
 
 
+def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
+    app.open()
+
+    settings = app.open_settings()
+    expect(app.page.locator("dialog[open]")).to_have_count(0)
+    expect(app.page).to_have_title("Settings · FirmFinds")
+
+    app.page.reload()
+    expect(settings.get_by_role("radio", name="Dark")).to_be_visible()
+
+    app.page.go_back()
+    expect(app.tab("Research a company")).to_be_visible()
+
+
+@pytest.mark.parametrize(
+    ("path", "panel"),
+    [
+        ("/", "Your past briefs"),
+        ("/companies", "Your past searches"),
+        ("/jobs", "Your past searches"),
+    ],
+)
+def test_the_main_page_and_two_tools_each_have_their_own_side_panel(
+    app: FirmFinds, path: str, panel: str
+):
+    app.open(path)
+
+    side_panels = app.page.get_by_role("complementary").locator("visible=true")
+    expect(side_panels).to_have_count(1)
+    expect(side_panels).to_have_accessible_name(panel)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/ask", "/saved", "/settings", "/sample", "/about", "/legal"],
+)
+def test_every_other_page_has_no_side_panels(app: FirmFinds, path: str):
+    app.open(path)
+
+    expect(app.page.get_by_role("complementary").locator("visible=true")).to_have_count(0)
+
+
+def test_side_panels_follow_the_page_without_a_reload(app: FirmFinds):
+    app.open()
+    expect(app.past_briefs).to_be_visible()
+
+    app.open_settings()
+    expect(app.past_briefs).to_be_hidden()
+
+    app.page.go_back()
+    expect(app.past_briefs).to_be_visible()
+
+
+def test_sign_in_is_a_pop_up_with_its_own_address(app: FirmFinds):
+    app.open("/jobs")
+    panel = app.page.locator("#past-searches-jobs")
+
+    dialog = app.open_sign_in()
+    expect(app.page).to_have_url(re.compile("/sign-in$"))
+    expect(panel).to_be_visible()  # the page behind stays as it was
+
+    dialog.get_by_role("button", name="Create an account").click()
+    expect(app.page).to_have_url(re.compile("/create-account$"))
+
+    app.page.go_back()
+    expect(app.page).to_have_url(re.compile("/jobs$"))
+    expect(app.page.locator("dialog[open]")).to_have_count(0)
+
+
+def test_closing_sign_in_or_signing_in_returns_to_the_same_page(app: FirmFinds):
+    app.open("/about")
+    app.open_sign_in().get_by_role("button", name="Close").click()
+    expect(app.page).to_have_url(re.compile("/about$"))
+    expect(app.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+
+    app.sign_in()
+    expect(app.page).to_have_url(re.compile("/about$"))
+
+
+@pytest.mark.parametrize(
+    ("path", "title"), [("/sign-in", "Sign in"), ("/create-account", "Create an account")]
+)
+def test_a_link_to_sign_in_opens_the_pop_up_over_the_main_page(
+    app: FirmFinds, path: str, title: str
+):
+    app.open(path)
+
+    dialog = app.page.get_by_role("dialog", name=title)
+    expect(dialog).to_be_visible()
+    expect(app.page).to_have_url(re.compile(f"{path}$"))
+
+    dialog.get_by_role("button", name="Close").click()
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+    expect(app.tab("Research a company")).to_be_visible()
+
+
+def test_a_signed_in_reader_who_opens_sign_in_goes_to_the_main_page(app: FirmFinds):
+    app.open()
+    app.sign_in()
+
+    app.open("/sign-in")
+
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+
+
+def test_a_past_company_search_reopens_with_its_form_filled(app: FirmFinds):
+    app.open("/companies")
+    app.find_companies()
+    panel = app.page.get_by_role("complementary", name="Your past searches")
+    expect(panel.get_by_role("listitem")).to_contain_text("B2B SaaS · Minneapolis")
+
+    app.page.reload()
+    app.ready()
+    panel.get_by_role("listitem").get_by_role("button").first.click()
+
+    expect(app.page.locator("#panel-discover .company").first).to_be_visible()
+    expect(app.page.get_by_label("Industry")).to_have_value("B2B SaaS")
+    expect(app.page.get_by_label("Location")).to_have_value("Minneapolis")
+    expect(app.page.locator("#panel-discover .notice").first).to_contain_text("Find companies")
+
+
 def test_settings_follow_the_account(app: FirmFinds, second_device):
     app.open()
     app.sign_in()
     settings = app.open_settings()
     settings.get_by_role("radio", name="Dark").check()
     expect(app.page.locator("html")).to_have_attribute("data-theme", "dark")
-    settings.get_by_role("button", name="Close").click()
 
     eventually(lambda: app.site.preferences.get(FakeSupabase.user_id(ME))["theme"] == "dark")
 
@@ -294,5 +416,5 @@ def test_the_dashboard_is_not_offered_to_other_accounts(app: FirmFinds):
 
     menu = app.open_menu()
 
-    expect(menu.get_by_role("button", name="Settings")).to_be_visible()
+    expect(menu.get_by_role("link", name="Settings")).to_be_visible()
     expect(menu.get_by_role("button", name="Dashboard")).to_have_count(0)

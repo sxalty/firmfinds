@@ -97,6 +97,7 @@ class PostgresSettings:
         self.store.run("DELETE FROM saved_briefs WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM saved_jobs WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM saved_companies WHERE user_id = %s", (user_id,))
+        self.store.run("DELETE FROM past_searches WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM user_settings WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM auth.users WHERE id = %s", (user_id,))
 

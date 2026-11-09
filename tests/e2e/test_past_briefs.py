@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from playwright.sync_api import expect
 
-from tests.e2e.firmfinds_page import FirmFinds
+from tests.e2e.firmfinds_page import FirmFinds, eventually
 from tests.web.test_journeys import age_saved_brief
 
 
@@ -116,5 +116,6 @@ def test_signed_in_reader_deletes_all_briefs_after_confirming(app: FirmFinds):
     settings.get_by_role("button", name="Delete all my briefs…").click()
     confirm.get_by_role("button", name="Delete all briefs").click()
 
+    eventually(lambda: app.site.briefs.rows == [])
+    app.open()
     expect(app.past_briefs).to_contain_text("Briefs you research appear here.", timeout=15_000)
-    assert app.site.briefs.rows == []
