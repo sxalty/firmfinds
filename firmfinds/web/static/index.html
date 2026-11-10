@@ -404,9 +404,7 @@
       >
         <section class="panel">
           <h2 class="visually-hidden">Saved jobs</h2>
-          <p class="panel-intro">
-            Jobs you saved from Find jobs. Press Saved ✓ on a job to remove it.
-          </p>
+          <p class="panel-intro">Press Saved ✓ to remove a job.</p>
           <p class="muted" id="saved-jobs-where"></p>
           <p class="saved-empty" id="saved-jobs-empty" role="status" hidden></p>
           <ol class="companies jobs saved-cards" id="saved-jobs-list"></ol>
@@ -422,8 +420,7 @@
         <section class="panel">
           <h2 class="visually-hidden">Saved companies</h2>
           <p class="panel-intro">
-            Companies you saved from Find companies. Research one, or download them all as a
-            spreadsheet. Press Saved ✓ on a company to remove it.
+            Research one, or download them all. Press Saved ✓ to remove a company.
           </p>
           <p class="muted" id="saved-companies-where"></p>
           <button type="button" id="saved-companies-download" hidden>Download as CSV</button>
@@ -435,8 +432,7 @@
       <div class="tab-page" id="panel-research" role="tabpanel" aria-labelledby="tab-research">
         <section class="panel">
           <p class="panel-intro">
-            The brief covers what they do, their finances, recent news, deals, people to know, how
-            to reach them, and questions to ask.
+            Get what they do, their finances, recent news, deals, key people, and questions to ask.
           </p>
           <form id="research-form" novalidate>
             <div class="field">
@@ -460,9 +456,7 @@
                 autocomplete="url"
               />
               <div class="lookup" id="website-lookup" aria-live="polite"></div>
-              <p class="field-hint">
-                Makes sure we research the right company when names are similar.
-              </p>
+              <p class="field-hint">Helps when company names are similar.</p>
             </div>
             <p class="form-error" id="research-form-error" role="alert" hidden></p>
             <div class="notice recent-brief" id="recent-brief" role="status" hidden></div>
@@ -473,7 +467,7 @@
               </button>
               <a class="link-button sample-link" href="/sample">See a sample brief</a>
             </div>
-            <p class="hint">Takes about a minute or two.</p>
+            <p class="hint">Takes a minute or two.</p>
           </form>
         </section>
       </div>
@@ -487,8 +481,7 @@
       >
         <section class="panel">
           <p class="panel-intro">
-            Not sure who to approach? Describe the companies you're looking for and pick one to
-            research.
+            Describe the companies you're looking for, then pick one to research.
           </p>
           <form id="discover-form" novalidate>
             <div class="field">
@@ -523,9 +516,7 @@
                 <option value="1001-5000">1,001–5,000 employees</option>
                 <option value="5001+">More than 5,000 employees</option>
               </select>
-              <p class="field-hint">
-                Used to rank the list, not to hide companies, since many don't publish their size.
-              </p>
+              <p class="field-hint">Used to rank the list, not to filter it.</p>
             </div>
             <p class="form-error" id="discover-form-error" role="alert" hidden></p>
             <div class="actions">
@@ -541,17 +532,12 @@
 
       <div class="tab-page" id="panel-jobs" role="tabpanel" aria-labelledby="tab-jobs" hidden>
         <section class="panel">
-          <p class="panel-intro">
-            Looking for work? Find current job offers, then research the company before you apply or
-            interview.
-          </p>
+          <p class="panel-intro">Find current jobs, then research the company before you apply.</p>
           <form id="jobs-form" novalidate>
             <div class="field">
               <label for="job-field">Field or job title</label>
               <input id="job-field" name="field" maxlength="80" placeholder="e.g. Data analyst" />
-              <p class="field-hint">
-                Optional when you enter a company: leave it blank to see all its jobs.
-              </p>
+              <p class="field-hint">Leave blank to see all of a company's jobs.</p>
             </div>
             <div class="field">
               <label for="job-company">Company <span class="optional">(optional)</span></label>
@@ -564,8 +550,8 @@
               />
               <input type="hidden" id="job-website" name="website" />
               <p class="field-hint">
-                With a company, you get the jobs on its own careers page, in every location. Without
-                one, you get remote jobs from many companies.
+                Enter one to see its own careers page. Leave blank for remote jobs at many
+                companies.
               </p>
             </div>
             <div class="field">
@@ -598,8 +584,7 @@
                 <option value="">Any salary</option>
               </select>
               <p class="field-hint">
-                In the country's currency. Jobs that don't state a salary in it are listed after the
-                matches.
+                In that country's currency. Jobs that don't say are listed last.
               </p>
             </div>
             <div class="field">
@@ -611,9 +596,7 @@
                 <option value="senior">Senior</option>
               </select>
               <p class="field-hint">
-                From the job title (e.g. “Graduate” is entry level, “Associate” is junior, “Lead” is
-                senior), or the level the job site gives. Jobs that don't say are listed after the
-                matches, not hidden.
+                Read from the job title or the job site. Jobs that don't say are listed last.
               </p>
             </div>
             <p class="form-error" id="jobs-form-error" role="alert" hidden></p>
@@ -623,10 +606,7 @@
                 Try an example: entry-level remote data analyst
               </button>
             </div>
-            <p class="hint">
-              Takes a few seconds, a little longer when we look on the company's own website.
-              Doesn't use your hourly uses.
-            </p>
+            <p class="hint">Takes a few seconds. Doesn't count as a use.</p>
           </form>
         </section>
       </div>
@@ -634,8 +614,8 @@
       <div class="tab-page" id="panel-ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
         <section class="panel">
           <p class="panel-intro">
-            Ask a question across the briefs saved to your account. Answers come only from what your
-            briefs say, with links to their sources, and are fact-checked like a brief.
+            Ask a question across your saved briefs. Answers come only from those briefs, with links
+            to their sources.
           </p>
           <p class="notice" id="ask-sign-in" hidden>
             Asking needs briefs saved to your account.
@@ -652,8 +632,7 @@
                 placeholder="e.g. Which of my companies raised money in 2026?"
               />
               <p class="field-hint">
-                About one company or several. Questions nothing in your briefs answers get “Not
-                found in your briefs”, not a guess.
+                If your briefs don't answer it, you'll see “Not found in your briefs”, not a guess.
               </p>
             </div>
             <p class="form-error" id="ask-form-error" role="alert" hidden></p>
@@ -663,9 +642,7 @@
                 Try: Which of my companies raised money or made a deal in 2026?
               </button>
             </div>
-            <p class="hint">
-              Takes about 10 to 20 seconds. Doesn't use your hourly briefs or search credits.
-            </p>
+            <p class="hint">Takes 10 to 20 seconds. Doesn't count as a use.</p>
           </form>
         </section>
       </div>
@@ -687,8 +664,7 @@
           </div>
         </div>
         <p class="hint" id="settings-guest-note">
-          You're not signed in: these settings stay in this browser. Sign in to keep them on every
-          device.
+          Saved in this browser only. Sign in to keep them on any device.
         </p>
       </section>
     </main>
@@ -702,6 +678,31 @@
       <h2 class="side-title" id="brief-outline-title">In this brief</h2>
       <ol class="side-list" id="brief-outline-list"></ol>
     </nav>
+
+    <!-- What has been saved from Find companies and Find jobs, on the left (2026-11-09). -->
+    <aside
+      class="side-panel side-saved"
+      id="side-saved-companies"
+      aria-labelledby="side-saved-companies-title"
+    >
+      <h2 class="side-title" id="side-saved-companies-title">Saved companies</h2>
+      <p class="side-note" id="side-saved-companies-where"></p>
+      <ul class="side-list" id="side-saved-companies-list"></ul>
+      <p class="side-note" id="side-saved-companies-empty" role="status"></p>
+      <a class="side-see-all" href="/saved" data-saved-tab="companies">See all saved</a>
+    </aside>
+
+    <aside
+      class="side-panel side-saved"
+      id="side-saved-jobs"
+      aria-labelledby="side-saved-jobs-title"
+    >
+      <h2 class="side-title" id="side-saved-jobs-title">Saved jobs</h2>
+      <p class="side-note" id="side-saved-jobs-where"></p>
+      <ul class="side-list" id="side-saved-jobs-list"></ul>
+      <p class="side-note" id="side-saved-jobs-empty" role="status"></p>
+      <a class="side-see-all" href="/saved" data-saved-tab="jobs">See all saved</a>
+    </aside>
 
     <!-- Past runs of Find companies and Find jobs, like Your past briefs (2026-11-09). -->
     <aside
@@ -735,8 +736,7 @@
     <aside class="side-panel saved-briefs" id="saved-briefs" aria-labelledby="saved-briefs-title">
       <h2 class="side-title" id="saved-briefs-title">Your past briefs</h2>
       <p class="side-note" id="saved-briefs-where">
-        Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a
-        brief.
+        Saved in this browser only. Sign in to keep them on any device. Opening one is free.
       </p>
       <ul class="side-list" id="saved-briefs-list"></ul>
       <p class="side-note" id="saved-briefs-empty" role="status">
@@ -749,14 +749,18 @@
 
     <!-- Each tab gets its own copy (app.js), so a run in one tab never replaces another's result. -->
     <template id="run-output">
-      <section class="status" aria-live="polite" hidden>
+      <section class="status" hidden>
         <div class="status-title-row">
           <h2 class="status-title">Working…</h2>
           <button type="button" class="link-button progress-toggle" aria-expanded="false" hidden>
             Show the steps
           </button>
         </div>
+        <div class="status-meter" hidden>
+          <p class="status-count"></p>
+        </div>
         <ol class="progress"></ol>
+        <p class="visually-hidden status-announce" role="status"></p>
       </section>
       <section class="error-box" role="alert" hidden></section>
       <section class="result" hidden></section>

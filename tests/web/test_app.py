@@ -116,6 +116,7 @@ def test_research_streams_plain_progress_then_the_brief(tmp_path):
     kinds = [kind for kind, _ in received]
     assert kinds[-2:] == ["brief", "done"]
     stages = {data["stage"] for kind, data in received if kind == "step"}
+    assert next(d for k, d in received if k == "plan")["steps"] == len(stages)
     assert {
         "Searching the web",
         "Writing the brief",
@@ -151,6 +152,8 @@ def test_discovery_streams_company_cards(tmp_path):
         )
     )
 
+    stages = {data["stage"] for kind, data in received if kind == "step"}
+    assert dict(received)["plan"]["steps"] == len(stages)
     companies = dict(received)["companies"]
     assert companies["criteria"] == "B2B SaaS · Minneapolis · 51-200 employees"
     card = companies["companies"][0]
@@ -1185,6 +1188,20 @@ def test_a_saved_company_is_listed_newest_first_kept_once_and_can_be_removed(tmp
     assert removed.json() == {"deleted": 1}
     left = client.get("/api/saved-companies", headers=signed_in).json()["items"]
     assert [c["name"] for c in left] == ["Beta Labs"]
+
+
+def test_a_company_found_with_a_bare_checked_website_can_be_saved(tmp_path):
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    signed_in = {"Authorization": "Bearer good-token"}
+
+    saved = client.post(
+        "/api/saved-companies",
+        json=ACME | {"research_website": "capmation.com"},
+        headers=signed_in,
+    )
+
+    assert saved.status_code == 200
+    assert saved.json()["research_website"] == "https://capmation.com"
 
 
 def test_a_company_without_a_name_or_with_a_non_https_website_is_refused(tmp_path):

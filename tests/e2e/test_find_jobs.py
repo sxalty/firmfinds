@@ -60,6 +60,19 @@ def test_a_saved_job_survives_a_reload_and_can_be_removed(app: FirmFinds):
     expect(app.page.get_by_role("heading", name="Graduate Data Analyst")).to_be_hidden()
 
 
+def test_a_saved_job_appears_in_the_left_side_bar_at_once(app: FirmFinds):
+    app.open("/jobs")
+    saved = app.page.get_by_role("complementary", name="Saved jobs")
+    expect(saved).to_contain_text("Jobs you save appear here.")
+
+    app.find_jobs()
+    app.button("Save job").click()
+
+    expect(saved.get_by_role("link", name="Graduate Data Analyst")).to_be_visible()
+    app.button("Saved ✓").click()
+    expect(saved).to_contain_text("Jobs you save appear here.")
+
+
 def test_a_saved_job_follows_the_account_to_another_device(
     app: FirmFinds, second_device: Callable[[], FirmFinds]
 ):

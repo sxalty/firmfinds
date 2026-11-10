@@ -183,7 +183,7 @@ $("#home-link").addEventListener("click", (event) => {
 // ----- Talking to the server -----
 
 const ASLEEP =
-  "Couldn't reach FirmFinds. If nobody has used it for a while, it takes about a minute to wake up: wait a moment, then try again.";
+  "Couldn't reach FirmFinds. It may be waking up, which takes about a minute. Please try again soon.";
 const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
 const CUT_OFF =
   "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
@@ -233,6 +233,18 @@ async function streamRun(url, handlers) {
 // Every tab has its own copy of these, so a job search while a brief is running, or
 // after it, never replaces the brief.
 
+function spinner() {
+  const icon = element("span", "spinner");
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
+function stepTime({ startedAt, endedAt }) {
+  const seconds = Math.round(((endedAt ?? Date.now()) - startedAt) / 1000);
+  if (seconds < 1) return "<1s";
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
 class RunOutput {
   constructor(name) {
     this.name = name;
@@ -241,6 +253,9 @@ class RunOutput {
     this.title = parts.querySelector(".status-title");
     this.toggle = parts.querySelector(".progress-toggle");
     this.progress = parts.querySelector(".progress");
+    this.meter = parts.querySelector(".status-meter");
+    this.count = parts.querySelector(".status-count");
+    this.announcer = parts.querySelector(".status-announce");
     this.error = parts.querySelector(".error-box");
     this.result = parts.querySelector(".result");
     this.progress.id = `${name}-progress`;
@@ -250,7 +265,8 @@ class RunOutput {
     panels[name].append(parts);
     this.note = element("span", "tab-note");
     tabs[name].append(this.note);
-    this.stages = new Map(); // stage label -> { started, finished, failed, element }
+    this.stages = new Map(); // stage label -> { started, finished, failed, element, ... }
+    this.totalSteps = 0;
     this.timer = null;
     this.started = 0;
     this.running = false;
@@ -269,7 +285,9 @@ class RunOutput {
   start(title) {
     if (this.name === "research") briefOutlineSections = [];
     this.stages.clear();
+    this.totalSteps = 0;
     this.progress.replaceChildren();
+    this.meter.hidden = true;
     this.showSteps(true);
     this.toggle.hidden = true;
     this.status.hidden = false;
@@ -277,11 +295,40 @@ class RunOutput {
     this.result.hidden = true;
     showOutline();
     this.started = Date.now();
-    const tick = () => {
-      this.title.textContent = `${title} (${this.seconds()}s)`;
-    };
-    tick();
-    this.timer = setInterval(tick, 1000);
+    this.title.textContent = title;
+    this.announcer.textContent = title;
+    this.timer = setInterval(() => this.showStepTimes(), 1000);
+  }
+
+  // A wait with no steps to list (Ask): a spinner and what's happening.
+  wait(title) {
+    this.progress.replaceChildren();
+    this.meter.hidden = true;
+    this.toggle.hidden = true;
+    this.title.replaceChildren(spinner(), ` ${title}`);
+    this.announcer.textContent = title;
+    this.status.hidden = false;
+  }
+
+  // How many steps this run will show, for "Step 5 of 13".
+  setTotal(steps) {
+    this.totalSteps = steps;
+    this.showMeter();
+  }
+
+  showMeter() {
+    if (!this.totalSteps) return;
+    const total = Math.max(this.totalSteps, this.stages.size);
+    const finished = [...this.stages.values()].filter((s) => s.finished >= s.started).length;
+    this.count.textContent = `Step ${Math.min(finished + 1, total)} of ${total}`;
+    this.meter.hidden = false;
+  }
+
+  // Each running step's clock. Only the numbers change, so a hover preview stays open.
+  showStepTimes() {
+    for (const entry of this.stages.values()) {
+      if (entry.time && entry.endedAt === null) entry.time.textContent = stepTime(entry);
+    }
   }
 
   // A finished run folds its checklist into one line, so on a phone the result is right
@@ -290,6 +337,8 @@ class RunOutput {
     clearInterval(this.timer);
     for (const stage of this.stages.values()) stage.finished = stage.started;
     this.renderStages();
+    this.meter.hidden = true;
+    this.announcer.textContent = title;
     if (fold) {
       this.title.textContent = `${title} · ${this.stages.size} steps in ${this.seconds()}s`;
       this.toggle.hidden = false;
@@ -304,13 +353,23 @@ class RunOutput {
       const item = document.createElement("li");
       if (STAGE_TIPS[stage]) withTip(item, STAGE_TIPS[stage]);
       this.progress.append(item);
-      this.stages.set(stage, { started: 0, finished: 0, failed: false, element: item });
+      this.stages.set(stage, {
+        started: 0,
+        finished: 0,
+        failed: false,
+        element: item,
+        time: null,
+        startedAt: Date.now(),
+        endedAt: null,
+      });
+      this.announcer.textContent = stage;
     }
     const entry = this.stages.get(stage);
     if (phase === "start") entry.started += 1;
     else entry.finished += 1;
     entry.failed ||= failed;
     this.renderStages();
+    this.showMeter();
   }
 
   renderStages() {
@@ -320,12 +379,20 @@ class RunOutput {
       entry.element.className = done ? (entry.failed ? "warn" : "done") : "active";
       const icon = done ? (entry.failed ? "⚠" : "✓") : "";
       const note = entry.failed && done ? " — some results unavailable" : "";
+      if (done) entry.endedAt ??= Date.now();
+      else entry.endedAt = null;
       entry.element.innerHTML = "";
       const iconSpan = document.createElement("span");
       iconSpan.className = "icon";
       iconSpan.setAttribute("aria-hidden", "true");
       iconSpan.textContent = icon;
-      entry.element.append(iconSpan, `${label}${count}${note}`);
+      entry.time = element("span", "step-time", stepTime(entry));
+      entry.time.setAttribute("aria-hidden", "true");
+      entry.element.append(
+        iconSpan,
+        element("span", "step-label", `${label}${count}${note}`),
+        entry.time,
+      );
     }
   }
 
@@ -401,6 +468,7 @@ async function run(output, form, url, title, doneTitle, handlers) {
   let failed = false;
   try {
     await streamRun(url, {
+      plan: ({ steps }) => output.setTotal(steps),
       step: (event) => output.onStep(event),
       error: ({ message }) => {
         failed = true;
@@ -482,7 +550,7 @@ function updateNotice(company, { since }, nothingNew) {
   const text = element("p");
   text.append(
     `Updated from your ${savedDate(since)} brief: ${found}`,
-    " The overview and people were reused, not checked again; Full research checks everything (one use).",
+    " The overview and people weren't rechecked. Full research checks everything (one use).",
   );
   notice.append(text);
   const full = element("button", "small", "Full research");
@@ -551,7 +619,7 @@ function offerRecentBrief(recent) {
     element(
       "p",
       "",
-      `You researched ${recent.company} ${timeAgo(recent.savedAt)}. Open that brief for free, or research again (one use and new searches).`,
+      `You researched ${recent.company} ${timeAgo(recent.savedAt)}. Open that brief for free, or research again (one use).`,
     ),
     actions,
   );
@@ -785,7 +853,7 @@ $("#ask-form").addEventListener("submit", async (event) => {
   formError(form, "");
   const output = outputs.ask;
   output.setBusy(true);
-  output.status.hidden = true;
+  output.wait("Reading your briefs…");
   output.error.hidden = true;
   output.result.hidden = true;
   try {
@@ -794,6 +862,7 @@ $("#ask-form").addEventListener("submit", async (event) => {
     if (error.status === 400) formError(form, error.message);
     else output.showError(error.status ? error.message : OFFLINE);
   } finally {
+    output.status.hidden = true;
     output.setBusy(false);
   }
 });
@@ -807,7 +876,7 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
       element(
         "p",
         "muted",
-        `Searched ${searched.briefs} saved ${searched.briefs === 1 ? "brief" : "briefs"}. Nothing in their sources answers this, so there is no guess. Research the company again, or ask another way.`,
+        `Searched ${searched.briefs} saved ${searched.briefs === 1 ? "brief" : "briefs"}. No answer found. Research the company again, or ask another way.`,
       ),
     );
     outputs.ask.scrollToResult();
@@ -940,7 +1009,7 @@ function showJobs({
       element(
         "p",
         "",
-        "We couldn't read its job list here: some careers sites build the list in your browser, or ask automatic readers to stay away. Open it there, or search LinkedIn.",
+        "We couldn't read its job list here. Open it on its site, or search LinkedIn.",
       ),
     );
     const actions = element("div", "job-actions");
@@ -970,11 +1039,7 @@ function showJobs({
   } else {
     result.append(
       element("h2", "", `${jobs.length + unstated.length} jobs: ${criteria}`),
-      element(
-        "p",
-        "muted",
-        "Apply opens the job's own page. Research a company before you apply to get its brief and contacts.",
-      ),
+      element("p", "muted", "Apply opens the job's own page."),
     );
     const list = element("ol", "companies jobs");
     appendJobs(list, jobs);
@@ -1082,25 +1147,25 @@ function jobCard(job) {
   return card;
 }
 
+// Opens Research with a company filled in, spending nothing. Without a confirmed website,
+// one is looked up first. False if a brief is already running, so the boxes stay as they are.
+function fillResearch(name, website = "") {
+  showTab("research");
+  if (stillRunning(outputs.research, $("#research-form"))) return false;
+  $("#company").value = name;
+  $("#website").value = website;
+  websiteFor = website ? name : null; // the card's confirmed website belongs to this name
+  keptName = null;
+  if (website) setLookup("");
+  else lookUpWebsite(" Then press Research.");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  return true;
+}
+
 // Research a company from a card or a saved list: with a confirmed website the brief
 // starts at once; without one, its website is looked up first and Research waits.
 function researchCompany(name, website = "") {
-  showTab("research");
-  if (stillRunning(outputs.research, $("#research-form"))) return; // the boxes stay as they are
-  $("#company").value = name;
-  if (website) {
-    $("#website").value = website;
-    websiteFor = name; // the card's confirmed website belongs to this name
-    keptName = null;
-    setLookup("");
-    $("#research-form").requestSubmit();
-  } else {
-    $("#website").value = "";
-    websiteFor = null;
-    keptName = null;
-    lookUpWebsite(" Then press Research.");
-  }
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (fillResearch(name, website) && website) $("#research-form").requestSubmit();
 }
 
 // ----- Saved lists: Saved jobs and Saved companies -----
@@ -1120,11 +1185,13 @@ function savedList({
   saveLabel,
   empty,
   drawCards,
+  sideEntry,
   onShow = () => {},
 }) {
   let items = []; // the latest list, newest first, each with a `key`
   let request = 0;
   const id = (part) => $(`#saved-${slug}-${part}`);
+  const side = (part) => $(`#side-saved-${slug}-${part}`);
   const unreachable = `Couldn't reach your saved ${noun}. Please try again.`;
 
   const stored = () => {
@@ -1219,16 +1286,34 @@ function savedList({
     box.hidden = false;
   }
 
+  function drawSidePanel() {
+    side("where").hidden = items.length === 0;
+    side("empty").textContent = empty.side;
+    side("empty").hidden = items.length > 0;
+    side("list").replaceChildren(
+      ...items.map((item) => {
+        const row = element("li");
+        row.append(sideEntry(item));
+        return row;
+      }),
+    );
+  }
+
   // The Saved page's cards, and every result card's button, from the latest saved items.
   async function show() {
     const where = place();
     const asked = ++request;
     id("where").textContent = where.where;
+    side("where").textContent = where.where;
     let latest;
     try {
       latest = await where.list();
     } catch (error) {
-      if (asked === request) showEmpty(error.message, false);
+      if (asked === request) {
+        showEmpty(error.message, false);
+        side("empty").textContent = error.message;
+        side("empty").hidden = false;
+      }
       return;
     }
     if (asked !== request) return; // signed in or out meanwhile: a newer list is coming
@@ -1236,6 +1321,7 @@ function savedList({
     id("empty").hidden = items.length > 0;
     if (!items.length) showEmpty(empty.text, true);
     id("list").replaceChildren(...drawCards(items));
+    drawSidePanel();
     document.querySelectorAll(`.save-${slug}`).forEach(showButton);
     onShow(items);
   }
@@ -1251,10 +1337,12 @@ const savedJobs = savedList({
   sameAs: (job) => job.url,
   saveLabel: "Save job",
   empty: {
-    text: "No saved jobs yet. In Find jobs, press Save job on any job to keep it here.",
+    text: "No saved jobs yet. Press Save job in Find jobs to keep one here.",
     action: "Go to Find jobs",
     tab: "jobs",
+    side: "Jobs you save appear here.",
   },
+  sideEntry: (item) => sideLink(item.url, item.title, item.company),
   // Jobs saved before cards were kept are drawn from what was saved then.
   drawCards: (items) =>
     items.map((item) =>
@@ -1280,10 +1368,12 @@ const savedCompanies = savedList({
   sameAs: (company) => `${company.name}\n${company.website}`,
   saveLabel: "Save",
   empty: {
-    text: "No saved companies yet. In Find companies, press Save on any company to keep it here.",
+    text: "No saved companies yet. Press Save in Find companies to keep one here.",
     action: "Go to Find companies",
     tab: "discover",
+    side: "Companies you save appear here.",
   },
+  sideEntry: sideCompany,
   drawCards: (items) => {
     const numberFor = sourceNumbers();
     return items.map((item) =>
@@ -1294,6 +1384,36 @@ const savedCompanies = savedList({
     $("#saved-companies-download").hidden = items.length === 0;
   },
 });
+
+// A saved job in the side bar: opens the listing in a new tab.
+function sideLink(url, title, detail) {
+  const link = externalLink(url, title);
+  link.classList.add("link-button");
+  if (detail) link.append(element("span", "when", detail));
+  return link;
+}
+
+for (const link of document.querySelectorAll(".side-see-all")) {
+  link.addEventListener("click", (event) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    savedTab = link.dataset.savedTab;
+    goTo("/saved");
+  });
+}
+
+// A saved company in the side bar: opens Research filled in, and Research spends the use
+// only when pressed (2026-11-09: researching it "is the point of saving").
+function sideCompany(item) {
+  const open = element("button", "link-button", item.name);
+  open.type = "button";
+  if (item.location) open.append(element("span", "when", item.location));
+  open.addEventListener("click", () => {
+    if (fillResearch(item.name, item.research_website || ""))
+      $("#research-button").focus({ preventScroll: true });
+  });
+  return open;
+}
 
 function hasCard(item) {
   return item.card && Object.keys(item.card).length > 0;
@@ -1718,8 +1838,7 @@ $("#settings-delete-briefs").addEventListener("click", confirmDeleteAllBriefs);
 $("#settings-delete-account").addEventListener("click", () => {
   confirmScreen({
     title: "Delete your account?",
-    message:
-      "This deletes your account, your saved briefs, your settings, and your usage history. It can't be undone.",
+    message: "This deletes your account and everything kept with it. It can't be undone.",
     confirmLabel: "Delete my account",
     phrase: "delete my account",
     action: async (typed) => {
@@ -2205,7 +2324,7 @@ const BRIEFS_UNREACHABLE = "Couldn't reach your saved briefs. Please try again."
 const briefsRequest = (path, method = "GET") => requestJson(path, { method }, BRIEFS_UNREACHABLE);
 
 const accountBriefs = {
-  where: "Saved to your account, on any device. Opening one doesn't use a brief.",
+  where: "Saved to your account, on any device. Opening one is free.",
   list: async () =>
     (await briefsRequest("/api/briefs")).briefs.map((b) => ({
       key: b.id,
@@ -2221,8 +2340,7 @@ const accountBriefs = {
 };
 
 const browserBriefs = {
-  where:
-    "Saved in this browser only. Sign in to keep them on any device. Opening one doesn't use a brief.",
+  where: "Saved in this browser only. Sign in to keep them on any device. Opening one is free.",
   list: async () =>
     savedBriefs().map((b) => ({ key: b.company, company: b.company, savedAt: b.savedAt })),
   open: async (item) => savedBriefs().find((b) => b.company === item.key),
@@ -2238,14 +2356,23 @@ async function showSavedBriefs() {
   const request = ++pastBriefsRequest;
   const empty = $("#saved-briefs-empty");
   $("#saved-briefs-where").textContent = place.where;
-  empty.textContent = "Loading…";
-  empty.hidden = false;
+  // Only a slow answer earns a message: a quick one would just flash it.
+  const slow = setTimeout(() => {
+    if (request !== pastBriefsRequest) return;
+    empty.textContent = "Loading…";
+    empty.hidden = false;
+  }, 500);
   let items;
   try {
     items = await place.list();
   } catch (error) {
-    if (request === pastBriefsRequest) empty.textContent = error.message;
+    if (request === pastBriefsRequest) {
+      empty.textContent = error.message;
+      empty.hidden = false;
+    }
     return;
+  } finally {
+    clearTimeout(slow);
   }
   if (request !== pastBriefsRequest) return; // signed in or out meanwhile: a newer list is coming
   empty.textContent = "Briefs you research appear here.";
@@ -2429,11 +2556,7 @@ function showCompanies({ criteria, headings, companies, note }) {
   }
   result.append(
     element("h2", "", `${companies.length} companies: ${criteria}`),
-    element(
-      "p",
-      "muted",
-      "Pick one to research. [Numbers] link to sources; ≈ marks an AI estimate where the sources didn't say.",
-    ),
+    element("p", "muted", "Pick one to research. Numbers link to sources. ≈ marks an AI estimate."),
   );
   if (note) result.append(element("p", "notice", note));
 
@@ -2816,7 +2939,7 @@ const SITE_TIPS = {
     "This website now sends visitors to another company's site, which often means it was acquired.",
   name_not_on_page: "We found a website, but it didn't mention this company, so it isn't shown.",
   name_not_in_address:
-    "A website was suggested, but it didn't open and its address doesn't contain the company's name, so it isn't shown.",
+    "The suggested website didn't open and doesn't contain the company's name, so it isn't shown.",
   missing: "No source listed a website, and we couldn't confirm one.",
 };
 
@@ -2826,12 +2949,10 @@ const SIZE_TIPS = {
     "The company's size is outside the range you picked. It's still listed in case it's useful.",
 };
 
-const AI_ESTIMATE_TIP =
-  "Estimated by AI from general knowledge; no source stated this. It may be out of date, so check the company's website if it matters.";
+const AI_ESTIMATE_TIP = "An AI estimate. No source stated this, so it may be out of date.";
 const DISTANCE_TIP =
-  "Straight-line distance from the center of your location to the company's headquarters city, from the AI's estimate of where it is based.";
-const OUTSIDE_AREA_TIP =
-  "The AI estimates this company is based elsewhere (it may only have an office or partners here), so it's ranked lower. Companies in another country are ranked lowest.";
+  "Straight-line distance to the company's headquarters, from the AI's estimate of where it is.";
+const OUTSIDE_AREA_TIP = "The AI estimates this company is based elsewhere, so it's ranked lower.";
 const MAYBE_SERVICES_TIP =
   "The AI couldn't tell whether this company sells its own software or mainly provides services.";
 
@@ -2972,6 +3093,8 @@ const FIND_ROOTS = [
   "main",
   "#brief-outline",
   "#saved-briefs",
+  "#side-saved-companies",
+  "#side-saved-jobs",
   "#past-searches-companies",
   "#past-searches-jobs",
   ".page-header",

@@ -2,7 +2,7 @@
 
 from playwright.sync_api import expect
 
-from tests.e2e.firmfinds_page import FirmFinds
+from tests.e2e.firmfinds_page import FirmFinds, eventually
 from tests.web.test_journeys import AnsweringLLM
 
 
@@ -42,6 +42,29 @@ def test_a_question_is_answered_from_a_saved_brief_with_its_source(app: FirmFind
     expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
     expect(app.brief).to_contain_text("Jane Doe")
     assert app.site.uses("ask") == 1
+
+
+def test_asking_shows_what_is_happening_until_the_answer_arrives(app: FirmFinds):
+    app.site.llm = AnsweringLLM()
+    app.open()
+    app.sign_in()
+    app.research()
+    held = []
+    app.page.route("**/api/ask*", lambda route: held.append(route))
+    app.open_tab("Ask your briefs")
+
+    ask(app, "Who runs Acme?")
+
+    panel = app.page.locator("#panel-ask")
+    waiting = panel.get_by_role("heading", name="Reading your briefs…")
+    expect(waiting).to_be_visible()
+    expect(app.tab("Ask your briefs")).to_contain_text("· working…")
+
+    eventually(lambda: bool(held))
+    held[0].continue_()
+
+    expect(panel.get_by_role("listitem").first).to_contain_text("Acme's CEO is Jane Doe.")
+    expect(waiting).to_be_hidden()
 
 
 def test_a_question_the_briefs_cannot_answer_says_so(app: FirmFinds):

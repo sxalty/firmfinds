@@ -272,7 +272,7 @@ PAST_SEARCHES_UNAVAILABLE = (
 )
 PAST_SEARCH_GONE = "That search isn't saved anymore."
 SAVED_JOBS_UNAVAILABLE = "Couldn't reach your saved jobs right now. Please try again in a minute."
-CANT_SAVE = "That couldn't be saved: some of its details were missing or malformed."
+CANT_SAVE = "That couldn't be saved. Please try again."
 SAVED_COMPANIES_UNAVAILABLE = (
     "Couldn't reach your saved companies right now. Please try again in a minute."
 )
@@ -324,6 +324,13 @@ STAGES = {
 }
 
 
+# How many of those steps a run will show, for "Step 5 of 13". A company search shares the
+# brief's web search step; updating a brief skips its overview and people analysts.
+BRIEF_STEPS = sum(not name.startswith("D") for name in STAGES)
+UPDATE_STEPS = BRIEF_STEPS - 2
+COMPANY_SEARCH_STEPS = sum(name.startswith("D") for name in STAGES) + 1
+
+
 def stage_label(step_name: str) -> str | None:
     """'3 search (people)' -> 'Searching the web'; None for steps users don't see."""
     if step_name in STAGES:
@@ -355,7 +362,7 @@ TAG_TIPS = {
     "It may still exist elsewhere.",
     "⚠ Sources conflict": "The sources disagree. Compare the cited sources before relying on it.",
     "⚠ May be outdated": "This information is more than 12 months old.",
-    "Analysis": "The AI's interpretation of the cited facts, not an established fact.",
+    "Analysis": "FirmFinds' reading of the cited facts, not an established fact.",
 }
 # The color of each label, by what it means: green confirmed, blue information, amber caution,
 # red a problem, gray neutral, purple the AI's own view. Every label also says it in words, so
@@ -655,6 +662,7 @@ def research_work(
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         check_unless_listed(start, services, known)
+        emit("plan", {"steps": UPDATE_STEPS if start.get("previous") else BRIEF_STEPS})
         if shared and not start.get("previous"):  # an update reuses even more
             reuse_shared_links(start, shared, services)
         state: ResearchState = start
@@ -708,6 +716,7 @@ def discovery_work(criteria, remember: Callable[[dict | None], None]) -> Callabl
     """`remember` keeps the search for a signed-in account (accounts/past_searches.py)."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
+        emit("plan", {"steps": COMPANY_SEARCH_STEPS})
         state = run_discovery(criteria, services)
         sources = sources_by_id(state)
         answer = {
