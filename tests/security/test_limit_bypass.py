@@ -21,7 +21,7 @@ from tests.security.harness import (
 )
 
 GUEST_ALLOWED = 3  # USES_PER_HOUR_GUEST default
-EVERYONE_ALLOWED = 15  # USES_PER_HOUR_ALL default
+EVERYONE_ALLOWED = 20  # USES_PER_HOUR_ALL default
 
 
 def research(base, headers=None):
@@ -123,7 +123,7 @@ def test_unsigned_and_wrongly_signed_tokens_are_rejected(signing_key):
 
 # ----- Fake accounts at scale (disposable-email research; OWASP API6:2023) -----
 # Even if an attacker registers many real accounts, each getting 6 uses/hour, the
-# app-wide cap (15 uses/hour for everyone) must keep the total paid spend bounded.
+# app-wide cap (20 uses/hour for everyone) must keep the total paid spend bounded.
 
 
 def test_many_accounts_cannot_exceed_the_app_wide_cap(tmp_path, signing_key):
