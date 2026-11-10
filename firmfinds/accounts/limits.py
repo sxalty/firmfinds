@@ -21,4 +21,6 @@ def in_words(seconds: float) -> str:
     if minutes < 60:
         return "1 minute" if minutes == 1 else f"{minutes} minutes"
     hours = round(minutes / 60)
-    return "about 1 hour" if hours == 1 else f"about {hours} hours"
+    if hours < 48:
+        return "about 1 hour" if hours == 1 else f"about {hours} hours"
+    return f"about {round(hours / 24)} days"

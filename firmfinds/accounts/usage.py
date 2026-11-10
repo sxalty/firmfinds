@@ -13,15 +13,23 @@ Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
   way, with their own, smaller pools.
 - Job searches (2026-10-25) spend no Tavily credits or AI calls, only the free job
   sources' shared allowance (jobs/sources.py), so they have their own, generous pool.
+- Guests can't take the day or the month from accounts (security cycle, 2026-11-09: one
+  guest script could use all 40 of a day's uses in 13 hours and the month's credits in 35).
+  All guests together get half of each pool's uses a day, and they can't use the credits
+  kept for accounts: 10 for each day left in the month, today included, on top of the
+  reserve, with room for the brief being started. Each midnight (UTC, like Tavily's
+  month) releases a day's credits to them.
 
 Checking and recording happen under one lock, so simultaneous requests can't all pass the
 same check (Kettle 2023, race conditions). Without DATABASE_URL (tests, or a laptop
 without Supabase), uses are kept in memory and start over when the server restarts.
 """
 
+import calendar
 import hashlib
 import ipaddress
 import json
+import math
 import os
 import secrets
 import threading
@@ -34,8 +42,10 @@ from typing import Literal, LiteralString, Protocol
 
 from dotenv import load_dotenv
 from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from firmfinds.accounts.limits import in_words, int_setting
+from firmfinds.core.budget import Budget
 
 UseKind = Literal["research", "discover", "lookup", "lookup_search", "jobs", "ask"]
 WINDOW = timedelta(hours=1)
@@ -89,6 +99,7 @@ class Pool:
     per_guest: int
     all_guests: int
     everyone: int
+    all_guests_per_day: int  # of everyone_per_day; the rest is only for accounts
     everyone_per_day: int
     spends_credits: bool  # stops at the Tavily credit reserve
 
@@ -103,6 +114,7 @@ def pools_from_env() -> dict[str, Pool]:
             per_guest=int_setting("USES_PER_HOUR_GUEST", 3),
             all_guests=int_setting("USES_PER_HOUR_ALL_GUESTS", 6),
             everyone=int_setting("USES_PER_HOUR_ALL", 20),
+            all_guests_per_day=int_setting("USES_PER_DAY_ALL_GUESTS", 20),
             everyone_per_day=int_setting("USES_PER_DAY_ALL", 40),
             spends_credits=True,
         ),
@@ -113,6 +125,7 @@ def pools_from_env() -> dict[str, Pool]:
             per_guest=int_setting("LOOKUPS_PER_HOUR_GUEST", 10),
             all_guests=int_setting("LOOKUPS_PER_HOUR_ALL_GUESTS", 30),
             everyone=int_setting("LOOKUPS_PER_HOUR_ALL", 60),
+            all_guests_per_day=int_setting("LOOKUPS_PER_DAY_ALL_GUESTS", 150),
             everyone_per_day=int_setting("LOOKUPS_PER_DAY_ALL", 300),
             spends_credits=False,
         ),
@@ -123,6 +136,7 @@ def pools_from_env() -> dict[str, Pool]:
             per_guest=int_setting("LOOKUP_SEARCHES_PER_HOUR_GUEST", 2),
             all_guests=int_setting("LOOKUP_SEARCHES_PER_HOUR_ALL_GUESTS", 5),
             everyone=int_setting("LOOKUP_SEARCHES_PER_HOUR_ALL", 10),
+            all_guests_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL_GUESTS", 20),
             everyone_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL", 40),
             spends_credits=True,
         ),
@@ -133,6 +147,7 @@ def pools_from_env() -> dict[str, Pool]:
             per_guest=int_setting("JOB_SEARCHES_PER_HOUR_GUEST", 10),
             all_guests=int_setting("JOB_SEARCHES_PER_HOUR_ALL_GUESTS", 30),
             everyone=int_setting("JOB_SEARCHES_PER_HOUR_ALL", 60),
+            all_guests_per_day=int_setting("JOB_SEARCHES_PER_DAY_ALL_GUESTS", 100),
             everyone_per_day=int_setting("JOB_SEARCHES_PER_DAY_ALL", 200),
             spends_credits=False,
         ),
@@ -144,6 +159,7 @@ def pools_from_env() -> dict[str, Pool]:
             per_guest=0,
             all_guests=0,
             everyone=int_setting("QUESTIONS_PER_HOUR_ALL", 100),
+            all_guests_per_day=0,
             everyone_per_day=int_setting("QUESTIONS_PER_DAY_ALL", 400),
             spends_credits=False,
         ),
@@ -203,6 +219,22 @@ class MemoryStore:
 MAX_DATABASE_CONNECTIONS = 4
 
 
+THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
+
+
+def encrypted(database_url: str) -> str:
+    """The database's address, asking for an encrypted connection unless it states its own
+    mode. Postgres's default only prefers encryption, so someone between the server and
+    the database could make the connection fall back to plain text (security cycle,
+    2026-11-09). A database on this computer (the tests' temporary one) is left alone:
+    there is no network in between."""
+    settings = conninfo_to_dict(database_url)
+    host = str(settings.get("host") or "")
+    if "sslmode" in settings or not host or host.startswith("/") or host in THIS_COMPUTER:
+        return database_url
+    return make_conninfo(database_url, sslmode="require")
+
+
 class PostgresStore:
     """Uses in the usage_events table (db/schema.sql), with plain SQL."""
 
@@ -218,7 +250,7 @@ class PostgresStore:
                 from psycopg_pool import ConnectionPool
 
                 self._pool = ConnectionPool(
-                    self.database_url,
+                    encrypted(self.database_url),
                     min_size=0,
                     max_size=MAX_DATABASE_CONNECTIONS,
                     timeout=10,  # waiting longer for a free connection fails plainly
@@ -310,6 +342,10 @@ SEARCHING_PAUSED = (
     "New research is paused: FirmFinds has used this month's free web searches. It works "
     "again when the monthly allowance resets."
 )
+GUESTS_PAUSED = (
+    "New research is paused for guests: the free web searches left right now are kept for "
+    "signed-in accounts. Sign in to carry on, or try again in {wait}."
+)
 
 
 @dataclass(frozen=True)
@@ -358,6 +394,7 @@ class Usage:
         self.clock = clock
         self.pools = pools_from_env()
         self.credit_reserve = int_setting("CREDIT_RESERVE", 100)
+        self.credits_kept_per_day = int_setting("CREDITS_KEPT_PER_DAY", 10)
         # Checking and recording together, so simultaneous requests can't all pass.
         self.lock = threading.Lock()
 
@@ -388,6 +425,22 @@ class Usage:
         counter can't be read) counts as not paused, as in the check before each search."""
         left = self.credits_left()
         return left is not None and left < self.credit_reserve
+
+    def guests_wait(self, now: datetime) -> float | None:
+        """Seconds until guests may next spend search credits, or None if they may now.
+        Credits are kept from guests for each day left in the month, today included, on
+        top of the reserve, so accounts can research every day whatever guests do; each
+        midnight releases a day's worth. A run's cost is known only when it ends, so a
+        guest's starts only with a whole brief's credits to spare above what is kept."""
+        left = self.credits_left()
+        days_left = calendar.monthrange(now.year, now.month)[1] - now.day + 1
+        kept = self.credit_reserve + self.credits_kept_per_day * days_left + Budget().max_credits
+        if left is None or left >= kept:
+            return None
+        # Never past the 1st of next month: Tavily's credits start over then.
+        midnights = min(math.ceil((kept - left) / self.credits_kept_per_day), days_left)
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        return (today + timedelta(days=midnights) - now).total_seconds()
 
     def try_start(self, person: Person, kind: UseKind) -> str | None:
         """Record one use, or return why it can't start now (and record nothing)."""
@@ -421,6 +474,14 @@ class Usage:
                 f"Guests together get {pool.all_guests} {what} an hour, and they're used up. "
                 f"Sign in for your own {pool.per_account} an hour."
             )
+        if not person.signed_in and (
+            self.store.count_since(now - DAY, pool.kinds, guests_only=True)
+            >= pool.all_guests_per_day
+        ):
+            return (
+                f"Guests together get {pool.all_guests_per_day} {what} a day, and they're "
+                f"used up. Sign in for your own {pool.per_account} an hour."
+            )
         if self.store.count_since(now - WINDOW, pool.kinds) >= pool.everyone:
             return (
                 f"The app allows {pool.everyone} {what} an hour for everyone together, "
@@ -433,6 +494,10 @@ class Usage:
             )
         if pool.spends_credits and self.searching_paused():
             return SEARCHING_PAUSED
+        if pool.spends_credits and not person.signed_in:
+            wait = self.guests_wait(now)
+            if wait is not None:
+                return GUESTS_PAUSED.format(wait=in_words(wait))
         return None
 
 

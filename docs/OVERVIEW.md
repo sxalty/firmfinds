@@ -90,7 +90,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | A rule that removes or tidies brief lines | `research/checks.py` (`judge_bullet`, `tidy_bullet`) |
 | When sources name different CEOs | `research/leaders.py` (`review_ceos`) |
 | How the brief looks as text | `research/render.py` |
-| Uses per hour, credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
+| Uses per hour and day, credit reserve, credits kept from guests | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
 | The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
 | Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/app.py` |

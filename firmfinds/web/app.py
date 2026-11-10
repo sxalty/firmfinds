@@ -119,7 +119,13 @@ from firmfinds.research.graph import (
 )
 from firmfinds.research.history import research_record
 from firmfinds.research.render import UNCONFIRMED_MARK
-from firmfinds.research.reports import BadReport, ReportStore, clean_report, reports_for
+from firmfinds.research.reports import (
+    BadReport,
+    ReportStore,
+    add_report,
+    clean_report,
+    reports_for,
+)
 from firmfinds.research.run_stats import (
     DAYS_SHOWN,
     RunStatsStore,
@@ -166,6 +172,13 @@ class CompanyToSave(BaseModel):
 
 class AccountDeletion(BaseModel):
     confirm: str = ""
+
+
+class Question(BaseModel):
+    """What the page sends to Ask your briefs. In the request's body, because an address
+    is written to the server's logs (security cycle, 2026-11-09)."""
+
+    question: str = ""
 
 
 class ProblemReport(BaseModel):
@@ -287,6 +300,10 @@ SETTINGS_UNAVAILABLE = "Couldn't reach your settings right now. Please try again
 DELETE_CONFIRMATION = "delete my account"
 TYPE_TO_DELETE = f'To delete your account, type "{DELETE_CONFIRMATION}".'
 REPORT_UNAVAILABLE = "Couldn't send your report right now. Please try again in a minute."
+TOO_MANY_REPORTS = (
+    "FirmFinds can't take more reports right now. Please try again later, or email "
+    "hello@firmfinds.com."
+)
 DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
 ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
 JOBS_FAILED = "Couldn't search for jobs right now. Please try again in a minute."
@@ -389,19 +406,25 @@ def link(url: str, text: str | None = None) -> str:
     return f'<a href="{url}" target="_blank" rel="noopener noreferrer">{text or url}</a>'
 
 
-def link_addresses(fragment: str) -> str:
-    """Bare https:// addresses in the text become links; tags and the text of existing
-    links are left alone. Regression (pentest, 2026-10-31): linking the whole HTML also
-    rewrote addresses inside a Markdown link's href and title, so the inner link's quote
-    ended the attribute and the rest of the address became an event handler."""
+def outside_links(fragment: str, change: Callable[[str], str]) -> str:
+    """`fragment` with `change` applied to its text; tags and the text of existing links
+    are left alone, so a new link is never written inside an attribute or another link."""
     parts = re.split(r"(<[^>]+>)", fragment)
     in_link = False
     for index, part in enumerate(parts):
         if part.startswith("<"):
             in_link = bool(re.match(r"<a\b", part)) or (in_link and part != "</a>")
         elif part and not in_link:
-            parts[index] = URL.sub(lambda m: link(m.group(0)), part)
+            parts[index] = change(part)
     return "".join(parts)
+
+
+def link_addresses(fragment: str) -> str:
+    """Bare https:// addresses in the text become links. Regression (pentest, 2026-10-31):
+    linking the whole HTML also rewrote addresses inside a Markdown link's href and title,
+    so the inner link's quote ended the attribute and the rest of the address became an
+    event handler."""
+    return outside_links(fragment, lambda text: URL.sub(lambda m: link(m.group(0)), text))
 
 
 def safe_links(fragment: str) -> str:
@@ -474,8 +497,14 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
         )
 
     def cite_block(match: re.Match) -> str:
+        """Source numbers in a line's text become citation links. Regression (security
+        cycle, 2026-11-09): a number inside a link's address or title became one too, and
+        its quotes ended that attribute early."""
         claim = html.unescape(TAG.sub("", match.group(2)))
-        inner = CITATION.sub(lambda m: citation(m.group(1), claim), match.group(2))
+        inner = outside_links(
+            match.group(2),
+            lambda text: CITATION.sub(lambda m: citation(m.group(1), claim), text),
+        )
         return f"<{match.group(1)}>{inner}</{match.group(1)}>"
 
     body_html = markdown.markdown(html.escape(body, quote=False))
@@ -743,6 +772,14 @@ SITE_ADDRESS = "https://firmfinds.com"
 SAMPLE_BRIEF = Path(__file__).parent / "sample_brief.md"
 COPY_BUTTON = re.compile(r'<button type="button" class="copy"[^>]*>(.*?)</button>')
 ROBOTS = f"User-agent: *\nDisallow: /api/\n\nSitemap: {SITE_ADDRESS}/sitemap.xml\n"
+# Where to report a security problem (RFC 9116). It expires the day the domain's
+# registration ends; renew both together.
+SECURITY_TXT = (
+    "Contact: mailto:hello@firmfinds.com\n"
+    "Expires: 2027-10-23T00:00:00+00:00\n"
+    "Preferred-Languages: en\n"
+    f"Canonical: {SITE_ADDRESS}/.well-known/security.txt\n"
+)
 
 
 @dataclass(frozen=True)
@@ -858,17 +895,33 @@ def tool_page(path: str) -> HTMLResponse:
 # ----- The app -----
 
 
+def outside_scripts() -> list[str]:
+    """The address of each script index.html loads from another site."""
+    page = (STATIC_DIR / "index.html").read_text()
+    return re.findall(r'<script\b[^>]*?\bsrc="(https://[^"]+)"', page)
+
+
 def content_security_policy() -> str:
     """Scripts only from this site and the pinned Supabase script; no inline script or
     style, so text that slips into the page's HTML still can't run (pentest, 2026-10-31).
+    The outside script is named by its whole address: naming only its site would let
+    every other file there run too (security cycle, 2026-11-09).
     The page talks only to this server and the Supabase project it signs in with."""
     supabase = host_of(page_settings()["supabase_url"] or "")
     connect = f"'self' https://{supabase}" if supabase else "'self'"
+    scripts = " ".join(["'self'", *outside_scripts()])
     return (
-        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; "
+        f"default-src 'self'; script-src {scripts}; style-src 'self'; "
         f"img-src 'self' data:; font-src 'self'; connect-src {connect}; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"
     )
+
+
+# Device features the page never uses, switched off for it and anything it embeds.
+UNUSED_FEATURES = (
+    "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
+    "microphone=(), payment=(), usb=()"
+)
 
 
 def security_headers(policy: str) -> dict[str, str]:
@@ -878,7 +931,11 @@ def security_headers(policy: str) -> dict[str, str]:
         "X-Frame-Options": "DENY",  # older browsers' frame-ancestors
         "Referrer-Policy": "strict-origin-when-cross-origin",
         "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "Permissions-Policy": UNUSED_FEATURES,
     }
+
+
+FROM_ANOTHER_SITE = "This request came from another website, so it wasn't run."
 
 
 # Every body the page sends (a report, settings, a saved job) is under 3 KB. Starlette reads
@@ -1040,14 +1097,20 @@ def create_app(  # noqa: C901
     headers = security_headers(content_security_policy())
 
     @app.middleware("http")
-    async def always_fresh(request, call_next):
+    async def browser_rules(request, call_next):
         """Browsers must re-check the page and its script on every load, so nobody keeps
         using an old copy after the app changes (an old copy is what scrolled to the
-        bottom on a citation click after that had been fixed). Every response also carries
-        the security headers."""
-        response = await call_next(request)
-        if not request.url.path.startswith("/api/"):
-            response.headers["Cache-Control"] = "no-cache"
+        bottom on a citation click after that had been fixed). The API's answers are
+        personal, so nothing may keep a copy of them. An API request that another website
+        made the browser send (browsers label these) is refused before it does anything:
+        an image or link on any page could otherwise start a run as its visitor (security
+        cycle, 2026-11-09). Every response also carries the security headers."""
+        is_api = request.url.path.startswith("/api/")
+        if is_api and request.headers.get("sec-fetch-site") == "cross-site":
+            response = JSONResponse({"error": FROM_ANOTHER_SITE}, status_code=403)
+        else:
+            response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store" if is_api else "no-cache"
         response.headers.update(headers)
         return response
 
@@ -1066,6 +1129,7 @@ def create_app(  # noqa: C901
         add_page(path, partial(tool_page, path))
     add_page("/robots.txt", partial(PlainTextResponse, ROBOTS))
     add_page("/sitemap.xml", partial(Response, sitemap(), media_type="application/xml"))
+    add_page("/.well-known/security.txt", partial(PlainTextResponse, SECURITY_TXT))
 
     # Browsers and search engines ask for this address on their own.
     @app.get("/favicon.ico")
@@ -1173,7 +1237,7 @@ def create_app(  # noqa: C901
 
     def keep_search(visitor: Person, search: dict | None) -> None:
         """Keeps a signed-in account's search; a failure never costs the reader the answer."""
-        if not search or not visitor.signed_in:
+        if not search or not visitor.user_id:
             return
         try:
             past_searches.save(visitor.user_id, search)
@@ -1271,14 +1335,14 @@ def create_app(  # noqa: C901
         SAVED_COMPANIES_UNAVAILABLE,
     )
 
-    @app.get("/api/ask")
-    def ask(request: Request, question: str = "") -> Response:
+    @app.post("/api/ask")
+    def ask(request: Request, sent: Question) -> Response:
         """An answer from the signed-in account's saved briefs only (ask/answer.py): one
         question at a time per account, from its own hourly pool, no search credits."""
         visitor = person(request)
         if not visitor.user_id:
             return JSONResponse({"error": SIGN_IN_TO_ASK}, status_code=401)
-        if not (cleaned := clean_question(question)):
+        if not (cleaned := clean_question(sent.question)):
             return JSONResponse({"error": BAD_QUESTION}, status_code=400)
         if asking.take(visitor.key):
             return JSONResponse({"error": ASKING}, status_code=429)
@@ -1330,7 +1394,8 @@ def create_app(  # noqa: C901
     @app.post("/api/report")
     def report_problem(request: Request, sent: ProblemReport) -> Response:
         """A reader's problem report on one line of a brief (research/reports.py): from
-        anyone, guests too, at most 10 a minute, never recording who sent it."""
+        anyone, guests too, at most 10 a minute each and a limit for everyone together,
+        never recording who sent it."""
         visitor = person(request)
         if not reports_rate.allow(visitor.key):
             return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
@@ -1339,9 +1404,11 @@ def create_app(  # noqa: C901
         except BadReport as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         try:
-            reports.add(report)
+            saved = add_report(reports, report)
         except Exception:
             return JSONResponse({"error": REPORT_UNAVAILABLE}, status_code=503)
+        if not saved:
+            return JSONResponse({"error": TOO_MANY_REPORTS}, status_code=429)
         return JSONResponse({"ok": True})
 
     @app.get("/api/limits")

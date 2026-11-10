@@ -644,6 +644,76 @@ FAKE_BUGS += [
     ),
 ]
 
+# The security cycle's fixes (2026-11-09).
+FAKE_BUGS += [
+    (
+        "firmfinds/accounts/usage.py",
+        "            >= pool.all_guests_per_day\n",
+        "            >= 10**9\n",
+        "a guest script takes the whole day's uses from accounts",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        "        if pool.spends_credits and not person.signed_in:",
+        "        if False:",
+        "guests spend the credits kept for accounts",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        "[1] - now.day + 1\n",
+        "[1] - now.day\n",
+        "guests spend the credits kept for accounts today",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        "* days_left + Budget().max_credits",
+        "* days_left",
+        "a guest's brief starting at the line spends into the kept credits",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        '    return make_conninfo(database_url, sslmode="require")',
+        "    return database_url",
+        "the database connection can fall back to plain text",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '        if is_api and request.headers.get("sec-fetch-site") == "cross-site":',
+        "        if False:",
+        "another website can start a run in a visitor's browser",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '"no-store" if is_api else "no-cache"',
+        '"no-cache"',
+        "a browser or cache may keep a copy of a personal answer",
+    ),
+    (
+        "firmfinds/web/app.py",
+        """    scripts = " ".join(["'self'", *outside_scripts()])""",
+        '''    scripts = "'self' https://cdn.jsdelivr.net"''',
+        "any package on the CDN may run in the page",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "        elif part and not in_link:",
+        "        elif part:",
+        "a link is written inside another link's text",
+    ),
+    (
+        "firmfinds/research/reports.py",
+        "            or store.count_since(now - timedelta(days=1)) >= REPORTS_PER_DAY_ALL\n",
+        "",
+        "a slow stream of reports fills the database",
+    ),
+    (
+        "firmfinds/research/reports.py",
+        "            store.count_since(now - timedelta(hours=1)) >= REPORTS_PER_HOUR_ALL\n",
+        "            False\n",
+        "a burst of reports from many addresses fills the database",
+    ),
+]
+
 
 # A fake bug can make a test wait forever (with the one-run lock off, a test waited for a
 # second run): a hang counts as caught. Restoring the file must survive being stopped too.

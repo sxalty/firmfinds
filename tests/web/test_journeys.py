@@ -111,7 +111,7 @@ def test_research_reopen_update_reopen_and_ask(tmp_path):
     assert briefs.get("user-me", listed["id"])["research"]["facts"]
 
     # Ask: answered from that brief, with a link back to it, and counted as a question.
-    answer = client.get("/api/ask", params={"question": "Who runs Acme?"}, headers=ME).json()
+    answer = client.post("/api/ask", json={"question": "Who runs Acme?"}, headers=ME).json()
     assert answer["sentences"][0]["text"] == "Acme's CEO is Jane Doe."
     assert answer["sources"][0]["brief_id"] == listed["id"]
     assert uses(usage, "ask") == 1
@@ -306,7 +306,7 @@ def test_ask_never_sends_the_ai_another_accounts_brief(tmp_path):
     events(client.get("/api/research", params=ACME, headers=ME))
     events(client.get("/api/research", params=other_company, headers=OTHER))
 
-    answer = client.get("/api/ask", params={"question": "Who is the CEO?"}, headers=ME)
+    answer = client.post("/api/ask", json={"question": "Who is the CEO?"}, headers=ME)
 
     assert answer.status_code == 200
     assert llm.passages_seen and "Initech" not in json.dumps(llm.passages_seen)
@@ -323,7 +323,7 @@ def test_questions_have_their_own_hourly_limit_and_each_one_counts(tmp_path):
     allowed = usage.pools["questions"].per_account
 
     answers = [
-        client.get("/api/ask", params={"question": f"Who runs Acme {n}?"}, headers=ME)
+        client.post("/api/ask", json={"question": f"Who runs Acme {n}?"}, headers=ME)
         for n in range(allowed + 1)
     ]
 

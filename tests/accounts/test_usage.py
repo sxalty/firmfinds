@@ -3,7 +3,9 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from psycopg.conninfo import conninfo_to_dict
 
+from firmfinds.accounts.limits import in_words
 from firmfinds.accounts.usage import (
     SEARCHING_PAUSED,
     MemoryStore,
@@ -11,6 +13,7 @@ from firmfinds.accounts.usage import (
     PostgresStore,
     TavilyCreditsLeft,
     Usage,
+    encrypted,
     guest,
 )
 
@@ -35,6 +38,7 @@ def default_settings(monkeypatch):
     for name in ("USES_PER_HOUR_SIGNED_IN", "USES_PER_HOUR_GUEST", "USES_PER_HOUR_ALL"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("CREDIT_RESERVE", raising=False)
+    monkeypatch.delenv("CREDITS_KEPT_PER_DAY", raising=False)
 
 
 @pytest.fixture
@@ -210,6 +214,147 @@ def test_everyone_together_gets_40_a_day(clock):
     assert started == 40
 
 
+# ----- A guest script against everyone else (security cycle, 2026-11-09) -----
+# One anonymous visitor could take all 40 of a day's uses in 13 hours, locking accounts
+# out until the next day, and the month's search credits in about 35 hours, pausing
+# research for everyone until the month ended.
+
+
+def test_guests_together_get_half_of_a_days_uses_so_accounts_keep_the_rest(clock):
+    usage = make_usage(clock)
+    started = 0
+    for _hour in range(8):
+        for n in range(6):
+            started += usage.try_start(guest(f"198.51.100.{n}", "s"), "research") is None
+        clock.wait(60)
+
+    refusal = usage.try_start(GUEST, "discover")
+
+    assert started == 20
+    assert refusal == (
+        "Guests together get 20 uses a day, and they're used up. Sign in for your own 6 an hour."
+    )
+    assert usage.try_start(PAT, "research") is None
+
+
+def test_a_guests_use_comes_back_to_the_days_pool_a_day_after_it_started(clock):
+    usage = make_usage(clock)
+    for _hour in range(4):
+        for n in range(6):
+            usage.try_start(guest(f"198.51.100.{n}", "s"), "research")
+        clock.wait(60)
+    assert usage.try_start(GUEST, "research") is not None  # 20 used, 4 hours in
+
+    clock.wait(20 * 60 + 1)  # just over a day after the first six
+
+    assert usage.try_start(GUEST, "research") is None
+
+
+def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
+    usage = make_usage(clock)
+
+    pools = usage.pools
+
+    assert pools["lookups"].all_guests_per_day == 150
+    assert pools["lookup searches"].all_guests_per_day == 20
+    assert pools["jobs"].all_guests_per_day == 100
+
+
+# The clock starts on October 22: 10 days of the month are left, today included. With 10
+# credits kept for each, the reserve of 100, and room for the brief being started (15),
+# guests stop below 215.
+
+
+def test_guests_cannot_use_the_credits_kept_for_the_rest_of_the_month(clock):
+    assert make_usage(clock, credits_left=215).try_start(GUEST, "research") is None
+
+    refusal = make_usage(clock, credits_left=214).try_start(GUEST, "research")
+
+    assert refusal == (
+        "New research is paused for guests: the free web searches left right now are kept "
+        "for signed-in accounts. Sign in to carry on, or try again in about 9 hours."
+    )
+
+
+def test_accounts_can_use_the_credits_kept_from_guests_down_to_the_reserve(clock):
+    usage = make_usage(clock, credits_left=100)
+
+    assert usage.try_start(GUEST, "research") is not None
+    assert usage.try_start(PAT, "research") is None
+    assert usage.try_start(PAT, "discover") is None
+
+
+def test_each_new_day_releases_more_credits_to_guests(clock):
+    usage = make_usage(clock, credits_left=210)  # 5 short today
+    assert usage.try_start(GUEST, "research") is not None
+
+    clock.wait(9 * 60)  # midnight UTC: 9 days left, so guests stop below 205
+
+    assert usage.try_start(GUEST, "research") is None
+
+
+def test_the_wait_is_until_enough_credits_have_been_released(clock):
+    # 25 short at 10 a day: the third midnight from 15:00, 57 hours away.
+    refusal = make_usage(clock, credits_left=190).try_start(GUEST, "research")
+
+    assert refusal.endswith("or try again in about 2 days.")
+
+
+def test_on_the_months_last_day_accounts_still_keep_that_days_credits(clock):
+    clock.now = datetime(2026, 10, 31, 23, 0, tzinfo=UTC)
+
+    assert make_usage(clock, credits_left=125).try_start(GUEST, "research") is None
+    refusal = make_usage(clock, credits_left=124).try_start(GUEST, "research")
+    assert refusal.endswith("or try again in about 1 hour.")  # the new month
+    assert make_usage(clock, credits_left=124).try_start(PAT, "research") is None
+    assert make_usage(clock, credits_left=99).try_start(GUEST, "research") == SEARCHING_PAUSED
+
+
+def test_the_month_is_counted_in_utc_like_tavilys(clock):
+    clock.now = datetime(2026, 2, 27, 23, 59, tzinfo=UTC)  # 2 days left, today included
+    assert make_usage(clock, credits_left=135).try_start(GUEST, "research") is None
+    assert make_usage(clock, credits_left=134).try_start(GUEST, "research") is not None
+
+    clock.now = datetime(2028, 2, 27, 23, 59, tzinfo=UTC)  # a leap year: 3 days left
+
+    assert make_usage(clock, credits_left=144).try_start(GUEST, "research") is not None
+
+
+def test_guests_are_not_paused_when_tavilys_counter_cannot_be_read(clock):
+    assert make_usage(clock, credits_left=None).try_start(GUEST, "research") is None
+
+
+def test_only_what_spends_credits_is_paused_for_guests(clock):
+    usage = make_usage(clock, credits_left=150)
+
+    assert usage.try_start(GUEST, "jobs") is None
+    assert usage.try_start(GUEST, "lookup") is None
+    assert usage.try_start(GUEST, "lookup_search") is not None
+
+
+def test_the_credits_kept_for_each_day_can_be_changed(clock, monkeypatch):
+    monkeypatch.setenv("CREDITS_KEPT_PER_DAY", "5")
+
+    assert make_usage(clock, credits_left=165).try_start(GUEST, "research") is None
+    assert make_usage(clock, credits_left=164).try_start(GUEST, "research") is not None
+
+
+@pytest.mark.parametrize(
+    "seconds, words",
+    [
+        (20, "1 minute"),
+        (59 * 60, "59 minutes"),
+        (60 * 60, "about 1 hour"),
+        (47 * 3600, "about 47 hours"),
+        (48 * 3600, "about 2 days"),
+        (57 * 3600, "about 2 days"),
+        (61 * 3600, "about 3 days"),
+    ],
+)
+def test_a_wait_is_said_in_minutes_hours_or_days(seconds, words):
+    assert in_words(seconds) == words
+
+
 def test_one_ipv6_network_is_one_guest():
     # A home or phone gets a whole /64 of IPv6 addresses to rotate through.
     first = guest("2001:db8:1:2::1", "s")
@@ -253,3 +398,54 @@ def test_database_connections_are_tested_before_each_use(monkeypatch):
     PostgresStore("postgresql://example").pool()
 
     assert settings["check"] == "test it before use"
+
+
+@pytest.mark.parametrize(
+    "address, mode",
+    [
+        ("postgresql://u:p@db.example:5432/postgres", "require"),
+        ("host=db.example dbname=postgres user=u", "require"),
+        ("postgresql://u:p@db.example/postgres?sslmode=verify-full", "verify-full"),
+        ("postgresql://u:p@db.example/postgres?sslmode=disable", "disable"),
+        ("postgresql://u@localhost/test", None),
+        ("postgresql://u@127.0.0.1:5433/test", None),
+        ("postgresql://u@[::1]/test", None),
+        ("postgresql:///test?host=/tmp/sockets", None),
+        ("dbname=test", None),
+    ],
+)
+def test_a_database_elsewhere_is_reached_only_over_an_encrypted_connection(address, mode):
+    """Postgres's default only prefers encryption, so someone between the server and the
+    database could make the connection fall back to plain text (security cycle,
+    2026-11-09). An address that states its own mode, or is on this computer, is kept."""
+    assert conninfo_to_dict(encrypted(address)).get("sslmode") == mode
+
+
+def test_the_connections_are_opened_with_the_encrypted_address(monkeypatch):
+    import psycopg_pool
+
+    opened = []
+
+    class RecordingPool:
+        check_connection = "test it before use"
+
+        def __init__(self, address, **kwargs):
+            opened.append(address)
+
+    monkeypatch.setattr(psycopg_pool, "ConnectionPool", RecordingPool)
+
+    PostgresStore("postgresql://u:p@db.example/postgres").pool()
+
+    assert conninfo_to_dict(opened[0])["sslmode"] == "require"
+
+
+def test_the_wait_never_runs_past_the_first_of_next_month(clock):
+    """Tavily's credits start over on the 1st, so that is the longest guests ever wait."""
+    clock.now = datetime(2026, 10, 31, 23, 0, tzinfo=UTC)
+    last_day = make_usage(clock, credits_left=100).try_start(GUEST, "research")
+
+    clock.now = datetime(2026, 10, 22, 0, 0, tzinfo=UTC)
+    mid_month = make_usage(clock, credits_left=100).try_start(GUEST, "research")
+
+    assert last_day.endswith("or try again in about 1 hour.")
+    assert mid_month.endswith("or try again in about 10 days.")

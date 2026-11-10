@@ -62,6 +62,11 @@ HOSTILE_LINES = [
     'see https://a.example/"onmouseover="alert(1)',
     "`<img src=x onerror=alert(1)>`",
     'a@b.example" onclick="x',
+    # A source number inside a link's address or title used to become a citation link
+    # inside the attribute, whose quotes ended it early (security cycle, 2026-11-09).
+    '[x](https://a.example "t[1]u")',
+    "[x](https://a.example/[1])",
+    "[x]([1])",
 ]
 
 
@@ -99,3 +104,15 @@ def test_a_saved_job_keeps_only_an_https_address(url):
     """Saved jobs open from the Menu as links; only https:// links are shown anywhere."""
     with pytest.raises(BadSaved):
         clean_job({"title": "Analyst", "company": "Acme", "location": "Remote", "url": url})
+
+
+def test_a_source_number_in_a_links_text_does_not_put_a_link_inside_a_link():
+    markdown = (
+        "## TL;DR\n- [see [1]](https://a.example) and after [1]\n\n## Sources\n"
+        "[1] Title — https://ok.example/a · d\n"
+    )
+
+    html = brief_html(markdown)["html"]
+
+    assert '<a href="https://a.example">see [1]</a>' in html
+    assert html.count('class="citation"') == 1

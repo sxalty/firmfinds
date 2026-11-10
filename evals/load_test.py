@@ -123,10 +123,12 @@ class Results:
         return f"{counts[429]}/{sum(counts.values())}"
 
 
-async def request(client, results, kind, method, path, headers, **options) -> httpx.Response | None:
+async def request(
+    client, results, kind, method, path, headers, timeout=30, **options
+) -> httpx.Response | None:
     started = time.perf_counter()
     try:
-        answer = await client.request(method, path, headers=headers, timeout=30, **options)
+        answer = await client.request(method, path, headers=headers, timeout=timeout, **options)
     except httpx.HTTPError as error:
         results.record(kind, time.perf_counter() - started, -1, type(error).__name__)
         return None
@@ -247,7 +249,16 @@ class Person:
             await self.get("quick", f"/api/briefs/{brief['id']}")
 
     async def do_ask(self) -> None:
-        await self.run("ask", "/api/ask?question=Who%20is%20the%20CEO%3F")
+        await request(
+            self.client,
+            self.results,
+            "ask",
+            "POST",
+            "/api/ask",
+            self.headers,
+            timeout=240,
+            json={"question": "Who is the CEO?"},
+        )
 
     async def do_settings(self) -> None:
         theme = {"theme": self.rng.choice(("system", "light", "dark"))}

@@ -78,6 +78,8 @@ def prepare_environment() -> None:
         for group in groups:
             os.environ[f"{kind}_PER_HOUR_{group}"] = NO_LIMIT
         os.environ[f"{kind}_PER_DAY_ALL"] = NO_LIMIT
+        if "ALL_GUESTS" in groups:
+            os.environ[f"{kind}_PER_DAY_ALL_GUESTS"] = NO_LIMIT
     os.environ["CREDIT_RESERVE"] = "1"
 
 

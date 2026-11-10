@@ -902,7 +902,18 @@ def test_a_job_search_that_cannot_reach_the_job_sources_says_so(tmp_path):
 
 def ask(client, question, signed_in=True):
     headers = {"Authorization": "Bearer good-token"} if signed_in else {}
-    return client.get("/api/ask", params={"question": question}, headers=headers)
+    return client.post("/api/ask", json={"question": question}, headers=headers)
+
+
+def test_a_question_travels_in_the_requests_body_never_its_address(tmp_path):
+    """An address is written to the server's logs; a body isn't (security cycle,
+    2026-11-09: Privacy says the logs hold company names, not questions)."""
+    _, client = make_client(tmp_path, sign_in=OneAccount())
+    headers = {"Authorization": "Bearer good-token"}
+
+    in_address = client.get("/api/ask", params={"question": "Who runs Ramp?"}, headers=headers)
+
+    assert in_address.status_code == 405
 
 
 def test_asking_needs_sign_in_a_saved_brief_and_a_real_question(tmp_path):

@@ -2060,7 +2060,8 @@ dialog.confirm-dialog::backdrop {
 
 /* About, Privacy and Terms, and the sample brief sit in the app's page, under its top bar,
    in place of the tabs. */
-body:is(:has(#page-content), :has(#settings-page:not([hidden]))) :is(.page-header, #main > .tabs, #main > .tab-page) {
+body:is(:has(#page-content), :has(#settings-page:not([hidden])))
+  :is(.page-header, #main > .tabs, #main > .tab-page) {
   display: none;
 }
 
