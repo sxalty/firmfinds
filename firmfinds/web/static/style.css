@@ -748,15 +748,35 @@ li .link-button {
 .progress li.active {
   font-weight: 600;
 }
+/* One spinner for every wait: the running step and Ask. */
+.spinner,
 .progress li.active .icon::before {
   content: "";
   display: inline-block;
   width: 14px;
   height: 14px;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
+  border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-top-color: currentColor;
   border-radius: 50%;
+  vertical-align: -2px;
   animation: spin 0.8s linear infinite;
+}
+.progress li.active .icon::before {
+  border-top-color: var(--accent);
+}
+.step-time {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.status-count {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 @keyframes spin {
   to {
@@ -764,6 +784,7 @@ li .link-button {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .spinner,
   .progress li.active .icon::before {
     animation: none;
   }
@@ -781,9 +802,14 @@ li .link-button {
    the section list is hidden and past briefs follow the page. */
 /* Each address's side panels, set in app.js (SIDE_PANELS_AT); other pages have none. */
 body:not([data-side="briefs"]) > :is(.brief-outline, .saved-briefs),
-body:not([data-side="companies"]) > #past-searches-companies,
-body:not([data-side="jobs"]) > #past-searches-jobs {
+body:not([data-side="companies"]) > :is(#past-searches-companies, #side-saved-companies),
+body:not([data-side="jobs"]) > :is(#past-searches-jobs, #side-saved-jobs) {
   display: none;
+}
+.side-see-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 .side-panel {
   max-width: 820px;
@@ -871,11 +897,18 @@ body:not([data-side="jobs"]) > #past-searches-jobs {
   /* Aligned toward the brief. */
   .brief-outline {
     display: block;
+  }
+  .brief-outline,
+  .side-saved {
     left: calc(50% - var(--main-width) / 2 - var(--side-width) - var(--side-gap));
     text-align: right;
   }
-  .brief-outline .link-button {
+  .brief-outline .link-button,
+  .side-saved .link-button {
     text-align: right;
+  }
+  .side-saved .side-see-all {
+    justify-content: flex-end;
   }
   .brief-outline[hidden] {
     display: none !important;
@@ -980,7 +1013,9 @@ body:not([data-side="jobs"]) > #past-searches-jobs {
   text-decoration: line-through;
 }
 .brief li.change-added,
-.brief li.change-removed {
+.brief li.change-removed,
+.help-sample li.change-added,
+.help-sample li.change-removed {
   padding: 2px 6px;
   border-radius: 4px;
   margin: 2px 0;
@@ -1024,8 +1059,9 @@ body:not([data-side="jobs"]) > #past-searches-jobs {
   border-bottom: 1px solid var(--border);
   font-size: 1.25rem;
 }
+/* :where keeps a visited link from outranking a class's own color, as in the Menu. */
 a,
-a:visited {
+a:where(:visited) {
   color: var(--link);
 }
 .brief a {
@@ -1255,7 +1291,7 @@ a:visited {
   cursor: pointer;
 }
 .note[data-tip],
-.progress li[data-tip] {
+.progress li[data-tip] .step-label {
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 3px;
 }
@@ -1795,7 +1831,8 @@ dialog.report-dialog::backdrop {
   }
 }
 @media (max-width: 939px) {
-  .saved-briefs {
+  .saved-briefs,
+  .side-saved {
     display: none;
   }
   dialog.drawer .saved-briefs {

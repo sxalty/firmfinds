@@ -201,21 +201,32 @@ def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
 
 
 @pytest.mark.parametrize(
-    ("path", "panel"),
+    ("path", "side_bars"),
     [
-        ("/", "Your past briefs"),
-        ("/companies", "Your past searches"),
-        ("/jobs", "Your past searches"),
+        ("/", ["Your past briefs"]),
+        ("/companies", ["Saved companies", "Your past searches"]),
+        ("/jobs", ["Saved jobs", "Your past searches"]),
     ],
 )
-def test_the_main_page_and_two_tools_each_have_their_own_side_panel(
-    app: FirmFinds, path: str, panel: str
+def test_the_main_page_and_two_tools_each_have_their_own_side_bars(
+    app: FirmFinds, path: str, side_bars: list[str]
 ):
     app.open(path)
 
-    side_panels = app.page.get_by_role("complementary").locator("visible=true")
-    expect(side_panels).to_have_count(1)
-    expect(side_panels).to_have_accessible_name(panel)
+    for name in side_bars:
+        expect(app.page.get_by_role("complementary", name=name)).to_be_visible()
+    expect(app.page.get_by_role("complementary").locator("visible=true")).to_have_count(
+        len(side_bars)
+    )
+
+
+def test_saved_items_sit_left_and_past_searches_right(app: FirmFinds):
+    app.open("/jobs")
+
+    saved = app.page.get_by_role("complementary", name="Saved jobs").bounding_box()
+    searches = app.page.get_by_role("complementary", name="Your past searches").bounding_box()
+
+    assert saved and searches and saved["x"] < searches["x"]
 
 
 @pytest.mark.parametrize(
@@ -305,6 +316,34 @@ def test_a_past_company_search_reopens_with_its_form_filled(app: FirmFinds):
     expect(app.page.get_by_label("Industry")).to_have_value("B2B SaaS")
     expect(app.page.get_by_label("Location")).to_have_value("Minneapolis")
     expect(app.page.locator("#panel-discover .notice").first).to_contain_text("Find companies")
+
+
+def test_a_signed_in_reader_can_save_a_company_with_a_checked_website(app: FirmFinds):
+    app.open("/companies")
+    app.sign_in()
+    app.find_companies()
+
+    app.button("Save").first.click()
+
+    expect(app.button("Saved ✓").first).to_be_visible()
+    saved = app.page.get_by_role("complementary", name="Saved companies")
+    expect(saved.get_by_role("listitem")).to_have_count(1)
+
+
+def test_a_saved_company_in_the_side_bar_fills_research_without_starting_it(app: FirmFinds):
+    app.open("/companies")
+    app.find_companies()
+    app.button("Save").first.click()
+    saved = app.page.get_by_role("complementary", name="Saved companies")
+    uses_before = app.uses_line.inner_text()
+
+    saved.get_by_role("listitem").get_by_role("button").first.click()
+
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+    expect(app.page.get_by_label("Company name")).not_to_have_value("")
+    expect(app.button("Research")).to_be_focused()
+    expect(app.brief).to_be_hidden()
+    assert app.uses_line.inner_text() == uses_before
 
 
 def test_settings_follow_the_account(app: FirmFinds, second_device):

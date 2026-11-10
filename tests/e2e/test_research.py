@@ -1,5 +1,7 @@
 """Researching a company: from the form to a brief a reader can check, copy, and report."""
 
+import re
+
 from playwright.sync_api import expect
 
 from tests.e2e.firmfinds_page import FirmFinds
@@ -191,3 +193,17 @@ def test_research_on_a_name_with_html_shows_it_as_text(app: FirmFinds):
     expect(app.page.get_by_role("heading", name="Researching", exact=False)).to_contain_text(name)
     assert app.page.evaluate("window.attacked") is None
     expect(app.page.locator("img[src=x]")).to_have_count(0)
+
+
+def test_a_finished_run_keeps_a_time_beside_each_step(app: FirmFinds):
+    app.open()
+    app.research()
+
+    panel = app.panel("Research a company")
+    panel.get_by_role("button", name="Show the steps").click()
+
+    times = panel.locator(".progress .step-time")
+    expect(times.first).to_be_visible()
+    assert all(re.fullmatch(r"<1s|\d+s|\d+m \d+s", text) for text in times.all_inner_texts())
+    expect(panel.locator(".status-meter")).to_be_hidden()
+    expect(panel.locator(".status-title")).to_contain_text("steps in")

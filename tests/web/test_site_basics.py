@@ -124,8 +124,8 @@ def test_the_top_bar_shows_the_logo_named_for_screen_readers(client, path):
 def test_about_explains_when_a_line_may_be_outdated(client):
     page = " ".join(client.get("/about").text.split())
 
-    assert "more than 12 months old" in page
-    assert "after 3 months or when no date is given" in page
+    assert "More than 12 months old" in page
+    assert "after 3 months or with no date" in page
 
 
 def test_about_has_one_key_for_every_label_in_its_real_color(client):
@@ -133,6 +133,19 @@ def test_about_has_one_key_for_every_label_in_its_real_color(client):
 
     for label, tone in TAG_TONES.items():
         assert f'<dt><span class="tag {tone}">{label}</span></dt>' in page
+
+
+def test_about_shows_an_example_of_the_change_marks(client):
+    page = client.get("/about").text
+
+    assert '<li class="change-added">' in page and '<li class="change-removed">' in page
+
+
+def test_visited_links_cannot_outrank_a_menu_entrys_own_color(client):
+    # Browsers hide visited styling from scripts, so this reads the rule itself.
+    css = client.get("/static/style.css").text
+
+    assert "a:where(:visited)" in css and "a:visited" not in css
 
 
 def test_a_shared_link_shows_a_wide_preview_image(client):

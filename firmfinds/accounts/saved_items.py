@@ -10,6 +10,7 @@ account keeps its newest MAX_SAVED.
 """
 
 import json
+import string
 import threading
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -25,6 +26,7 @@ MAX_SAVED = 100
 MAX_TEXT = 200
 MAX_URL = 2000
 MAX_CARD = 20_000  # characters of a saved card's JSON; real cards are 1–3 thousand
+ADDRESS_CHARACTERS = set(string.ascii_letters + string.digits + ".-")
 
 
 @dataclass(frozen=True)
@@ -65,6 +67,12 @@ def web_address(url: str, problem: str, required: bool = True) -> str:
     return url
 
 
+def with_https(site: str) -> str:
+    """Find companies gives a checked website as "capmation.com"; stored as a full address."""
+    site = site.strip()
+    return f"https://{site}" if "." in site and set(site) <= ADDRESS_CHARACTERS else site
+
+
 def clean_card(card: dict) -> dict:
     """The card exactly as Find jobs or Find companies sent it, so the Saved page can draw
     the same card again (2026-10-31: "Only save the exact card"). The page draws it
@@ -97,7 +105,7 @@ def clean_company(sent: dict[str, Any]) -> dict:
     return (
         {name: trimmed(sent.get(name, "")) for name in texts}
         | {
-            site: web_address(sent.get(site, ""), bad_site, required=False)
+            site: web_address(with_https(sent.get(site, "")), bad_site, required=False)
             for site in ("website", "research_website")
         }
         | {"card": clean_card(sent.get("card") or {})}
