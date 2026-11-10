@@ -9,7 +9,7 @@ Stored in the brief_reports table (db/schema.sql) when DATABASE_URL is set, else
 
 import threading
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from firmfinds.accounts.usage import PostgresStore
@@ -25,6 +25,11 @@ REASONS = {
 MAX_COMPANY = 100
 MAX_LINE = 1000
 MAX_NOTE = 500
+# Everyone's reports together. A visitor's own limit (10 a minute) goes by a network
+# address that can be faked, so without these a script could fill the free database, which
+# turns read-only at 500 MB (security cycle, 2026-11-09). Real use is a few a week.
+REPORTS_PER_HOUR_ALL = 30
+REPORTS_PER_DAY_ALL = 100
 
 
 class BadReport(ValueError):
@@ -49,6 +54,24 @@ def clean_report(company: str, line: str, reason: str, note: str) -> dict:
 class ReportStore(Protocol):
     def add(self, report: dict) -> None: ...
     def since(self, start: datetime) -> list[dict]: ...
+    def count_since(self, start: datetime) -> int: ...
+
+
+_adding = threading.Lock()  # counting and saving together, so a burst can't all pass
+
+
+def add_report(store: ReportStore, report: dict, now: datetime | None = None) -> bool:
+    """Saves the report, unless everyone's reports together have reached the limit for
+    the last hour or day: then False, and nothing is saved."""
+    now = now or datetime.now(UTC)
+    with _adding:
+        if (
+            store.count_since(now - timedelta(hours=1)) >= REPORTS_PER_HOUR_ALL
+            or store.count_since(now - timedelta(days=1)) >= REPORTS_PER_DAY_ALL
+        ):
+            return False
+        store.add(report)
+        return True
 
 
 @dataclass
@@ -64,6 +87,9 @@ class MemoryReports:
         with self.lock:
             rows = [r for r in self.rows if datetime.fromisoformat(r["created_at"]) >= start]
         return sorted(rows, key=lambda r: r["created_at"], reverse=True)
+
+    def count_since(self, start: datetime) -> int:
+        return len(self.since(start))
 
 
 class PostgresReports:
@@ -92,6 +118,11 @@ class PostgresReports:
             }
             for r in rows
         ]
+
+    def count_since(self, start: datetime) -> int:
+        return self.store.run(
+            "SELECT count(*) FROM brief_reports WHERE created_at >= %s", (start,)
+        )[0][0]
 
 
 def reports_for(usage_store: object) -> ReportStore:

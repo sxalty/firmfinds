@@ -98,6 +98,7 @@ def test_hostile_text_is_stored_as_text(text):
         store.record_start(person, "research", datetime.now(UTC))
 
         found = [r for r in reports.since(started) if r["company"] == text]
+        assert reports.count_since(started) >= 1
         assert found and found[0]["line"] == text and found[0]["note"] == text
         assert len(store.starts_since(person, started, ("research",))) == 1
     finally:

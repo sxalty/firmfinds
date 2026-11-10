@@ -115,10 +115,13 @@ def start_app() -> str:
         "USES_PER_HOUR_ALL_GUESTS",
         "USES_PER_HOUR_ALL",
         "USES_PER_DAY_ALL",
+        "USES_PER_DAY_ALL_GUESTS",
         "LOOKUPS_PER_HOUR_GUEST",
         "LOOKUPS_PER_HOUR_ALL_GUESTS",
+        "LOOKUPS_PER_DAY_ALL_GUESTS",
         "JOB_SEARCHES_PER_HOUR_GUEST",
         "JOB_SEARCHES_PER_HOUR_ALL_GUESTS",
+        "JOB_SEARCHES_PER_DAY_ALL_GUESTS",
     ):
         os.environ[setting] = "1000"
     with socket.socket() as probe:
@@ -208,7 +211,7 @@ def show_update_with_nothing_new(page) -> None:
     page.evaluate("brief => showBrief(brief)", brief)
     page.get_by_role("button", name="Full research").wait_for()
     shown = page.inner_text("#research-result")
-    if "No changes since" in shown or "not checked again" not in shown:
+    if "No changes since" in shown or "weren't rechecked" not in shown:
         raise AssertionError("an update with nothing new should say only what wasn't checked")
 
 
@@ -289,11 +292,14 @@ def jump_to_section(page) -> None:
 
 
 def open_settings(page, base: str) -> None:
-    """Settings as a guest (Menu → Settings): display choices only, kept in this browser."""
+    """Settings as a guest (Menu → Settings, a page of its own since 2026-11-09): display
+    choices only, kept in this browser."""
     page.goto(base)
     page.click("#briefs-button")
     page.click("#menu-settings-button")
-    page.wait_for_selector("#settings-dialog[open] #settings-display fieldset")
+    page.wait_for_selector("#settings-page:not([hidden]) #settings-display fieldset")
+    if not page.url.endswith("/settings"):
+        raise AssertionError("Settings should have its own address")
     if page.is_visible("#settings-account") or not page.is_visible("#settings-guest-note"):
         raise AssertionError("guests should see display settings only, with the sign-in note")
 
@@ -339,7 +345,7 @@ def open_about(page, base: str) -> None:
     page.click("#menu-help-button")
     page.wait_for_selector(".help-sample")
     text = page.inner_text("main")
-    for part in ("How a brief is made", "An example, part by part", "What's stored", "Estimate"):
+    for part in ("How a brief is made", "An example", "What's stored", "Estimate"):
         if part not in text:
             raise AssertionError(f"About is missing {part!r}")
 
@@ -895,7 +901,7 @@ def failures_in_plain_words(page, base: str) -> None:
     page.fill("#website", "")
     page.fill("#company", "Calabrio")
     page.evaluate("lookUpWebsite()")
-    page.wait_for_selector("#website-lookup:has-text('wake up')")
+    page.wait_for_selector("#website-lookup:has-text('waking up')")
     page.unroute("**/api/website*")
 
 

@@ -59,7 +59,7 @@ def test_guests_are_hashed_the_same_way_every_time(address, salt):
 
 
 @given(st.floats(min_value=0, max_value=10**7, allow_nan=False))
-def test_waits_are_always_said_in_minutes_or_hours(seconds):
+def test_waits_are_always_said_in_minutes_hours_or_days(seconds):
     words = in_words(seconds)
 
-    assert words.endswith(("minute", "minutes", "hour", "hours"))
+    assert words.endswith(("minute", "minutes", "hour", "hours", "days"))

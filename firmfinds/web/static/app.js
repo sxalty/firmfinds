@@ -857,7 +857,13 @@ $("#ask-form").addEventListener("submit", async (event) => {
   output.error.hidden = true;
   output.result.hidden = true;
   try {
-    showAnswer(await requestJson(`/api/ask?${new URLSearchParams({ question })}`));
+    showAnswer(
+      await requestJson("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question }),
+      }),
+    );
   } catch (error) {
     if (error.status === 400) formError(form, error.message);
     else output.showError(error.status ? error.message : OFFLINE);

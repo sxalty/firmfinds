@@ -52,7 +52,7 @@ ROUTES_NEEDING_THE_DATABASE = {
     "open a brief": ("briefs", "GET", "/api/briefs/1", None),
     "delete a brief": ("briefs", "DELETE", "/api/briefs/1", None),
     "delete all briefs": ("briefs", "DELETE", "/api/briefs", None),
-    "Ask reading briefs": ("briefs", "GET", "/api/ask?question=Who+runs+Ramp", None),
+    "Ask reading briefs": ("briefs", "POST", "/api/ask", {"question": "Who runs Ramp?"}),
     "delete account, briefs": (
         "briefs",
         "POST",
@@ -131,7 +131,7 @@ def test_the_ai_being_down_on_ask_is_a_plain_message_and_frees_the_question(tmp_
     briefs.save("user-1", "Ramp", RAMP.brief)
     app, client = make_client(tmp_path, llm=AIDownOnAsk(), sign_in=OneAccount(), briefs=briefs)
 
-    response = client.get("/api/ask", params={"question": "Who runs Ramp?"}, headers=SIGNED_IN)
+    response = client.post("/api/ask", json={"question": "Who runs Ramp?"}, headers=SIGNED_IN)
 
     assert_plain(response)
     assert "raw details" not in response.text
@@ -251,6 +251,6 @@ def test_no_store_failure_spends_a_use_on_nothing(tmp_path):
     usage = Usage(MemoryStore(), lambda: None)
     client = client_with(tmp_path, usage=usage, briefs=DatabaseDown())
 
-    assert_plain(client.get("/api/ask", params={"question": "Who runs Ramp?"}, headers=SIGNED_IN))
+    assert_plain(client.post("/api/ask", json={"question": "Who runs Ramp?"}, headers=SIGNED_IN))
 
     assert usage.store.rows == []

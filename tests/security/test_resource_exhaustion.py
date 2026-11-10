@@ -9,7 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 from fastapi.testclient import TestClient
 
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.web.app import create_app
+from firmfinds.research.reports import REPORTS_PER_HOUR_ALL
+from firmfinds.web.app import TOO_MANY_REPORTS, create_app
 from tests.fakes import FakeSearch
 from tests.security.harness import (
     SlowLLM,
@@ -165,3 +166,27 @@ def test_llm_call_cap_is_atomic_under_concurrency():
         list(pool.map(lambda _: claim(), range(200)))
     assert granted <= budget.max_llm_calls
     assert budget.llm_calls <= budget.max_llm_calls
+
+
+# ----- Filling the database through problem reports (OWASP API4:2023) -----
+# Each address may send 10 reports a minute, and a guest is known only by an address that
+# can be faked, so only a limit for everyone together holds. Supabase's free database
+# turns read-only at 500 MB, and then no run can be counted or started.
+
+
+def test_reports_from_many_addresses_cannot_fill_the_database(tmp_path):
+    app = create_app(
+        services_factory(tmp_path), usage=fresh_usage(), sign_in=disabled_sign_in(), salt="s"
+    )
+    client = TestClient(app)
+    sent = {"company": "Acme", "line": "A line", "reason": "wrong", "note": ""}
+
+    answers = [
+        client.post("/api/report", json=sent, headers={"CF-Connecting-IP": f"203.0.113.{n}"})
+        for n in range(1, REPORTS_PER_HOUR_ALL + 21)
+    ]
+
+    assert [a.status_code for a in answers[:REPORTS_PER_HOUR_ALL]] == [200] * REPORTS_PER_HOUR_ALL
+    assert {a.status_code for a in answers[REPORTS_PER_HOUR_ALL:]} == {429}
+    assert answers[-1].json() == {"error": TOO_MANY_REPORTS}
+    assert len(app.state.reports.rows) == REPORTS_PER_HOUR_ALL

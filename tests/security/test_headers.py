@@ -8,6 +8,7 @@ import json
 import re
 from collections.abc import Coroutine
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from html.parser import HTMLParser
 
 import pytest
@@ -16,7 +17,14 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
-from firmfinds.web.app import MAX_BODY_BYTES, STATIC_DIR, TOO_LARGE, BodyLimit, create_app
+from firmfinds.web.app import (
+    FROM_ANOTHER_SITE,
+    MAX_BODY_BYTES,
+    STATIC_DIR,
+    TOO_LARGE,
+    BodyLimit,
+    create_app,
+)
 from tests.security.harness import services_factory
 
 
@@ -54,6 +62,7 @@ def test_every_response_carries_the_security_headers(client, path):
     assert response.headers["x-frame-options"] == "DENY"
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert response.headers["strict-transport-security"].startswith("max-age=31536000")
+    assert "camera=()" in response.headers["permissions-policy"]
     csp = policy(response)
     assert csp["default-src"] == "'self'"
     assert csp["frame-ancestors"] == "'none'"
@@ -67,7 +76,64 @@ def test_the_page_may_talk_only_to_itself_and_its_supabase_project(client):
     csp = policy(client.get("/"))
 
     assert csp["connect-src"].split() == ["'self'", "https://project.supabase.example"]
-    assert csp["script-src"].split() == ["'self'", "https://cdn.jsdelivr.net"]
+
+
+def test_only_the_pinned_script_may_load_from_another_site(client):
+    """Naming the whole CDN let every package on it run, so HTML that slipped into the
+    page could still load a script of its choice (security cycle, 2026-11-09: checked in
+    Chromium and Firefox). The policy names the exact files index.html loads."""
+    external = [s["src"] for s in page_parts().scripts if (s.get("src") or "").startswith("http")]
+
+    sources = policy(client.get("/"))["script-src"].split()
+
+    assert external and sources == ["'self'", *external]
+    assert all(source.endswith(".js") for source in external)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/api/research?company=Acme&website=acme.example", "/api/website?company=Acme", "/api/limits"],
+)
+def test_a_request_another_website_made_the_browser_send_is_refused(client, path):
+    """Another site could make a visitor's browser start a run (an image or a link is
+    enough), spending that visitor's uses and the shared credits from many addresses
+    (security cycle, 2026-11-09). Browsers label such requests."""
+    response = client.get(path, headers={"Sec-Fetch-Site": "cross-site"})
+
+    assert response.status_code == 403
+    assert response.json() == {"error": FROM_ANOTHER_SITE}
+    assert client.app.state.usage.store.rows == []
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+@pytest.mark.parametrize("site", ["same-origin", "same-site", "none", None])
+def test_the_pages_own_requests_and_typed_addresses_still_work(client, site):
+    headers = {"Sec-Fetch-Site": site} if site else {}
+
+    assert client.get("/api/limits", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/", "/sample", "/static/app.js", "/health"])
+def test_links_from_other_websites_still_open_pages(client, path):
+    """Search results, emails and shared links all arrive as cross-site requests."""
+    assert client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/api/limits", "/api/settings", "/api/briefs", "/api/nothing"])
+def test_api_answers_are_never_kept_by_a_browser_or_a_cache(client, path):
+    assert client.get(path).headers["cache-control"] == "no-store"
+
+
+def test_security_txt_says_where_to_report_a_problem(client):
+    """RFC 9116: a contact and an expiry date, at a well-known address."""
+    response = client.get("/.well-known/security.txt")
+    fields = dict(line.split(": ", 1) for line in response.text.splitlines())
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert fields["Contact"] == "mailto:hello@firmfinds.com"
+    assert fields["Canonical"] == "https://firmfinds.com/.well-known/security.txt"
+    assert datetime.fromisoformat(fields["Expires"]).tzinfo is not None
 
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"])
