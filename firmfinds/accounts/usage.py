@@ -7,7 +7,7 @@ Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
   which a visitor can fake, so per-guest limits are only for fairness; the shared guest
   pool is what holds (X-Forwarded-For spoofing CVEs 2025-2026; Kelly et al. 2021,
   "Denial of Wallet").
-- Everyone together: at most 15 an hour and 40 a day, and nothing starts when Tavily has
+- Everyone together: at most 20 an hour and 40 a day, and nothing starts when Tavily has
   fewer than 100 free credits left this month (OWASP LLM10:2025, unbounded consumption).
 - Website lookups (one small AI call) and their paid fallback search are counted the same
   way, with their own, smaller pools.
@@ -102,7 +102,7 @@ def pools_from_env() -> dict[str, Pool]:
             per_account=int_setting("USES_PER_HOUR_SIGNED_IN", 6),
             per_guest=int_setting("USES_PER_HOUR_GUEST", 3),
             all_guests=int_setting("USES_PER_HOUR_ALL_GUESTS", 6),
-            everyone=int_setting("USES_PER_HOUR_ALL", 15),
+            everyone=int_setting("USES_PER_HOUR_ALL", 20),
             everyone_per_day=int_setting("USES_PER_DAY_ALL", 40),
             spends_credits=True,
         ),

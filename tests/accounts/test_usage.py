@@ -106,16 +106,16 @@ def test_guests_are_stored_as_a_hash_never_the_address():
     assert guest("203.0.113.8", "test-salt") != GUEST
 
 
-def test_everyone_together_gets_15_an_hour(clock):
+def test_everyone_together_gets_20_an_hour(clock):
     usage = make_usage(clock)
     for n in range(6):
         assert usage.try_start(guest(f"10.0.0.{n}", "s"), "research") is None
-    for n in range(9):
+    for n in range(14):  # the 20th use overall is the last of these
         assert usage.try_start(Person(user_id=f"user-{n}"), "research") is None
 
     refusal = usage.try_start(PAT, "research")
 
-    assert refusal.startswith("The app allows 15 uses an hour for everyone together")
+    assert refusal.startswith("The app allows 20 uses an hour for everyone together")
 
 
 def test_nothing_starts_when_the_credit_reserve_is_reached(clock):
