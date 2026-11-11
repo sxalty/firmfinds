@@ -653,6 +653,12 @@ a:focus-visible {
   color: var(--error-text);
   font-weight: 600;
 }
+/* A box that still needs filling or fixing. */
+input[aria-invalid="true"] {
+  border-color: var(--error-text);
+  outline: 2px solid var(--error-text);
+  outline-offset: 1px;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;

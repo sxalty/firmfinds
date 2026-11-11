@@ -61,7 +61,7 @@ def test_without_a_test_key_supabase_public_keys_are_fetched_once_and_reused(mon
     fetched = []
 
     class FakeKeyClient:
-        def __init__(self, url, lifespan):
+        def __init__(self, url, lifespan, timeout):
             fetched.append(url)
 
         def get_signing_key_from_jwt(self, token):

@@ -15,7 +15,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
-        value: 3.14.8
+        value: 3.14.10
       - key: UV_VERSION
         value: 0.13.4
       - key: TAVILY_API_KEY

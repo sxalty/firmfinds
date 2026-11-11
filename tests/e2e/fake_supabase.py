@@ -112,6 +112,7 @@ class FakeSupabase:
             ("POST", "signup"): lambda: self._sign_up(body),
             ("POST", "logout"): lambda: (200, {}),
             ("GET", "user"): lambda: (200, self._user(self._email_in(route))),
+            ("PUT", "user"): lambda: (200, self._user(self._email_in(route))),
         }
         if request.method == "POST" and path == "recover":
             self.reset_emails.append(body["email"])

@@ -712,6 +712,18 @@ FAKE_BUGS += [
         "            False\n",
         "a burst of reports from many addresses fills the database",
     ),
+    (
+        "firmfinds/accounts/sign_in.py",
+        '        if claims.get("is_anonymous"):',
+        "        if False:",
+        "an anonymous Supabase sign-in counts as an account with its own uses",
+    ),
+    (
+        "firmfinds/accounts/sign_in.py",
+        "timeout=KEYS_TIMEOUT",
+        "timeout=30",
+        "a Supabase that hangs holds every signed-in request for 30 seconds",
+    ),
 ]
 
 

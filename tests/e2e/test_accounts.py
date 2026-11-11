@@ -1,5 +1,7 @@
 """Accounts: signing in and out, creating one, and deleting it."""
 
+from urllib.parse import urlencode
+
 from playwright.sync_api import expect
 
 from tests.e2e.fake_supabase import PASSWORD
@@ -92,7 +94,10 @@ def test_forgot_password_sends_the_email(app: FirmFinds):
     dialog = app.open_sign_in()
 
     dialog.get_by_role("button", name="Forgot password?").click()
-    expect(dialog.get_by_role("status")).to_have_text("Enter your email first.")
+    expect(dialog.get_by_role("status")).to_contain_text("Enter your email in the box above")
+    expect(app.page.locator("#sign-in-email")).to_have_attribute("aria-invalid", "true")
+    expect(app.page.locator("#sign-in-email")).to_be_focused()
+    assert app.site.auth.reset_emails == []
 
     dialog.get_by_role("textbox", name="Email").fill(ME)
     dialog.get_by_role("button", name="Forgot password?").click()
@@ -122,3 +127,82 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     )
     expect(app.page.locator("#sign-in-button")).to_be_visible()
     assert app.site.briefs.rows == []
+
+
+# ----- A sign-in that arrives by link (security cycle 2, 2026-11-11) -----
+# Email links come back with a sign-in in the page's address, and the page used to accept
+# any it found. So a link made from someone else's account signed the visitor in to it
+# silently, and whatever they researched next was saved where its sender could read it.
+
+
+def link_signing_in_as(app: FirmFinds, email: str, kind: str = "signup") -> str:
+    app.site.auth.add_account(email)
+    session = app.site.auth._session(email)
+    sent = {
+        "access_token": session["access_token"],
+        "refresh_token": session["refresh_token"],
+        "expires_in": 3600,
+        "token_type": "bearer",
+        "type": kind,
+    }
+    return f"/#{urlencode(sent)}"
+
+
+def test_a_sign_in_link_asks_first_and_cancel_leaves_the_visitor_a_guest(app: FirmFinds):
+    app.open(link_signing_in_as(app, "someone-else@example.com"))
+
+    question = app.page.get_by_role("heading", name="Continue as someone-else@example.com?")
+    expect(question).to_be_visible()
+    expect(app.uses_line).to_contain_text("Guest: 3 of 3")
+    assert "access_token" not in app.page.url
+    app.button("Cancel").click()
+    app.page.reload()
+
+    expect(app.uses_line).to_contain_text("Guest: 3 of 3")
+    expect(app.button("Log out")).to_be_hidden()
+
+
+def test_continuing_from_a_sign_in_link_signs_in(app: FirmFinds):
+    app.open(link_signing_in_as(app, ME))
+
+    app.button("Continue").click()
+
+    expect(app.button("Log out")).to_be_visible()
+    expect(app.uses_line).to_contain_text("6 of 6 uses left")
+
+
+def test_a_password_reset_link_opens_its_own_screen_naming_the_account(app: FirmFinds):
+    app.open(link_signing_in_as(app, ME, kind="recovery"))
+
+    form = app.page.locator("#new-password-form")
+    expect(form).to_be_visible()
+    expect(form).to_contain_text(f"Choose a new password for {ME}.")
+    expect(app.uses_line).to_contain_text("Guest: 3 of 3")  # nothing signed in yet
+
+    app.page.fill("#new-password", "a-new-password")
+    app.button("Save new password").click()
+
+    expect(app.page.locator("#sign-in-message")).to_contain_text("Your new password is saved")
+    expect(app.uses_line).to_contain_text("6 of 6 uses left")
+
+
+def test_closing_the_reset_screen_signs_nobody_in(app: FirmFinds):
+    app.open(link_signing_in_as(app, "someone-else@example.com", kind="recovery"))
+    expect(app.page.locator("#new-password-form")).to_be_visible()
+
+    app.page.keyboard.press("Escape")
+    app.page.reload()
+
+    expect(app.uses_line).to_contain_text("Guest: 3 of 3")
+
+
+def test_an_expired_or_used_email_link_says_so(app: FirmFinds):
+    """The page used to open as if nothing had happened (2026-11-11)."""
+    app.open(
+        "/#error=access_denied&error_code=otp_expired"
+        "&error_description=Email+link+is+invalid+or+has+expired"
+    )
+
+    expect(app.page.locator("#sign-in-message")).to_contain_text("expired or was already used")
+    expect(app.page.locator("#sign-in-form")).to_be_visible()
+    assert "error" not in app.page.url

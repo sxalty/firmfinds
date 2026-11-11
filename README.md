@@ -135,7 +135,7 @@ uv run python -m evals.contacts main
 uv run python -m evals.contacts emerging
 ```
 
-To plant 112 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
+To plant 114 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
 
 ```
 uv run python -m evals.mutants

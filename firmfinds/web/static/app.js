@@ -1789,12 +1789,14 @@ $("#menu-settings-button").addEventListener("click", (event) => {
 
 // A confirm screen before deleting (2026-10-30). `action` runs on Confirm and may
 // throw: its message shows on the screen, which stays open to try again or cancel. With
-// `phrase`, Confirm works only once it's typed.
-function confirmScreen({ title, message, confirmLabel, phrase = "", action }) {
+// `phrase`, Confirm works only once it's typed. `danger: false` is for a question that
+// deletes nothing.
+function confirmScreen({ title, message, confirmLabel, phrase = "", danger = true, action }) {
   const dialog = $("#confirm-dialog");
   $("#confirm-title").textContent = title;
   $("#confirm-message").textContent = message;
   $("#confirm-ok").textContent = confirmLabel;
+  $("#confirm-ok").className = danger ? "danger" : "primary";
   $("#confirm-typed").hidden = !phrase;
   $("#confirm-phrase").textContent = phrase;
   $("#confirm-input").value = "";
@@ -3421,6 +3423,8 @@ function openSignIn(view = "sign-in") {
 // nothing to go Back to, so the address is swapped instead.
 signInDialog.addEventListener("close", () => {
   settingNewPassword = false;
+  passwordResetFromLink = null;
+  $("#new-password-intro").textContent = NEW_PASSWORD_INTRO;
   if (!atSignInAddress()) return; // Back closed it, and the address has already changed
   if (signInAddedToHistory) return history.back();
   history.replaceState({}, "", signInOver);
@@ -3446,7 +3450,9 @@ async function tryAuth(call, done) {
 function emailEntered(input = $("#sign-in-email")) {
   const email = input.value.trim();
   if (!email) {
-    signInMessage("Enter your email first.", true);
+    signInMessage("Enter your email in the box above first, then try again.", true);
+    input.setAttribute("aria-invalid", "true"); // outlines the box that needs filling
+    input.addEventListener("input", () => input.removeAttribute("aria-invalid"), { once: true });
     input.focus();
   }
   return email;
@@ -3466,12 +3472,17 @@ const backHere = () => ({ emailRedirectTo: location.origin });
 
 for (const button of document.querySelectorAll("[data-provider]")) {
   button.addEventListener("click", () =>
-    tryAuth(() =>
-      auth.auth.signInWithOAuth({
+    tryAuth(() => {
+      try {
+        sessionStorage.setItem(SIGN_IN_STARTED_HERE, "1"); // so coming back isn't questioned
+      } catch {
+        // blocked storage: the page will ask "Continue as…?" on the way back
+      }
+      return auth.auth.signInWithOAuth({
         provider: button.dataset.provider,
         options: { redirectTo: location.origin },
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -3519,7 +3530,14 @@ $("#new-password-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const password = passwordEntered($("#new-password"));
   if (password) {
-    tryAuth(() => auth.auth.updateUser({ password }), "Your new password is saved.");
+    tryAuth(async () => {
+      if (passwordResetFromLink) {
+        const { error } = await auth.auth.setSession(passwordResetFromLink);
+        if (error) return { error: new Error(LINK_FAILED) };
+        passwordResetFromLink = null;
+      }
+      return auth.auth.updateUser({ password });
+    }, "Your new password is saved. You're signed in.");
   }
 });
 
@@ -3545,7 +3563,74 @@ async function showSwitchedOnProviders(settings) {
   $(".divider").hidden = !anyShown;
 }
 
+// A sign-in that arrives in the page's address, as email links and Google or GitHub
+// sign-ins do. The page used to accept any it found, so a link made from someone else's
+// account signed the visitor in to it silently, and what they researched next was saved
+// where the link's sender could read it (security cycle 2, 2026-11-11). Now the page asks
+// first, naming the account, unless this browser started the sign-in itself.
+const SIGN_IN_STARTED_HERE = "firmfinds-sign-in-started";
+
+function signInFromAddress() {
+  const sent = new URLSearchParams(location.hash.slice(1));
+  const [access_token, refresh_token] = [sent.get("access_token"), sent.get("refresh_token")];
+  const failed = Boolean(sent.get("error_code") || sent.get("error_description"));
+  if (!failed && !(access_token && refresh_token)) return null;
+  history.replaceState({}, "", location.pathname + location.search); // out of the address
+  return { failed, access_token, refresh_token, newPassword: sent.get("type") === "recovery" };
+}
+
+// An email link works once and for a short time; some mail apps open it before you do.
+const LINK_FAILED =
+  "That link has expired or was already used. Enter your email and press Forgot password? " +
+  "to get a new one, or sign in with your password.";
+const NEW_PASSWORD_INTRO = $("#new-password-intro").textContent;
+let passwordResetFromLink = null; // the link's sign-in, used only when a new password is saved
+
+function startedHere() {
+  try {
+    const started = sessionStorage.getItem(SIGN_IN_STARTED_HERE);
+    sessionStorage.removeItem(SIGN_IN_STARTED_HERE);
+    return Boolean(started);
+  } catch {
+    return false; // blocked storage: ask, to be safe
+  }
+}
+
+function linkFailed() {
+  openSignIn();
+  signInMessage(LINK_FAILED, true);
+}
+
+async function offerSignInFromLink({ failed, access_token, refresh_token, newPassword }) {
+  if (failed) return linkFailed();
+  const signIn = async () => {
+    const { error } = await auth.auth.setSession({ access_token, refresh_token });
+    if (error) throw new Error("That link didn't work. Please sign in with your password.");
+  };
+  if (!newPassword && startedHere()) return signIn().catch(linkFailed);
+  const { data } = await auth.auth.getUser(access_token);
+  const email = data?.user?.email;
+  if (!email) return linkFailed();
+  if (newPassword) {
+    // A password-reset link opens its own screen, naming the account. Nothing is signed
+    // in until a new password is saved.
+    passwordResetFromLink = { access_token, refresh_token };
+    openSignIn("new-password");
+    $("#new-password-intro").textContent = `Choose a new password for ${email}.`;
+    $("#new-password").focus();
+    return;
+  }
+  confirmScreen({
+    title: `Continue as ${email}?`,
+    message: "This link signs you in to that FirmFinds account. Continue only if it's yours.",
+    confirmLabel: "Continue",
+    danger: false,
+    action: signIn,
+  });
+}
+
 async function setUpAccounts() {
+  const fromLink = signInFromAddress();
   let settings = {};
   try {
     settings = await (await fetch("/api/settings")).json();
@@ -3553,7 +3638,9 @@ async function setUpAccounts() {
     // No sign-in settings: everyone uses the app as a guest.
   }
   if (settings.supabase_url && settings.supabase_key && window.supabase) {
-    auth = window.supabase.createClient(settings.supabase_url, settings.supabase_key);
+    auth = window.supabase.createClient(settings.supabase_url, settings.supabase_key, {
+      auth: { detectSessionInUrl: false }, // offerSignInFromLink asks first
+    });
     showSwitchedOnProviders(settings);
     let signedInAs; // whose settings, uses, and briefs are showing (undefined: nobody's yet)
     auth.auth.onAuthStateChange((event, session) => {
@@ -3576,6 +3663,7 @@ async function setUpAccounts() {
       savedJobs.show(); // likewise
       savedCompanies.show();
     });
+    if (fromLink) offerSignInFromLink(fromLink);
   } else {
     showAccount(null);
     refreshUses();
