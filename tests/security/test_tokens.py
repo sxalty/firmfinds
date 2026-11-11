@@ -178,3 +178,33 @@ def test_the_app_answers_a_mismatched_token_as_a_guest(tmp_path, jwks_fetches):
     response = TestClient(app).get("/api/limits", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 200 and response.json()["signed_in"] is False
+
+
+def test_an_anonymous_supabase_sign_in_is_a_guest(sign_in):
+    """Anonymous sign-ins are switched off in Supabase. If that setting were ever turned
+    on, anyone could make as many as they liked, and each would count as an account with
+    its own uses (security cycle, 2026-11-11). The server no longer relies on the setting."""
+    assert sign_in.person(f"Bearer {signed(is_anonymous=True)}") is None
+    assert sign_in.person(f"Bearer {signed(is_anonymous=False)}") is not None
+
+
+def test_supabases_keys_are_fetched_with_a_short_wait(monkeypatch):
+    """PyJWT waits up to 30 seconds for the keys and holds every other signed-in request
+    meanwhile, so a Supabase that hung would hang them all (security cycle, 2026-11-11).
+    A failed fetch is a guest, as before."""
+    made = {}
+
+    class RecordingClient:
+        def __init__(self, uri, **settings):
+            made.update(settings)
+
+        def get_signing_key_from_jwt(self, token):
+            raise jwt.PyJWKClientConnectionError("Supabase didn't answer")
+
+    monkeypatch.setattr(jwt, "PyJWKClient", RecordingClient)
+
+    person = SignIn(URL).person(f"Bearer {signed()}")
+
+    assert person is None
+    assert made["timeout"] <= 5
+    assert made["lifespan"] == 3600

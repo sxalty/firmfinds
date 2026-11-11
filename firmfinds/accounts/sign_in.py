@@ -16,6 +16,8 @@ from dotenv import load_dotenv
 
 from firmfinds.accounts.usage import Person
 
+KEYS_TIMEOUT = 5  # seconds to wait for Supabase's public keys
+
 
 class SignIn:
     def __init__(
@@ -36,8 +38,12 @@ class SignIn:
         if self._key_for_token:
             return self._key_for_token(token)
         if self._keys is None:
-            # Supabase publishes its public keys here; they are cached for an hour.
-            self._keys = jwt.PyJWKClient(f"{self.issuer}/.well-known/jwks.json", lifespan=3600)
+            # Supabase publishes its public keys here; they are cached for an hour. A short
+            # wait: the library's 30 seconds would hold every signed-in request behind one
+            # fetch if Supabase hung (security cycle, 2026-11-11).
+            self._keys = jwt.PyJWKClient(
+                f"{self.issuer}/.well-known/jwks.json", lifespan=3600, timeout=KEYS_TIMEOUT
+            )
         return self._keys.get_signing_key_from_jwt(token).key
 
     def person(self, authorization: str | None) -> Person | None:
@@ -57,6 +63,10 @@ class SignIn:
         # TypeError: a header naming RSA for Supabase's EC key, which anyone can write
         # (pentest, 2026-10-31: it was a server error on every page, not a guest).
         except (jwt.PyJWTError, TypeError, ValueError):
+            return None
+        # Anonymous sign-ins are off in Supabase; if they were ever switched on, anyone
+        # could make as many "accounts" as they liked, each with its own uses.
+        if claims.get("is_anonymous"):
             return None
         email = claims.get("email")
         return Person(user_id=claims["sub"], email=email if isinstance(email, str) else None)
