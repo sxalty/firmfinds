@@ -547,8 +547,12 @@ dialog.sign-in::backdrop {
   gap: 4px;
   border-bottom: 1px solid var(--border);
 }
+/* The tabs fill the form's whole width, each growing from its own name's width so no
+   name wraps (2026-11-12). */
 .tab,
 .tab:visited {
+  flex: 1 1 auto;
+  white-space: nowrap;
   min-height: 44px;
   padding: 12px 18px;
   border: 0;
@@ -570,6 +574,10 @@ dialog.sign-in::backdrop {
   font-weight: 400;
   color: var(--muted);
 }
+.tab-tick {
+  color: var(--ok-text);
+  font-weight: 700;
+}
 /* Tab names never wrap or get cut off (Material guidance: cut-off labels hurt
    understanding): short names on phones, full ones on wider screens. The hidden one is
    display: none, so screen readers hear one name too. */
@@ -580,10 +588,24 @@ dialog.sign-in::backdrop {
   /* Capped by the screen's width so the four names fit even with Largest text (at 21px
      "Ask" ran 3px past a 390px phone, found by the page check). */
   .tab {
-    padding: 10px 12px;
-    flex: 1 1 0;
-    white-space: nowrap;
+    position: relative;
+    padding: 10px 8px;
     font-size: min(var(--text-size), 4.4vw);
+  }
+  /* A working tab's spinner and a finished one's tick sit in its top corner, so all four
+     still fit. */
+  .tab-note .spinner {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 10px;
+    height: 10px;
+  }
+  .tab-tick {
+    position: absolute;
+    top: 0;
+    right: 3px;
+    font-size: 0.8em;
   }
   .label-long {
     display: none;
@@ -683,6 +705,23 @@ button.primary,
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
+}
+/* Clear empties a tool's boxes: a navy outline, second to the main button, at the far
+   right so it isn't pressed by accident (2026-11-12). Not red: it deletes nothing. */
+.actions > button[data-clear] {
+  margin-left: auto;
+  border: 2px solid var(--accent);
+  padding: 10px 19px;
+  color: var(--accent);
+}
+.actions > button[data-clear]:hover:not(:disabled) {
+  background: var(--bg);
+}
+/* The example takes the room between the main button and Clear, and a long one wraps
+   onto two lines there rather than pushing Clear down a row. */
+.tab-page .actions > .link-button {
+  flex: 1 1 0;
+  text-align: left;
 }
 button:disabled {
   opacity: 0.6;
@@ -2069,12 +2108,6 @@ dialog.confirm-dialog::backdrop {
 body:is(:has(#page-content), :has(#settings-page:not([hidden])))
   :is(.page-header, #main > .tabs, #main > .tab-page) {
   display: none;
-}
-
-.sample-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
 }
 
 /* Reading text stays near 70 characters a line, which readers prefer; em follows the

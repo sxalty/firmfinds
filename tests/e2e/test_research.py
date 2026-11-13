@@ -207,3 +207,15 @@ def test_a_finished_run_keeps_a_time_beside_each_step(app: FirmFinds):
     assert all(re.fullmatch(r"<1s|\d+s|\d+m \d+s", text) for text in times.all_inner_texts())
     expect(panel.locator(".status-meter")).to_be_hidden()
     expect(panel.locator(".status-title")).to_contain_text("steps in")
+
+
+def test_clear_empties_the_boxes_and_keeps_the_brief(app: FirmFinds):
+    app.open()
+    app.research("Acme", "acme.example")
+
+    app.panel("Research a company").get_by_role("button", name="Clear").click()
+
+    expect(app.page.get_by_label("Company name")).to_have_value("")
+    expect(app.page.get_by_label("Company website")).to_have_value("")
+    expect(app.page.get_by_label("Company name")).to_be_focused()
+    expect(app.brief).to_contain_text("Acme sells monitoring software.")
