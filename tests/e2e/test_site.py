@@ -116,7 +116,7 @@ def test_the_menu_opens_the_sample_brief(app: FirmFinds):
 def test_the_sample_brief_opens_without_spending_a_use(app: FirmFinds):
     app.open()
 
-    app.page.get_by_role("link", name="See a sample brief").click()
+    app.open_menu().get_by_role("link", name="Sample brief").click()
 
     expect(app.page).to_have_url(re.compile("/sample$"))
     expect(app.page.get_by_role("heading", name="Datadog", exact=True)).to_be_visible()

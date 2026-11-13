@@ -58,7 +58,8 @@ def test_asking_shows_what_is_happening_until_the_answer_arrives(app: FirmFinds)
     panel = app.page.locator("#panel-ask")
     waiting = panel.get_by_role("heading", name="Reading your briefs…")
     expect(waiting).to_be_visible()
-    expect(app.tab("Ask your briefs")).to_contain_text("· working…")
+    expect(app.tab("Ask your briefs").locator(".spinner")).to_be_visible()
+    expect(app.tab("Ask your briefs")).to_contain_text("working")
 
     eventually(lambda: bool(held))
     held[0].continue_()
@@ -91,3 +92,19 @@ def test_a_too_short_question_is_caught_at_the_form(app: FirmFinds):
 
     expect(app.error_in("Ask your briefs")).to_have_text("Please type a question.")
     assert app.site.uses("ask") == 0
+
+
+def test_the_example_only_fills_in_the_question(app: FirmFinds):
+    app.open()
+    app.sign_in()
+    app.open_tab("Ask your briefs")
+    asked = []
+    app.page.on("request", lambda request: "/api/ask" in request.url and asked.append(request))
+
+    app.button("Try: Which companies raised money in 2026?").click()
+
+    expect(app.page.get_by_label("Your question")).to_have_value(
+        "Which companies raised money in 2026?"
+    )
+    app.page.evaluate("() => new Promise(requestAnimationFrame)")  # let a request show up
+    assert not asked

@@ -166,3 +166,16 @@ def test_a_past_job_search_follows_the_account_to_another_device(
     other_panel.get_by_role("listitem").get_by_role("button").first.click()
 
     expect(other_device.page.get_by_role("heading", name="Graduate Data Analyst")).to_be_visible()
+
+
+def test_every_finished_tool_keeps_a_tick_on_its_tab(app: FirmFinds):
+    app.open()
+    app.research()
+    app.find_jobs()
+    expect(app.panel("Find jobs").get_by_role("listitem").first).to_be_visible()
+
+    expect(app.tab("Research a company").locator(".tab-tick")).to_have_text("✓")
+    expect(app.tab("Find jobs").locator(".tab-tick")).to_have_text("✓")
+    app.open_tab("Research a company")
+    expect(app.tab("Find jobs").locator(".tab-tick")).to_have_text("✓")
+    expect(app.tab("Find companies").locator(".tab-tick")).to_have_count(0)

@@ -59,3 +59,16 @@ def test_a_saved_company_is_listed_downloads_and_can_be_removed(app: FirmFinds):
 
     app.button("Saved ✓").click()
     expect(app.page.get_by_role("heading", name="Calabrio", exact=True)).to_be_hidden()
+
+
+def test_clear_in_find_jobs_forgets_the_found_companys_website(app: FirmFinds):
+    app.open()
+    app.find_companies()
+    app.button("Jobs at Jamf →").click()
+    jobs = app.panel("Find jobs")
+    expect(jobs.locator("#job-company")).to_have_value("Jamf")
+
+    jobs.get_by_role("button", name="Clear").click()
+
+    expect(jobs.locator("#job-company")).to_have_value("")
+    expect(jobs.locator("#job-website")).to_have_value("")

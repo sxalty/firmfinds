@@ -42,13 +42,22 @@ function showTab(name) {
   if (location.pathname !== tabAddresses[name] && !atSignInAddress())
     history.pushState({}, "", tabAddresses[name]);
   selectTab(tabs, panels, name);
-  if (outputs[name].note.textContent === " · done") setTabNote(name, "");
   showOutline();
 }
 
-// A short note after a tab's name, so a run in another tab can be followed from here.
-function setTabNote(name, note) {
-  outputs[name].note.textContent = note;
+// After a tab's name, so every run can be followed from any tab (2026-11-12): a
+// spinner while it works, then a tick that stays until its next run if it found something.
+// Screen readers hear "working" and "done".
+function showTabWorking(name) {
+  outputs[name].note.replaceChildren(" ", spinner(), element("span", "visually-hidden", "working"));
+}
+
+function showTabDone(name, done) {
+  const tick = element("span", "tab-tick", "✓");
+  tick.setAttribute("aria-hidden", "true");
+  outputs[name].note.replaceChildren(
+    ...(done ? [" ", tick, element("span", "visually-hidden", "done")] : []),
+  );
 }
 
 // Click a tab to open it; the arrow keys move between tabs, as screen readers expect.
@@ -403,6 +412,7 @@ class RunOutput {
 
   // Empties the result area and shows it, ready for a new result.
   freshResult() {
+    this.drewResult = true;
     this.result.replaceChildren();
     this.result.hidden = false;
     return this.result;
@@ -421,8 +431,14 @@ class RunOutput {
     const button = panels[this.name].querySelector("button[type=submit]");
     button.dataset.label ||= button.textContent;
     button.disabled = busy;
+    panels[this.name].querySelector("[data-clear]").disabled = busy;
     button.textContent = busy ? "Working…" : button.dataset.label;
-    setTabNote(this.name, busy ? " · working…" : currentTab === this.name ? "" : " · done");
+    if (busy) {
+      this.drewResult = false;
+      showTabWorking(this.name);
+    } else {
+      showTabDone(this.name, this.drewResult && this.error.hidden);
+    }
   }
 }
 
@@ -833,8 +849,8 @@ function showAskSignIn() {
 $("#ask-sign-in-button").addEventListener("click", () => openSignIn());
 
 $("#ask-example").addEventListener("click", () => {
-  $("#question").value = "Which of my companies raised money or made a deal in 2026?";
-  $("#ask-form").requestSubmit();
+  $("#question").value = "Which companies raised money in 2026?";
+  $("#ask-button").focus(); // only fills the box, like the other examples (2026-11-12)
 });
 
 $("#ask-form").addEventListener("submit", async (event) => {
@@ -842,7 +858,7 @@ $("#ask-form").addEventListener("submit", async (event) => {
   const form = event.target;
   const question = form.question.value.trim();
   if (auth && !accessToken) {
-    openSignIn(); // the example link submits too, while the Ask button is off
+    openSignIn();
     return;
   }
   if (question.length < 3) {
@@ -1636,6 +1652,30 @@ $("#research-example").addEventListener("click", () => {
   lookUpWebsite();
   $("#research-button").focus();
 });
+
+// Clear empties a tool's boxes for the next search; the result below stays until the next
+// search or another brief (2026-11-12). It's off while that tool's run is working.
+function clearForm(name) {
+  if (outputs[name].running) return;
+  const form = panels[name].querySelector("form");
+  form.reset();
+  formError(form, "");
+  if (name === "research") {
+    websiteFor = null;
+    keptName = null;
+    lookupRequest++; // a website lookup still on its way is dropped
+    setLookup("");
+    $("#recent-brief").hidden = true;
+  }
+  if (name === "jobs") {
+    $("#job-website").value = ""; // reset() keeps a hidden box's value
+    fillSalaryBands();
+  }
+  form.querySelector("input:not([type=hidden])").focus();
+}
+for (const name of tabOrder) {
+  panels[name].querySelector("[data-clear]").addEventListener("click", () => clearForm(name));
+}
 
 $("#discover-example").addEventListener("click", () => {
   $("#industry").value = "B2B SaaS";
