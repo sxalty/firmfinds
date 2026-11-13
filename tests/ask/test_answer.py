@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from firmfinds.accounts.briefs import SavedBriefText
 from firmfinds.ask.answer import (
+    MAX_PASSAGES,
     Answer,
     AnswerSentence,
     SearchWords,
@@ -129,6 +130,33 @@ def test_search_words_find_what_the_question_words_alone_would_miss():
     assert chosen[0].text.startswith("Funding: Ramp closed")
 
 
+def test_an_example_line_finds_what_the_loose_search_words_miss():
+    # "losing money": the words match "money" lines; the example line in a brief's
+    # wording finds the net loss (measured on real briefs, 2026-11-13: right lines
+    # reaching the answer 37/44 -> 40/44).
+    roblox = saved(
+        4,
+        "Roblox",
+        {
+            "Financial transparency": [
+                "- **Reported:** Revenue: full year 2025 revenue was $4.9 billion. [1]",
+                "- **Reported:** Profitability: full year 2025 net loss was $1.07 billion. [2]",
+            ],
+            "Recent developments": [
+                "- October 2026: Roblox spent money on a creator tournament in Brazil. [3]",
+                "- September 2026: Roblox raised money for charity at its conference. [4]",
+            ],
+        },
+    )
+    loose = SearchWords(companies=[], words=["money", "losing"])
+    with_lines = loose.model_copy(update={"example_lines": ["Profitability: net loss of $X"]})
+    question = "Which companies are losing money?"
+
+    assert not retrieve(passages_in(roblox), question, loose)[0].text.startswith("Profitability")
+    chosen = retrieve(passages_in(roblox), question, with_lines)
+    assert chosen[0].text.startswith("Profitability: full year 2025 net loss")
+
+
 def test_a_named_company_limits_the_search_to_its_brief():
     passages = passages_in(RAMP) + passages_in(DATADOG)
     search = SearchWords(companies=["Datadog"], words=["CEO", "chief executive"])
@@ -137,6 +165,47 @@ def test_a_named_company_limits_the_search_to_its_brief():
 
     assert {p.company for p in chosen} == {"Datadog"}
     assert chosen[0].text == "Olivier Pomel, CEO"
+
+
+def test_a_line_from_the_year_asked_about_comes_before_an_older_closer_match():
+    # Regression (real briefs, 2026-11-13): "raised money in 2026" with one line per
+    # company got Notion's 2021 Series C, which shares more words, so the answer was
+    # "Not found in your briefs" though the January 2026 round was saved.
+    notion = saved(
+        3,
+        "Notion",
+        {
+            "Financial transparency": [
+                "- **Reported:** Funding: about $11 billion valuation in a January 2026"
+                " employee tender offer led by GIC. [1]"
+            ],
+            "Past business deals": [
+                "- October 2021: Notion completed a Series C raising $275 million, a funding"
+                " round led by Coatue. [2]"
+            ],
+        },
+    )
+    search = SearchWords(companies=[], words=["raised", "funding", "round", "Series C"])
+
+    chosen = retrieve(passages_in(notion), "Which companies raised money in 2026?", search)
+
+    assert chosen[0].text.startswith("Funding: about $11 billion valuation in a January 2026")
+
+
+def test_the_best_matching_companies_come_first_when_not_all_fit():
+    # 50 saved briefs: the one that answers is the oldest, and it must not be left out.
+    others = [
+        saved(10 + n, f"Firm{n}", {"People to know": [f"- Pat Lee{n}, head of sales [1]"]})
+        for n in range(49)
+    ]
+    briefs = [*others, RAMP]  # newest first, as saved
+    passages = [p for brief in briefs for p in passages_in(brief)]
+    search = SearchWords(companies=[], words=["funding", "Series", "round", "investors"])
+
+    chosen = retrieve(passages, "Which of my companies raised money? Who leads sales?", search)
+
+    assert len(chosen) == MAX_PASSAGES
+    assert chosen[0].text.startswith("Funding: Ramp closed")
 
 
 def test_unsupported_sentences_are_removed_and_sources_numbered_in_reading_order(tmp_path):
@@ -202,6 +271,83 @@ def test_a_named_company_with_no_matching_words_gets_its_overview_to_answer_from
     assert answer["sentences"] == []
     assert [name for name, _ in llm.calls] == ["SearchWords", "Answer"]  # no fact check
     assert "Olivier Pomel" in llm.calls[1][1] and "Ramp" not in llm.calls[1][1]
+
+
+def test_an_answer_left_only_in_the_notes_is_asked_for_again(tmp_path):
+    # Regression (2026-11-13): about 1 answer in 6 named the CEOs in its notes but had no
+    # sentences, and the page said "Not found in your briefs".
+    def ceo_sentence(sent: str) -> Answer:
+        assert 'Your notes were: "Datadog\'s CEO is Olivier Pomel."' in sent
+        quoted = passage_id(sent, "Olivier Pomel")
+        return Answer(
+            sentences=[AnswerSentence(text="Olivier Pomel is Datadog's CEO.", passage_ids=[quoted])]
+        )
+
+    llm = ScriptedLLM(
+        SearchWords(companies=[], words=["CEO"]),
+        Answer(notes="Datadog's CEO is Olivier Pomel.", sentences=[]),
+        ceo_sentence,
+        ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="Stated.", verdict="supported")]),
+    )
+    services, _ = fake_services(tmp_path, llm=llm)
+
+    answer = answer_question("Who is the CEO of each of my companies?", [DATADOG], services)
+
+    assert [s["text"] for s in answer["sentences"]] == ["Olivier Pomel is Datadog's CEO."]
+    assert [name for name, _ in llm.calls] == ["SearchWords", "Answer", "Answer", "ClaimChecks"]
+
+
+def test_notes_saying_nothing_answers_are_not_asked_again(tmp_path):
+    llm = ScriptedLLM(
+        SearchWords(companies=[], words=["funding"]),
+        Answer(notes="No company in the passages raised money in 2026.", sentences=[]),
+    )
+    services, _ = fake_services(tmp_path, llm=llm)
+
+    answer = answer_question("Which companies raised money in 2026?", [RAMP], services)
+
+    assert answer["sentences"] == []
+    assert [name for name, _ in llm.calls] == ["SearchWords", "Answer"]
+
+
+def test_notes_naming_a_company_are_asked_for_again_even_with_a_not_in_them(tmp_path):
+    # Regression (2026-11-13): nine October events were in the notes, which also said
+    # "Notion had not set an IPO date", and a check for "no"/"not" skipped the retry.
+    notes = "Datadog opened a Tokyo office in October 2026. Datadog had not filed anything."
+    llm = ScriptedLLM(
+        SearchWords(companies=[], words=["October"]),
+        Answer(notes=notes, sentences=[]),
+        lambda sent: Answer(
+            sentences=[
+                AnswerSentence(
+                    text="Datadog opened a Tokyo office in October 2026.",
+                    passage_ids=[passage_id(sent, "Tokyo")],
+                )
+            ]
+        ),
+        ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="Stated.", verdict="supported")]),
+    )
+    services, _ = fake_services(tmp_path, llm=llm)
+
+    answer = answer_question("What happened in October 2026?", [DATADOG], services)
+
+    assert [s["text"] for s in answer["sentences"]] == [
+        "Datadog opened a Tokyo office in October 2026."
+    ]
+
+
+def test_an_empty_search_plan_is_asked_for_once_more(tmp_path):
+    # 2026-11-13: "What happened in October 2026?" got no words and no example lines in
+    # 2 of 4 runs.
+    llm = ScriptedLLM(
+        SearchWords(companies=[], words=[]),
+        SearchWords(companies=[], words=["chef"]),
+    )
+    services, _ = fake_services(tmp_path, llm=llm)
+
+    answer_question("Who is the head chef?", [DATADOG], services)
+
+    assert [name for name, _ in llm.calls] == ["SearchWords", "SearchWords"]
 
 
 def test_sentences_about_the_passages_rather_than_the_companies_are_dropped(tmp_path):

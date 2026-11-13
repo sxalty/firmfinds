@@ -201,6 +201,21 @@ def test_the_app_asks_lumen(monkeypatch):
     assert isinstance(language_model(Budget()), LumenLLM)
 
 
+def test_ask_your_briefs_is_steady_and_briefs_keep_each_models_default(monkeypatch):
+    # 2026-11-13: at the default, "raised money in 2026" found Notion in 9 of 10 runs.
+    monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
+    monkeypatch.setenv("LUMEN_API_KEY", "sk-test")
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly-test")
+
+    def temperature(label: str) -> object:
+        llm = services_module.real_services(label).llm
+        assert isinstance(llm, LumenLLM)
+        return llm.chat("beam-1.0").temperature
+
+    assert temperature("ask") == 0.0
+    assert temperature("research") is None
+
+
 def test_lumen_without_a_key_explains_what_to_add(monkeypatch):
     monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
     monkeypatch.delenv("LUMEN_API_KEY", raising=False)

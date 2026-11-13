@@ -128,6 +128,13 @@ To measure the fact-checker on real sources with 22 planted hallucinations and 1
 uv run python -m evals.fact_check 3
 ```
 
+To measure Ask your briefs on a frozen copy of 12 saved briefs and 31 questions (`evals/ask_cases.json`): whether the right brief lines reach the answer, whether the answer cites them, and whether questions the briefs can't answer stay "Not found" (3 or 4 AI calls a question, no Tavily credits). `--refresh-searches` saves the search plans that `tests/ask/test_ask_cases.py` checks without AI:
+
+```
+uv run python -m evals.ask_briefs
+uv run python -m evals.ask_briefs --refresh-searches
+```
+
 To check contact details (emails and phone numbers) on real websites, using the app's own cleaning and checking code (about 10–17 Tavily credits per set, every run; no AI calls). `main` covers 27 countries; `emerging` covers 20 fast-growing tech countries from StartupBlink's 2026 index plus Latin America, Eastern Europe, and Africa:
 
 ```
