@@ -124,11 +124,12 @@ class LumenLLM:
         budget: Budget,
         chat_for: Callable[[str], Any] | None = None,
         models: dict[str, tuple[str, ...]] | None = None,
+        temperature: float | None = None,
     ):
         self.budget = budget
         self.models = models or model_lists()
         self._chats: dict[str, Any] = {}  # model -> connection
-        self._chat_for = chat_for or (lambda model: lumen_chat(api_key, model))
+        self._chat_for = chat_for or (lambda model: lumen_chat(api_key, model, temperature))
         self.downgrades: dict[str, str] = {}  # step name -> the backup model that answered
 
     def backup_note(self) -> str | None:
@@ -210,13 +211,14 @@ class LumenLLM:
         )
 
 
-def lumen_chat(api_key: str, model: str) -> Any:
+def lumen_chat(api_key: str, model: str, temperature: float | None = None) -> Any:
     """A chat connection to one Lumen model, with silent thinking off. Measured 2026-10-21:
     for Qwen models, thinking made answers 3x longer and calls up to 3x slower; briefs then
     ran past the time limit. Models that don't think ignore the switch (measured: no errors,
     no change). beam-1.0 ignores it and thinks anyway unless its reasoning is also set to
     "minimal" (measured 2026-10-29: the writer's answer ran past 8,000 tokens without it,
-    and fit with it); every listed model accepts that setting."""
+    and fit with it); every listed model accepts that setting. `temperature` None keeps
+    each model's own default; 0 makes it pick its most likely words (Ask your briefs)."""
     from langchain_openai import ChatOpenAI
 
     return ChatOpenAI(
@@ -227,5 +229,6 @@ def lumen_chat(api_key: str, model: str) -> Any:
         timeout=90,
         max_completion_tokens=MAX_ANSWER_TOKENS,
         reasoning_effort="minimal",
+        temperature=temperature,
         extra_body={"chat_template_kwargs": {"enable_thinking": False}},
     )
