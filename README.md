@@ -57,7 +57,7 @@ Menu → Saved opens `/saved`: Saved jobs and Saved companies, each drawn as the
 
 ## Site pages
 
-Each tool has its own address (`/`, `/companies`, `/jobs`, `/ask`, `/saved`), and `/about`, `/sample` and `/legal` are text pages shown inside the same page; `TOOL_PAGES` in `firmfinds/web/app.py` lists their titles and descriptions and feeds `/sitemap.xml`. The sample brief is `firmfinds/web/sample_brief.md`.
+Each tool has its own address (`/`, `/companies`, `/jobs`, `/ask`, `/saved`), and `/about` and `/legal` are text pages shown inside the same page; `TOOL_PAGES` in `firmfinds/web/app.py` lists their titles and descriptions and feeds `/sitemap.xml`. The sample brief, `firmfinds/web/sample_brief.md` (AMD), has no page: each guest's browser and each account gets it once as an ordinary past brief.
 
 `/legal` is one Privacy and Terms page (`firmfinds/web/static/legal.html`); every screen's footer links to it and gives the contact address. An address that doesn't exist gets `not-found.html`, while `/api/` calls and missing files under `/static/` still get a plain JSON error. If the page changes, update its effective date and, before an important change, show a notice on the home page, as it promises. `/.well-known/security.txt` says where to report a security problem; it expires the day the domain's registration ends (`SECURITY_TXT` in `firmfinds/web/app.py`), so renew both together.
 

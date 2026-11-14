@@ -46,7 +46,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from firmfinds.accounts.briefs import BriefStore, briefs_for
+from firmfinds.accounts.briefs import BriefStore, SavedBrief, briefs_for
 from firmfinds.accounts.past_searches import (
     TOOLS,
     PastSearchStore,
@@ -770,7 +770,6 @@ logger = logging.getLogger(__name__)
 
 SITE_ADDRESS = "https://firmfinds.com"
 SAMPLE_BRIEF = Path(__file__).parent / "sample_brief.md"
-COPY_BUTTON = re.compile(r'<button type="button" class="copy"[^>]*>(.*?)</button>')
 ROBOTS = f"User-agent: *\nDisallow: /api/\n\nSitemap: {SITE_ADDRESS}/sitemap.xml\n"
 # Where to report a security problem (RFC 9116). It expires the day the domain's
 # registration ends; renew both together.
@@ -828,12 +827,6 @@ TOOL_PAGES = {
         "Create a free FirmFinds account to keep your briefs on every device.",
         listed=False,
     ),
-    "/sample": ToolPage(
-        "Sample Company Research Brief: Datadog | FirmFinds",
-        "A real FirmFinds brief on Datadog: finances, recent news, people to know, and questions "
-        "to ask, with every fact linked to its source.",
-        content="sample.html",
-    ),
     "/about": ToolPage(
         "About FirmFinds: How a Cited Company Brief Is Made",
         "How FirmFinds researches a company, what each part of a brief means, and what the site "
@@ -875,17 +868,22 @@ def tool_page_html(path: str) -> str:
         if not replaced:
             raise RuntimeError(f"index.html has no tag matching {pattern}")
     if page.content:
-        text = text.replace("<!-- page content -->", content_html(page.content))
+        text = text.replace("<!-- page content -->", (STATIC_DIR / page.content).read_text())
     return text
 
 
-def content_html(file_name: str) -> str:
-    """A text page's HTML. The sample's contacts are plain text: copying is a brief's tool."""
-    text = (STATIC_DIR / file_name).read_text()
-    if file_name != "sample.html":
-        return text
-    brief = COPY_BUTTON.sub(r"\1", brief_html(SAMPLE_BRIEF.read_text())["html"])
-    return text.replace("<!-- the brief -->", brief)
+@lru_cache
+def sample_brief() -> tuple[dict, datetime]:
+    """A real brief (AMD's), given once to each guest's browser and each account as an
+    ordinary past brief, dated the day it was written (2026-11-14). Noon UTC, so the
+    date shown is the same day in every American time zone."""
+    markdown = SAMPLE_BRIEF.read_text()
+    company = markdown.split("\n", 1)[0].removeprefix("# ").strip()
+    written = re.search(r"Brief generated (\d{4}-\d{2}-\d{2})", markdown)
+    if not written:
+        raise RuntimeError("sample_brief.md has no 'Brief generated' date")
+    saved_at = datetime.fromisoformat(written.group(1)).replace(hour=12, tzinfo=UTC)
+    return {"company": company, "markdown": markdown, **brief_html(markdown)}, saved_at
 
 
 def tool_page(path: str) -> HTMLResponse:
@@ -1199,12 +1197,29 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
         return JSONResponse({"deleted": True})
 
+    @app.get("/api/sample-brief")
+    def the_sample_brief() -> Response:
+        """For a guest's browser to keep once (app.js); accounts get it below."""
+        brief, saved_at = sample_brief()
+        return JSONResponse(brief | {"saved_at": saved_at.isoformat()})
+
     @app.get("/api/briefs")
     def saved_briefs(request: Request) -> Response:
         user_id = account(request)
+        sample, sample_at = sample_brief()
+        try:
+            briefs.give_once(user_id, sample["company"], sample, sample_at)
+        except Exception as error:  # the account's own briefs still load
+            logger.warning("Couldn't give the sample brief: %s", type(error).__name__)
+
+        def listed(saved: SavedBrief) -> dict:
+            # Listed as "AMD (Example)" until the account researches AMD itself (2026-11-14).
+            is_sample = saved.company == sample["company"] and saved.saved_at == sample_at
+            return saved.as_json() | ({"example": True} if is_sample else {})
+
         return or_unavailable(
             BRIEFS_UNAVAILABLE,
-            lambda: JSONResponse({"briefs": [b.as_json() for b in briefs.recent(user_id)]}),
+            lambda: JSONResponse({"briefs": [listed(b) for b in briefs.recent(user_id)]}),
         )
 
     @app.get("/api/briefs/{brief_id}")

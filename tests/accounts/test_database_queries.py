@@ -205,3 +205,17 @@ def test_the_guests_shared_pool_counts_only_guests():
     (guests, _), (everyone, _) = store.database.queries
     assert "guest_hash IS NOT NULL" in guests
     assert "guest_hash" not in everyone
+
+
+def test_the_sample_brief_is_given_under_the_account_once_and_never_over_its_own():
+    database = RecordingDatabase()
+
+    PostgresBriefs(database).give_once(ME, "AMD", {"markdown": "# AMD"}, SAVED_AT)
+
+    (give, give_values), (trim, trim_values) = database.queries
+    assert give.startswith("WITH given AS (INSERT INTO sample_brief_given (user_id) VALUES (%s)")
+    assert "ON CONFLICT (user_id) DO NOTHING RETURNING user_id" in give  # once per account
+    assert "SELECT user_id, %s, %s, %s FROM given" in give  # only the account just given it
+    assert give.endswith("ON CONFLICT (user_id, lower(company)) DO NOTHING")
+    assert give_values[0] == ME
+    assert_only_this_account(trim, trim_values)

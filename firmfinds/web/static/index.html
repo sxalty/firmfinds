@@ -189,22 +189,6 @@
           ><span class="menu-label">Saved</span></a
         >
       </section>
-      <section class="menu-section">
-        <a class="menu-toggle" id="menu-sample-button" href="/sample"
-          ><svg
-            class="menu-icon"
-            viewBox="0 0 24 24"
-            width="20"
-            height="20"
-            aria-hidden="true"
-            fill="currentColor"
-          >
-            <path
-              d="M19 3h-4.18C14.4 1.84 13.3 1 12 1c-1.3 0-2.4.84-2.82 2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 0c.55 0 1 .45 1 1s-.45 1-1 1-1-.45-1-1 .45-1 1-1zm2 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z"
-            /></svg
-          ><span class="menu-label">Sample brief</span></a
-        >
-      </section>
       <section class="menu-section" id="menu-dashboard" hidden></section>
       <section class="menu-section">
         <a class="menu-toggle" id="menu-settings-button" href="/settings">
@@ -316,11 +300,32 @@
             minlength="8"
             required
           />
+          <p class="field-hint">At least 8 characters.</p>
+        </div>
+        <div class="field">
+          <label for="new-password-confirm">Confirm new password</label>
+          <input id="new-password-confirm" type="password" autocomplete="new-password" required />
         </div>
         <button type="submit" class="primary">Save new password</button>
       </form>
+      <form id="forgot-password-form" novalidate hidden>
+        <p class="dialog-intro">
+          Enter your account's email, and we'll send you a link to set a new password.
+        </p>
+        <div class="field">
+          <label for="forgot-email">Email</label>
+          <input id="forgot-email" type="email" autocomplete="email" required />
+        </div>
+        <button type="submit" class="primary">Send link</button>
+        <p class="switch-view">
+          <button type="button" class="link-button" data-view="sign-in">Back to sign in</button>
+        </p>
+      </form>
       <p class="dialog-message" id="sign-in-message" role="status" hidden></p>
     </dialog>
+
+    <!-- A short note after something finishes in a screen that has closed, e.g. a new password. -->
+    <p class="toast" id="toast" role="status" hidden></p>
 
     <main id="main" tabindex="-1">
       <!-- page content -->
@@ -442,7 +447,7 @@
                 name="company"
                 required
                 maxlength="100"
-                placeholder="e.g. Datadog"
+                placeholder="e.g. Nvidia"
                 autocomplete="organization"
               />
             </div>
@@ -463,7 +468,7 @@
             <div class="actions">
               <button type="submit" class="primary" id="research-button">Research</button>
               <button type="button" class="link-button" id="research-example">
-                Try an example: Datadog
+                Try an example: Nvidia
               </button>
               <button type="button" data-clear>Clear</button>
             </div>
@@ -501,7 +506,7 @@
                 name="location"
                 required
                 maxlength="80"
-                placeholder="e.g. Minnesota Twin Cities"
+                placeholder="e.g. Urbana-Champaign, Illinois"
               />
             </div>
             <div class="field">
@@ -522,7 +527,7 @@
             <div class="actions">
               <button type="submit" class="primary" id="discover-button">Find companies</button>
               <button type="button" class="link-button" id="discover-example">
-                Try an example: B2B SaaS in the Twin Cities
+                Try an example: B2B SaaS in Urbana-Champaign
               </button>
               <button type="button" data-clear>Clear</button>
             </div>

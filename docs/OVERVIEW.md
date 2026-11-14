@@ -94,7 +94,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
 | Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/app.py` |
-| About and the sample brief | `web/static/about.html`, `sample.html`, `web/sample_brief.md` |
+| About, and the sample brief given once as a past brief | `web/static/about.html`, `web/sample_brief.md` |
 | The "⚠ Partly confirmed" mark | `research/render.py` (`UNCONFIRMED_MARK`) and its hover text in `web/app.py` |
 | Which missing figures a brief lists | `research/render.py` (`with_core_figures`) |
 | A new web address the page calls | `web/app.py` → `create_app` |

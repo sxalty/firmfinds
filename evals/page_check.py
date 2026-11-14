@@ -811,7 +811,6 @@ def screens(page, base: str):
 
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
-    yield "sample brief", lambda: page.goto(f"{base}/sample")
 
     yield "card research after a brief", lambda: research_card_after_a_brief(page, base)
     yield "second start refused", lambda: second_start_is_refused(page, base)

@@ -56,9 +56,11 @@ class AnsweringLLM(FakeLLM):
 
 
 def age_saved_brief(briefs: MemoryBriefs, days: float) -> None:
-    """Pretend the saved brief was researched `days` ago."""
+    """Pretend the saved brief was researched `days` ago (the sample brief has no research)."""
     then = (datetime.now(UTC) - timedelta(days=days)).isoformat()
     for row in briefs.rows:
+        if "research" not in row["brief"]:
+            continue
         row["brief"]["research"] |= {"researched_at": then, "full_research_at": then}
         row["saved_at"] = datetime.now(UTC) - timedelta(days=days)
 
@@ -68,7 +70,7 @@ def uses(usage: Usage, kind: str) -> int:
 
 
 def test_research_reopen_update_reopen_and_ask(tmp_path):
-    briefs = MemoryBriefs()
+    briefs = MemoryBriefs(given={"user-me"})  # had the sample already
     usage = Usage(MemoryStore(), lambda: None)
     search = FakeSearch()
     _, client = make_client(
@@ -281,6 +283,7 @@ def test_deleting_an_account_removes_all_it_kept_and_nothing_of_anyone_elses(tmp
         preferences=preferences,
     )
     for account in (ME, OTHER):
+        client.get("/api/briefs", headers=account)  # as the page does, giving the sample
         events(client.get("/api/research", params=ACME, headers=account))
         job = {"title": "Analyst", "url": "https://jobs.example/1"}
         client.post("/api/saved-jobs", json=job, headers=account)

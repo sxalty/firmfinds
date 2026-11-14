@@ -89,21 +89,43 @@ def test_passwords_that_differ_are_caught_before_signing_up(app: FirmFinds):
     assert app.site.auth.accounts == {}
 
 
-def test_forgot_password_sends_the_email(app: FirmFinds):
+def test_forgot_password_opens_its_own_screen_and_sends_the_email(app: FirmFinds):
+    """Its own screen with only an email box and a button (2026-11-14)."""
     app.open()
-    dialog = app.open_sign_in()
+    app.open_sign_in()
+    dialog = app.page.locator("#sign-in-dialog")  # its name follows the screen's title
 
     dialog.get_by_role("button", name="Forgot password?").click()
+    expect(dialog.get_by_role("heading", name="Reset your password")).to_be_visible()
+    expect(app.page.locator("#sign-in-password")).to_be_hidden()
+    expect(dialog.get_by_role("button", name="Continue with Google")).to_be_hidden()
+    email = app.page.locator("#forgot-email")
+    expect(email).to_be_focused()
+
+    dialog.get_by_role("button", name="Send link").click()
     expect(dialog.get_by_role("status")).to_contain_text("Enter your email in the box above")
-    expect(app.page.locator("#sign-in-email")).to_have_attribute("aria-invalid", "true")
-    expect(app.page.locator("#sign-in-email")).to_be_focused()
+    expect(email).to_have_attribute("aria-invalid", "true")
     assert app.site.auth.reset_emails == []
 
-    dialog.get_by_role("textbox", name="Email").fill(ME)
-    dialog.get_by_role("button", name="Forgot password?").click()
+    email.fill(ME)
+    dialog.get_by_role("button", name="Send link").click()
 
     expect(dialog.get_by_role("status")).to_contain_text("Check your email for a link")
     assert app.site.auth.reset_emails == [ME]
+
+
+def test_forgot_password_starts_with_the_email_typed_on_sign_in(app: FirmFinds):
+    app.open()
+    app.open_sign_in()
+    dialog = app.page.locator("#sign-in-dialog")  # its name follows the screen's title
+    app.page.locator("#sign-in-email").fill(f"  {ME} ")
+
+    dialog.get_by_role("button", name="Forgot password?").click()
+    expect(app.page.locator("#forgot-email")).to_have_value(ME)
+
+    dialog.get_by_role("button", name="Back to sign in").click()
+    expect(dialog.get_by_role("heading", name="Sign in")).to_be_visible()
+    expect(app.page.locator("#sign-in-password")).to_be_visible()
 
 
 def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFinds):
@@ -117,7 +139,7 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     confirm.get_by_label("Type").fill("wrong words")
     confirm.get_by_role("button", name="Delete my account").click()
     expect(confirm.get_by_role("alert")).to_have_text('Please type "delete my account" to confirm.')
-    assert len(app.site.briefs.rows) == 1
+    assert len(app.site.briefs.rows) == 2  # Acme and the AMD sample
 
     confirm.get_by_label("Type").fill("delete my account")
     confirm.get_by_role("button", name="Delete my account").click()
@@ -180,10 +202,35 @@ def test_a_password_reset_link_opens_its_own_screen_naming_the_account(app: Firm
     expect(app.uses_line).to_contain_text("Guest: 3 of 3")  # nothing signed in yet
 
     app.page.fill("#new-password", "a-new-password")
+    app.page.fill("#new-password-confirm", "a-new-password")
     app.button("Save new password").click()
 
-    expect(app.page.locator("#sign-in-message")).to_contain_text("Your new password is saved")
+    # The screen closes by itself, and a note says so (2026-11-14).
+    expect(form).to_be_hidden()
+    expect(app.page.locator("#sign-in-dialog")).not_to_be_visible()
+    expect(app.page.locator("#toast")).to_have_text("Your new password is saved. You're signed in.")
     expect(app.uses_line).to_contain_text("6 of 6 uses left")
+
+
+def test_a_new_password_typed_differently_twice_must_be_typed_again(app: FirmFinds):
+    """Typed twice and compared, so a typo can't lock anyone out (2026-11-14)."""
+    app.open(link_signing_in_as(app, ME, kind="recovery"))
+    app.page.fill("#new-password", "a-new-password")
+    app.page.fill("#new-password-confirm", "a-new-pasword")
+
+    app.button("Save new password").click()
+
+    expect(app.page.locator("#sign-in-message")).to_have_text(
+        "The two passwords don't match. Please type the new password again."
+    )
+    expect(app.page.locator("#new-password-confirm")).to_have_value("")
+    expect(app.page.locator("#new-password-confirm")).to_be_focused()
+    expect(app.page.locator("#new-password-form")).to_be_visible()
+    expect(app.uses_line).to_contain_text("Guest: 3 of 3")  # nothing saved or signed in
+
+    app.page.fill("#new-password-confirm", "a-new-password")
+    app.button("Save new password").click()
+    expect(app.page.locator("#toast")).to_have_text("Your new password is saved. You're signed in.")
 
 
 def test_closing_the_reset_screen_signs_nobody_in(app: FirmFinds):

@@ -113,7 +113,7 @@ def test_the_pages_own_requests_and_typed_addresses_still_work(client, site):
     assert client.get("/api/limits", headers=headers).status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/", "/sample", "/static/app.js", "/health"])
+@pytest.mark.parametrize("path", ["/", "/about", "/static/app.js", "/health"])
 def test_links_from_other_websites_still_open_pages(client, path):
     """Search results, emails and shared links all arrive as cross-site requests."""
     assert client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
