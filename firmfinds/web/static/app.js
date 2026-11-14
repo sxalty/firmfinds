@@ -29,10 +29,10 @@ const tabTitles = {
 };
 const tabAt = (path) => tabOrder.find((name) => tabAddresses[name] === path) ?? "research";
 let currentTab = tabAt(location.pathname);
-// About, Privacy and Terms, or the sample brief, when this address is one of them.
+// About or Privacy and Terms, when this address is one of them.
 let contentPage = $("#page-content");
 const contentPageAddress = location.pathname; // used only while contentPage is showing
-const contentAddresses = ["/about", "/legal", "/sample"];
+const contentAddresses = ["/about", "/legal"];
 let briefCompany = ""; // of the brief in the Research tab, for the browser tab's title
 
 function showTab(name) {
@@ -589,9 +589,13 @@ async function recentBrief(company) {
   try {
     const items = await pastBriefs().list();
     const age = (item) => Date.now() - new Date(item.savedAt);
+    const mine = (item) => !item.example; // the example wasn't researched by this reader
     return (
       items.find(
-        (i) => i.company.toLowerCase() === company.toLowerCase() && age(i) < RECENT_HOURS * 3600e3,
+        (i) =>
+          mine(i) &&
+          i.company.toLowerCase() === company.toLowerCase() &&
+          age(i) < RECENT_HOURS * 3600e3,
       ) || null
     );
   } catch {
@@ -1647,7 +1651,7 @@ $("#website").addEventListener("input", () => {
 });
 
 $("#research-example").addEventListener("click", () => {
-  $("#company").value = "Datadog";
+  $("#company").value = "Nvidia";
   $("#website").value = "";
   lookUpWebsite();
   $("#research-button").focus();
@@ -1679,7 +1683,7 @@ for (const name of tabOrder) {
 
 $("#discover-example").addEventListener("click", () => {
   $("#industry").value = "B2B SaaS";
-  $("#location").value = "Minnesota Twin Cities";
+  $("#location").value = "Urbana-Champaign, Illinois";
   $("#size").value = "51-200";
   $("#discover-button").focus();
 });
@@ -2378,6 +2382,7 @@ const accountBriefs = {
       key: b.id,
       company: b.company,
       savedAt: b.saved_at,
+      example: Boolean(b.example),
     })),
   open: async (item) => ({
     ...(await briefsRequest(`/api/briefs/${item.key}`)),
@@ -2390,7 +2395,12 @@ const accountBriefs = {
 const browserBriefs = {
   where: "Saved in this browser only. Sign in to keep them on any device. Opening one is free.",
   list: async () =>
-    savedBriefs().map((b) => ({ key: b.company, company: b.company, savedAt: b.savedAt })),
+    savedBriefs().map((b) => ({
+      key: b.company,
+      company: b.company,
+      savedAt: b.savedAt,
+      example: Boolean(b.example),
+    })),
   open: async (item) => savedBriefs().find((b) => b.company === item.key),
   remove: async (item) => storeBriefs(savedBriefs().filter((b) => b.company !== item.key)),
   removeAll: async () => storeBriefs([]),
@@ -2431,9 +2441,47 @@ async function showSavedBriefs() {
   $("#saved-briefs-list").replaceChildren(...items.map((item) => pastBriefItem(place, item)));
 }
 
+// A real brief (AMD's) is a guest's first past brief: kept once in this browser like any
+// other, so newer briefs push it down and deleting it is for good (2026-11-14). The
+// server gives accounts theirs. If the server can't be reached, the next visit tries again.
+const SAMPLE_GIVEN_KEY = "firmfinds.sampleBriefGiven";
+
+async function giveSampleBrief() {
+  try {
+    if (localStorage.getItem(SAMPLE_GIVEN_KEY)) return;
+  } catch {
+    return; // storage blocked: nothing could be kept anyway
+  }
+  let sample;
+  try {
+    sample = await requestJson("/api/sample-brief", {}, "");
+  } catch {
+    return;
+  }
+  if (!sample.company) return;
+  const { saved_at: savedAt, ...brief } = sample;
+  const name = brief.company.toLowerCase();
+  const briefs = savedBriefs();
+  if (!briefs.some((saved) => saved.company.toLowerCase() === name)) {
+    const when = (saved) => new Date(saved.savedAt).getTime();
+    storeBriefs(
+      [...briefs, { ...brief, savedAt, example: true }]
+        .sort((a, b) => when(b) - when(a))
+        .slice(0, MAX_SAVED),
+    );
+  }
+  try {
+    localStorage.setItem(SAMPLE_GIVEN_KEY, "1");
+  } catch {
+    // blocked meanwhile: offered again next visit, unless it's already in the list
+  }
+  if (!accessToken) showSavedBriefs();
+}
+
 function pastBriefItem(place, item) {
   const row = element("li");
-  const open = element("button", "link-button", item.company);
+  const name = item.example ? `${item.company} (Example)` : item.company;
+  const open = element("button", "link-button", name);
   open.type = "button";
   open.append(element("span", "when", savedDate(item.savedAt)));
   open.addEventListener("click", async () => {
@@ -2451,7 +2499,7 @@ function pastBriefItem(place, item) {
   });
   const forget = element("button", "link-button forget", "×");
   forget.type = "button";
-  forget.setAttribute("aria-label", `Delete the brief on ${item.company}`);
+  forget.setAttribute("aria-label", `Delete the brief on ${name}`);
   forget.addEventListener("click", async () => {
     forget.disabled = true;
     try {
@@ -2597,7 +2645,7 @@ function showCompanies({ criteria, headings, companies, note }) {
       element(
         "p",
         "",
-        "The web sources didn't name companies matching this. Try a broader industry (e.g. “software”) or a larger area (e.g. “Minnesota”).",
+        "The web sources didn't name companies matching this. Try a broader industry (e.g. “software”) or a larger area (e.g. “Illinois”).",
       ),
     );
     return;
@@ -3413,17 +3461,24 @@ const VIEW_TITLES = {
   "sign-in": "Sign in",
   "sign-up": "Create an account",
   "new-password": "Set a new password",
+  "forgot-password": "Reset your password",
 };
 
-// The dialog's views: signing in, creating an account, or setting a new password.
+// The dialog's views: signing in, creating an account, asking for a password-reset link
+// (its own screen with only an email box; 2026-11-14), or setting a new password.
 function showView(view) {
-  $("#sign-in-choices").hidden = view === "new-password";
+  $("#sign-in-choices").hidden = view === "new-password" || view === "forgot-password";
   $("#sign-in-form").hidden = view !== "sign-in";
   $("#sign-up-form").hidden = view !== "sign-up";
   $("#new-password-form").hidden = view !== "new-password";
+  $("#forgot-password-form").hidden = view !== "forgot-password";
   $("#sign-in-title").textContent = VIEW_TITLES[view];
   signInMessage("");
-  const firstBox = { "sign-in": "#sign-in-email", "sign-up": "#sign-up-email" }[view];
+  const firstBox = {
+    "sign-in": "#sign-in-email",
+    "sign-up": "#sign-up-email",
+    "forgot-password": "#forgot-email",
+  }[view];
   if (firstBox) $(firstBox).focus();
 }
 
@@ -3471,20 +3526,35 @@ signInDialog.addEventListener("close", () => {
   signInOver = null;
 });
 
-// Runs a Supabase sign-in call, showing its error in the dialog, or `done` on success.
+// Runs a Supabase sign-in call, showing its error in the dialog, or `done` on success
+// (without `done`, success closes the dialog). Says whether it succeeded.
 async function tryAuth(call, done) {
   if (!auth) {
     signInMessage(
       "Accounts aren't available right now. You can keep using FirmFinds without one.",
       true,
     );
-    return;
+    return false;
   }
   signInMessage("Working…");
   const { error } = await call();
-  if (error) signInMessage(error.message, true);
-  else if (done) signInMessage(done);
+  if (error) {
+    signInMessage(error.message, true);
+    return false;
+  }
+  if (done) signInMessage(done);
   else signInDialog.close();
+  return true;
+}
+
+// A short note on the page for a few seconds, for something finished in a closed dialog.
+let toastTimer;
+function showToast(text) {
+  const toast = $("#toast");
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (toast.hidden = true), 5000);
 }
 
 function emailEntered(input = $("#sign-in-email")) {
@@ -3557,8 +3627,15 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   else signInMessage("Check your email and click the link to confirm your account.");
 });
 
+// Its own screen, starting with the email already typed on Sign in.
 $("#forgot-password").addEventListener("click", () => {
-  const email = emailEntered();
+  $("#forgot-email").value = $("#sign-in-email").value.trim();
+  showView("forgot-password");
+});
+
+$("#forgot-password-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const email = emailEntered($("#forgot-email"));
   if (!email) return;
   tryAuth(
     () => auth.auth.resetPasswordForEmail(email, { redirectTo: location.origin }),
@@ -3566,19 +3643,27 @@ $("#forgot-password").addEventListener("click", () => {
   );
 });
 
-$("#new-password-form").addEventListener("submit", (event) => {
+// Once saved, the screen closes by itself and a note says so (2026-11-14).
+$("#new-password-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const password = passwordEntered($("#new-password"));
-  if (password) {
-    tryAuth(async () => {
-      if (passwordResetFromLink) {
-        const { error } = await auth.auth.setSession(passwordResetFromLink);
-        if (error) return { error: new Error(LINK_FAILED) };
-        passwordResetFromLink = null;
-      }
-      return auth.auth.updateUser({ password });
-    }, "Your new password is saved. You're signed in.");
+  if (!password) return;
+  // Typed twice, like Create account, so a typo can't lock anyone out (2026-11-14).
+  if ($("#new-password-confirm").value !== password) {
+    signInMessage("The two passwords don't match. Please type the new password again.", true);
+    $("#new-password-confirm").value = "";
+    $("#new-password-confirm").focus();
+    return;
   }
+  const saved = await tryAuth(async () => {
+    if (passwordResetFromLink) {
+      const { error } = await auth.auth.setSession(passwordResetFromLink);
+      if (error) return { error: new Error(LINK_FAILED) };
+      passwordResetFromLink = null;
+    }
+    return auth.auth.updateUser({ password });
+  });
+  if (saved) showToast("Your new password is saved. You're signed in.");
 });
 
 $("#sign-in-button").addEventListener("click", () => openSignIn());
@@ -3715,5 +3800,6 @@ async function setUpAccounts() {
 }
 
 setUpAccounts();
+giveSampleBrief();
 showPage();
 if (atSignInAddress()) showSignInPopup();

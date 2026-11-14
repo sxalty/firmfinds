@@ -5,6 +5,10 @@ build"), one per company (the latest) and at most MAX_SAVED per account; anyone 
 one or all of theirs. Guests' briefs stay in their own browser (app.js). An opt-out switch
 comes with the UI overhaul (PLAN.md). Stored in the saved_briefs table (db/schema.sql)
 when DATABASE_URL is set, else in memory for local runs and tests.
+
+Every account is also given the sample brief once, as an ordinary saved brief (on
+2026-11-14): newer briefs push it down, and once deleted it stays gone, even after signing
+in again, because the sample_brief_given table remembers who already had it.
 """
 
 import json
@@ -41,6 +45,7 @@ class SavedBriefText:
 
 class BriefStore(Protocol):
     def save(self, user_id: str, company: str, brief: dict) -> None: ...
+    def give_once(self, user_id: str, company: str, brief: dict, saved_at: datetime) -> None: ...
     def recent(self, user_id: str) -> list[SavedBrief]: ...
     def get(self, user_id: str, brief_id: int) -> dict | None: ...
     def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None: ...
@@ -60,6 +65,7 @@ class MemoryBriefs:
     rows: list[dict[str, Any]] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
     next_id: int = 1
+    given: set[str] = field(default_factory=set)  # accounts that already had the sample
 
     def save(self, user_id: str, company: str, brief: dict) -> None:
         if not fits(brief):
@@ -70,23 +76,39 @@ class MemoryBriefs:
                 for r in self.rows
                 if not (r["user_id"] == user_id and r["company"].lower() == company.lower())
             ]
-            self.rows.append(
-                {
-                    "id": self.next_id,
-                    "user_id": user_id,
-                    "company": company,
-                    "brief": brief,
-                    "saved_at": datetime.now(UTC),
-                }
-            )
-            self.next_id += 1
-            mine = sorted(
-                (r for r in self.rows if r["user_id"] == user_id),
-                key=lambda r: r["saved_at"],
-                reverse=True,
-            )
-            extra = {r["id"] for r in mine[MAX_SAVED:]}
-            self.rows = [r for r in self.rows if r["id"] not in extra]
+            self.add(user_id, company, brief, datetime.now(UTC))
+
+    def give_once(self, user_id: str, company: str, brief: dict, saved_at: datetime) -> None:
+        """Saves `brief` the first time only, and never over the account's own brief on it."""
+        with self.lock:
+            if user_id in self.given:
+                return
+            self.given.add(user_id)
+            if not any(
+                r["user_id"] == user_id and r["company"].lower() == company.lower()
+                for r in self.rows
+            ):
+                self.add(user_id, company, brief, saved_at)
+
+    def add(self, user_id: str, company: str, brief: dict, saved_at: datetime) -> None:
+        """Adds a row and keeps the account's newest MAX_SAVED; the caller holds the lock."""
+        self.rows.append(
+            {
+                "id": self.next_id,
+                "user_id": user_id,
+                "company": company,
+                "brief": brief,
+                "saved_at": saved_at,
+            }
+        )
+        self.next_id += 1
+        mine = sorted(
+            (r for r in self.rows if r["user_id"] == user_id),
+            key=lambda r: r["saved_at"],
+            reverse=True,
+        )
+        extra = {r["id"] for r in mine[MAX_SAVED:]}
+        self.rows = [r for r in self.rows if r["id"] not in extra]
 
     def recent(self, user_id: str) -> list[SavedBrief]:
         with self.lock:
@@ -151,6 +173,22 @@ class PostgresBriefs:
             " DO UPDATE SET company = excluded.company, brief = excluded.brief, saved_at = now()",
             (user_id, company, json.dumps(brief)),
         )
+        self.keep_newest(user_id)
+
+    def give_once(self, user_id: str, company: str, brief: dict, saved_at: datetime) -> None:
+        """Saves `brief` the first time only, in one statement, so two requests at once
+        can't both give it; never over the account's own brief on that company."""
+        self.store.run(
+            "WITH given AS (INSERT INTO sample_brief_given (user_id) VALUES (%s)"
+            " ON CONFLICT (user_id) DO NOTHING RETURNING user_id)"
+            " INSERT INTO saved_briefs (user_id, company, brief, saved_at)"
+            " SELECT user_id, %s, %s, %s FROM given"
+            " ON CONFLICT (user_id, lower(company)) DO NOTHING",
+            (user_id, company, json.dumps(brief), saved_at),
+        )
+        self.keep_newest(user_id)
+
+    def keep_newest(self, user_id: str) -> None:
         self.store.run(
             "DELETE FROM saved_briefs WHERE user_id = %s AND id NOT IN"
             " (SELECT id FROM saved_briefs WHERE user_id = %s ORDER BY saved_at DESC LIMIT %s)",

@@ -177,7 +177,6 @@ CANONICAL = re.compile(r'rel="canonical" href="([^"]+)"')
         ("/ask", "Ask Your Company Briefs"),
         ("/saved", "Saved"),
         ("/about", "About FirmFinds"),
-        ("/sample", "Sample Company Research Brief"),
         ("/legal", "Privacy and Terms"),
     ],
 )
@@ -189,7 +188,7 @@ def test_each_page_has_its_own_title_and_names_its_real_address(client, path, ti
     assert CANONICAL.findall(page.text) == [f"https://firmfinds.com{path}"]
 
 
-@pytest.mark.parametrize("path", ["/", "/companies", "/jobs", "/about", "/sample", "/legal"])
+@pytest.mark.parametrize("path", ["/", "/companies", "/jobs", "/about", "/legal"])
 def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert client.head(path).status_code == 200
     assert 'name="robots"' not in client.get(path).text
@@ -213,19 +212,22 @@ def test_the_sitemap_lists_only_the_real_public_addresses(client):
 
     assert answer.headers["content-type"].startswith("application/xml")
     listed = re.findall(r"<loc>https://firmfinds.com([^<]*)</loc>", answer.text)
-    assert sorted(listed) == ["/", "/about", "/companies", "/jobs", "/legal", "/sample"]
+    assert sorted(listed) == ["/", "/about", "/companies", "/jobs", "/legal"]
 
 
 def test_search_engines_can_follow_links_to_each_tool(client):
     """Google finds pages through plain links, and the sitemap alone rarely earns a sitelink."""
     links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', client.get("/").text)
 
-    assert {"/", "/companies", "/jobs", "/sample", "/about"} <= set(links)
+    assert {"/", "/companies", "/jobs", "/about"} <= set(links)
 
 
-def test_the_sample_brief_is_in_the_page_itself_for_search_engines(client):
-    page = client.get("/sample").text
+def test_the_sample_brief_has_no_page_of_its_own_but_comes_as_a_past_brief(client):
+    """(2026-11-14): no separate page; guests' browsers keep it as a past brief."""
+    assert client.get("/sample").status_code == 404
 
-    assert "Financial transparency" in page
-    assert 'class="citation"' in page
-    assert 'class="copy"' not in page  # this page has no script to copy with
+    sample = client.get("/api/sample-brief").json()
+
+    assert sample["company"] == "AMD"
+    assert "Financial transparency" in sample["html"] and sample["markdown"].startswith("# AMD")
+    assert sample["saved_at"].startswith("2026-11-14T12:00")

@@ -25,7 +25,7 @@ def test_research_pauses_with_a_note_when_the_monthly_searches_run_out(app: Firm
         "New research is paused"
     )
     expect(app.button("Research")).to_be_disabled()
-    expect(app.button("Try an example: Datadog")).to_be_disabled()
+    expect(app.button("Try an example: Nvidia")).to_be_disabled()
 
     app.panel("Research a company").get_by_role("button", name="Find jobs").click()
     expect(app.tab("Find jobs")).to_have_attribute("aria-selected", "true")

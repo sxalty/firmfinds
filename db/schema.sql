@@ -145,12 +145,20 @@ create table if not exists user_settings (
 );
 alter table user_settings enable row level security;
 
+-- Accounts already given the sample brief as a saved brief (2026-11-14), so one deleted
+-- stays gone after signing in again. Deleting the account deletes its row.
+create table if not exists sample_brief_given (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  given_at timestamptz not null default now()
+);
+alter table sample_brief_given enable row level security;
+
 -- The page's public key (Postgres's anon and authenticated roles) gets no rights on any of
 -- these tables (pentest, 2026-10-31). Supabase grants both roles everything on new tables,
 -- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
 -- The server connects as the owner and needs none of these grants.
 revoke all on table usage_events, saved_briefs, saved_jobs, saved_companies, shared_links,
-  run_stats, brief_reports, user_settings from anon, authenticated;
+  run_stats, brief_reports, user_settings, sample_brief_given from anon, authenticated;
 
 -- Tavily search results for 24 hours, shared by everyone's runs (2026-11-03): the cache
 -- was a folder on the server's disk, which Render wipes when the free server sleeps, so a

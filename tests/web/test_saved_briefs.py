@@ -8,7 +8,7 @@ ACME = {"company": "Acme", "website": "acme.example"}
 
 
 def test_a_signed_in_brief_is_saved_and_reopens_without_using_a_brief(tmp_path):
-    briefs = MemoryBriefs()
+    briefs = MemoryBriefs(given={"user-1"})  # had the sample already
     _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
     sent = dict(events(client.get("/api/research", params=ACME, headers=SIGNED_IN)))["brief"]
     left = client.get("/api/limits", headers=SIGNED_IN).json()["left"]
@@ -33,7 +33,7 @@ def test_a_guests_brief_is_not_saved_on_the_server(tmp_path):
 
 
 def test_deleting_one_brief_and_then_all_of_them(tmp_path):
-    briefs = MemoryBriefs()
+    briefs = MemoryBriefs(given={"user-1"})  # had the sample already
     for company in ("Acme", "Beta", "Gamma"):
         briefs.save("user-1", company, {"company": company, "html": "", "markdown": ""})
     _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
@@ -54,6 +54,47 @@ def test_another_accounts_brief_cannot_be_opened_or_deleted(tmp_path):
     assert client.get(f"/api/briefs/{theirs.id}", headers=SIGNED_IN).status_code == 404
     assert client.delete(f"/api/briefs/{theirs.id}", headers=SIGNED_IN).json() == {"deleted": 0}
     assert briefs.recent("someone-else") != []
+
+
+def test_an_account_gets_the_sample_brief_once_and_a_deleted_one_stays_gone(tmp_path):
+    """The AMD brief is an ordinary past brief, given once (2026-11-14)."""
+    briefs = MemoryBriefs()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+
+    [sample] = client.get("/api/briefs", headers=SIGNED_IN).json()["briefs"]
+    opened = client.get(f"/api/briefs/{sample['id']}", headers=SIGNED_IN).json()
+    assert sample["company"] == "AMD" and sample["saved_at"].startswith("2026-11-14")
+    assert sample["example"] is True  # listed as "AMD (Example)"
+    assert opened["markdown"].startswith("# AMD") and "Financial transparency" in opened["html"]
+
+    client.delete(f"/api/briefs/{sample['id']}", headers=SIGNED_IN)
+    assert client.get("/api/briefs", headers=SIGNED_IN).json() == {"briefs": []}
+
+
+def test_the_accounts_own_amd_brief_is_not_the_example(tmp_path):
+    briefs = MemoryBriefs()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+    client.get("/api/briefs", headers=SIGNED_IN)  # given the sample
+
+    briefs.save("user-1", "AMD", {"company": "AMD", "html": "", "markdown": "# AMD"})
+    [own] = client.get("/api/briefs", headers=SIGNED_IN).json()["briefs"]
+
+    assert own["company"] == "AMD" and "example" not in own
+
+
+class NoSampleBriefs(MemoryBriefs):
+    def give_once(self, user_id, company, brief, saved_at):
+        raise ConnectionError("table missing")
+
+
+def test_failing_to_give_the_sample_never_hides_the_accounts_briefs(tmp_path):
+    briefs = NoSampleBriefs()
+    briefs.save("user-1", "Acme", {"company": "Acme", "html": "", "markdown": ""})
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+
+    [mine] = client.get("/api/briefs", headers=SIGNED_IN).json()["briefs"]
+
+    assert mine["company"] == "Acme"
 
 
 class BrokenBriefs(MemoryBriefs):

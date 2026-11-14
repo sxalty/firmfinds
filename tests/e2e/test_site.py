@@ -104,30 +104,9 @@ def test_a_saved_card_opens_the_right_tool_and_address(app: FirmFinds):
     expect(app.page.get_by_label("Company name")).to_have_value("Northwind Analytics")
 
 
-def test_the_menu_opens_the_sample_brief(app: FirmFinds):
-    app.open()
-
-    app.open_menu().get_by_role("link", name="Sample brief").click()
-
-    expect(app.page).to_have_url(re.compile("/sample$"))
-    expect(app.page.get_by_role("heading", name="Datadog", exact=True)).to_be_visible()
-
-
-def test_the_sample_brief_opens_without_spending_a_use(app: FirmFinds):
-    app.open()
-
-    app.open_menu().get_by_role("link", name="Sample brief").click()
-
-    expect(app.page).to_have_url(re.compile("/sample$"))
-    expect(app.page.get_by_role("heading", name="Datadog", exact=True)).to_be_visible()
-    expect(app.page.get_by_role("heading", name="Financial transparency")).to_be_visible()
-    expect(app.page.get_by_role("link", name="[6]", exact=True).first).to_be_visible()
-    assert app.site.uses() == 0
-
-
 @pytest.mark.parametrize(
     ("path", "heading"),
-    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms"), ("/sample", "Datadog")],
+    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms")],
 )
 def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path, heading):
     app.open(path)
@@ -231,7 +210,7 @@ def test_saved_items_sit_left_and_past_searches_right(app: FirmFinds):
 
 @pytest.mark.parametrize(
     "path",
-    ["/ask", "/saved", "/settings", "/sample", "/about", "/legal"],
+    ["/ask", "/saved", "/settings", "/about", "/legal"],
 )
 def test_every_other_page_has_no_side_panels(app: FirmFinds, path: str):
     app.open(path)

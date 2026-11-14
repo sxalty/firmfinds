@@ -104,13 +104,13 @@ def test_a_website_that_does_not_mention_the_company_is_flagged(app: FirmFinds):
 
 
 def test_the_example_link_fills_the_form(app: FirmFinds):
-    app.site.llm = FakeLLM(website_options={"Datadog": [("Datadog", "https://datadoghq.example")]})
+    app.site.llm = FakeLLM(website_options={"Nvidia": [("Nvidia", "https://nvidia.example")]})
     app.open()
 
-    app.button("Try an example: Datadog").click()
+    app.button("Try an example: Nvidia").click()
 
-    expect(app.page.get_by_label("Company name")).to_have_value("Datadog")
-    expect(app.page.get_by_label("Company website")).to_have_value("datadoghq.example")
+    expect(app.page.get_by_label("Company name")).to_have_value("Nvidia")
+    expect(app.page.get_by_label("Company website")).to_have_value("nvidia.example")
     expect(app.button("Research")).to_be_focused()
 
 

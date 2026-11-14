@@ -1,5 +1,7 @@
 """Briefs saved to an account, in memory (the database version runs the same rules in SQL)."""
 
+from datetime import UTC, datetime
+
 from firmfinds.accounts.briefs import MAX_BRIEF_BYTES, MAX_SAVED, MemoryBriefs
 
 
@@ -45,3 +47,35 @@ def test_an_oversized_brief_is_not_saved():
     briefs.save("pat", "Huge", brief("Huge", "x" * MAX_BRIEF_BYTES))
 
     assert briefs.recent("pat") == []
+
+
+# The sample brief is given once, as an ordinary saved brief (2026-11-14).
+WRITTEN = datetime(2026, 11, 14, 12, tzinfo=UTC)
+
+
+def test_the_sample_is_given_once_and_stays_gone_once_deleted():
+    briefs = MemoryBriefs()
+    briefs.give_once("me", "AMD", {"markdown": "# AMD"}, WRITTEN)
+    briefs.give_once("me", "AMD", {"markdown": "# AMD"}, WRITTEN)
+    [sample] = briefs.recent("me")
+    assert (sample.company, sample.saved_at) == ("AMD", WRITTEN)
+
+    briefs.delete("me", sample.id)
+    briefs.give_once("me", "AMD", {"markdown": "# AMD"}, WRITTEN)  # signing in again
+
+    assert briefs.recent("me") == []
+    briefs.give_once("someone else", "AMD", {"markdown": "# AMD"}, WRITTEN)
+    assert [b.company for b in briefs.recent("someone else")] == ["AMD"]
+
+
+def test_the_sample_never_replaces_the_accounts_own_brief_and_newer_ones_go_above_it():
+    briefs = MemoryBriefs()
+    briefs.save("me", "amd", {"markdown": "mine"})
+    briefs.give_once("me", "AMD", {"markdown": "sample"}, WRITTEN)
+    [own] = briefs.recent("me")
+    assert briefs.get("me", own.id) == {"markdown": "mine"}
+
+    other = MemoryBriefs()
+    other.give_once("me", "AMD", {"markdown": "sample"}, WRITTEN)
+    other.save("me", "Acme", {"markdown": "# Acme"})
+    assert [b.company for b in other.recent("me")] == ["Acme", "AMD"]
