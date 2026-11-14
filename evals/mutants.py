@@ -648,8 +648,8 @@ FAKE_BUGS += [
 FAKE_BUGS += [
     (
         "firmfinds/accounts/usage.py",
-        "            >= pool.all_guests_per_day\n",
-        "            >= 10**9\n",
+        "            >= pool.all_guests_per_day\n        ):\n            return (",
+        "            >= 10**9\n        ):\n            return (",
         "a guest script takes the whole day's uses from accounts",
     ),
     (
@@ -723,6 +723,18 @@ FAKE_BUGS += [
         "timeout=KEYS_TIMEOUT",
         "timeout=30",
         "a Supabase that hangs holds every signed-in request for 30 seconds",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        "            if (wait := self.guests_wait(now)) is not None:",
+        "            if False and (wait := self.guests_wait(now)) is not None:",
+        "the dashboard doesn't say when guests are paused",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "                usage.limits(),\n",
+        "                [],\n",
+        "the dashboard never says a limit is stopping people",
     ),
 ]
 

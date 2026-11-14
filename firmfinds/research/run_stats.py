@@ -188,9 +188,11 @@ def dashboard_data(
     questions_week: int,
     reports: list[dict] | None = None,
     credit_reserve: int = 0,
+    limits: list[dict] | None = None,
 ) -> dict:
-    """What the dashboard shows: credits and new briefs left, credits per day, this week
-    against last, the models in use, the latest runs, and readers' problem reports
+    """What the dashboard shows: each limit and whether it's stopping people right now
+    (accounts/usage.py), credits and new briefs left, credits per day, this week against
+    last, the models in use, the latest runs, and readers' problem reports
     (research/reports.py)."""
     reports = reports or []
     rows = store.since(now - timedelta(days=DAYS_SHOWN))
@@ -199,6 +201,7 @@ def dashboard_data(
     per_day = {day: [r for r in rows if started(r).date() == day] for day in days}
     week_start = now - timedelta(days=7)
     return {
+        "limits": limits or [],
         "credits_left": credits_left,
         "new_briefs_left": new_briefs_left(credits_left, credit_reserve),
         "credits_per_new_brief": CREDITS_PER_NEW_BRIEF,

@@ -290,6 +290,27 @@ function reportsTable(reports) {
   return scroll;
 }
 
+// Each limit with a green tick when it's fine or a red cross when it's stopping people now
+// (accounts/usage.py). The owner chose this over an outside alert service (2026-11-11), as ticks
+// and crosses (2026-11-14). The hidden word says the same for screen readers.
+function limitsList(limits) {
+  const list = element("ul", "limit-checks");
+  for (const { name, ok, detail } of limits) {
+    const row = element("li", ok ? "ok" : "stopped");
+    const icon = element("span", "limit-icon", ok ? "✓" : "✕");
+    icon.setAttribute("aria-hidden", "true");
+    const text = element("span");
+    text.append(
+      element("span", "visually-hidden", ok ? "Fine: " : "Stopping people: "),
+      element("strong", "", name),
+      ` ${detail}`,
+    );
+    row.append(icon, text);
+    list.append(row);
+  }
+  return list;
+}
+
 function section(title, content) {
   const box = element("section");
   box.append(element("h2", "", title), content);
@@ -335,6 +356,7 @@ export async function openDashboard(headers) {
   }
   status.remove();
   dialog.append(
+    section("Limits right now", limitsList(body.limits || [])),
     section("This week", tiles(body)),
     section("Tavily credits per day", chart(body.per_day)),
     section("AI models in use", modelsTable(body.models)),
