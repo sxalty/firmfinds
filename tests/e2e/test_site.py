@@ -428,6 +428,37 @@ def test_an_admin_opens_the_quality_dashboard(app: FirmFinds):
     expect(dashboard).to_contain_text("Acme")
 
 
+def open_dashboard(app: FirmFinds, credits_left: int):
+    app.site.admins.add(FakeSupabase.user_id(ME))
+    app.site.credits_left = lambda: credits_left
+    app.open()
+    app.sign_in()
+    app.open_menu().get_by_role("button", name="Dashboard").click()
+    dashboard = app.page.get_by_role("dialog", name="Quality dashboard")
+    expect(dashboard.get_by_role("heading", name="Limits right now")).to_be_visible()
+    return dashboard
+
+
+def test_the_dashboard_crosses_a_limit_that_is_stopping_people(app: FirmFinds):
+    # Just above the reserve of 100: below the guests' line on any day of any month.
+    dashboard = open_dashboard(app, credits_left=101)
+
+    guests = dashboard.get_by_role("listitem").filter(has_text="Guests' share of credits")
+    expect(guests).to_contain_text("✕")
+    expect(guests).to_contain_text("Stopping people: Guests' share of credits Paused")
+    everyone = dashboard.get_by_role("listitem").filter(has_text="Research for everyone")
+    expect(everyone).to_contain_text("✓")
+
+
+def test_the_dashboard_ticks_every_limit_while_none_stops_anyone(app: FirmFinds):
+    dashboard = open_dashboard(app, credits_left=900)
+
+    limits = dashboard.locator(".limit-checks li")
+    expect(limits).to_have_count(5)
+    expect(dashboard.locator(".limit-checks li.ok")).to_have_count(5)
+    expect(dashboard).not_to_contain_text("✕")
+
+
 def test_the_dashboard_is_not_offered_to_other_accounts(app: FirmFinds):
     app.open()
     app.sign_in()

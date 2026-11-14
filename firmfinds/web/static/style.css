@@ -1642,6 +1642,41 @@ button.copy:hover {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+/* The dashboard's limits: a green tick when fine, a red cross when stopping people. */
+.limit-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.limit-checks li {
+  display: grid;
+  grid-template-columns: 1.6em 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 8px 0;
+}
+.limit-checks li + li {
+  border-top: 1px solid var(--border);
+}
+.limit-icon {
+  width: 1.6em;
+  height: 1.6em;
+  line-height: 1.6em;
+  border-radius: 50%;
+  text-align: center;
+  font-weight: 700;
+}
+.limit-checks .ok .limit-icon {
+  background: var(--ok-bg);
+  color: var(--ok-text);
+}
+.limit-checks .stopped .limit-icon {
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+.limit-checks .stopped {
+  color: var(--error-text);
+}
 .stat-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));

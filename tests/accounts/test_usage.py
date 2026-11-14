@@ -156,6 +156,36 @@ def test_tavily_credits_are_asked_at_most_every_5_minutes():
     assert TavilyCreditsLeft(None)() is None
 
 
+def test_a_failed_read_keeps_the_last_count_and_is_tried_again_soon():
+    """One failed read used to make the count unknown for 5 minutes, which switched the
+    credit limits off for that long (seen 2026-11-12, on the laptop)."""
+    now = [0.0]
+    answers = iter([514, None, None, 500])
+    credits = TavilyCreditsLeft("tvly-test", clock=lambda: now[0])
+    credits.ask_tavily = lambda: next(answers)
+
+    assert credits() == 514
+    now[0] = 301
+    assert credits() == 514  # the read failed: the last count stands
+    now[0] = 350
+    assert credits() == 514  # not asked again yet
+    now[0] = 362
+    assert credits() == 514  # asked again a minute after failing, and it failed again
+    now[0] = 423
+    assert credits() == 500
+
+
+def test_a_first_read_that_fails_is_unknown_until_the_next_try():
+    now = [0.0]
+    answers = iter([None, 480])
+    credits = TavilyCreditsLeft("tvly-test", clock=lambda: now[0])
+    credits.ask_tavily = lambda: next(answers)
+
+    assert credits() is None
+    now[0] = 61
+    assert credits() == 480
+
+
 # ----- Aimed at mutants that survived mutation testing -----
 
 
@@ -353,6 +383,96 @@ def test_the_credits_kept_for_each_day_can_be_changed(clock, monkeypatch):
 )
 def test_a_wait_is_said_in_minutes_hours_or_days(seconds, words):
     assert in_words(seconds) == words
+
+
+# ----- What the admin dashboard is told about the limits (2026-11-11) -----
+# Nothing alerted anyone when a limit started refusing people. The owner chose a note on the
+# dashboard over an outside alert service, as a green tick or red cross for each limit
+# (2026-11-14). Hourly limits aren't listed: they clear by themselves within the hour.
+
+
+def by_name(usage: Usage) -> dict[str, tuple[bool, str]]:
+    return {row["name"]: (row["ok"], row["detail"]) for row in usage.limits()}
+
+
+def crossed(usage: Usage) -> list[str]:
+    return [row["name"] for row in usage.limits() if not row["ok"]]
+
+
+def test_every_limit_is_ticked_with_its_numbers_while_none_stops_anyone(clock):
+    usage = make_usage(clock, credits_left=900)
+    usage.try_start(guest("198.51.100.1", "s"), "research")
+
+    assert by_name(usage) == {
+        "Tavily's credit counter": (True, "900 search credits left."),
+        "Research for everyone": (True, "Open: above the reserve of 100."),
+        "Guests' share of credits": (True, "Open: today guests stop below 215."),
+        "Everyone's uses today": (True, "1 of 40 used."),
+        "Guests' uses today": (True, "1 of 20 used."),
+    }
+
+
+def test_research_paused_for_everyone_is_crossed_with_guests_too(clock):
+    usage = make_usage(clock, credits_left=99)
+
+    assert crossed(usage) == ["Research for everyone", "Guests' share of credits"]
+    assert by_name(usage)["Research for everyone"] == (
+        False,
+        "Paused: 99 credits left, under the reserve of 100. It resumes when the credits "
+        "start over on the 1st.",
+    )
+
+
+def test_guests_paused_is_crossed_and_says_for_how_long(clock):
+    # October 22, 15:00: guests stop below 215 (see above), and midnight releases 10 more.
+    usage = make_usage(clock, credits_left=210)
+
+    assert crossed(usage) == ["Guests' share of credits"]
+    assert by_name(usage)["Guests' share of credits"] == (
+        False,
+        "Paused: today guests stop below 215. Accounts can still research. Guests can "
+        "start again in about 9 hours.",
+    )
+
+
+def test_an_unreadable_credit_counter_crosses_the_credit_limits(clock):
+    usage = make_usage(clock, credits_left=None)
+
+    assert crossed(usage) == [
+        "Tavily's credit counter",
+        "Research for everyone",
+        "Guests' share of credits",
+    ]
+    assert by_name(usage)["Tavily's credit counter"] == (
+        False,
+        "Tavily's credit counter can't be read right now, so the credit limits aren't "
+        "applied. The hourly and daily limits still are.",
+    )
+
+
+def test_the_days_uses_used_up_are_crossed(clock):
+    usage = make_usage(clock, credits_left=900)
+    for _hour in range(4):
+        for n in range(6):
+            usage.try_start(guest(f"198.51.100.{n}", "s"), "research")
+        clock.wait(60)
+
+    guests_full = by_name(usage)
+    for n in range(20):
+        assert usage.try_start(Person(user_id=f"account-{n}"), "research") is None
+    everyone_full = by_name(usage)
+
+    assert guests_full["Guests' uses today"] == (
+        False,
+        "All 20 used, so guests are refused. Each use comes back a day after it started. "
+        "Accounts can still research.",
+    )
+    assert guests_full["Everyone's uses today"] == (True, "20 of 40 used.")
+    assert everyone_full["Everyone's uses today"] == (
+        False,
+        "All 40 used, so new briefs and company searches are refused. Each use comes back "
+        "a day after it started.",
+    )
 
 
 def test_one_ipv6_network_is_one_guest():

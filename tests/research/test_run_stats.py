@@ -119,3 +119,12 @@ def test_the_dashboard_compares_this_week_with_last_and_counts_each_day():
     assert len(data["per_day"]) == 14
     assert data["per_day"][-1] == {"day": "2026-10-30", "briefs": 2, "credits": 16}
     assert data["recent"][0]["started_at"] >= data["recent"][-1]["started_at"]
+
+
+def test_the_dashboard_carries_the_limits_it_is_given():
+    """The limits come from accounts/usage.py; with none given, it has an empty list."""
+    stats = MemoryRunStats()
+    row = {"name": "Research for everyone", "ok": False, "detail": "Paused."}
+
+    assert dashboard_data(stats, NOW, 500, 0)["limits"] == []
+    assert dashboard_data(stats, NOW, 50, 0, limits=[row])["limits"] == [row]

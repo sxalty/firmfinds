@@ -63,7 +63,7 @@ Each tool has its own address (`/`, `/companies`, `/jobs`, `/ask`, `/saved`), an
 
 ## Quality dashboard
 
-Admins open it from a **Dashboard** button next to Log out (there is no `/dashboard` address). It shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits and about how many new-company briefs are left this month, briefs with a step error, and each job's AI models on that server. A model counts as a backup only when it isn't first for its job. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) see the button and its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it.
+Admins open it from a **Dashboard** button next to Log out (there is no `/dashboard` address). It shows what recent research runs cost (Tavily credits, tokens, time, pages read free) and how good they were (claims removed by the fact check, bullets, backup models, the hidden reviewer's scores), with Tavily credits and about how many new-company briefs are left this month, briefs with a step error, and each job's AI models on that server. **Limits right now** at its top lists each limit with a green ✓ when it's fine or a red ✗ when it's stopping people, with its numbers: Tavily's credit counter, research for everyone (the credit reserve), guests' share of credits, and everyone's and guests' uses for the day (`Usage.limits` in `firmfinds/accounts/usage.py`); hourly limits aren't listed, since they clear within the hour. A model counts as a backup only when it isn't first for its job. Only accounts listed in `ADMIN_USER_IDS` (Supabase user ids, comma-separated, in `.env` and on Render) see the button and its data. Each run saves a one-line summary to the `run_stats` table (`db/schema.sql`), without who ran it.
 
 ## Put it online (Render)
 
@@ -142,7 +142,7 @@ uv run python -m evals.contacts main
 uv run python -m evals.contacts emerging
 ```
 
-To plant 114 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
+To plant 116 realistic fake bugs one at a time and check the tests catch each one (no API calls; several minutes):
 
 ```
 uv run python -m evals.mutants
