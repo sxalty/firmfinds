@@ -118,6 +118,56 @@ def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path
     expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
 
 
+@pytest.mark.parametrize(
+    ("path", "section", "heading"),
+    [
+        ("/about", "What's stored", "What's stored"),
+        ("/legal", "Terms", "Terms"),
+        ("/legal", "Acceptable use", "Acceptable use"),  # a smaller heading under Terms
+    ],
+)
+def test_a_text_page_lists_its_sections_on_the_left(
+    app: FirmFinds, path: str, section: str, heading: str
+):
+    # 2026-11-15: three columns like the main page, with a table of contents.
+    app.open(path)
+    contents = app.page.get_by_role("navigation", name="On this page")
+
+    contents.get_by_role("button", name=section, exact=True).click()
+
+    expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_focused()
+    expect(contents.get_by_role("button", name=section, exact=True)).to_have_attribute(
+        "aria-current", "true"
+    )
+    text = app.page.locator("#page-content").bounding_box()
+    assert text and contents.bounding_box()["x"] + contents.bounding_box()["width"] <= text["x"]
+
+
+@pytest.mark.parametrize("path", ["/about", "/legal"])
+def test_a_text_page_fills_the_same_middle_column_as_the_main_page(app: FirmFinds, path: str):
+    app.open()
+    card = app.page.locator("#main").bounding_box()
+    app.open(path)
+
+    column = app.page.locator("#main").bounding_box()
+    paragraph = app.page.locator("#page-content > p:not(.hint)").first.bounding_box()
+
+    assert (column["x"], column["width"]) == (card["x"], card["width"])
+    # The text runs to the column's right edge, where the page's boxes end.
+    assert abs(paragraph["x"] + paragraph["width"] - (column["x"] + column["width"] - 16)) < 1
+
+
+def test_a_phone_finds_a_text_pages_sections_in_the_menu(phone: FirmFinds):
+    phone.open("/legal")
+    expect(phone.page.get_by_role("navigation", name="On this page")).to_be_hidden()
+
+    menu = phone.open_menu()
+    menu.get_by_role("button", name="On this page").click()
+    menu.get_by_role("button", name="Terms", exact=True).click()
+
+    expect(phone.page.get_by_role("heading", name="Terms", exact=True)).to_be_focused()
+
+
 def test_signing_in_works_from_a_text_page(app: FirmFinds):
     app.open("/about")
 

@@ -954,8 +954,9 @@ def small_fixes(page, base: str) -> None:
     page.evaluate(
         "saveBrief({ company: 'acme', html: '', markdown: '', sources: {} })",
     )
+    # The example brief every guest is given once is in the list too.
     stored = page.evaluate("savedBriefs().map((brief) => brief.company)")
-    if stored != ["acme"]:
+    if [company for company in stored if company.lower() == "acme"] != ["acme"]:
         raise AssertionError(f"a guest's briefs differ only by capitals: {stored}")
     if page.evaluate("postedText('2020-01-01T00:00:00Z')") != "Over a year ago":
         raise AssertionError("a very old listing should say Over a year ago")

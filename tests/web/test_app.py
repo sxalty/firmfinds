@@ -371,6 +371,22 @@ def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bot
     assert "brief" in kinds
 
 
+def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_name(tmp_path):
+    class NamelessPages(FakeSearch):
+        def extract(self, urls, step):
+            return dict.fromkeys(urls, "Welcome. Revenue was $2,684 million in 2025.")
+
+    _, client = make_client(
+        tmp_path, search=NamelessPages(), known_websites=KnownWebsites(ListedAcme())
+    )
+
+    response = client.get("/api/research", params={"company": "ACME", "website": "acme.example"})
+
+    brief = dict(events(response))["brief"]
+    assert brief["company"] == "Acme"
+    assert brief["markdown"].startswith("# Acme\n")
+
+
 @pytest.mark.parametrize(
     ("company", "website"),
     [

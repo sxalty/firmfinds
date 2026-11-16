@@ -119,6 +119,7 @@ from firmfinds.research.graph import (
     save_research_run,
 )
 from firmfinds.research.history import research_record
+from firmfinds.research.naming import same_letters
 from firmfinds.research.render import UNCONFIRMED_MARK
 from firmfinds.research.reports import (
     BadReport,
@@ -764,9 +765,13 @@ def save_run_summary(state: ResearchState, services: Services, stats: RunStatsSt
 def check_unless_listed(
     start: ResearchState, services: Services, known: KnownWebsites | None
 ) -> None:
-    """Well-known companies' sites skip the check that a site mentions the company."""
-    if not (known and known.lists(start["company"], start["website"])):
+    """Well-known companies' sites skip the check that a site mentions the company, and
+    a name typed in other capitals takes the list's ("meta" -> "Meta")."""
+    listed = known.listed(start["company"], start["website"]) if known else None
+    if listed is None:
         check_website_belongs(start, services)
+    elif same_letters(listed, start["company"]):
+        start["company"] = listed
 
 
 def research_work(

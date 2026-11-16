@@ -2302,7 +2302,15 @@ function markItem(item, kind) {
 
 // Which side panels each address has; every other page has none (2026-11-09). Past
 // briefs stay in the menu on narrow screens.
-const SIDE_PANELS_AT = { "/": "briefs", "/companies": "companies", "/jobs": "jobs" };
+// About and Privacy and Terms have the left one only, as their table of contents (on
+// 2026-11-15).
+const SIDE_PANELS_AT = {
+  "/": "briefs",
+  "/companies": "companies",
+  "/jobs": "jobs",
+  "/about": "contents",
+  "/legal": "contents",
+};
 const SAVED_KEY = "firmfinds.savedBriefs";
 const MAX_SAVED = 12;
 let briefOutlineSections = [];
@@ -2318,28 +2326,41 @@ function jumpTo(section) {
   markCurrentSection(section);
 }
 
+// The headings the left panel lists: the open brief's sections, or, on About and Privacy
+// and Terms, the page's headings, big and small alike (like a brief's list).
+function outlineSections() {
+  if (contentPage) return [...contentPage.querySelectorAll(":scope > h2, :scope > h3")];
+  const briefOpen =
+    !onSavedPage && !onSettingsPage && currentTab === "research" && !outputs.research.result.hidden;
+  return briefOpen ? briefOutlineSections.filter((section) => section.isConnected) : [];
+}
+
+// One entry for each heading, in a list; `onChoose` runs before the page goes there.
+function outlineEntries(sections, onChoose = () => {}) {
+  return sections.map((section) => {
+    const button = element("button", "link-button", section.textContent);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      onChoose();
+      jumpTo(section);
+    });
+    const item = element("li");
+    item.append(button);
+    return item;
+  });
+}
+
 function showOutline() {
   showPageTitle();
   document.body.dataset.side = SIDE_PANELS_AT[currentPageAddress()] ?? "";
   const outline = $("#brief-outline");
-  const list = $("#brief-outline-list");
-  const sections = briefOutlineSections.filter((section) => section.isConnected);
-  outline.hidden =
-    onSavedPage || currentTab !== "research" || outputs.research.result.hidden || !sections.length;
+  const sections = outlineSections();
+  const title = contentPage ? "On this page" : "In this brief";
+  $("#brief-outline-title").textContent = title;
+  $("#jump-toggle-label").textContent = title;
+  outline.hidden = !sections.length;
   if (outline.hidden) return;
-  const buttons = sections.map((section) => {
-    const button = element("button", "link-button", section.textContent);
-    button.type = "button";
-    button.addEventListener("click", () => jumpTo(section));
-    return button;
-  });
-  list.replaceChildren(
-    ...buttons.map((button) => {
-      const item = element("li");
-      item.append(button);
-      return item;
-    }),
-  );
+  $("#brief-outline-list").replaceChildren(...outlineEntries(sections));
   markCurrentSection();
 }
 
@@ -2347,7 +2368,7 @@ function showOutline() {
 // screen, or the last section once the page is scrolled to its end (the last headings
 // can't reach the top: the owner saw the list stop at Growth potential); it is shown in bold.
 function markCurrentSection(chosen = null) {
-  const sections = briefOutlineSections.filter((section) => section.isConnected);
+  const sections = outlineSections();
   const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
   const current =
     chosen ||
@@ -2356,7 +2377,11 @@ function markCurrentSection(chosen = null) {
   $("#brief-outline-list")
     .querySelectorAll("button")
     .forEach((button, i) => {
-      button.setAttribute("aria-current", String(sections[i] === (current || sections[0])));
+      const isCurrent = sections[i] === (current || sections[0]);
+      // A long list (Privacy and Terms) scrolls by itself, so the bold entry stays in view.
+      if (isCurrent && button.getAttribute("aria-current") !== "true")
+        button.scrollIntoView({ block: "nearest" });
+      button.setAttribute("aria-current", String(isCurrent));
     });
 }
 
@@ -2591,26 +2616,11 @@ $("#briefs-toggle").addEventListener("click", () => {
 
 // The open brief's sections, under "Jump to spot"; choosing one closes the menu and goes.
 function showJumpList(open) {
-  const sections =
-    currentTab === "research" && !outputs.research.result.hidden
-      ? briefOutlineSections.filter((section) => section.isConnected)
-      : [];
+  const sections = outlineSections();
   $("#jump-toggle").setAttribute("aria-expanded", String(open));
   $("#jump-list").hidden = !open || !sections.length;
   $("#jump-empty").hidden = !open || sections.length > 0;
-  $("#jump-list").replaceChildren(
-    ...sections.map((section) => {
-      const button = element("button", "link-button", section.textContent);
-      button.type = "button";
-      button.addEventListener("click", () => {
-        briefsDrawer.close();
-        jumpTo(section);
-      });
-      const item = element("li");
-      item.append(button);
-      return item;
-    }),
-  );
+  $("#jump-list").replaceChildren(...outlineEntries(sections, () => briefsDrawer.close()));
 }
 
 $("#jump-toggle").addEventListener("click", () => {
