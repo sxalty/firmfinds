@@ -27,6 +27,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache, partial
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, cast
 
@@ -360,7 +361,6 @@ def stage_label(step_name: str) -> str | None:
 URL = re.compile(r"https://[^\s<>\"')\]]+")
 CITATION = re.compile(r"\[(\d+)\]")
 SOURCE_LINE = re.compile(r"^\[(\d+)\] (.*?) — (https://\S+)(.*?)\s*$")
-HREF = re.compile(r'href="([^"]*)"')
 # A phone number as the brief prints it: "+1 866 329 4466 (press 1 when it answers)".
 PHONE = re.compile(
     r"(\+\d{1,3}(?: \d+)+)(" + re.escape(PRESS).replace(re.escape("{}"), r"(\d+)") + ")?"
@@ -427,14 +427,6 @@ def link_addresses(fragment: str) -> str:
     return outside_links(fragment, lambda text: URL.sub(lambda m: link(m.group(0)), text))
 
 
-def safe_links(fragment: str) -> str:
-    """Keep only https links, and drop images, whatever the text contained."""
-    fragment = re.sub(r"<img[^>]*>", "", fragment)
-    return HREF.sub(
-        lambda m: m.group(0) if m.group(1).startswith("https://") else 'href="#"', fragment
-    )
-
-
 def copyable_contacts(fragment: str) -> str:
     """Emails and phone numbers copy themselves when clicked ("click to copy", not a
     separate button). Only text between tags is changed, never a tag's attributes."""
@@ -457,6 +449,108 @@ def copyable_contacts(fragment: str) -> str:
             part = HOTLINE.sub(lambda m: m.group(1) + copyable(m.group(2)), part)
             parts[index] = PHONE.sub(phone, part)
     return "".join(parts)
+
+
+# ----- The last step: only what a brief is made of reaches the page -----
+
+ANY_TEXT = re.compile(r".*", re.DOTALL)
+CLASS_NAMES = re.compile(r"[a-z -]+")
+SAFE_CLASSES = {
+    "citation",
+    "copy",
+    "partly-mark",
+    "phone-extension",
+    "source-details",
+    "source-number",
+    "sources",
+    "tag",
+    *TAG_TONES.values(),
+}
+# Every tag brief_html writes, with the attributes it writes on that tag and what each may
+# hold. A new tag, attribute, or class in a brief must be added here, or it is left out.
+SAFE_TAGS: dict[str, dict[str, re.Pattern[str]]] = {
+    "a": {
+        "href": ANY_TEXT,  # written out only as https, else as "#"
+        "target": re.compile("_blank"),
+        "rel": re.compile("noopener noreferrer"),
+        "class": CLASS_NAMES,
+        "title": ANY_TEXT,
+        "data-source": re.compile(r"\d+"),
+        "data-quote": ANY_TEXT,
+    },
+    "button": {
+        "type": re.compile("button"),
+        "class": CLASS_NAMES,
+        "data-copy": ANY_TEXT,
+        "data-tip": ANY_TEXT,
+    },
+    "span": {"class": CLASS_NAMES, "tabindex": re.compile("0"), "data-tip": ANY_TEXT},
+    "strong": {"class": CLASS_NAMES, "tabindex": re.compile("0"), "data-tip": ANY_TEXT},
+    "li": {"id": re.compile(r"src-\d+")},
+    "ol": {"class": CLASS_NAMES},
+    **dict.fromkeys(("blockquote", "br", "code", "em", "h1", "h2", "h3", "h4", "h5", "h6"), {}),
+    **dict.fromkeys(("hr", "p", "pre", "ul"), {}),
+}
+VOID_TAGS = {"br", "hr"}  # tags with no closing tag
+
+
+class SafeHtml(HTMLParser):
+    """Reads HTML and writes it out again from its parts, keeping only what a brief is made
+    of: brief_html's own tags, their attributes with the kind of value it gives them, and
+    text. Whatever else the HTML holds came from a web page or the AI and is left out."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.rebuilt: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in SAFE_TAGS:
+            self.rebuilt.append(f"<{tag}{self.attributes(tag, attrs)}>")
+
+    def attributes(self, tag: str, attrs: list[tuple[str, str | None]]) -> str:
+        """The tag's attributes, written out again. Only an attribute's first value counts,
+        as in a browser, and an address that isn't https becomes "#"."""
+        seen: set[str] = set()
+        written = ""
+        for name, found in attrs:
+            value = found or ""
+            allowed = SAFE_TAGS[tag].get(name)
+            first = name not in seen
+            seen.add(name)
+            if not first or not allowed or not allowed.fullmatch(value):
+                continue
+            if name == "class" and not set(value.split()) <= SAFE_CLASSES:
+                continue
+            if name == "href" and not value.startswith("https://"):
+                value = "#"
+            written += f' {name}="{html.escape(value)}"'
+        return written
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in SAFE_TAGS and tag not in VOID_TAGS:
+            self.rebuilt.append(f"</{tag}>")
+
+    def handle_data(self, data: str) -> None:
+        self.rebuilt.append(html.escape(data, quote=False))
+
+
+def only_safe_html(fragment: str) -> str:
+    """The HTML rebuilt from its tags, attributes, and text, keeping only what a brief is
+    made of (SAFE_TAGS) and only https links. The page puts a brief's HTML in as it is, so
+    this is what stands between a web page's text and the reader's browser, whatever a
+    step before it got wrong.
+
+    Regression (security cycle, 2026-11-15): the last step used to be two replacements over
+    the whole HTML, and one rewrote href="…" wherever it found it. A hover quote or a
+    link's title ending in "href=" made it read on from that attribute's closing quotation
+    mark to the next one in the text, and the words after it became attributes of the
+    link: onmouseover reached the browser, where only the script policy stopped it. It was
+    the third bug of this kind (2026-10-31, 2026-11-09), so nothing is patched in place
+    any more: the HTML is read, and only what is allowed is written out again."""
+    parser = SafeHtml()
+    parser.feed(fragment)
+    parser.close()
+    return "".join(parser.rebuilt)
 
 
 def parse_sources(sources_text: str) -> dict[str, dict[str, str]]:
@@ -541,7 +635,7 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
         for number, source in sources.items()
     )
     sources_html = f'<h2>Sources</h2><ol class="sources">{items}</ol>' if items else ""
-    return {"html": safe_links(body_html + sources_html), "sources": sources}
+    return {"html": only_safe_html(body_html + sources_html), "sources": sources}
 
 
 # ----- Running a graph and streaming its progress -----

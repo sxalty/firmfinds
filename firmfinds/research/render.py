@@ -70,6 +70,21 @@ MAX_DETAILS_PER_CHANNEL = 2
 NO_CHANNELS = "No published email or phone number found in the sources checked."
 
 
+def one_line(text: str) -> str:
+    """Text from a web page or the AI, on one line. The brief's Markdown is read line by
+    line (sections, bullets, sources), so a line break inside a title or a bullet added
+    lines of its own: ones the brief never showed and the fact check never saw, which Ask
+    your briefs then read as checked lines (security cycle, 2026-11-15)."""
+    return " ".join(text.split())
+
+
+def source_title(title: str) -> str:
+    """A page's title for the source list, which reads "[n] Title — https://address". A
+    title holding " — https://…" of its own gave its citation that address instead of the
+    page's: a page could show as sec.gov (security cycle, 2026-11-15)."""
+    return re.sub(r" — (?=https?://)", " - ", one_line(title), flags=re.IGNORECASE)
+
+
 def parse_date(text: str | None) -> datetime | None:
     """Parse the date formats Tavily returns (RFC 2822 or ISO 8601)."""
     if not text:
@@ -107,11 +122,12 @@ class Citer:
 
 
 def render_bullet(bullet: Bullet, cite: Citer) -> str:
+    text = one_line(bullet.text)
     if bullet.tag == "unconfirmed":
         citations = cite(bullet.source_ids)
-        return f"- {bullet.text} {citations} **{UNCONFIRMED_MARK}**".replace("  ", " ")
+        return f"- {text} {citations} **{UNCONFIRMED_MARK}**".replace("  ", " ")
     label = f"**{TAG_LABELS[bullet.tag]}:** " if bullet.tag else ""
-    return f"- {label}{bullet.text} {cite(bullet.source_ids)}".rstrip()
+    return f"- {label}{text} {cite(bullet.source_ids)}".rstrip()
 
 
 def with_core_figures(financials: list[Bullet]) -> list[Bullet]:
@@ -177,7 +193,7 @@ def render_person(bullet: Bullet, contacts: list[PersonContact], cite: Citer) ->
     contact = next((c for c in contacts if names(c, bullet)), None)
     parts = [render_bullet(bullet, cite)]  # first, so its sources are numbered first
     if contact:
-        parts.append(f"Email: {contact.email} {cite(contact.source_ids)}")
+        parts.append(f"Email: {one_line(contact.email)} {cite(contact.source_ids)}")
     return " · ".join(parts)
 
 
@@ -188,7 +204,7 @@ def render_channels(channels: list[CompanyChannel], cite: Citer) -> list[str]:
     lines = []
     for channel in CONTACT_CHANNELS:
         found = [c for c in channels if c.channel == channel][:MAX_DETAILS_PER_CHANNEL]
-        details = [f"{c.label}: {c.value} {cite(c.source_ids)}" for c in found]
+        details = [f"{one_line(c.label)}: {one_line(c.value)} {cite(c.source_ids)}" for c in found]
         title = f"- **{CHANNEL_TITLES[channel]}:**"
         if len(details) == 1:
             lines.append(f"{title} {details[0]}")
@@ -206,7 +222,7 @@ def render_section(
     if section == "financials":
         bullets = with_core_figures(bullets)
         if brief.financial_summary:
-            lines += [f"**What this means (analysis):** {brief.financial_summary}", ""]
+            lines += [f"**What this means (analysis):** {one_line(brief.financial_summary)}", ""]
     if shared := shared_sources(bullets):
         # Every item has the same source: cite it once instead of on every line.
         lines += [f"_All from {cite(shared)}_", ""]
@@ -239,7 +255,8 @@ def render_markdown(
     contacts, channels = contacts or [], channels or []
     cite = cite or Citer()
     now = now or datetime.now().astimezone()
-    lines = [f"# {company}", "", f"{website} · Brief generated {now:%Y-%m-%d}", ""]
+    lines = [f"# {one_line(company)}", ""]
+    lines += [f"{one_line(website)} · Brief generated {now:%Y-%m-%d}", ""]
 
     for section, title in SECTION_TITLES.items():
         lines += [f"## {title}", ""] + render_section(section, brief, contacts, cite) + [""]
@@ -247,7 +264,8 @@ def render_markdown(
     lines += [f"## {CHANNELS_TITLE}", ""] + render_channels(channels, cite) + [""]
 
     lines += ["## Questions to ask", ""]
-    lines += [f"{n}. {question}" for n, question in enumerate(brief.questions, start=1)] or [
+    questions = [one_line(question) for question in brief.questions]
+    lines += [f"{n}. {question}" for n, question in enumerate(questions, start=1)] or [
         "_No questions could be written from the sources._"
     ]
     lines.append("")
@@ -259,7 +277,7 @@ def render_markdown(
     )
     notes += [f"Step problem: {error}" for error in errors]
     if notes:
-        lines += ["## Reliability notes", ""] + [f"- {note}" for note in notes] + [""]
+        lines += ["## Reliability notes", ""] + [f"- {one_line(note)}" for note in notes] + [""]
 
     by_id = {source.id: source for source in sources}
     lines += ["## Sources", ""]
@@ -267,12 +285,12 @@ def render_markdown(
         source = by_id[source_id]
         details = [source.url]
         if source.published_date:
-            details.append(f"published {source.published_date}")
+            details.append(f"published {one_line(source.published_date)}")
         if source.official:
             details.append("official company site")
         if is_stale(source, now):
             details.append("⚠ older than 12 months")
-        lines.append(f"[{number}] {source.title} — {' · '.join(details)}  ")
+        lines.append(f"[{number}] {source_title(source.title)} — {' · '.join(details)}  ")
     return "\n".join(lines).rstrip() + "\n"
 
 

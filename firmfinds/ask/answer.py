@@ -35,6 +35,7 @@ from firmfinds.accounts.briefs import SavedBriefText
 from firmfinds.core.budget import Budget
 from firmfinds.core.chunks import YEAR, bm25, tokens
 from firmfinds.core.models import ClaimChecks
+from firmfinds.research.fact_check import clean_passage
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM, SOURCE_SAFETY
 from firmfinds.research.render import CHANNELS_TITLE, FACT_SECTIONS, UNCONFIRMED_MARK
 from firmfinds.services import Services
@@ -334,15 +335,26 @@ def passages_text(passages: list[Passage]) -> str:
     )
 
 
+def one_line(text: str) -> str:
+    """Without line breaks or passage tags: nothing in it can pass for a line of the
+    check's own, or end a quoted line early."""
+    return clean_passage(" ".join(text.split()))
+
+
 def checks_text(sentences: list[AnswerSentence], passages: list[Passage]) -> str:
-    """Each sentence with the quotes it cites, in the fact-checker's format."""
+    """Each sentence with the brief lines it cites, in the fact-checker's format: the lines
+    inside <passage> tags, which its instructions call quoted text that can't give it
+    orders. A brief's lines come from web pages, and they used to be handed over bare, with
+    a sentence free to carry a line break and a "Claim 7:" of its own (security cycle,
+    2026-11-15)."""
     blocks = ["The answer is about the person's saved briefs; each claim names its company."]
     for claim_id, sentence in enumerate(sentences):
-        lines = [f"Claim {claim_id}: {sentence.text}"]
+        lines = [f"Claim {claim_id}: {one_line(sentence.text)}"]
         for i in sentence.passage_ids:
+            about = one_line(f"{passages[i].company} ({passages[i].section})")
             lines += [
-                f"  From the brief on {passages[i].company} ({passages[i].section}):",
-                f"    - {passages[i].text}",
+                f"  From the brief on {about}:",
+                f"    <passage>{one_line(passages[i].text)}</passage>",
             ]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
@@ -378,7 +390,9 @@ def answer_question(question: str, saved: list[SavedBriefText], services: Servic
     sentences = [
         s.model_copy(
             update={
-                "text": PASSAGE_MENTION.sub("", s.text).strip(),
+                # On one line first: the page shows it as one, and a long run of spaces
+                # made the pattern below slow.
+                "text": PASSAGE_MENTION.sub("", " ".join(s.text.split())).strip(),
                 "passage_ids": [i for i in s.passage_ids if 0 <= i < len(chosen)],
             }
         )

@@ -27,12 +27,17 @@ from urllib.parse import urljoin
 
 from firmfinds.core.urls import domain_of
 
-IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+# Each repeat has a limit and gives nothing back: without them a page of "![![![…" was read
+# again from every "![", 32 seconds for 400,000 characters, with the server answering
+# nobody meanwhile (security cycle, 2026-11-15).
+IMAGE = re.compile(r"!\[[^\]\n]{0,500}+\]\([^)\n]{0,2000}+\)")
 # A link's URL may contain one level of parentheses, e.g. Wikipedia's ".../Mercury_(planet)".
 # Possessive repeats (*+, ++) never backtrack: with plain ones, "[a](" followed by about 40
 # characters and no ")" took minutes, so one planted web page could hang a brief
 # (attack test, 2026-10-23; SoK: ReDoS, 2024).
-LINK = re.compile(r"\[([^\]]*+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
+# The words of a link hold no "[" and are at most 2,000 characters: read to the page's end
+# from every "[", a page of "[[[[…" took two minutes (security cycle, 2026-11-15).
+LINK = re.compile(r"\[([^\]\[]{0,2000}+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
 MIN_WORDS_PER_LINE = 8
 LIST_MARKERS = ("*", "-", "+", "#", "|", "[")
 # How much of each page an analyst or the reviewer reads at once (its best chunks).

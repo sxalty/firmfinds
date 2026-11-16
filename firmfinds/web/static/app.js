@@ -914,10 +914,8 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
     item.append(sentence.text, " ");
     for (const number of sentence.sources) {
       const source = sources.find((s) => s.number === number);
-      const link = element("a", "answer-cite", `[${number}]`);
-      link.href = source.url;
-      link.target = "_blank";
-      link.rel = "noopener";
+      const link = externalLink(source.url, `[${number}]`);
+      link.className = "answer-cite";
       link.title = source.title;
       item.append(link);
     }
@@ -940,10 +938,8 @@ function showAnswer({ question, sentences, sources, removed, searched }) {
   for (const source of sources) {
     const item = element("li");
     item.value = source.number;
-    const link = element("a", "", source.title || source.url);
-    link.href = source.url;
-    link.target = "_blank";
-    link.rel = "noopener";
+    // Like every link made from kept data, only an https address becomes one.
+    const link = externalLink(source.url, source.title || source.url);
     const open = element("button", "link-button", `Open your ${source.company} brief`);
     open.type = "button";
     open.addEventListener("click", () => openAnswerBrief(source));
@@ -2079,6 +2075,59 @@ function printBrief(company) {
   window.print();
 }
 
+// What a brief's HTML may hold: the tags, attributes, and classes the server writes
+// (SAFE_TAGS and SAFE_CLASSES in web/app.py; keep the two alike). The server already sends
+// only these, but a saved brief keeps the HTML made the day it was saved, in the account or
+// in this browser, so a later fix on the server never reached it (security cycle,
+// 2026-11-15). Every brief is cleaned here too, just before it is shown.
+const BRIEF_TAGS = {
+  A: ["href", "target", "rel", "class", "title", "data-source", "data-quote"],
+  BUTTON: ["type", "class", "data-copy", "data-tip"],
+  SPAN: ["class", "tabindex", "data-tip"],
+  STRONG: ["class", "tabindex", "data-tip"],
+  LI: ["id"],
+  OL: ["class"],
+};
+for (const tag of "BLOCKQUOTE BR CODE EM H1 H2 H3 H4 H5 H6 HR P PRE UL".split(" "))
+  BRIEF_TAGS[tag] = [];
+const BRIEF_CLASSES = new Set(
+  (
+    "citation copy partly-mark phone-extension source-details source-number sources tag " +
+    "tone-confirmed tone-info tone-neutral tone-problem tone-caution tone-ai"
+  ).split(" "),
+);
+const BRIEF_VALUES = {
+  href: (value) => /^https:\/\//.test(value),
+  target: (value) => value === "_blank",
+  rel: (value) => value === "noopener noreferrer",
+  class: (value) => value.split(/\s+/).every((name) => BRIEF_CLASSES.has(name)),
+  id: (value) => /^src-\d+$/.test(value),
+  type: (value) => value === "button",
+  tabindex: (value) => value === "0",
+  "data-source": (value) => /^\d+$/.test(value),
+};
+
+// The brief's HTML as page content holding only what a brief is made of. It is read into a
+// template, where nothing loads or runs, and everything else is taken out there.
+function cleanBrief(html) {
+  const template = document.createElement("template");
+  template.innerHTML = html;
+  for (const node of [...template.content.querySelectorAll("*")]) {
+    const allowed = Object.hasOwn(BRIEF_TAGS, node.tagName) ? BRIEF_TAGS[node.tagName] : null;
+    if (!allowed) {
+      node.remove(); // with all inside it: a brief never has such a tag
+      continue;
+    }
+    for (const name of node.getAttributeNames()) {
+      const fits = BRIEF_VALUES[name];
+      if (allowed.includes(name) && (!fits || fits(node.getAttribute(name)))) continue;
+      if (name === "href" && allowed.includes(name)) node.setAttribute("href", "#");
+      else node.removeAttribute(name);
+    }
+  }
+  return template.content;
+}
+
 // `savedAt` is set when a past brief is reopened from this browser: it isn't saved again.
 function showBrief({
   company,
@@ -2132,7 +2181,7 @@ function showBrief({
   });
   const brief = document.createElement("div");
   brief.className = "brief";
-  brief.innerHTML = html; // sanitized on the server: escaped text, https links only
+  brief.append(cleanBrief(html));
   showBackupNote(brief);
   const report = document.createElement("button");
   report.type = "button";

@@ -7,6 +7,7 @@ import pytest
 
 from firmfinds.core.models import WebsiteLookup, WebsiteMatch
 from firmfinds.jobs.careers_site import (
+    MAX_BOARDS,
     SiteReader,
     careers_links,
     jobs_on_company_site,
@@ -222,6 +223,65 @@ def test_when_the_linked_workday_site_is_down_the_next_linked_board_is_used():
 
     assert [job.title for job in found.jobs] == ["Engineer"]
     assert found.source == "Acme's careers page on Ashby"
+
+
+def test_a_page_listing_thousands_of_careers_boards_has_only_a_few_asked():
+    """Each board asked is a request the server sends (three for Workday). A page listing
+    thousands made one job search send 390,000 (security cycle, 2026-11-15)."""
+    boards = "".join(
+        f'<a href="https://t{n}.wd5.myworkdayjobs.com/site{n}">w</a>'
+        f'<a href="https://jobs.lever.co/board{n}">l</a>'
+        for n in range(2_000)
+    )
+    links = "".join(f'<a href="/careers/{n}">Careers {n}</a>' for n in range(20))
+    asked: list[str] = []
+
+    def fetch(url: str, body: dict | None = None):
+        asked.append(url)
+        raise NotFound(url)
+
+    def get(url: str) -> tuple[str, str]:
+        return url, "" if url.endswith("/robots.txt") else boards + links
+
+    found = jobs_on_company_site(
+        clean_job_criteria(company="Acme", website="acme.example"),
+        look_up=exists("acme.example"),
+        fetch=fetch,
+        reader=SiteReader(get),
+    )
+
+    assert not found.found_company
+    assert len(asked) <= MAX_BOARDS * 3  # a Workday site is asked for three pages of jobs
+
+
+def test_a_board_linked_from_every_page_is_asked_once():
+    board = '<a href="https://jobs.lever.co/acme">Open roles</a><a href="/careers">Careers</a>'
+    pages = {"https://acme.example": board, "https://acme.example/careers": board}
+    fetch = fake_fetch({})
+
+    jobs_on_company_site(
+        clean_job_criteria(company="Acme", website="acme.example"),
+        look_up=exists("acme.example"),
+        fetch=fetch,
+        reader=SiteReader(fake_site(pages)),
+    )
+
+    assert [url for url, _ in fetch.asked].count(  # type: ignore[attr-defined]
+        "https://api.lever.co/v0/postings/acme?mode=json"
+    ) == 1
+
+
+def test_links_are_read_however_they_are_written():
+    page = (
+        "<A HREF='/join'><span class=\"x\">Join us</span></A>"
+        '<a class="nav" href="https://acme.example/about/careers">Life at Acme</a>'
+        '<a href="/blog">A long sentence that happens to mention our careers page</a>'
+    )
+
+    assert careers_links("https://acme.example", page, "acme.example") == [
+        "https://acme.example/about/careers",
+        "https://acme.example/join",
+    ]
 
 
 def test_no_more_than_six_pages_are_read():

@@ -208,9 +208,21 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/web/app.py",
-        'm.group(0) if m.group(1).startswith("https://") else',
-        "m.group(0) if True else",
+        'if name == "href" and not value.startswith("https://"):',
+        'if name == "href" and False:',
         "a javascript: link in a brief survives",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "if not first or not allowed or not allowed.fullmatch(value):",
+        "if not first:",
+        "an attribute a brief never writes (onmouseover, style) reaches the page",
+    ),
+    (
+        "firmfinds/web/app.py",
+        'if name == "class" and not set(value.split()) <= SAFE_CLASSES:',
+        'if name == "class" and False:',
+        "a brief's text can take the look of another part of the page",
     ),
     (
         "firmfinds/discovery/graph.py",
