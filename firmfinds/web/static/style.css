@@ -556,6 +556,7 @@ dialog.sign-in::backdrop {
 .plain-page h3 {
   margin-top: 24px;
   font-size: 1.15rem;
+  scroll-margin-top: calc(var(--bar-height) + 16px);
 }
 
 /* Tabs */
@@ -863,7 +864,8 @@ li .link-button {
    2026-10-28). Beside the page on wide screens; on narrower ones
    the section list is hidden and past briefs follow the page. */
 /* Each address's side panels, set in app.js (SIDE_PANELS_AT); other pages have none. */
-body:not([data-side="briefs"]) > :is(.brief-outline, .saved-briefs),
+body:not([data-side="briefs"]) > .saved-briefs,
+body:not([data-side="briefs"], [data-side="contents"]) > .brief-outline,
 body:not([data-side="companies"]) > :is(#past-searches-companies, #side-saved-companies),
 body:not([data-side="jobs"]) > :is(#past-searches-jobs, #side-saved-jobs) {
   display: none;
@@ -956,9 +958,11 @@ body:not([data-side="jobs"]) > :is(#past-searches-jobs, #side-saved-jobs) {
     padding: 0;
     overflow-y: auto;
   }
-  /* Aligned toward the brief. */
+  /* Aligned toward the brief. No scroll bar (on
+     2026-11-15): a long list still moves with the wheel and follows the page by itself. */
   .brief-outline {
     display: block;
+    scrollbar-width: none;
   }
   .brief-outline,
   .side-saved {
@@ -2170,6 +2174,11 @@ body:is(:has(#page-content), :has(#settings-page:not([hidden])))
 .plain-page p,
 .plain-page li {
   max-width: 31em;
+}
+/* About and Privacy and Terms fill the middle column, like the main page's card, so
+   every block ends on the same right edge (2026-11-15). */
+#page-content :is(p, li) {
+  max-width: none;
 }
 
 /* After a line's citations, so a mostly confirmed line still reads normally (2026-11-08). */

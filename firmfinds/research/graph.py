@@ -68,6 +68,7 @@ from firmfinds.research.fact_check import (
     unchecked_count,
 )
 from firmfinds.research.leaders import review_ceos
+from firmfinds.research.naming import name_as_written
 from firmfinds.research.prompts import (
     FACT_CHECK_SYSTEM,
     REVIEWER_SYSTEM,
@@ -158,16 +159,18 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
     with services.log.step("1 fetch_profile", urls) as step:
         if state.get("previous"):
             step.output = "skipped: updating the last brief, its contacts are reused"
-            return {"profile_pages": {}}
+            return {"profile_pages": {}, "company": name_as_written(state["company"], [])}
         with ThreadPoolExecutor(max_workers=1) as pool:
             article = pool.submit(wikipedia_source, state, services)
             try:
                 pages = services.search.extract(urls, step)
             except Exception as error:
                 step.error = f"{type(error).__name__}: {error}"
+                references = article.result()
                 return {
                     "profile_pages": {},
-                    "reference_sources": article.result(),
+                    "reference_sources": references,
+                    "company": company_as_written(state["company"], {}, references),
                     "errors": [f"Couldn't read the company website: {plain_error(error)}"],
                 }
             references = article.result()
@@ -176,7 +179,15 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
         step.output = f"{len(pages)} pages read: {list(pages)}"
         if references:
             step.output += f"; Wikipedia: {references[0].url}"
-    return {"profile_pages": pages, "reference_sources": references}
+        company = company_as_written(state["company"], pages, references)
+        if company != state["company"]:
+            step.output += f"; name written as {company}"
+    return {"profile_pages": pages, "reference_sources": references, "company": company}
+
+
+def company_as_written(name: str, pages: dict[str, str], references: list[Source]) -> str:
+    """The name in the capitals the company's pages and its Wikipedia article use."""
+    return name_as_written(name, [*pages.values(), *(source.content for source in references)])
 
 
 def wikipedia_source(state: ResearchState, services: Services) -> list[Source]:

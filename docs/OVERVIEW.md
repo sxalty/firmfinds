@@ -89,6 +89,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | Which AI models do which job | `ai/lumen.py` (`DEFAULT_MODELS`), or `LUMEN_CHECK_MODELS` / `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` in `.env` |
 | A rule that removes or tidies brief lines | `research/checks.py` (`judge_bullet`, `tidy_bullet`) |
 | When sources name different CEOs | `research/leaders.py` (`review_ceos`) |
+| The capitals in a brief's title | `research/naming.py` (`name_as_written`) |
 | How the brief looks as text | `research/render.py` |
 | Uses per hour and day, credit reserve, credits kept from guests | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
 | The page's wording or layout | `web/static/index.html`, `app.js`, `style.css` |

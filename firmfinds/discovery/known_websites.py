@@ -41,10 +41,11 @@ class KnownWebsites:
             return None
         return WebsiteMatch(company=rows[0][0], website=rows[0][1]) if rows else None
 
-    def lists(self, name: str, website: str) -> bool:
-        """Whether this exact company and website are on the list. Some big sites show bots
-        a nearly empty page, so the check that a site mentions the company would refuse
-        them (Accenture, Zara; 2026-11-04). The whole address must match, so no other site
-        can pass as a listed one; if the list can't be read, the answer is no."""
+    def listed(self, name: str, website: str) -> str | None:
+        """The list's spelling of this exact company and website, or None when they aren't
+        on it. Some big sites show bots a nearly empty page, so the check that a site
+        mentions the company would refuse them (Accenture, Zara; 2026-11-04). The whole
+        address must match, so no other site can pass as a listed one; if the list can't
+        be read, the answer is None."""
         match = self.find(name)
-        return bool(match) and domain_of(website) == match.website
+        return match.company if match and domain_of(website) == match.website else None

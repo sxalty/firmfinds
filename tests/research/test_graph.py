@@ -52,6 +52,17 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
     assert len(printed) == 1 + 1 + 9 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
 
 
+@pytest.mark.parametrize("typed", ["acme", "ACME", "aCmE"])
+def test_the_title_uses_the_companys_own_capitals_not_the_typed_ones(tmp_path, typed):
+    # 2026-11-15: typing "nvidia" gave a brief titled "nvidia".
+    services, _ = fake_services(tmp_path)
+
+    state = run_research(typed, "acme.example", services)
+
+    assert state["company"] == "Acme"
+    assert state["markdown"].startswith("# Acme\n")
+
+
 def test_invented_and_uncited_claims_are_removed_and_reported(tmp_path):
     services, _ = fake_services(tmp_path)
 
