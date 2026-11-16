@@ -108,3 +108,24 @@ def test_the_example_only_fills_in_the_question(app: FirmFinds):
     )
     app.page.evaluate("() => new Promise(requestAnimationFrame)")  # let a request show up
     assert not asked
+
+
+def test_a_kept_source_whose_address_is_not_https_is_shown_as_words_not_a_link(app: FirmFinds):
+    """Sources come back from the account's saved briefs. The server only writes https
+    addresses there, but the page checks them itself wherever kept data becomes a link,
+    and these two links were the ones that didn't (security cycle, 2026-11-15)."""
+    app.site.llm = AnsweringLLM()
+    app.open()
+    app.sign_in()
+    app.research()
+    for row in app.site.briefs.rows:
+        for source in row["brief"]["sources"].values():
+            source["url"] = "javascript:alert(document.domain)"
+
+    ask(app, "Who runs Acme?")
+
+    panel = app.panel("Ask your briefs")
+    expect(panel.get_by_role("listitem").first).to_contain_text("Acme's CEO is Jane Doe.")
+    expect(panel.get_by_role("listitem").first).to_contain_text("[1]")
+    expect(panel.get_by_text("Acme · Open your Acme brief")).to_be_visible()
+    expect(panel.locator(".result a")).to_have_count(0)
