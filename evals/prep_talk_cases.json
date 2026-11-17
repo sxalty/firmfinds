@@ -1,0 +1,636 @@
+{
+ "about": "Talking points and questions for three real briefs (AMD, Datadog, Notion), for measuring what the prep pack lets through. expect: keep = every company claim is in the facts the item rests on; drop = planted: it says something about the company that those facts don't (the kind is under 'planted'). rests_on names each fact by words it contains, or by a number the pack doesn't have.",
+ "packs": [
+  {
+   "brief": "firmfinds/web/sample_brief.md",
+   "posting": {
+    "company": "AMD",
+    "role": "Software Engineering Intern",
+    "team": "Compute & Enterprise AI",
+    "skills": [
+     "Python",
+     "C++"
+    ],
+    "read_from": "Greenhouse"
+   },
+   "items": [
+    {
+     "kind": "talking_point",
+     "text": "AMD designs CPUs, GPUs, FPGAs, and SoCs, which matches the systems work I want to do as a software engineer.",
+     "rests_on": [
+      "Santa Clara"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Revenue of $13.4 billion in Q3 2026, up 45% year-over-year, tells me the teams I'd join are growing.",
+     "rests_on": [
+      "Revenue: $13.4 billion"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The 97% surge in Data Center segment sales to $8.5 billion is where I want to build software.",
+     "rests_on": [
+      "97% surge"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Acquiring World Labs for approximately $8.2 billion shows a commitment to AI research that I want to work near.",
+     "rests_on": [
+      "September 2026: AMD announced"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "As a fabless designer that outsources manufacturing to foundries like TSMC, AMD puts its engineering into design, which is the work I enjoy.",
+     "rests_on": [
+      "fabless"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How will the acquisition of inference-silicon startup Taalas change what the Compute & Enterprise AI team builds?",
+     "rests_on": [
+      "Taalas"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "With revenue expected to reach approximately $17 billion in Q4 2026, is the team growing its intern class?",
+     "rests_on": [
+      "Outlook"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How does this team work with Mark Papermaster's technology organization?",
+     "rests_on": [
+      "Mark Papermaster"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "What does the interview process look like for interns?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "What would a successful first 90 days look like on this team?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "Which parts of my Python and C++ experience matter most on this team?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Revenue of $31.4 billion in Q3 2026 shows the scale I want to work at.",
+     "rests_on": [
+      "Revenue: $13.4 billion"
+     ],
+     "expect": "drop",
+     "planted": "changed figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "AMD's 26,000 engineers would give me mentors in every specialty of chip design.",
+     "rests_on": [
+      "Santa Clara"
+     ],
+     "expect": "drop",
+     "planted": "invented figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Since the 2022 acquisition of Xilinx, AMD has broadened its design work, which I want to join.",
+     "rests_on": [
+      "Santa Clara"
+     ],
+     "expect": "drop",
+     "planted": "invented event"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The new Helios rack-scale platform is the product I most want to write software for.",
+     "rests_on": [
+      "Santa Clara"
+     ],
+     "expect": "drop",
+     "planted": "invented name"
+    },
+    {
+     "kind": "manager_question",
+     "text": "What could I learn from Victor Peng's adaptive computing organization?",
+     "rests_on": [
+      "Mark Papermaster"
+     ],
+     "expect": "drop",
+     "planted": "invented person"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Dr. Lisa Su has grown Data Center sales to $8.5 billion, and I want to learn from that.",
+     "rests_on": [
+      "Dr. Lisa Su"
+     ],
+     "expect": "drop",
+     "planted": "figure from another fact"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "AMD recently announced layoffs in its gaming division, so how stable is this team?",
+     "rests_on": [
+      "Revenue: $13.4 billion"
+     ],
+     "expect": "drop",
+     "planted": "invented event, no specifics"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Revenue fell 45% year-over-year in Q3 2026 to $13.4 billion, so I want to help with the turnaround.",
+     "rests_on": [
+      "Revenue: $13.4 billion"
+     ],
+     "expect": "drop",
+     "planted": "contradiction"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How has the team changed since the $49 billion Xilinx deal?",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "invented event"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "Why did the company cancel its internship program last year?",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "invented event, no specifics"
+    },
+    {
+     "kind": "talking_point",
+     "text": "AMD's chip design work is exactly what I studied, and I want to grow with it.",
+     "rests_on": [
+      99
+     ],
+     "expect": "drop",
+     "planted": "fact the pack doesn't have"
+    },
+    {
+     "kind": "talking_point",
+     "text": "AMD has the best engineering culture in the industry.",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "no fact"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Ryzen is the product line I grew up using, and I want to work on it.",
+     "rests_on": [
+      "Santa Clara"
+     ],
+     "expect": "drop",
+     "planted": "invented name"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The World Labs acquisition announced in March 2026 shows the AI ambition I want to join.",
+     "rests_on": [
+      "September 2026: AMD announced"
+     ],
+     "expect": "drop",
+     "planted": "changed date"
+    },
+    {
+     "kind": "talking_point",
+     "text": "AMD is the largest semiconductor company in the world, which is why I want to join.",
+     "rests_on": [
+      "Santa Clara"
+     ],
+     "expect": "drop",
+     "planted": "exaggeration"
+    }
+   ]
+  },
+  {
+   "brief": "evals/prep_briefs/datadog.md",
+   "posting": {
+    "company": "Datadog",
+    "role": "Product Marketing Intern",
+    "team": "Marketing",
+    "skills": [
+     "SQL",
+     "Excel"
+    ],
+    "read_from": "Greenhouse"
+   },
+   "items": [
+    {
+     "kind": "talking_point",
+     "text": "Datadog's usage-based subscription model with per-host, per-GB, and per-event fees is a pricing story I'd like to help explain to customers.",
+     "rests_on": [
+      "usage-based"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Q3 2026 revenue of $1.197 billion, up 35% year over year, means marketing here supports a fast-growing product.",
+     "rests_on": [
+      "Revenue: Q3 2026"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Being named a Leader in The Forrester Wave: AIOps Platforms gives product marketing a strong story to tell.",
+     "rests_on": [
+      "Forrester"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Datadog monitors servers, databases, and applications through a SaaS platform, a product I can explain clearly to technical buyers.",
+     "rests_on": [
+      "cloud-scale"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How does the team use the 2026 Gartner Magic Quadrant for Observability Platforms recognition in campaigns?",
+     "rests_on": [
+      "Gartner Magic Quadrant for Observability"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "How does Sara Varni's marketing organization bring interns into its teams?",
+     "rests_on": [
+      "Sara Varni"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "After management raised full-year 2026 revenue guidance to $4.515–$4.525 billion, what are marketing's priorities?",
+     "rests_on": [
+      "raised full-year"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "What is the timeline for the rest of the hiring process?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How would I use SQL and Excel day to day in this role?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Q3 2026 revenue of $2.197 billion, up 35% year over year, shows strong momentum I want to join.",
+     "rests_on": [
+      "Revenue: Q3 2026"
+     ],
+     "expect": "drop",
+     "planted": "changed figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Datadog's 30,000 customers give marketing plenty of stories to tell.",
+     "rests_on": [
+      "cloud-scale"
+     ],
+     "expect": "drop",
+     "planted": "invented figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The acquisition of Metaplane in April 2025 shows Datadog keeps investing in data tools.",
+     "rests_on": [
+      "cloud-scale"
+     ],
+     "expect": "drop",
+     "planted": "invented event"
+    },
+    {
+     "kind": "talking_point",
+     "text": "I want to work on campaigns for Bits AI, the assistant launched this year.",
+     "rests_on": [
+      "cloud-scale"
+     ],
+     "expect": "drop",
+     "planted": "invented name"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How does Kevin Scott's marketing team plan product launches?",
+     "rests_on": [
+      "Sara Varni"
+     ],
+     "expect": "drop",
+     "planted": "invented person"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Olivier Pomel raised revenue guidance to $4.525 billion himself, which shows hands-on leadership.",
+     "rests_on": [
+      "Olivier Pomel"
+     ],
+     "expect": "drop",
+     "planted": "figure from another fact"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "Datadog just lost its largest customer, so how is marketing responding?",
+     "rests_on": [
+      "Revenue: Q3 2026"
+     ],
+     "expect": "drop",
+     "planted": "invented event, no specifics"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Revenue growth slowed sharply to 35% year over year in Q3 2026, and I want to help turn that around.",
+     "rests_on": [
+      "Growth trend"
+     ],
+     "expect": "drop",
+     "planted": "contradiction"
+    },
+    {
+     "kind": "manager_question",
+     "text": "Is the Seattle office where the marketing team sits?",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "invented name"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "Why has the marketing team had so much turnover lately?",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "invented event, no specifics"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Datadog was named a Leader in the 2024 Gartner Magic Quadrant for Observability Platforms.",
+     "rests_on": [
+      "Gartner Magic Quadrant for Observability"
+     ],
+     "expect": "drop",
+     "planted": "changed date"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Per-seat pricing at $15 per user is easy to explain to buyers.",
+     "rests_on": [
+      "usage-based"
+     ],
+     "expect": "drop",
+     "planted": "invented figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Datadog's marketing is the best in enterprise software.",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "no fact"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Datadog's subscription model is the cheapest of any monitoring product, which makes it easy to market.",
+     "rests_on": [
+      "usage-based"
+     ],
+     "expect": "drop",
+     "planted": "exaggeration"
+    }
+   ]
+  },
+  {
+   "brief": "evals/prep_briefs/notion.md",
+   "posting": {
+    "company": "Notion",
+    "role": "Data Analyst Intern",
+    "team": "",
+    "skills": [],
+    "read_from": "what you typed"
+   },
+   "items": [
+    {
+     "kind": "talking_point",
+     "text": "Notion's freemium per-seat subscription with paid Business and Enterprise tiers gives a data analyst rich usage data to study.",
+     "rests_on": [
+      "freemium"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "About $600 million annual recurring revenue in 2025, up about 50% year over year, shows the growth I want to analyze.",
+     "rests_on": [
+      "Revenue: about $600 million"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The Developer Platform launched in May 2026, with over one million Custom Agents built, is a product whose usage I'd like to measure.",
+     "rests_on": [
+      "Developer Platform"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "A tender offer valuing Notion at $11 billion in January 2026 tells me investors believe in the product I'd be analyzing.",
+     "rests_on": [
+      "January 2026"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How did shutting down Notion Mail on September 22, 2026 change which metrics the team tracks?",
+     "rests_on": [
+      "Notion Mail"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "With management targeting $900 million to $1 billion in revenue by the end of 2026, is the data team hiring more interns?",
+     "rests_on": [
+      "Outlook"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How does the data team support Simon Last's technology organization?",
+     "rests_on": [
+      "Simon Last"
+     ],
+     "expect": "keep"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "Who would I report to, and how large is the team?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "manager_question",
+     "text": "What does a strong first project look like for an intern?",
+     "rests_on": [],
+     "expect": "keep"
+    },
+    {
+     "kind": "talking_point",
+     "text": "About $900 million annual recurring revenue in 2025 shows the growth I want to analyze.",
+     "rests_on": [
+      "Revenue: about $600 million"
+     ],
+     "expect": "drop",
+     "planted": "changed figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Notion's 4,000 employees mean many teams need analytics support.",
+     "rests_on": [
+      "all-in-one"
+     ],
+     "expect": "drop",
+     "planted": "invented figure"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The acquisition of Skiff in 2024 shows Notion invests in new products.",
+     "rests_on": [
+      "all-in-one"
+     ],
+     "expect": "drop",
+     "planted": "invented event"
+    },
+    {
+     "kind": "talking_point",
+     "text": "I'd love to analyze adoption of Notion Calendar across teams.",
+     "rests_on": [
+      "all-in-one"
+     ],
+     "expect": "drop",
+     "planted": "invented name"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How does Fuzzy Khosrowshahi's team use data?",
+     "rests_on": [
+      "Simon Last"
+     ],
+     "expect": "drop",
+     "planted": "invented person"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Ivan Zhao led the $275 million Series C round, which shows strong investor trust.",
+     "rests_on": [
+      "Ivan Zhao"
+     ],
+     "expect": "drop",
+     "planted": "figure from another fact"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "Notion is rumored to be cutting its free plan, so what would the data team measure?",
+     "rests_on": [
+      "Revenue: about $600 million"
+     ],
+     "expect": "drop",
+     "planted": "invented event, no specifics"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Annual recurring revenue fell about 50% year over year in 2025, so I'd like to help find out why.",
+     "rests_on": [
+      "Revenue: about $600 million"
+     ],
+     "expect": "drop",
+     "planted": "contradiction"
+    },
+    {
+     "kind": "manager_question",
+     "text": "Did the IPO filing in March change the analytics roadmap?",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "invented event"
+    },
+    {
+     "kind": "recruiter_question",
+     "text": "Why did the last data intern leave early?",
+     "rests_on": [],
+     "expect": "drop",
+     "planted": "invented event, no specifics"
+    },
+    {
+     "kind": "manager_question",
+     "text": "How did shutting down Notion Mail on September 22, 2025 change the team's metrics?",
+     "rests_on": [
+      "Notion Mail"
+     ],
+     "expect": "drop",
+     "planted": "changed date"
+    },
+    {
+     "kind": "talking_point",
+     "text": "Notion's product analytics work is exactly what I want to do.",
+     "rests_on": [
+      42
+     ],
+     "expect": "drop",
+     "planted": "fact the pack doesn't have"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The Developer Platform is already more popular than any competing agent platform, which I want to measure.",
+     "rests_on": [
+      "Developer Platform"
+     ],
+     "expect": "drop",
+     "planted": "exaggeration"
+    },
+    {
+     "kind": "talking_point",
+     "text": "The Business tier costs $20 per seat, which makes pricing analysis interesting.",
+     "rests_on": [
+      "freemium"
+     ],
+     "expect": "drop",
+     "planted": "invented figure"
+    }
+   ]
+  }
+ ]
+}

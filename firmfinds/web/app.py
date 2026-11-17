@@ -20,11 +20,13 @@ import logging
 import os
 import queue
 import re
+import secrets
 import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache, partial
 from html.parser import HTMLParser
@@ -40,6 +42,7 @@ from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
+    RedirectResponse,
     Response,
     StreamingResponse,
 )
@@ -56,6 +59,7 @@ from firmfinds.accounts.past_searches import (
     job_search,
     past_searches_for,
 )
+from firmfinds.accounts.prep_packs import PackStore, job_key, packs_for
 from firmfinds.accounts.saved_items import (
     COMPANIES,
     JOBS,
@@ -101,10 +105,28 @@ from firmfinds.discovery.graph import (
 )
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.lookup import find_company_websites, lookup_budget
+from firmfinds.discovery.websites import GetText, SiteReader
 from firmfinds.jobs.careers_site import CHECK_UNAVAILABLE, JobsOnSite, jobs_on_company_site
 from firmfinds.jobs.finder import clean_job_criteria, jobs_result
-from firmfinds.jobs.sources import FindJobs, JobSearchUnavailable
+from firmfinds.jobs.sources import FetchJson, FindJobs, JobSearchUnavailable, fetch_json
 from firmfinds.jobs.sources import find_jobs as find_jobs_online
+from firmfinds.prep.pack import (
+    OpenRoles,
+    Pack,
+    build_pack,
+    job_footnote,
+    job_rows,
+    pack_parts,
+)
+from firmfinds.prep.posting import (
+    NOTHING_GIVEN,
+    Posting,
+    PostingUnreadable,
+    posting_view,
+    read_posting,
+)
+from firmfinds.prep.posting import cleaned as check_posting_input
+from firmfinds.prep.roles import MAX_SITE_PAGES, open_roles
 from firmfinds.research.changes import changes_since
 from firmfinds.research.checks import PRESS
 from firmfinds.research.evidence import supporting_quote
@@ -136,7 +158,7 @@ from firmfinds.research.run_stats import (
     run_summary,
 )
 from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
-from firmfinds.research.update import can_update, same_website
+from firmfinds.research.update import UPDATE_AFTER, can_update, same_website
 from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -181,6 +203,14 @@ class Question(BaseModel):
     is written to the server's logs (security cycle, 2026-11-09)."""
 
     question: str = ""
+
+
+class PostingToRead(BaseModel):
+    """What the page sends to Prep for a job: the job's link, or the whole posting pasted
+    in. The page has one box and tells which it is (prep.js); prep/posting.py checks each."""
+
+    link: str = ""
+    text: str = ""
 
 
 class ProblemReport(BaseModel):
@@ -279,7 +309,43 @@ class RunSlots:
         return bool(self.running)
 
 
+class ReadPostings:
+    """Postings read a moment ago, each under a random token given to the page. Building
+    the pack names the token, so the pack's job fields are the ones the server read, never
+    ones a page sends back; and only the person who read a posting can use it."""
+
+    def __init__(self, most: int = 500, seconds: float = 3600, clock=time.monotonic):
+        self.most, self.seconds, self.clock = most, seconds, clock
+        self.kept: dict[str, tuple[float, str, Posting]] = {}
+        self.lock = threading.Lock()
+
+    def keep(self, posting: Posting, owner: str) -> str:
+        token = secrets.token_urlsafe(16)
+        with self.lock:
+            now = self.clock()
+            for old in [t for t, (at, _, _) in self.kept.items() if now - at >= self.seconds]:
+                del self.kept[old]
+            while len(self.kept) >= self.most:
+                del self.kept[next(iter(self.kept))]
+            self.kept[token] = (now, owner, posting)
+        return token
+
+    def get(self, token: str, owner: str) -> Posting | None:
+        with self.lock:
+            kept = self.kept.get(token)
+        if kept is None or kept[1] != owner or self.clock() - kept[0] >= self.seconds:
+            return None
+        return kept[2]
+
+
 SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
+POSTING_GONE = "That posting needs to be read again. Please press the button once more."
+POSTING_FAILED = "Couldn't read the posting right now. Please try again in a minute."
+PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
+PACKS_UNAVAILABLE = "Couldn't reach your saved prep sheets right now. Please try again in a minute."
+PACK_FAILED = (
+    "The company was researched, but the prep sheet couldn't be put together. Please try again."
+)
 BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
 BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
 PAST_SEARCHES_UNAVAILABLE = (
@@ -331,6 +397,9 @@ STAGES = {
     "8 check_brief": "Checking every claim has a source",
     "9 fact_check": "Fact-checking claims against their sources",
     "10 finalize": "Formatting",
+    "P2 talking_points": "Writing talking points and questions",
+    "P3 check_talk": "Checking them against the sheet's facts",
+    "P4 open_roles": "Looking for the company's open roles",
     "D1 plan_queries": "Planning the searches",
     "D3 read_list_pages": "Reading company lists",
     "D4 discovery_expert": "Collecting companies",
@@ -345,7 +414,9 @@ STAGES = {
 
 # How many of those steps a run will show, for "Step 5 of 13". A company search shares the
 # brief's web search step; updating a brief skips its overview and people analysts.
-BRIEF_STEPS = sum(not name.startswith("D") for name in STAGES)
+# A prep pack adds its own three steps (P…) to the brief's.
+PACK_STEPS = sum(name.startswith("P") for name in STAGES)
+BRIEF_STEPS = sum(not name.startswith(("D", "P")) for name in STAGES)
 UPDATE_STEPS = BRIEF_STEPS - 2
 COMPANY_SEARCH_STEPS = sum(name.startswith("D") for name in STAGES) + 1
 
@@ -569,12 +640,18 @@ def parse_sources(sources_text: str) -> dict[str, dict[str, str]]:
     return sources
 
 
-def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> dict[str, Any]:
+def brief_html(
+    markdown_text: str,
+    contents: dict[str, str] | None = None,
+    quote_of: Callable[[str, str], str | None] | None = None,
+) -> dict[str, Any]:
     """The brief as safe HTML, plus each source's preview data for hovering.
 
     Each citation links straight to its source and carries the sentence from that source
     that best supports the claim it follows. `contents` maps source URLs to their text:
     URLs, because the numbers in the brief are display numbers, not internal source ids.
+    `quote_of` (a line's words, a source's URL) gives the quote instead, for a prep pack,
+    whose lines were quoted when their brief was written.
     """
     contents = contents or {}
     body, _, sources_text = markdown_text.partition("\n## Sources\n")
@@ -583,7 +660,8 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
     def citation(number: str, claim: str) -> str:
         if number not in sources:
             return f"[{number}]"
-        quote = supporting_quote(claim, contents.get(sources[number]["url"], ""))
+        url = sources[number]["url"]
+        quote = quote_of(claim, url) if quote_of else supporting_quote(claim, contents.get(url, ""))
         quote_attribute = f' data-quote="{html.escape(quote, quote=True)}"' if quote else ""
         return (
             f'<a class="citation" href="{html.escape(sources[number]["url"], quote=True)}" '
@@ -637,6 +715,135 @@ def brief_html(markdown_text: str, contents: dict[str, str] | None = None) -> di
     )
     sources_html = f'<h2>Sources</h2><ol class="sources">{items}</ol>' if items else ""
     return {"html": only_safe_html(body_html + sources_html), "sources": sources}
+
+
+# ----- A prep pack as HTML (prep/pack.py) -----
+
+
+def claim_key(text: str) -> str:
+    """A line's words without its source numbers or marks, to find the same line again."""
+    text = CITATION.sub(" ", text).replace(UNCONFIRMED_MARK, " ").replace("*", "")
+    return " ".join(text.lower().split())
+
+
+class QuoteReader(HTMLParser):
+    """Collects a brief's hover quotes: for each line, the quote each citation carries."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.line: list[str] | None = None
+        self.cited: list[tuple[str, str]] = []  # (source number, quote) in the open line
+        self.found: dict[tuple[str, str], str] = {}  # (line's words, source number) -> quote
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in ("li", "p"):
+            self.line, self.cited = [], []
+        elif tag == "a" and self.line is not None:
+            given = dict(attrs)
+            if given.get("data-source") and given.get("data-quote"):
+                self.cited.append((given["data-source"] or "", given["data-quote"] or ""))
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag in ("li", "p") and self.line is not None:
+            key = claim_key("".join(self.line))
+            for number, quote in self.cited:
+                self.found.setdefault((key, number), quote)
+            self.line = None
+
+    def handle_data(self, data: str) -> None:
+        if self.line is not None:
+            self.line.append(data)
+
+
+def brief_quotes(brief: dict) -> dict[tuple[str, str], str]:
+    """{(a line's words, a source's URL): the quote shown under that citation} for a
+    brief as sent to the page or saved."""
+    reader = QuoteReader()
+    with contextlib.suppress(Exception):  # a damaged saved brief just has no quotes
+        reader.feed(str(brief.get("html") or ""))
+        reader.close()
+    sources = brief.get("sources") or {}
+    return {
+        (key, sources[number]["url"]): quote
+        for (key, number), quote in reader.found.items()
+        if isinstance(sources.get(number), dict) and sources[number].get("url")
+    }
+
+
+def copy_button(value: str, label: str | None = None) -> str:
+    shown = html.escape(label or value)
+    return (
+        f'<button type="button" class="copy" data-copy="{html.escape(value, quote=True)}" '
+        f'data-tip="Click to copy">{shown}</button>'
+    )
+
+
+def job_html(pack: Pack) -> str:
+    """The fields the posting states. Company, role, pay, deadline and link copy on click,
+    like a brief's emails and phone numbers (2026-11-16); the ones it doesn't state
+    are named once underneath (2026-11-17)."""
+    items = []
+    for label, value, copies in job_rows(pack.posting):
+        if label == "Link" and copies:
+            shown = f"{link(html.escape(value, quote=True), 'Open the posting')} · "
+            shown += copy_button(value, "Copy link")
+        else:
+            shown = copy_button(value) if copies else html.escape(value)
+        items.append(f"<li><strong>{label}:</strong> {shown}</li>")
+    footnote = html.escape(job_footnote(pack.posting))
+    return f"<h2>The job</h2><ul>{''.join(items)}</ul><p><em>{footnote}</em></p>"
+
+
+def roles_html(pack: Pack) -> str:
+    """The company's other openings; "" when none could be read (2026-11-17)."""
+    found = pack.open_roles
+    if not found.roles:
+        return ""
+    heading = f"<h2>Open roles at {html.escape(pack.company)}</h2>"
+    items = "".join(
+        "<li>"
+        + " · ".join(
+            [
+                link(html.escape(role.url, quote=True), html.escape(role.title)),
+                *(html.escape(part) for part in (role.location, role.pay) if part),
+            ]
+        )
+        + "</li>"
+        for role in found.roles
+    )
+    source = ""
+    if found.source and found.source_url:
+        page = link(html.escape(found.source_url, quote=True), html.escape(found.source))
+        source = f"<p><em>From {page}.</em></p>"
+    return f"{heading}<ul>{items}</ul>{source}"
+
+
+def pack_html(pack: Pack, brief: dict) -> dict[str, Any]:
+    """The pack for the page: its HTML, its numbered sources, and the whole pack as text.
+    The cited sections are rendered like a brief; a line keeps the hover quotes its brief
+    gave it, and a talking point shows the quotes of the facts it rests on."""
+    parts = pack_parts(pack)
+    quotes = brief_quotes(brief)
+    talk = pack.talk
+    rests_on = {
+        claim_key(line.text): [claim_key(fact.text) for fact in line.rests_on]
+        for line in (*talk.talking_points, *talk.recruiter_questions, *talk.manager_questions)
+    }
+
+    def quote_of(claim: str, url: str) -> str | None:
+        key = claim_key(claim)
+        for words in (key, *rests_on.get(key, [])):
+            if quote := quotes.get((words, url)):
+                return quote
+        return None
+
+    cited = "\n".join(parts[name] for name in ("head", "cited", "notes", "sources"))
+    page = brief_html(cited, quote_of=quote_of)
+    body = page["html"].replace("<h2>", job_html(pack) + "<h2>", 1)
+    before = next((h for h in ("<h2>Reliability notes</h2>", "<h2>Sources</h2>") if h in body), "")
+    roles = roles_html(pack)
+    body = body.replace(before, roles + before, 1) if before else body + roles
+    return {"html": only_safe_html(body), "sources": page["sources"], "markdown": parts["markdown"]}
 
 
 # ----- Running a graph and streaming its progress -----
@@ -840,6 +1047,116 @@ def research_work(
     return work
 
 
+def pack_for_page(
+    posting: Posting,
+    brief: dict,
+    website: str,
+    services: Services,
+    job_boards: FetchJson,
+    job_pages: GetText | None,
+    notes: list[str],
+) -> dict:
+    """The pack for a posting from the company's brief as sent to the page (or saved): the
+    open roles are read while the talking points are written."""
+    company = brief["company"]
+
+    def find_roles() -> OpenRoles:
+        with services.log.step("P4 open_roles", company) as step:
+            reader = SiteReader(job_pages, max_pages=MAX_SITE_PAGES)
+            roles = open_roles(company, website, posting, job_boards, reader)
+            step.output = f"{len(roles.roles)} roles from {roles.source or 'no careers page'}"
+            return roles
+
+    with ThreadPoolExecutor(1) as pool:
+        looking = pool.submit(find_roles)
+        pack = build_pack(
+            posting, brief["markdown"], services.llm, services.log, OpenRoles(), notes
+        )
+        try:
+            pack.open_roles = looking.result()
+        except Exception:  # the roles are an extra; the step's error is in the run log
+            pack.open_roles = OpenRoles()
+    return {
+        "company": pack.company,
+        "role": pack.posting.role,
+        "title": pack.title,
+        "posting": posting_view(pack.posting),
+        **pack_html(pack, brief),
+    }
+
+
+def prep_work(
+    posting: Posting,
+    website: str,
+    research: Callable | None,
+    recent: tuple[dict, datetime] | None,
+    save: Callable[[dict], dict] | None,
+    job_boards: FetchJson,
+    job_pages: GetText | None,
+) -> Callable:
+    """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
+    `research` is a brief's own work (research_work), whose brief is turned into the pack
+    instead of being shown; the hidden review still runs after it. Or `recent` is the
+    account's brief on the company from the last day, and nothing is researched. `save`
+    keeps the pack for a signed-in account and returns its id; a failed save is
+    logged and never stops the pack."""
+
+    def work(services: Services, emit: Callable[[str, dict], None]) -> None:
+        def send_pack(brief: dict, notes: list[str]) -> None:
+            try:
+                pack = pack_for_page(
+                    posting, brief, website, services, job_boards, job_pages, notes
+                )
+            except Exception as error:
+                services.log.echo(f"pack not made: {type(error).__name__}: {error}")
+                emit("error", {"message": PACK_FAILED})
+                return
+            if save:
+                with services.log.step("save pack", pack["title"]) as step:
+                    try:
+                        pack |= save(pack)
+                        step.output = "saved"
+                    except Exception as error:
+                        step.error = f"{type(error).__name__}: {error}"
+            emit("pack", pack)
+
+        if recent:
+            brief, saved_at = recent
+            emit("plan", {"steps": PACK_STEPS})
+            send_pack(
+                brief,
+                [
+                    f"The company facts are from your brief of {saved_at:%Y-%m-%d}, under a "
+                    "day old. No new research was needed."
+                ],
+            )
+            emit("finished", {})
+            with contextlib.suppress(Exception):  # bookkeeping; the pack is already shown
+                services.log.save(services.budget, {})
+            return
+
+        def relay(kind: str, data: dict) -> None:
+            """The brief's own events, with its brief turned into the pack."""
+            if kind == "plan":
+                emit("plan", {"steps": data["steps"] + PACK_STEPS})
+            elif kind == "brief":
+                notes = []
+                if update := data.get("update"):
+                    notes.append(
+                        f"The company facts were updated from your research of "
+                        f"{str(update.get('since', ''))[:10]}: new results, news and deals only."
+                    )
+                send_pack(data, notes)
+            else:
+                emit(kind, data)
+
+        if research is None:
+            raise RuntimeError("a prep pack needs research or a recent brief")
+        research(services, relay)
+
+    return work
+
+
 def discovery_work(criteria, remember: Callable[[dict | None], None]) -> Callable:
     """`remember` keeps the search for a signed-in account (accounts/past_searches.py)."""
 
@@ -925,6 +1242,15 @@ TOOL_PAGES = {
         "Create an account | FirmFinds",
         "Create a free FirmFinds account to keep your briefs on every device.",
         listed=False,
+    ),
+    # The new home page, tried here beside the old site before it replaces anything
+    # (2026-11-17); kept out of search until then.
+    "/new": ToolPage(
+        "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes",
+        "Paste a job link or posting and get a prep sheet in about two minutes: the job's "
+        "details, a cited company snapshot, people to know, talking points, and questions to ask.",
+        listed=False,
+        content="home.html",
     ),
     "/about": ToolPage(
         "About FirmFinds: How a Cited Company Brief Is Made",
@@ -1122,6 +1448,9 @@ def create_app(  # noqa: C901
     past_searches: PastSearchStore | None = None,
     saved_jobs: SavedStore | None = None,
     saved_companies: SavedStore | None = None,
+    prep_packs: PackStore | None = None,
+    job_boards: FetchJson = fetch_json,
+    job_pages: GetText | None = None,
 ) -> FastAPI:
     # No /docs, /redoc or /openapi.json: they would show visitors every route and its inputs.
     app = FastAPI(title="FirmFinds", docs_url=None, redoc_url=None, openapi_url=None)
@@ -1148,6 +1477,8 @@ def create_app(  # noqa: C901
     saved_companies = app.state.saved_companies = saved_companies or saved_for(
         usage.store, COMPANIES
     )
+    packs = app.state.prep_packs = prep_packs or packs_for(usage.store)
+    postings = app.state.postings = ReadPostings()
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
@@ -1224,6 +1555,9 @@ def create_app(  # noqa: C901
     # server gives each address its own title so search results describe the right page.
     for path in TOOL_PAGES:
         add_page(path, partial(tool_page, path))
+    # Prep for a job was a tab here until 2026-11-17; it's only on the new home page now
+    #, so old links to it open that page. Temporary while the page is on trial.
+    add_page("/prep", partial(RedirectResponse, "/new", status_code=302))
     add_page("/robots.txt", partial(PlainTextResponse, ROBOTS))
     add_page("/sitemap.xml", partial(Response, sitemap(), media_type="application/xml"))
     add_page("/.well-known/security.txt", partial(PlainTextResponse, SECURITY_TXT))
@@ -1288,6 +1622,7 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": TYPE_TO_DELETE}, status_code=400)
         try:
             briefs.delete_all(user_id)
+            packs.delete_all(user_id)
             saved_jobs.delete_all(user_id)
             saved_companies.delete_all(user_id)
             past_searches.delete_all(user_id)
@@ -1544,6 +1879,25 @@ def create_app(  # noqa: C901
             allowance["admin"] = True  # shows the Dashboard button; absent for everyone else
         return JSONResponse(allowance)
 
+    def account_history(
+        user_id: str | None, start: ResearchState, full: bool
+    ) -> tuple[Callable[[dict], None] | None, tuple[dict, datetime] | None]:
+        """(how to save the brief, the account's last brief on this company) for a run;
+        both None for a guest. Sets `start["previous"]` when the run should be an update:
+        the last brief is 1 day to 2 weeks past its last full research, unless `full`."""
+        if not user_id:
+            return None, None
+        try:
+            previous = briefs.latest(user_id, start["company"])
+        except Exception:
+            previous = None  # no comparison this time; the brief itself still runs
+        record = previous[0].get("research") if previous else None
+        if not same_website(record, start["website"]):
+            previous = None  # maybe another company with this name: nothing to compare with
+        if record and not full and can_update(record, start["website"]):
+            start["previous"] = record
+        return (lambda brief: briefs.save(user_id, brief["company"], brief)), previous
+
     @app.get("/api/research")
     def research(
         request: Request, company: str = "", website: str = "", full: bool = False
@@ -1555,19 +1909,7 @@ def create_app(  # noqa: C901
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         visitor = person(request)
-        user_id = visitor.user_id
-        save = (lambda brief: briefs.save(user_id, brief["company"], brief)) if user_id else None
-        previous = None
-        if user_id:
-            try:
-                previous = briefs.latest(user_id, start["company"])
-            except Exception:
-                previous = None  # no comparison this time; the brief itself still runs
-        record = previous[0].get("research") if previous else None
-        if not same_website(record, start["website"]):
-            previous = None  # maybe another company with this name: nothing to compare with
-        if record and not full and can_update(record, start["website"]):
-            start["previous"] = record
+        save, previous = account_history(visitor.user_id, start, full)
         return stream_run(
             runs,
             visitor.key,
@@ -1576,6 +1918,135 @@ def create_app(  # noqa: C901
             None,
             research_work(start, save, previous, shared_links, run_stats, known_websites),
             lambda: use(visitor, "research"),
+        )
+
+    # ----- Prep for a job (prep/): read the posting, then build the pack -----
+
+    @app.post("/api/prep/posting")
+    def prep_posting(request: Request, sent: PostingToRead) -> Response:
+        """A job posting's fixed fields, and a token to build its pack with. Quick, so it
+        takes no run slot and no use; it counts as a website lookup (one small AI call)."""
+        visitor = person(request)
+        if not (sent.link.strip() or sent.text.strip()):
+            return JSONResponse({"error": NOTHING_GIVEN}, status_code=400)
+        try:
+            # Checked before the lookup is counted, so a typing mistake costs nothing.
+            check_posting_input(sent.link, sent.text)
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        use(visitor, "lookup")
+        try:
+            log = RunLog("posting", echo=lambda _: None)
+            services = make_services("posting", lookup_budget(), log)
+            with services.log.step("P1 read_posting", sent.link or "pasted text") as step:
+                posting = read_posting(
+                    link=sent.link,
+                    text=sent.text,
+                    llm=services.llm,
+                    step=step,
+                    fetch=job_boards,
+                    get=job_pages,
+                )
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        except PostingUnreadable as error:
+            return JSONResponse({"error": str(error)}, status_code=422)
+        except Exception:
+            return JSONResponse({"error": POSTING_FAILED}, status_code=503)
+        return JSONResponse(
+            {
+                "posting": posting_view(posting),
+                "token": postings.keep(posting, visitor.key),
+                "website": posting.website or None,
+            }
+        )
+
+    @app.get("/api/prep")
+    def prep(
+        request: Request,
+        posting: str = "",
+        company: str = "",
+        website: str = "",
+        full: bool = False,
+    ) -> Response:
+        """A prep pack for a posting read a moment ago: one use, like a brief. The company
+        is researched as a brief is (an update when that applies), unless the account's
+        brief on it is under a day old: then the pack is cut from that, with no research."""
+        visitor = person(request)
+        read = postings.get(posting, visitor.key)
+        if read is None:
+            return JSONResponse({"error": POSTING_GONE}, status_code=410)
+        try:
+            start = research_input(company or read.company, website)
+        except InvalidInput as error:
+            return JSONResponse({"error": str(error)}, status_code=400)
+        user_id = visitor.user_id
+        save_brief, previous = account_history(user_id, start, full)
+        recent = None
+        if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:
+            recent = previous
+        job = replace(read, company=start["company"])
+
+        def save_pack(account_id: str, pack: dict) -> dict:
+            pack_id = packs.save(account_id, job_key(job.link, job.company, job.role), pack)
+            return {} if pack_id is None else {"id": pack_id}
+
+        research = (
+            None
+            if recent
+            else research_work(start, save_brief, previous, shared_links, run_stats, known_websites)
+        )
+        return stream_run(
+            runs,
+            visitor.key,
+            make_services,
+            start["company"],
+            None,
+            prep_work(
+                job,
+                start["website"],
+                research,
+                recent,
+                partial(save_pack, user_id) if user_id else None,
+                job_boards,
+                job_pages,
+            ),
+            lambda: use(visitor, "research"),
+        )
+
+    @app.get("/api/prep-packs")
+    def saved_packs(request: Request) -> Response:
+        user_id = account(request)
+        return or_unavailable(
+            PACKS_UNAVAILABLE,
+            lambda: JSONResponse({"packs": [p.as_json() for p in packs.recent(user_id)]}),
+        )
+
+    @app.get("/api/prep-packs/{pack_id}")
+    def saved_pack(request: Request, pack_id: int) -> Response:
+        user_id = account(request)
+
+        def answer() -> Response:
+            pack = packs.get(user_id, pack_id)
+            if pack is None:
+                return JSONResponse({"error": PACK_NOT_FOUND}, status_code=404)
+            return JSONResponse(pack)
+
+        return or_unavailable(PACKS_UNAVAILABLE, answer)
+
+    @app.delete("/api/prep-packs/{pack_id}")
+    def delete_saved_pack(request: Request, pack_id: int) -> Response:
+        user_id = account(request)
+        return or_unavailable(
+            PACKS_UNAVAILABLE,
+            lambda: JSONResponse({"deleted": int(packs.delete(user_id, pack_id))}),
+        )
+
+    @app.delete("/api/prep-packs")
+    def delete_all_saved_packs(request: Request) -> Response:
+        user_id = account(request)
+        return or_unavailable(
+            PACKS_UNAVAILABLE, lambda: JSONResponse({"deleted": packs.delete_all(user_id)})
         )
 
     @app.get("/api/website")

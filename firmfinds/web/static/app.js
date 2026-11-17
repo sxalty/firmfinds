@@ -16,11 +16,19 @@ const panels = {
   discover: $("#panel-discover"),
   jobs: $("#panel-jobs"),
   ask: $("#panel-ask"),
+  // Not a tab since 2026-11-17: only the new home page (/new) shows it (home.js).
+  prep: $("#panel-prep"),
 };
 const tabOrder = Object.keys(tabs);
+const toolOrder = Object.keys(panels); // the tabs' tools and Prep for a job
 // Each tool has its own address, so links, Back, and search engines can reach it. The titles
 // match the ones the server sends for these addresses (TOOL_PAGES in web/app.py).
-const tabAddresses = { research: "/", discover: "/companies", jobs: "/jobs", ask: "/ask" };
+const tabAddresses = {
+  research: "/",
+  discover: "/companies",
+  jobs: "/jobs",
+  ask: "/ask",
+};
 const tabTitles = {
   research: "FirmFinds: Free Company Research with Cited Sources",
   discover: "Find Companies by Industry and Location | FirmFinds",
@@ -29,11 +37,14 @@ const tabTitles = {
 };
 const tabAt = (path) => tabOrder.find((name) => tabAddresses[name] === path) ?? "research";
 let currentTab = tabAt(location.pathname);
-// About or Privacy and Terms, when this address is one of them.
+// About, Privacy and Terms, or the new home page (/new), when this address is one of them.
 let contentPage = $("#page-content");
 const contentPageAddress = location.pathname; // used only while contentPage is showing
-const contentAddresses = ["/about", "/legal"];
+const contentAddresses = ["/about", "/legal", "/new"];
+// The new home page, the one page with Prep for a job (home.js).
+const onHomePage = () => contentPage?.classList.contains("home-page") === true;
 let briefCompany = ""; // of the brief in the Research tab, for the browser tab's title
+let packTitle = ""; // of the pack in the Prep tab ("Intern at Acme"), likewise
 
 function showTab(name) {
   // Research or Jobs at… on a saved card, or an empty list's button
@@ -141,6 +152,8 @@ function showPage() {
 
 // Names the open brief in the browser tab, so several open tabs can be told apart.
 function showPageTitle() {
+  if (onHomePage() && !outputs.prep.result.hidden && packTitle)
+    return void (document.title = `${packTitle} · FirmFinds`);
   if (contentPage) return; // the server's title for this page stays
   const briefOpen = currentTab === "research" && !outputs.research.result.hidden;
   if (onSavedPage) document.title = "Saved · FirmFinds";
@@ -273,7 +286,7 @@ class RunOutput {
     this.toggle.addEventListener("click", () => this.showSteps(this.progress.hidden));
     panels[name].append(parts);
     this.note = element("span", "tab-note");
-    tabs[name].append(this.note);
+    tabs[name]?.append(this.note); // Prep for a job has no tab
     this.stages = new Map(); // stage label -> { started, finished, failed, element, ... }
     this.totalSteps = 0;
     this.timer = null;
@@ -293,6 +306,7 @@ class RunOutput {
 
   start(title) {
     if (this.name === "research") briefOutlineSections = [];
+    if (this.name === "prep") packOutlineSections = [];
     this.stages.clear();
     this.totalSteps = 0;
     this.progress.replaceChildren();
@@ -420,7 +434,7 @@ class RunOutput {
 
   // Scrolls to the result only if its tab is open, so a run elsewhere can't move the page.
   scrollToResult() {
-    if (currentTab === this.name)
+    if (currentTab === this.name || (this.name === "prep" && onHomePage()))
       this.result.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -442,7 +456,7 @@ class RunOutput {
   }
 }
 
-const outputs = Object.fromEntries(tabOrder.map((name) => [name, new RunOutput(name)]));
+const outputs = Object.fromEntries(toolOrder.map((name) => [name, new RunOutput(name)]));
 
 // ----- Forms -----
 
@@ -1667,13 +1681,14 @@ function clearForm(name) {
     setLookup("");
     $("#recent-brief").hidden = true;
   }
+  if (name === "prep") resetPrep(); // prep.js
   if (name === "jobs") {
     $("#job-website").value = ""; // reset() keeps a hidden box's value
     fillSalaryBands();
   }
   form.querySelector("input:not([type=hidden])").focus();
 }
-for (const name of tabOrder) {
+for (const name of toolOrder) {
   panels[name].querySelector("[data-clear]").addEventListener("click", () => clearForm(name));
 }
 
@@ -2060,19 +2075,47 @@ function briefAsText(markdown) {
 
 // Prints only the brief (style.css, "@media print"); browsers name the PDF after the page
 // title, so it is "FirmFinds_<Company>" while printing ("FirmFinds_Notion.pdf").
-function printBrief(company) {
+// `tab` is the tab whose result is printed: a brief's, or a prep pack's ("prep").
+function printBrief(company, tab = "research") {
   const title = document.title;
   document.title = `FirmFinds_${company.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "")}`;
   document.body.classList.add("printing-brief");
+  document.body.dataset.printing = tab;
   window.addEventListener(
     "afterprint",
     () => {
       document.title = title;
       document.body.classList.remove("printing-brief");
+      delete document.body.dataset.printing;
     },
     { once: true },
   );
   window.print();
+}
+
+// The two buttons every brief and prep pack has: its PDF (the browser's own "Save as PDF";
+// 2026-10-30) and its text for an email or a doc.
+function downloadButton(name, tab) {
+  const download = element("button", "primary", "Download PDF");
+  download.type = "button";
+  download.addEventListener("click", () => printBrief(name, tab));
+  return download;
+}
+
+function copyTextButton(markdown) {
+  const copy = element("button", "", "Copy text");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(briefAsText(markdown));
+      copy.textContent = "Copied ✓";
+      setTimeout(() => (copy.textContent = "Copy text"), 2000);
+    } catch {
+      // e.g. a browser that blocks clipboard access: stays until it's tried again
+      copy.textContent = "Couldn't copy: select the text instead";
+    }
+  });
+  return copy;
 }
 
 // What a brief's HTML may hold: the tags, attributes, and classes the server writes
@@ -2160,25 +2203,6 @@ function showBrief({
   if (update && !savedAt) result.append(updateNotice(company, update, nothingNew));
   const toolbar = document.createElement("div");
   toolbar.className = "toolbar";
-  // One download, as a PDF (2026-10-30): the browser's own "Save as PDF".
-  const download = document.createElement("button");
-  download.type = "button";
-  download.className = "primary";
-  download.textContent = "Download PDF";
-  download.addEventListener("click", () => printBrief(company));
-  const copy = document.createElement("button");
-  copy.type = "button";
-  copy.textContent = "Copy text";
-  copy.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(briefAsText(markdown));
-      copy.textContent = "Copied ✓";
-      setTimeout(() => (copy.textContent = "Copy text"), 2000);
-    } catch {
-      // e.g. a browser that blocks clipboard access: stays until it's tried again
-      copy.textContent = "Couldn't copy: select the text instead";
-    }
-  });
   const brief = document.createElement("div");
   brief.className = "brief";
   brief.append(cleanBrief(html));
@@ -2187,7 +2211,7 @@ function showBrief({
   report.type = "button";
   report.textContent = "Report a problem";
   report.addEventListener("click", () => openReport(company, brief));
-  toolbar.append(download, copy, report);
+  toolbar.append(downloadButton(company), copyTextButton(markdown), report);
   result.append(toolbar);
   // An update's note already says when nothing is new.
   if (changes && !(update && nothingNew && !savedAt))
@@ -2308,12 +2332,14 @@ const SIDE_PANELS_AT = {
   "/": "briefs",
   "/companies": "companies",
   "/jobs": "jobs",
+  "/new": "prep",
   "/about": "contents",
   "/legal": "contents",
 };
 const SAVED_KEY = "firmfinds.savedBriefs";
 const MAX_SAVED = 12;
 let briefOutlineSections = [];
+let packOutlineSections = []; // the open prep pack's headings (prep.js)
 
 // Scrolls to one of the brief's sections (from the side list, or the menu's Jump to spot).
 function jumpTo(section) {
@@ -2329,10 +2355,12 @@ function jumpTo(section) {
 // The headings the left panel lists: the open brief's sections, or, on About and Privacy
 // and Terms, the page's headings, big and small alike (like a brief's list).
 function outlineSections() {
+  const connected = (sections) => sections.filter((section) => section.isConnected);
+  if (onHomePage()) return outputs.prep.result.hidden ? [] : connected(packOutlineSections);
   if (contentPage) return [...contentPage.querySelectorAll(":scope > h2, :scope > h3")];
-  const briefOpen =
-    !onSavedPage && !onSettingsPage && currentTab === "research" && !outputs.research.result.hidden;
-  return briefOpen ? briefOutlineSections.filter((section) => section.isConnected) : [];
+  if (onSavedPage || onSettingsPage) return [];
+  const briefOpen = currentTab === "research" && !outputs.research.result.hidden;
+  return briefOpen ? connected(briefOutlineSections) : [];
 }
 
 // One entry for each heading, in a list; `onChoose` runs before the page goes there.
@@ -2355,7 +2383,11 @@ function showOutline() {
   document.body.dataset.side = SIDE_PANELS_AT[currentPageAddress()] ?? "";
   const outline = $("#brief-outline");
   const sections = outlineSections();
-  const title = contentPage ? "On this page" : "In this brief";
+  const title = onHomePage()
+    ? "In this prep sheet"
+    : contentPage
+      ? "On this page"
+      : "In this brief";
   $("#brief-outline-title").textContent = title;
   $("#jump-toggle-label").textContent = title;
   outline.hidden = !sections.length;
@@ -3444,7 +3476,7 @@ async function refreshUses() {
 // anyone tries, their buttons are off, and the note points to what still works (on
 // 2026-10-30): Find jobs and Ask your briefs don't search the web.
 function showSearchingPaused(paused) {
-  for (const name of ["research", "discover"]) {
+  for (const name of ["research", "discover", "prep"]) {
     const panel = panels[name].querySelector(".panel");
     panel.querySelector(".searching-paused")?.remove();
     panels[name].querySelector("button[type=submit]").disabled = paused || outputs[name].running;
@@ -3843,6 +3875,7 @@ async function setUpAccounts() {
       loadAccountSettings();
       refreshUses();
       showSavedBriefs(); // the account's briefs when signed in, this browser's when not
+      window.showSavedPacks?.(); // prep.js, once it has loaded
       showAllPastSearches();
       savedJobs.show(); // likewise
       savedCompanies.show();

@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
@@ -25,6 +26,7 @@ import uvicorn
 from playwright.sync_api import BrowserContext, Page, Playwright, Route, expect
 
 from firmfinds.accounts.briefs import MemoryBriefs
+from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.saved_items import COMPANIES, JOBS, MemorySaved
 from firmfinds.accounts.settings import MemorySettings
 from firmfinds.accounts.sign_in import SignIn
@@ -32,6 +34,7 @@ from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
 from firmfinds.jobs.finder import Found
+from firmfinds.jobs.sources import NotFound
 from firmfinds.research.reports import MemoryReports
 from firmfinds.research.run_stats import MemoryRunStats
 from firmfinds.services import Services
@@ -108,6 +111,11 @@ class Site:
     saved_jobs: MemorySaved = field(default_factory=lambda: MemorySaved(JOBS))
     saved_companies: MemorySaved = field(default_factory=lambda: MemorySaved(COMPANIES))
     preferences: MemorySettings = field(default_factory=MemorySettings)
+    packs: MemoryPacks = field(default_factory=MemoryPacks)
+    # What Prep for a job reads: careers boards' answers and web pages, by address. Any
+    # other address isn't there (404), so nothing leaves this laptop.
+    job_boards: dict[str, Any] = field(default_factory=dict)
+    job_pages: dict[str, str] = field(default_factory=dict)
     usage: Usage | None = None
     url: str = ""
 
@@ -116,6 +124,16 @@ class Site:
 
     def uses(self, kind: str = "research") -> int:
         return sum(row["kind"] == kind for row in self.usage.store.rows)
+
+    def job_board(self, url: str, body: dict | None = None) -> Any:
+        if url not in self.job_boards:
+            raise NotFound(url)
+        return self.job_boards[url]
+
+    def job_page(self, url: str) -> tuple[str, str]:
+        if url not in self.job_pages:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)  # type: ignore[arg-type]
+        return url, self.job_pages[url]
 
 
 def _serve(site: Site, runs_dir: Path) -> uvicorn.Server:
@@ -145,6 +163,9 @@ def _serve(site: Site, runs_dir: Path) -> uvicorn.Server:
         preferences=site.preferences,
         saved_jobs=site.saved_jobs,
         saved_companies=site.saved_companies,
+        prep_packs=site.packs,
+        job_boards=site.job_board,
+        job_pages=site.job_page,
     )
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))

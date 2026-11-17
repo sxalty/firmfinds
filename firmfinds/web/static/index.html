@@ -38,6 +38,8 @@
       defer
     ></script>
     <script src="/static/app.js" defer></script>
+    <script src="/static/prep.js" defer></script>
+    <script src="/static/home.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the form</a>
@@ -655,6 +657,60 @@
           </form>
         </section>
       </div>
+      <!-- Prep for a job (2026-11-16): a job already picked, in; a cited prep sheet, out.
+         prep.js reads the posting first, shows its fields, then builds the pack. -->
+      <!-- Prep for a job (2026-11-16): not a tab since 2026-11-17 ("Old screen doesn't
+         have prep for a job"). Only the new home page (/new) shows it: home.js moves it into
+         the page's top section, so the sheet appears right below the bar. -->
+      <div class="tab-page" id="panel-prep" hidden>
+        <section class="panel">
+          <form id="prep-form" novalidate>
+            <!-- One big box (2026-11-17): a link or the whole posting; prep.js tells which.
+               One bar with its button inside, which grows into a large text area when a whole
+               posting is pasted. The website box shows only when the company's site can't be
+               found. -->
+            <div class="field">
+              <label class="visually-hidden" for="prep-posting">The job</label>
+              <div class="prep-bar" id="prep-bar">
+                <textarea
+                  id="prep-posting"
+                  name="posting"
+                  rows="1"
+                  maxlength="20000"
+                  placeholder="Paste a job link or posting"
+                  autocomplete="off"
+                  aria-describedby="prep-posting-hint"
+                ></textarea>
+                <button type="submit" class="primary" id="prep-button">Build prep sheet</button>
+              </div>
+              <p class="field-hint" id="prep-posting-hint">
+                A link from a company's careers page or a job board works. For LinkedIn, Handshake
+                or Indeed, copy the whole posting and paste it here.
+              </p>
+            </div>
+            <div class="field" id="prep-website-field" hidden>
+              <label for="prep-website">Employer's website</label>
+              <input
+                id="prep-website"
+                name="website"
+                placeholder="e.g. figma.com"
+                inputmode="url"
+                autocomplete="url"
+              />
+            </div>
+            <div class="lookup" id="prep-lookup" aria-live="polite"></div>
+            <div class="notice prep-job" id="prep-job" role="status" hidden></div>
+            <p class="form-error" id="prep-form-error" role="alert" hidden></p>
+            <div class="actions">
+              <button type="button" class="link-button" id="prep-example">
+                Try an example: Figma intern
+              </button>
+              <button type="button" data-clear>Clear</button>
+            </div>
+            <p class="hint">Takes about two minutes. One use, like a brief.</p>
+          </form>
+        </section>
+      </div>
       <!-- Settings (2026-10-30): display for everyone; briefs and account when signed in.
        Signed in, choices are kept with the account; guests' stay in their browser. A page with
        its own address, not a pop-up (2026-11-09). -->
@@ -738,6 +794,16 @@
       <ul class="side-list" id="past-searches-jobs-list"></ul>
       <p class="side-note" id="past-searches-jobs-empty" role="status"></p>
       <button type="button" class="link-button" id="past-searches-jobs-delete-all" hidden>
+        Delete all
+      </button>
+    </aside>
+
+    <aside class="side-panel past-searches" id="saved-packs" aria-labelledby="saved-packs-title">
+      <h2 class="side-title" id="saved-packs-title">Your prep sheets</h2>
+      <p class="side-note" id="saved-packs-where"></p>
+      <ul class="side-list" id="saved-packs-list"></ul>
+      <p class="side-note" id="saved-packs-empty" role="status"></p>
+      <button type="button" class="link-button" id="saved-packs-delete-all" hidden>
         Delete all
       </button>
     </aside>

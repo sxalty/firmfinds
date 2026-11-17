@@ -31,7 +31,8 @@ from firmfinds.core.models import Candidate
 from firmfinds.jobs.finder import Found, Job
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, site_result
+from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result
+from tests.web.test_app import no_job_board, no_job_page
 
 # name -> (width, height, color scheme); dark mode is checked at phone size for contrast.
 SIZES = {
@@ -133,6 +134,9 @@ def start_app() -> str:
         sign_in=SignIn(None),
         salt="x",
         find_jobs=lambda criteria: JOBS,
+        # Prep for a job reads careers boards and pages: here none has anything.
+        job_boards=no_job_board,
+        job_pages=no_job_page,
     )
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()
@@ -335,6 +339,17 @@ def confirm_delete_briefs(page, base: str) -> None:
     page.wait_for_selector("#confirm-dialog[open]")
     if "Delete all your briefs?" not in page.inner_text("#confirm-dialog"):
         raise AssertionError("the confirm screen should say what will be deleted")
+
+
+def open_new_home(page, base: str) -> None:
+    """The new home page at /new (2026-11-17): the job bar first, an example sheet,
+    how it works, why to trust it, and the other tools."""
+    page.goto(f"{base}/new")
+    page.wait_for_selector(".home-hero #prep-form")
+    text = page.inner_text("main")
+    for part in ("Paste a job.", "What a prep sheet looks like", "How it works", "Find jobs"):
+        if part not in text:
+            raise AssertionError(f"the new home page has no {part!r}")
 
 
 def open_about(page, base: str) -> None:
@@ -698,6 +713,50 @@ def check_tab_title(page) -> None:
     expect_tab_title(page, "Acme · FirmFinds")
 
 
+def prep_screens(page, base: str):
+    """Prep for a job (2026-11-16; on the new home page at /new since 2026-11-17): the form,
+    the box grown for a pasted posting, the posting as read, the prep sheet below the bar."""
+
+    def prep_form():
+        wait_until_research_is_free(page)
+        page.goto(f"{base}/new")
+        page.wait_for_selector(".home-hero #prep-form")
+        if not page.is_visible("#saved-packs"):
+            raise AssertionError("Your prep sheets should show beside the new home page")
+
+    yield "prep form", prep_form
+
+    def prep_box_grown():
+        page.fill("#prep-posting", posting_text())
+        if "posting" not in (page.get_attribute("#prep-bar", "class") or ""):
+            raise AssertionError("a pasted posting should grow the box")
+
+    yield "prep box with a posting", prep_box_grown
+
+    def prep_posting_read():
+        page.click("#prep-button")
+        page.wait_for_selector("#prep-job:not([hidden])", timeout=10_000)
+
+    yield "prep posting read", prep_posting_read
+
+    def prep_pack():
+        # The website is found by an earlier screen's stand-in lookup, or asked for.
+        page.wait_for_function(
+            "document.querySelector('#panel-prep .brief, #prep-lookup.warn, #prep-lookup.ask')",
+            timeout=30_000,
+        )
+        if not page.query_selector("#panel-prep .brief"):
+            page.fill("#prep-website", "acme.example")
+            page.click("#prep-button")
+        page.wait_for_selector("#panel-prep .brief", timeout=30_000)
+        if "Data Analyst Intern" not in page.inner_text("#saved-packs-list"):
+            raise AssertionError("the sheet is missing from Your prep sheets")
+        if "The posting doesn't say:" not in page.inner_text("#panel-prep .brief"):
+            raise AssertionError("the pack should name once what the posting doesn't state")
+
+    yield "prep sheet", prep_pack
+
+
 def screens(page, base: str):
     """Each screen to check: (name, how to get there)."""
     yield "research form", lambda: page.goto(base)
@@ -827,12 +886,15 @@ def screens(page, base: str):
 
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
+    yield "new home page", lambda: open_new_home(page, base)
 
     yield "card research after a brief", lambda: research_card_after_a_brief(page, base)
     yield "second start refused", lambda: second_start_is_refused(page, base)
     yield "failures in plain words", lambda: failures_in_plain_words(page, base)
     yield "enter looks up once", lambda: enter_looks_up_once(page, base)
     yield "small fixes", lambda: small_fixes(page, base)
+
+    yield from prep_screens(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)

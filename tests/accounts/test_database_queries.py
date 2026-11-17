@@ -12,6 +12,7 @@ import pytest
 from psycopg import sql
 
 from firmfinds.accounts.briefs import PostgresBriefs
+from firmfinds.accounts.prep_packs import PostgresPacks
 from firmfinds.accounts.saved_items import COMPANIES, JOBS, PostgresSaved
 from firmfinds.accounts.settings import PostgresSettings
 from firmfinds.accounts.usage import Person, PostgresStore
@@ -70,6 +71,10 @@ READS_AND_DELETES = {
     "delete all saved companies": lambda db: PostgresSaved(db, COMPANIES).delete_all(ME),
     "list saved companies": lambda db: PostgresSaved(db, COMPANIES).list(ME),
     "delete a saved company": lambda db: PostgresSaved(db, COMPANIES).delete(ME, 7),
+    "list prep packs": lambda db: PostgresPacks(db).recent(ME),
+    "open a prep pack": lambda db: PostgresPacks(db).get(ME, 7),
+    "delete a prep pack": lambda db: PostgresPacks(db).delete(ME, 7),
+    "delete all prep packs": lambda db: PostgresPacks(db).delete_all(ME),
 }
 
 
@@ -128,6 +133,19 @@ def test_saving_an_item_writes_it_under_the_account_and_trims_only_that_accounts
     assert_only_this_account(trim, trim_values)
 
 
+def test_a_saved_prep_pack_belongs_to_the_account_and_only_its_own_old_packs_are_removed():
+    database = RecordingDatabase(answer=(7,))
+    pack = {"company": "Acme", "role": "Intern", "markdown": "# Intern at Acme"}
+
+    assert PostgresPacks(database).save(ME, "https://jobs.example/1", pack, SAVED_AT) == 7
+
+    (insert, insert_values), (trim, trim_values) = database.queries
+    assert insert.startswith("INSERT INTO prep_packs (user_id,") and insert_values[0] == ME
+    assert "ON CONFLICT (user_id, job_key)" in insert
+    assert_only_this_account(trim, trim_values)
+    assert "starred" not in insert + trim  # the star was removed (2026-11-17)
+
+
 def test_saved_settings_belong_to_the_account_that_saved_them():
     database = RecordingDatabase()
 
@@ -149,9 +167,14 @@ def tables_holding_an_account() -> set[str]:
 
 
 def test_the_schema_is_read_correctly():
-    assert {"usage_events", "saved_briefs", "saved_jobs", "saved_companies", "user_settings"} <= (
-        tables_holding_an_account()
-    )
+    assert {
+        "usage_events",
+        "saved_briefs",
+        "saved_jobs",
+        "saved_companies",
+        "user_settings",
+        "prep_packs",
+    } <= tables_holding_an_account()
 
 
 def test_deleting_an_account_clears_every_table_that_holds_it_and_then_the_sign_in():

@@ -65,8 +65,10 @@ DEFAULT_MODELS = {
     "answer": ("beam-1.0", "qwen3.8-27b", "qwen3.6-35b-a3b", "deepseek-v4-flash"),
 }
 # Steps whose name starts with one of these are careful; every other step is fast.
-CAREFUL_STEPS = ("7 write_brief", "11 expert_review")
-CHECK_STEPS = ("9 fact_check",)
+# A prep pack's steps (prep/pack.py): its talking points are written like a brief and
+# checked like one; reading the posting (P1) is a fast step.
+CAREFUL_STEPS = ("7 write_brief", "11 expert_review", "P2 talking_points")
+CHECK_STEPS = ("9 fact_check", "P3 check_talk")
 ANSWER_STEPS = ("A2 answer", "A3 fact_check")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
 # answer that still doesn't fit our format counts too: a different model may manage it.

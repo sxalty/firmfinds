@@ -1,0 +1,404 @@
+// Prep for a job (2026-11-16): paste a job already picked, get a cited prep sheet.
+// Shown only on the new home page at /new (home.js); not a tab since 2026-11-17.
+// Loaded after app.js, whose helpers it uses ($, element, run, outputs, requestJson, …).
+//
+// One box takes the job's link or the whole posting (2026-11-17). Pressing the button
+// does up to three things, each only when still needed:
+//   1. reads the posting (POST /api/prep/posting): its fields show at once, and the server
+//      keeps them under a token;
+//   2. finds the company's website, asking which company when the name is shared, and
+//      showing a website box only when none is found;
+//   3. builds the prep sheet (GET /api/prep, one use), streamed like a brief.
+// Stopping after 1 or 2 costs no use: the reader answers and presses the button again.
+
+const prepForm = $("#prep-form");
+const PACKS_KEY = "firmfinds.prepPacks";
+const MAX_PACKS = 12; // in a guest's browser; an account keeps 50 (accounts/prep_packs.py)
+const PACKS_UNREACHABLE = "Couldn't reach your saved prep sheets. Please try again.";
+// The Figma posting a sheet is shown for when "Try an example" is pressed: a real intern
+// posting on Greenhouse whose company's open roles can be read (2026-11-17).
+const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
+// A link alone in the box: one word that starts like an address. Anything else is the
+// posting's text.
+const LINK_ONLY = /^(?:https?:\/\/|www\.)\S+$/i;
+
+let prepRead = null; // { given, token, posting }: the posting read for what the box holds
+let prepCompany = ""; // the company the pack is for: the posting's, or the one chosen
+let prepWebsite = ""; // its website, found or typed
+
+const prepBox = (name) => $(`#prep-${name}`);
+const prepGiven = () => prepBox("posting").value.trim();
+
+// The box is one big bar for a link, which grows into a large text area when what's in it
+// is more than one link (2026-11-17). In the bar, Enter builds, as in any one-line
+// box; in a pasted posting it starts a line.
+function sizePrepBox() {
+  const given = prepGiven();
+  prepBox("bar").classList.toggle("posting", given !== "" && !LINK_ONLY.test(given));
+}
+prepBox("posting").addEventListener("input", sizePrepBox);
+prepBox("posting").addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || prepBox("bar").matches(".posting")) return;
+  event.preventDefault();
+  prepForm.requestSubmit();
+});
+
+// What to send for the box: a link, or the posting's text.
+function prepSent() {
+  const given = prepGiven();
+  if (!LINK_ONLY.test(given)) return { link: "", text: given };
+  return {
+    link: given.replace(/^http:\/\//i, "https://").replace(/^www\./i, "https://www."),
+    text: "",
+  };
+}
+
+function setPrepLookup(text, tone = "", choices = [], onChoose = () => {}) {
+  const box = prepBox("lookup");
+  box.replaceChildren();
+  box.className = `lookup ${tone}`;
+  if (text) box.append(element("span", "", text));
+  for (const match of choices) {
+    const button = element("button", "choice", `${match.company} · ${match.website}`);
+    button.type = "button";
+    button.addEventListener("click", () => onChoose(match));
+    box.append(button);
+  }
+}
+
+function showPrepWebsiteBox(shown) {
+  prepBox("website-field").hidden = !shown;
+  if (!shown) prepBox("website").value = "";
+}
+
+// The fields the posting states, shown before the pack is built so a wrong posting is
+// caught before a use is spent. The ones it doesn't state are named once, not one row each.
+function showPrepJob(posting) {
+  const rows = [
+    ["Company", posting.company],
+    ["Role", posting.role],
+    ["Team", posting.team],
+    ["Skills", posting.skills.join(", ")],
+    ["Pay", posting.pay],
+    ["Location", posting.location],
+    ["Deadline", posting.deadline],
+  ];
+  const list = element("ul", "prep-job-fields");
+  for (const [label, value] of rows.filter(([, value]) => value)) {
+    const row = element("li");
+    row.append(element("strong", "", `${label}: `), value);
+    list.append(row);
+  }
+  const card = prepBox("job");
+  card.replaceChildren(element("p", "", `Read from ${posting.read_from}:`), list);
+  const missing = rows.filter(([, value]) => !value).map(([label]) => label.toLowerCase());
+  if (missing.length)
+    card.append(element("p", "missing", `The posting doesn't say: ${missing.join(", ")}.`));
+  card.hidden = false;
+}
+
+function usePrepCompany(match) {
+  prepCompany = match.company;
+  prepWebsite = match.website;
+}
+
+// Finds the company's website. Returns false when the reader has to choose or type:
+// several companies share the name, the name looks misspelled, or no site was found.
+async function findPrepWebsite(company) {
+  setPrepLookup("Finding the company's website…", "busy");
+  let body;
+  try {
+    body = await requestJson(`/api/website?${new URLSearchParams({ company })}`);
+  } catch (error) {
+    setPrepLookup(error.status ? error.message : OFFLINE, "warn");
+    return false;
+  }
+  const matches = body.matches || [];
+  const suggestions = body.did_you_mean || [];
+  const again = " Then press Build prep sheet again.";
+  const choose = (match, shown) => {
+    usePrepCompany(match);
+    setPrepLookup(`✓ Using ${shown}.${again}`, "ok");
+    prepBox("button").focus();
+  };
+  if (matches.length === 1) {
+    usePrepCompany({ company, website: matches[0].website });
+    setPrepLookup(`✓ Found ${matches[0].website}.`, "ok");
+    return true;
+  }
+  if (matches.length > 1) {
+    setPrepLookup(`Several companies are called “${company}”. Which one?`, "ask", matches, (m) =>
+      choose({ company, website: m.website }, m.website),
+    );
+  } else if (suggestions.length) {
+    setPrepLookup(`We couldn't find “${company}”. Did you mean:`, "ask", suggestions, (m) =>
+      choose(m, `${m.company} · ${m.website}`),
+    );
+  } else {
+    setPrepLookup(`Couldn't find a website for “${company}”. Please enter it.${again}`, "warn");
+    showPrepWebsiteBox(true);
+    prepBox("website").focus();
+  }
+  return false;
+}
+
+async function readPrepPosting() {
+  const given = prepGiven();
+  const button = prepBox("button");
+  button.disabled = true;
+  setPrepLookup("Reading the posting…", "busy");
+  try {
+    const read = await requestJson("/api/prep/posting", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(prepSent()),
+    });
+    prepRead = { given, token: read.token, posting: read.posting };
+    prepCompany = read.posting.company || "";
+    prepWebsite = read.website ? read.website.replace(/^https:\/\//, "") : "";
+    setPrepLookup("");
+    showPrepWebsiteBox(false);
+    showPrepJob(read.posting);
+    return true;
+  } catch (error) {
+    setPrepLookup("");
+    formError(prepForm, error.status ? error.message : OFFLINE, prepBox("posting"));
+    return false;
+  } finally {
+    button.disabled = outputs.prep.running;
+  }
+}
+
+prepForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (stillRunning(outputs.prep, prepForm)) return;
+  if (!prepGiven()) {
+    formError(prepForm, "Paste the job's link or the whole posting.", prepBox("posting"));
+    prepBox("posting").focus();
+    return;
+  }
+  formError(prepForm, "");
+  if (prepRead?.given !== prepGiven() && !(await readPrepPosting())) return;
+  if (!prepCompany) {
+    const message =
+      "The posting doesn't name the company. Paste the whole posting, with the company's name.";
+    formError(prepForm, message, prepBox("posting"));
+    prepBox("posting").focus();
+    return;
+  }
+  const typed = prepBox("website").value.trim();
+  if (typed) prepWebsite = typed;
+  if (!prepWebsite && !(await findPrepWebsite(prepCompany))) return;
+  const params = new URLSearchParams({
+    posting: prepRead.token,
+    company: prepCompany,
+    website: prepWebsite,
+  });
+  const role = prepRead.posting.role;
+  const title = role ? `${role} at ${prepCompany}` : prepCompany;
+  await run(
+    outputs.prep,
+    prepForm,
+    `/api/prep?${params}`,
+    `Preparing for ${title}`,
+    "Your prep sheet is ready",
+    { pack: (pack) => showPack(pack) },
+  );
+  // The server no longer has the posting (it restarted): the next press reads it again.
+  if (/read again/.test(prepBox("form-error").textContent)) prepRead = null;
+});
+
+prepBox("website").addEventListener("input", () => setPrepLookup(""));
+
+prepBox("example").addEventListener("click", () => {
+  resetPrep();
+  prepBox("posting").value = EXAMPLE_POSTING;
+  sizePrepBox();
+  prepBox("button").focus();
+});
+
+// Clear (app.js, clearForm) empties the box; this forgets what was read for it.
+function resetPrep() {
+  prepForm.reset();
+  sizePrepBox();
+  prepRead = null;
+  prepCompany = "";
+  prepWebsite = "";
+  setPrepLookup("");
+  showPrepWebsiteBox(false);
+  prepBox("job").hidden = true;
+}
+
+// ----- A prep sheet on the page ("pack" in the code; renamed for people 2026-11-17) -----
+
+// `saved` is set when a sheet is reopened: { savedAt }. A new sheet is kept in this
+// browser for a guest; an account's was saved by the server before it was sent.
+function showPack(pack, saved = null) {
+  packTitle = pack.title;
+  const result = outputs.prep.freshResult();
+  if (saved) {
+    outputs.prep.status.hidden = true;
+    outputs.prep.error.hidden = true;
+    const when = savedDate(saved.savedAt);
+    result.append(
+      element("p", "notice", `Saved prep sheet from ${when}. Build it again for the latest.`),
+    );
+  } else {
+    if (!accessToken) keepPackInBrowser(pack);
+    showSavedPacks();
+  }
+  const toolbar = element("div", "toolbar");
+  toolbar.append(
+    downloadButton(`${pack.company}_${pack.role || "prep"}`, "prep"),
+    copyTextButton(pack.markdown),
+  );
+  const body = element("div", "brief prep-pack");
+  body.append(cleanBrief(pack.html));
+  showBackupNote(body);
+  result.append(toolbar, body);
+  packOutlineSections = [...body.querySelectorAll(":scope > h2")];
+  showOutline();
+  outputs.prep.scrollToResult();
+}
+
+// ----- Where sheets are kept: the account, or this browser -----
+
+function packsInBrowser() {
+  try {
+    return JSON.parse(localStorage.getItem(PACKS_KEY)) || [];
+  } catch {
+    return []; // storage blocked (private window) or unreadable: nothing saved
+  }
+}
+
+// Newest first, as the account's list is ordered.
+const packOrder = (a, b) => new Date(b.savedAt) - new Date(a.savedAt);
+
+function storePacksInBrowser(packs) {
+  // The newest MAX_PACKS. A full browser storage drops the last ones until the rest fit.
+  for (let kept = [...packs].sort(packOrder).slice(0, MAX_PACKS); ; kept = kept.slice(0, -1)) {
+    try {
+      if (kept.length) localStorage.setItem(PACKS_KEY, JSON.stringify(kept));
+      else localStorage.removeItem(PACKS_KEY);
+      return;
+    } catch {
+      if (!kept.length) return; // blocked: nothing can be kept
+    }
+  }
+}
+
+// One sheet per job: its link, else its company and role (as accounts' sheets are kept).
+function packKey(pack) {
+  return (pack.posting?.link || `${pack.company}|${pack.role}`).toLowerCase();
+}
+
+function keepPackInBrowser(pack) {
+  const key = packKey(pack);
+  const kept = { ...pack, key, savedAt: new Date().toISOString() };
+  storePacksInBrowser([kept, ...packsInBrowser().filter((old) => old.key !== key)]);
+}
+
+const browserPacks = {
+  where: "Saved in this browser only. Sign in to keep them on any device. Opening one is free.",
+  list: async () =>
+    packsInBrowser()
+      .sort(packOrder)
+      .map(({ key, company, role, savedAt }) => ({ key, company, role, savedAt })),
+  open: async (item) => packsInBrowser().find((pack) => pack.key === item.key),
+  remove: async (item) =>
+    storePacksInBrowser(packsInBrowser().filter((pack) => pack.key !== item.key)),
+  removeAll: async () => storePacksInBrowser([]),
+};
+
+const packsRequest = (path, options = {}) => requestJson(path, options, PACKS_UNREACHABLE);
+
+const accountPacks = {
+  where: "Saved to your account, on any device. Opening one is free.",
+  list: async () =>
+    (await packsRequest("/api/prep-packs")).packs.map((pack) => ({
+      key: pack.id,
+      company: pack.company,
+      role: pack.role,
+      savedAt: pack.saved_at,
+    })),
+  open: (item) => packsRequest(`/api/prep-packs/${item.key}`),
+  remove: (item) => packsRequest(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
+  removeAll: () => packsRequest("/api/prep-packs", { method: "DELETE" }),
+};
+
+const savedPacks = () => (accessToken ? accountPacks : browserPacks);
+let savedPacksRequest = 0;
+
+async function showSavedPacks() {
+  const place = savedPacks();
+  const request = ++savedPacksRequest;
+  const empty = $("#saved-packs-empty");
+  $("#saved-packs-where").textContent = place.where;
+  let items;
+  try {
+    items = await place.list();
+  } catch (error) {
+    if (request === savedPacksRequest) {
+      empty.textContent = error.message;
+      empty.hidden = false;
+    }
+    return;
+  }
+  if (request !== savedPacksRequest) return; // signed in or out meanwhile: a newer list is coming
+  empty.textContent = "Prep sheets you build appear here.";
+  empty.hidden = items.length > 0;
+  $("#saved-packs-where").hidden = items.length === 0;
+  $("#saved-packs-delete-all").hidden = items.length < 2;
+  $("#saved-packs-list").replaceChildren(...items.map((item) => savedPackItem(place, item)));
+}
+
+function savedPackItem(place, item) {
+  const row = element("li");
+  const name = item.role ? `${item.role} · ${item.company}` : item.company;
+  const open = element("button", "link-button", name);
+  open.type = "button";
+  open.append(element("span", "when", savedDate(item.savedAt)));
+  open.addEventListener("click", async () => {
+    try {
+      const pack = await place.open(item);
+      if (!pack) throw new Error("That prep sheet isn't saved anymore.");
+      showPack(pack, { savedAt: item.savedAt });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (error) {
+      $("#saved-packs-empty").textContent = error.message;
+      $("#saved-packs-empty").hidden = false;
+    }
+  });
+  const forget = element("button", "link-button forget", "×");
+  forget.type = "button";
+  forget.setAttribute("aria-label", `Delete the prep sheet for ${name}`);
+  forget.addEventListener("click", async () => {
+    forget.disabled = true;
+    try {
+      await place.remove(item);
+    } finally {
+      showSavedPacks();
+    }
+  });
+  row.append(open, forget);
+  return row;
+}
+
+$("#saved-packs-delete-all").addEventListener("click", () => {
+  confirmScreen({
+    title: "Delete all your prep sheets?",
+    message: accessToken
+      ? "Every prep sheet saved to your account will be deleted, on all your devices. This can't be undone."
+      : "Every prep sheet saved in this browser will be deleted. This can't be undone.",
+    confirmLabel: "Delete all prep sheets",
+    action: async () => {
+      try {
+        await savedPacks().removeAll();
+      } finally {
+        showSavedPacks();
+      }
+    },
+  });
+});
+
+showSavedPacks();
