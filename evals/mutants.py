@@ -748,6 +748,171 @@ FAKE_BUGS += [
         "                [],\n",
         "the dashboard never says a limit is stopping people",
     ),
+    # Prep for a job (2026-11-16)
+    (
+        "firmfinds/prep/posting.py",
+        'return value if len(value) <= MAX_FIELD_CHARS and on_page(value, page) else ""',
+        'return value if len(value) <= MAX_FIELD_CHARS else ""',
+        "a company or role the posting never states is shown as read from it",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        'if not before.isalnum() and not (after.isalnum() or after in "+#"):',
+        "if position >= 0:",
+        "a skill is read out of the middle of another word (R in React)",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        "if not on_page(quote, page) or not (currency := CURRENCY.search(quote)):",
+        "if not (currency := CURRENCY.search(quote)):",
+        "pay the AI made up is shown as the posting's",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        "if not on_page(quote, page) or not DEADLINE_WORDS.search(quote):",
+        "if not on_page(quote, page):",
+        "the date a job was posted is shown as its deadline",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        'if host == "jobs.lever.co" and',
+        'if "jobs.lever.co" in host and',
+        "a look-alike address is taken for a careers board's",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "if invented := number_keys(text) - known_numbers:",
+        "if invented := set():",
+        "a talking point with an invented figure stays in a prep pack",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "if invented := names_in(text) - known_words:",
+        "if invented := set():",
+        "a talking point naming an invented product or person stays",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "if not question and all(facts[n - 1].from_posting for n in item.facts):",
+        "if question and all(facts[n - 1].from_posting for n in item.facts):",
+        "a talking point resting on no fact stays, and plain questions go",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        'elif check.verdict != "supported":',
+        'elif check.verdict == "contradicted":',
+        "a talking point the AI check found unsupported stays",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "if len(shared) < MIN_SHARED_WORDS:",
+        "if len(shared) < 0:",
+        "a talking point unrelated to the fact it cites stays",
+    ),
+    (
+        "firmfinds/accounts/prep_packs.py",
+        '(r for r in self.rows if r["user_id"] == user_id and r["id"] == pack_id), None',
+        '(r for r in self.rows if r["id"] == pack_id), None',
+        "one account opens or deletes another's prep sheet",
+    ),
+    (
+        "firmfinds/accounts/prep_packs.py",
+        'extra = {r["id"] for r in mine[MAX_SAVED:]}',
+        "extra: set[int] = set()",
+        "an account's prep sheets pile up with no limit",
+    ),
+    (
+        "firmfinds/web/static/prep.js",
+        'prepBox("bar").classList.toggle("posting", given !== "" && !LINK_ONLY.test(given));',
+        'prepBox("bar").classList.toggle("posting", false);',
+        "a pasted posting is squeezed into the home page's one-line bar",
+    ),
+    # The new home page at /new (2026-11-17).
+    (
+        "firmfinds/web/app.py",
+        '    add_page("/prep", partial(RedirectResponse, "/new", status_code=302))\n',
+        "",
+        "an old link to Prep for a job shows the page-not-found screen",
+    ),
+    (
+        "firmfinds/web/static/app.js",
+        'const contentAddresses = ["/about", "/legal", "/new"];',
+        'const contentAddresses = ["/about", "/legal"];',
+        "Back to the home page from another page shows Research instead",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '        listed=False,\n        content="home.html",',
+        '        content="home.html",',
+        "the home page on trial is offered to search engines",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "if kept is None or kept[1] != owner or self.clock() - kept[0] >= self.seconds:",
+        "if kept is None or self.clock() - kept[0] >= self.seconds:",
+        "a posting read by one person builds a pack for another",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '        use(visitor, "lookup")\n        try:\n            log = RunLog("posting"',
+        '        try:\n            log = RunLog("posting"',
+        "reading job postings (an AI call each) has no limit",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:",
+        "if previous and not full:",
+        "a prep pack is cut from a brief that is weeks old",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "            packs.delete_all(user_id)\n",
+        "",
+        "deleting an account leaves its prep packs",
+    ),
+    (
+        "firmfinds/accounts/settings.py",
+        '        self.store.run("DELETE FROM prep_packs WHERE user_id = %s", (user_id,))\n',
+        "",
+        "deleting an account leaves its prep packs in the database",
+    ),
+    # Prep for a job, one box and questions that fit the job (2026-11-17)
+    (
+        "firmfinds/prep/posting.py",
+        "if text and len(text) < MIN_TEXT_CHARS:",
+        "if False:",
+        "a company and a title pasted alone are read as if they were a posting",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "return [row for row in all_job_rows(posting) if row[1]]",
+        "return all_job_rows(posting)",
+        "the job section fills with empty rows again",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '    if not found.roles:\n        return ""\n    heading = f"<h2>Open roles',
+        '    heading = f"<h2>Open roles',
+        "a pack shows an empty Open roles section",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "    if MONEY.search(item.text):",
+        "    if False:",
+        "an intern is told to ask about revenue figures",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "if draws_on_company(item, facts) and company_questions >= MAX_COMPANY_QUESTIONS:",
+        "if False:",
+        "every question is about company news instead of the job",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "talk_facts = [*pack.facts, *job_lines(posting)]",
+        "talk_facts = list(pack.facts)",
+        "the AI never sees the posting, so questions can't be about the job",
+    ),
 ]
 
 

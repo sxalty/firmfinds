@@ -1,0 +1,507 @@
+"""Prep for a job through the real routes: read a posting, build the prep sheet ("pack"
+in the code), save it, reopen it. Offline: the AI, search, careers boards and web pages are
+fakes."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from firmfinds.accounts.briefs import MemoryBriefs
+from firmfinds.accounts.prep_packs import MemoryPacks
+from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.prep.posting import PostingFields
+from firmfinds.web.app import BRIEF_STEPS, PACK_STEPS, POSTING_GONE
+from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
+from tests.web.test_app import OneAccount, events, make_client
+from tests.web.test_journeys import ME, OTHER, TwoAccounts, uses
+
+SIGNED_IN = {"Authorization": "Bearer good-token"}
+POSTINGS = Path(__file__).parent.parent / "prep" / "postings"
+DISCORD_LINK = "https://job-boards.greenhouse.io/discord/jobs/8927168002"
+DISCORD_API = (
+    "https://boards-api.greenhouse.io/v1/boards/discord/jobs/8927168002?pay_transparency=true"
+)
+ASHBY_BOARD = "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true"
+
+
+def boards(answers: dict[str, object]):
+    from firmfinds.jobs.sources import NotFound
+
+    def fetch(url: str, body: dict | None = None):
+        if url not in answers:
+            raise NotFound(url)
+        return answers[url]
+
+    return fetch
+
+
+def discord_board():
+    return boards({DISCORD_API: json.loads((POSTINGS / "greenhouse_discord.json").read_text())})
+
+
+def pasted(client, headers=None, company="Acme", role="Data Analyst Intern") -> dict:
+    answer = client.post(
+        "/api/prep/posting", json={"text": posting_text(company, role)}, headers=headers
+    )
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def build(client, token: str, headers=None, company="Acme", website="acme.example", **more):
+    params = {"posting": token, "company": company, "website": website} | more
+    return events(client.get("/api/prep", params=params, headers=headers))
+
+
+def pack_of(received: list[tuple[str, dict]]) -> dict:
+    return dict(received)["pack"]
+
+
+# ----- Reading the posting -----
+
+
+def test_a_pasted_posting_comes_back_with_what_it_states(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    read = pasted(client)
+
+    assert read["posting"] == {
+        "company": "Acme",
+        "role": "Data Analyst Intern",
+        "team": None,
+        "skills": [],
+        "pay": None,
+        "location": None,
+        "deadline": None,
+        "link": None,
+        "read_from": "the pasted text",
+    }
+    assert read["token"] and read["website"] is None
+    assert uses(usage, "lookup") == 1 and uses(usage, "research") == 0
+
+
+def test_a_company_and_role_typed_alone_are_not_a_way_in(tmp_path):
+    """2026-11-17: a pack from "Nvidia" and "Software Engineering Intern" alone had no
+    job in it ("doesn't show useful information"). The page has one box for the posting."""
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    typed = client.post("/api/prep/posting", json={"company": "Nvidia", "role": "Intern"})
+    short = client.post("/api/prep/posting", json={"text": "Nvidia Software Engineering Intern"})
+
+    assert typed.status_code == 400 and short.status_code == 400
+    assert "too short" in short.json()["error"]
+    assert uses(usage, "lookup") == 0
+
+
+def test_a_job_link_is_read_into_its_fields(tmp_path):
+    llm = FakeLLM(posting_fields=PostingFields(skills=["negotiation", "COBOL"]))
+    _, client = make_client(tmp_path, llm=llm, job_boards=discord_board())
+
+    posting = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["posting"]
+
+    assert posting["company"] == "Discord"
+    assert posting["role"] == "Account Executive, Mobile Gaming"
+    assert posting["team"] == "Advertising Solutions"
+    assert posting["pay"] == "$272,000–$306,000 a year"
+    assert posting["deadline"] is None
+    assert posting["link"] == DISCORD_LINK and posting["read_from"] == "Greenhouse"
+    assert posting["skills"] == ["negotiation"]  # the AI's skill that the posting doesn't state
+
+
+def test_a_link_that_cannot_be_read_says_what_to_do_instead(tmp_path):
+    _, client = make_client(tmp_path)
+
+    answer = client.post("/api/prep/posting", json={"link": "https://www.linkedin.com/jobs/view/1"})
+
+    assert answer.status_code == 422
+    assert "paste it instead" in answer.json()["error"]
+    assert "token" not in answer.json()
+
+
+@pytest.mark.parametrize(
+    "sent",
+    [{}, {"text": "Acme, intern"}, {"link": "http://jobs.example/1"}, {"link": "not a link"}],
+)
+def test_input_that_cannot_be_used_is_refused_in_plain_words(tmp_path, sent):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    answer = client.post("/api/prep/posting", json=sent)
+
+    assert answer.status_code == 400 and answer.json()["error"]
+    assert uses(usage, "lookup") == 0
+
+
+def test_pasted_text_is_read_and_kept_small(tmp_path):
+    llm = FakeLLM(
+        posting_fields=PostingFields(
+            company="Acme Robotics", role="Intern", pay="$38 - $45 per hour"
+        )
+    )
+    _, client = make_client(tmp_path, llm=llm)
+    text = posting_text("Acme Robotics", "Intern") + "Pay: $38 - $45 per hour. Apply soon.\n"
+
+    posting = client.post("/api/prep/posting", json={"text": text}).json()["posting"]
+    too_long = client.post("/api/prep/posting", json={"text": "x" * 30_000})
+
+    assert posting["company"] == "Acme Robotics" and posting["pay"] == "$38–$45 an hour"
+    assert too_long.status_code in (400, 422)
+
+
+def test_reading_postings_has_the_lookup_limit(tmp_path):
+    _, client = make_client(tmp_path)
+
+    answers = [client.post("/api/prep/posting", json={"text": posting_text()}) for _ in range(12)]
+
+    assert answers[0].status_code == 200 and answers[-1].status_code == 429
+
+
+# ----- Building the pack -----
+
+
+def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_kept_on_the_server(tmp_path):
+    usage, packs = Usage(MemoryStore(), lambda: None), MemoryPacks()
+    _, client = make_client(tmp_path, usage=usage, prep_packs=packs)
+
+    received = build(client, pasted(client)["token"])
+    kinds = [kind for kind, _ in received]
+    pack = pack_of(received)
+
+    assert kinds[0] == "plan" and dict(received)["plan"] == {"steps": BRIEF_STEPS + PACK_STEPS}
+    assert kinds[-1] == "done" and "error" not in kinds and "brief" not in kinds
+    assert pack["company"] == "Acme" and pack["role"] == "Data Analyst Intern"
+    for heading in (
+        "The job",
+        "Company snapshot",
+        "People to know",
+        "Why this company",
+        "Questions for a recruiter",
+        "Questions for a hiring manager",
+        "Sources",
+    ):
+        assert f"<h2>{heading}</h2>" in pack["html"], heading
+    assert "Open roles" not in pack["html"]  # no careers board here: no empty section
+    assert pack["markdown"].startswith("# Data Analyst Intern at Acme\n")
+    assert "id" not in pack and packs.rows == []
+    assert uses(usage, "research") == 1
+
+
+def test_progress_names_the_packs_own_steps(tmp_path):
+    _, client = make_client(tmp_path)
+
+    stages = [
+        data["stage"] for kind, data in build(client, pasted(client)["token"]) if kind == "step"
+    ]
+
+    assert "Writing the brief" in stages
+    assert "Writing talking points and questions" in stages
+    assert "Looking for the company's open roles" in stages
+
+
+def test_the_job_details_copy_on_click_and_missing_ones_are_named_once(tmp_path):
+    _, client = make_client(tmp_path, job_boards=discord_board())
+    token = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["token"]
+
+    html = pack_of(build(client, token, company="Discord", website="discord.example"))["html"]
+
+    for value in (
+        "Discord",
+        "Account Executive, Mobile Gaming",
+        "$272,000–$306,000 a year",
+        DISCORD_LINK,
+    ):
+        assert f'data-copy="{value}"' in html, value
+    assert "<strong>Deadline:</strong>" not in html and "Not found on the posting" not in html
+    assert "Read from Greenhouse. The posting doesn't say: skills, deadline." in html
+    assert f'<a href="{DISCORD_LINK}" target="_blank" rel="noopener noreferrer">' in html
+
+
+def test_every_snapshot_line_cites_a_source_listed_in_the_pack(tmp_path):
+    _, client = make_client(tmp_path)
+
+    pack = pack_of(build(client, pasted(client)["token"]))
+
+    snapshot = (
+        pack["html"].split("<h2>Company snapshot</h2>")[1].split("<h2>People to know</h2>")[0]
+    )
+    assert "Acme sells monitoring software." in snapshot and 'class="citation"' in snapshot
+    assert "Revenue: $2.684 billion" in snapshot
+    # The fake brief's one development doesn't start with its date, so it isn't news.
+    assert "<h3>Recent news</h3>\n<p><em>Not found in the sources checked.</em></p>" in snapshot
+    assert pack["sources"] and all(
+        source["url"].startswith("https://") for source in pack["sources"].values()
+    )
+    assert "Valuation" not in snapshot  # the financial checklist, shortened
+
+
+def test_a_talking_point_with_an_invented_claim_is_left_out_and_counted(tmp_path):
+    _, client = make_client(tmp_path)
+
+    pack = pack_of(build(client, pasted(client)["token"]))
+
+    assert "What draws me in: Acme sells monitoring software." in pack["html"]
+    assert "Nobel" not in pack["html"] and "Nobel" not in pack["markdown"]
+    assert INVENTED_TALKING_POINT not in pack["markdown"]
+    assert "1 talking point or question left out" in pack["markdown"]
+    why = pack["html"].split("<h2>Why this company</h2>")[1].split("<h2>")[0]
+    assert 'class="citation"' in why  # the claim it keeps cites its fact's source
+
+
+def test_the_pack_still_arrives_when_the_talking_points_cannot_be_written(tmp_path):
+    _, client = make_client(tmp_path, llm=FakeLLM(prep_talk=TimeoutError("The AI timed out")))
+
+    received = build(client, pasted(client)["token"])
+
+    assert "couldn't be written" in pack_of(received)["markdown"]
+    assert "error" not in dict(received)
+
+
+def test_open_roles_come_from_the_companys_careers_page(tmp_path):
+    jobs = [
+        {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "title": "Data Analyst Intern",
+            "jobUrl": "https://jobs.ashbyhq.com/acme/11111111-1111-4111-8111-111111111111",
+            "isListed": True,
+        },
+        {
+            "id": "22222222-2222-4222-8222-222222222222",
+            "title": "Data Engineer",
+            "location": "Chicago, IL",
+            "jobUrl": "https://jobs.ashbyhq.com/acme/22222222-2222-4222-8222-222222222222",
+            "isListed": True,
+        },
+    ]
+    _, client = make_client(tmp_path, job_boards=boards({ASHBY_BOARD: {"jobs": jobs}}))
+
+    html = pack_of(build(client, pasted(client)["token"]))["html"]
+    roles = html.split("<h2>Open roles at Acme</h2>")[1].split("<h2>")[0]
+
+    assert (
+        '<a href="https://jobs.ashbyhq.com/acme/22222222-2222-4222-8222-222222222222"' in roles
+        and "Data Engineer" in roles
+    )
+    assert "Chicago, IL" in roles
+    assert "Data Analyst Intern" not in roles  # the job itself isn't one of the others
+
+
+def test_text_from_a_posting_is_shown_as_text_never_as_html(tmp_path):
+    _, client = make_client(tmp_path)
+    token = pasted(client, role='<img src=x onerror=alert(1)> "Intern"')["token"]
+
+    html = pack_of(build(client, token))["html"]
+
+    assert "<img" not in html and "onerror=alert(1)&gt;" in html
+
+
+# ----- What is refused, and what it costs -----
+
+
+def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage, sign_in=OneAccount())
+    mine = pasted(client, headers=SIGNED_IN)["token"]
+
+    made_up = client.get(
+        "/api/prep", params={"posting": "nope", "company": "Acme", "website": "acme.example"}
+    )
+    as_guest = client.get(
+        "/api/prep", params={"posting": mine, "company": "Acme", "website": "acme.example"}
+    )
+
+    for answer in (made_up, as_guest):
+        assert answer.status_code == 410 and answer.json()["error"] == POSTING_GONE
+    assert uses(usage, "research") == 0
+
+
+def test_a_bad_website_is_refused_before_a_use_is_spent(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+    token = pasted(client)["token"]
+
+    answer = client.get(
+        "/api/prep", params={"posting": token, "company": "Acme", "website": "not a site"}
+    )
+
+    assert answer.status_code == 400 and uses(usage, "research") == 0
+
+
+def test_a_pack_is_refused_when_no_use_is_left_and_the_posting_stays_read(tmp_path):
+    _, client = make_client(tmp_path)
+    token = pasted(client)["token"]
+    for _ in range(3):  # a guest's uses for the hour
+        build(client, token)
+
+    refused = client.get(
+        "/api/prep", params={"posting": token, "company": "Acme", "website": "acme.example"}
+    )
+
+    assert refused.status_code == 429
+
+
+# ----- Saved to the account -----
+
+
+def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
+    usage, packs, briefs = (
+        Usage(MemoryStore(), lambda: None),
+        MemoryPacks(),
+        MemoryBriefs(given={"user-1"}),
+    )
+    _, client = make_client(
+        tmp_path, usage=usage, sign_in=OneAccount(), prep_packs=packs, briefs=briefs
+    )
+
+    sent = pack_of(build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN))
+    [listed] = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
+    reopened = client.get(f"/api/prep-packs/{listed['id']}", headers=SIGNED_IN).json()
+
+    assert sent["id"] == listed["id"] and "starred" not in sent and "starred" not in listed
+    assert (listed["company"], listed["role"]) == ("Acme", "Data Analyst Intern")
+    assert reopened["html"] == sent["html"] and reopened["markdown"] == sent["markdown"]
+    assert uses(usage, "research") == 1
+    # The company's brief is saved too, like any brief, so the next pack or brief reuses it.
+    assert [b.company for b in briefs.recent("user-1")] == ["Acme"]
+
+
+def test_saved_packs_are_listed_newest_first_and_there_is_no_star(tmp_path):
+    """2026-11-17: "Remove the star thing from the past prep packs"."""
+    packs = MemoryPacks()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    for n, role in enumerate(("First", "Second", "Third")):
+        packs.save(
+            "user-1",
+            f"k{n}",
+            {"company": "Acme", "role": role},
+            datetime(2026, 11, 16, n, tzinfo=UTC),
+        )
+
+    answer = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
+    first = answer[-1]["id"]
+
+    assert [pack["role"] for pack in answer] == ["Third", "Second", "First"]
+    star = client.put(f"/api/prep-packs/{first}/star", json={"starred": True}, headers=SIGNED_IN)
+    assert star.status_code in (404, 405)
+
+
+def test_packs_can_be_deleted_one_by_one_or_all_at_once(tmp_path):
+    packs = MemoryPacks()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    ids = [
+        packs.save("user-1", f"k{n}", {"company": "Acme", "role": f"Role {n}"}) for n in range(3)
+    ]
+
+    assert client.delete(f"/api/prep-packs/{ids[0]}", headers=SIGNED_IN).json() == {"deleted": 1}
+    assert client.get(f"/api/prep-packs/{ids[0]}", headers=SIGNED_IN).status_code == 404
+    assert client.delete("/api/prep-packs", headers=SIGNED_IN).json() == {"deleted": 2}
+    assert client.get("/api/prep-packs", headers=SIGNED_IN).json() == {"packs": []}
+
+
+def test_guests_have_no_packs_on_the_server_and_accounts_only_their_own(tmp_path):
+    packs = MemoryPacks()
+    theirs = packs.save("user-other", "k", {"company": "Secret Co", "role": "Spy"})
+    _, client = make_client(tmp_path, sign_in=TwoAccounts(), prep_packs=packs)
+
+    assert client.get("/api/prep-packs").status_code == 401
+    assert client.get("/api/prep-packs", headers=ME).json() == {"packs": []}
+    assert client.get(f"/api/prep-packs/{theirs}", headers=ME).status_code == 404
+    assert client.delete(f"/api/prep-packs/{theirs}", headers=ME).json() == {"deleted": 0}
+    assert client.get("/api/prep-packs", headers=OTHER).json()["packs"][0]["role"] == "Spy"
+
+
+def test_deleting_an_account_removes_its_packs_and_nobody_elses(tmp_path):
+    packs = MemoryPacks()
+    packs.save("user-me", "k", {"company": "Acme", "role": "Mine"})
+    packs.save("user-other", "k", {"company": "Acme", "role": "Theirs"})
+    _, client = make_client(tmp_path, sign_in=TwoAccounts(), prep_packs=packs)
+
+    client.post("/api/account/delete", json={"confirm": "delete my account"}, headers=ME)
+
+    assert [row["user_id"] for row in packs.rows] == ["user-other"]
+
+
+def test_a_failed_save_never_stops_the_pack(tmp_path):
+    class BrokenPacks(MemoryPacks):
+        def save(self, user_id, key, pack, now=None):
+            raise ConnectionError("database down")
+
+    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=BrokenPacks())
+
+    received = dict(build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN))
+
+    assert "pack" in received and "error" not in received and "id" not in received["pack"]
+
+
+# ----- A second job at a company researched today -----
+
+
+def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_research(tmp_path):
+    usage, search = Usage(MemoryStore(), lambda: None), FakeSearch()
+    briefs = MemoryBriefs(given={"user-1"})
+    _, client = make_client(
+        tmp_path, usage=usage, sign_in=OneAccount(), briefs=briefs, search=search
+    )
+    build(client, pasted(client, SIGNED_IN, role="Data Analyst Intern")["token"], SIGNED_IN)
+    searches = len(search.queries)
+
+    received = build(client, pasted(client, SIGNED_IN, role="Marketing Intern")["token"], SIGNED_IN)
+    pack = pack_of(received)
+
+    assert len(search.queries) == searches  # nothing searched again
+    assert dict(received)["plan"] == {"steps": PACK_STEPS}
+    assert pack["role"] == "Marketing Intern" and "Acme sells monitoring software." in pack["html"]
+    assert "No new research was needed" in pack["markdown"]
+    assert uses(usage, "research") == 2  # still one use each
+    assert len(client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]) == 2
+
+
+def test_a_brief_older_than_a_day_is_researched_again(tmp_path):
+    search, briefs = FakeSearch(), MemoryBriefs(given={"user-1"})
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs, search=search)
+    build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
+    then = (datetime.now(UTC) - timedelta(days=3)).isoformat()
+    for row in briefs.rows:
+        row["brief"]["research"] |= {"researched_at": then, "full_research_at": then}
+        row["saved_at"] = datetime.now(UTC) - timedelta(days=3)
+    searches = len(search.queries)
+
+    pack = pack_of(
+        build(client, pasted(client, SIGNED_IN, role="Marketing Intern")["token"], SIGNED_IN)
+    )
+
+    assert len(search.queries) > searches
+    assert "No new research was needed" not in pack["markdown"]
+
+
+def test_asking_for_full_research_skips_the_reuse(tmp_path):
+    search = FakeSearch()
+    _, client = make_client(
+        tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(given={"user-1"}), search=search
+    )
+    build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
+    searches = len(search.queries)
+
+    build(
+        client, pasted(client, SIGNED_IN, role="Marketing Intern")["token"], SIGNED_IN, full="true"
+    )
+
+    assert len(search.queries) > searches
+
+
+# ----- The page -----
+
+
+def test_prep_lives_on_the_new_home_page_not_in_the_sitemap(tmp_path):
+    """Not a tab since 2026-11-17: only /new shows it, and /new is on trial."""
+    _, client = make_client(tmp_path)
+
+    page = client.get("/new")
+
+    assert (
+        page.status_code == 200 and 'id="prep-form"' in page.text and 'id="home-prep"' in page.text
+    )
+    assert "<title>FirmFinds: A Cited Prep Sheet" in page.text
+    assert "/prep" not in client.get("/sitemap.xml").text

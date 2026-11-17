@@ -178,6 +178,7 @@ CANONICAL = re.compile(r'rel="canonical" href="([^"]+)"')
         ("/saved", "Saved"),
         ("/about", "About FirmFinds"),
         ("/legal", "Privacy and Terms"),
+        ("/new", "A Cited Prep Sheet for Any Job"),
     ],
 )
 def test_each_page_has_its_own_title_and_names_its_real_address(client, path, title_part):
@@ -194,8 +195,8 @@ def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert 'name="robots"' not in client.get(path).text
 
 
-@pytest.mark.parametrize("path", ["/ask", "/saved"])
-def test_pages_that_need_an_account_stay_out_of_search(client, path):
+@pytest.mark.parametrize("path", ["/ask", "/saved", "/new"])
+def test_pages_that_need_an_account_or_are_on_trial_stay_out_of_search(client, path):
     assert '<meta name="robots" content="noindex" />' in client.get(path).text
     assert path not in client.get("/sitemap.xml").text
 
@@ -231,3 +232,18 @@ def test_the_sample_brief_has_no_page_of_its_own_but_comes_as_a_past_brief(clien
     assert sample["company"] == "AMD"
     assert "Financial transparency" in sample["html"] and sample["markdown"].startswith("# AMD")
     assert sample["saved_at"].startswith("2026-11-14T12:00")
+
+
+def test_the_new_home_page_is_only_at_its_own_address(client):
+    """Tried beside the old site (2026-11-17): the old pages don't change."""
+    assert 'id="home-prep"' in client.get("/new").text
+    for path in ("/", "/companies", "/about"):
+        assert 'id="home-prep"' not in client.get(path).text
+
+
+def test_the_old_prep_address_opens_the_new_home_page(client):
+    """Prep for a job left the old site's tabs on 2026-11-17; old links still work."""
+    answer = client.get("/prep", follow_redirects=False)
+
+    assert answer.status_code == 302 and answer.headers["location"] == "/new"
+    assert 'id="tab-prep"' not in client.get("/").text

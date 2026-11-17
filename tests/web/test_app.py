@@ -1,5 +1,6 @@
 import json
 import threading
+import urllib.error
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +13,7 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.models import Candidate
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.finder import Found
-from firmfinds.jobs.sources import JobSearchUnavailable
+from firmfinds.jobs.sources import JobSearchUnavailable, NotFound
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import (
@@ -50,6 +51,9 @@ def make_client(
     saved_jobs=None,
     saved_companies=None,
     known_websites=None,
+    prep_packs=None,
+    job_boards=None,
+    job_pages=None,
 ):
     def make_services(label, budget, log):
         if fail_with:
@@ -82,8 +86,21 @@ def make_client(
         saved_jobs=saved_jobs,
         saved_companies=saved_companies,
         known_websites=known_websites,
+        prep_packs=prep_packs,
+        job_boards=job_boards or no_job_board,
+        job_pages=job_pages or no_job_page,
     )
     return app, TestClient(app)
+
+
+def no_job_board(url: str, body: dict | None = None):
+    """Offline: no careers board has anything (a prep pack would ask the real ones)."""
+    raise NotFound(url)
+
+
+def no_job_page(url: str) -> tuple[str, str]:
+    """Offline: no web page opens."""
+    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)  # type: ignore[arg-type]
 
 
 def events(response) -> list[tuple[str, dict]]:

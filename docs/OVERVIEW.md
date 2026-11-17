@@ -13,19 +13,24 @@ pages that state it. An AI writer turns the facts into a one-page brief; code ch
 AI fact-checker remove anything the sources don't support; the page shows the brief with
 numbered citations. "Find companies" works the same way, but lists companies matching an
 industry, location, and size instead. "Find jobs" lists remote jobs from Himalayas, or one
-company's jobs from its own careers page, with no keys, AI, or Tavily credits.
+company's jobs from its own careers page, with no keys, AI, or Tavily credits. "Prep for a
+job" reads one job posting into fixed fields, researches its company as a brief does, and
+cuts a prep pack from that brief: a snapshot, people to know, talking points and questions
+that code and an AI check keep to the pack's own facts, and the company's other open roles.
 
 ## Folders
 
 ```
 firmfinds/
   __main__.py   terminal commands: python -m firmfinds research | discover | serve
-  web/          the FastAPI server (app.py) and the page (static/: index.html, app.js, style.css, legal.html, not-found.html)
+  web/          the FastAPI server (app.py) and the page (static/: index.html, app.js, prep.js
+                for Prep for a job, home.html and home.js for the new home page on trial at
+                /new, the one page that shows it, style.css, legal.html, not-found.html)
   accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
                 from the environment and writing a wait in words (limits.py), and what an
-                account keeps: saved briefs (briefs.py), settings (settings.py), saved jobs
-                and companies with their cards (saved_items.py), past runs of the two
-                search tools (past_searches.py)
+                account keeps: saved briefs (briefs.py), prep sheets ("packs") newest first
+                (prep_packs.py), settings (settings.py), saved jobs and companies with their
+                cards (saved_items.py), past runs of the two search tools (past_searches.py)
   research/     the brief workflow (graph.py), the AI's instructions (prompts.py), code checks
                 (checks.py), money amounts shown as a number and a word (amounts.py), which CEO is current
                 (leaders.py), the AI fact-checker
@@ -40,6 +45,9 @@ firmfinds/
                 companies' websites (known_websites.py), website visits (websites.py)
   jobs/         job offers: what was asked, levels and salaries (finder.py), the job sources
                 (sources.py), and a company's own careers pages (careers_site.py)
+  prep/         Prep for a job: reading a posting into fixed fields (posting.py), cutting the
+                pack from a brief and keeping its talking points to its facts (pack.py), the
+                company's other open roles (roles.py)
   ask/          Ask your briefs: answers from an account's saved briefs only (answer.py)
   ai/           asking the AI (language_model.py: shared helpers), Lumen and its models
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
@@ -63,7 +71,8 @@ How the folders use each other (checked 2026-10-31): `core` and `accounts` use n
 else in the app. `ai` uses `core` and `services.py` (for its types). `research` uses
 `accounts`, `ai`, `core`, `discovery` (website visits) and `services.py`; `discovery` uses
 `ai`, `core`, `research` (the search step and its input-error type) and `services.py`, so
-the two use each other. `services.py` builds the bundle from `ai`, `core`, `discovery` and
+the two use each other. `prep` uses `ai`, `core`, `discovery`, `jobs`, `research` and
+`ask` (its word stems). `services.py` builds the bundle from `ai`, `core`, `discovery` and
 `research`, which in turn use it. `jobs` uses `core`, `discovery` and `research`; `ask` uses
 `accounts`, `core`, `research` and `services.py`; `web` uses everything.
 
@@ -81,6 +90,20 @@ the two use each other. `services.py` builds the bundle from `ai`, `core`, `disc
 The run log (every step's input, output, time and cost) is saved to `runs/` by
 `core/run_log.py`. On Render that folder is wiped on restart.
 
+## One prep pack, step by step
+
+| # | Where | What happens |
+|---|---|---|
+| 1 | `web/static/prep.js` | The page's one box holds a link or the whole posting; it sends whichever it is to `POST /api/prep/posting` |
+| 2 | `prep/posting.py` → `read_posting` | A careers board's JSON, else the page's own job block, else the page's words; one AI call points at the rest and code keeps only what the posting states. Counted as a website lookup |
+| 3 | `web/app.py` → `ReadPostings` | The fields are kept under a random token for an hour, tied to the person who read them, and shown on the page |
+| 4 | `web/static/prep.js` | The company's website is found (`GET /api/website`), then `GET /api/prep?posting=<token>…` starts the run |
+| 5 | `web/app.py` → `prep`, `prep_work` | One use. An account's brief on the company under a day old is reused; otherwise `research_work` runs as for a brief (update mode included) and its brief is turned into the pack instead of being shown |
+| 6 | `prep/pack.py` → `build_pack` | Snapshot, news and people cut from the brief's lines; talking points and questions written (P2) from those and the posting's own lines (`job_lines`) at the title's level (`level_of`), filtered by `why_dropped` and `why_trimmed`, checked by `checked_talk` (P3) |
+| 7 | `prep/roles.py` → `open_roles` | Up to 5 other openings from the careers-page reader (P4), read while step 6 runs |
+| 8 | `web/app.py` → `pack_html` | The pack as HTML: the fields the posting states with click-to-copy and one line naming the rest, the cited sections rendered like a brief with its hover quotes, the open roles when any were read |
+| 9 | `accounts/prep_packs.py` | Saved for an account (one per job, newest first); a guest's stays in the browser (`prep.js`) |
+
 ## Where to change what
 
 | To change… | Edit |
@@ -96,17 +119,27 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
 | Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/app.py` |
 | About, and the sample brief given once as a past brief | `web/static/about.html`, `web/sample_brief.md` |
+| The new home page on trial at /new, the one page with Prep for a job (its box and results are moved into it) | `web/static/home.html`, `home.js`, the end of `style.css` |
 | The "⚠ Partly confirmed" mark | `research/render.py` (`UNCONFIRMED_MARK`) and its hover text in `web/app.py` |
 | Which missing figures a brief lists | `research/render.py` (`with_core_figures`) |
 | A new web address the page calls | `web/app.py` → `create_app` |
 | Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
+| What the AI is told about a posting, and the checks on its answer | `prep/posting.py` (`POSTING_SYSTEM`, `stated`, `pay_stated`, `deadline_stated`) |
+| Which talking points and questions stay in a prep pack | `prep/pack.py` (`why_dropped`, `TALK_CHECK_SYSTEM`); measure with `evals/prep_talk.py` |
+| Which leaders a role's team brings first | `prep/pack.py` (`TEAM_AREAS`) |
+| What a pack shows from the brief | `prep/pack.py` (`does_and_money`, `growth_lines`, `news_lines`, `notes_about`) |
 | How a job title's level is read, job search limits | `jobs/finder.py` (`LEVEL_WORDS`); the `"jobs"` pool in `accounts/usage.py` |
 | The database tables | `db/schema.sql` (run the change in Supabase's SQL Editor) |
 | A well-known company's website | a row of `known_websites` in Supabase, and `db/known_websites.sql` so a rebuild keeps it |
 
 ## Words used in the code
 
-- **Use:** one brief or one company search. Each comes back 60 minutes after it started.
+- **Posting:** one job's fixed fields (`Posting` in `prep/posting.py`); empty means the posting
+  doesn't state it.
+- **Pack:** what the page calls a prep sheet (renamed 2026-11-17), cut from a brief for one
+  posting; its **facts** are the brief lines it shows, numbered for the AI that writes the
+  talking points.
+- **Use:** one brief, one prep sheet, or one company search. Each comes back 60 minutes after it started.
 - **Source:** a web page the brief may cite, numbered as found; the reader sees them
   renumbered 1, 2, 3 in reading order (`Citer` in `render.py`).
 - **Fact:** one statement an analyst found, with the ids of the sources that state it.

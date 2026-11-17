@@ -35,6 +35,8 @@ from firmfinds.core.models import (
     SiteResult,
 )
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.prep.pack import PrepItem, PrepTalk
+from firmfinds.prep.posting import PostingFields
 from firmfinds.services import Services
 
 CONTACT_PAGE = (
@@ -173,6 +175,45 @@ def fake_review() -> ExpertReview:
     )
 
 
+INVENTED_TALKING_POINT = "Acme won the Nobel Prize in 2031, which is why I want to join."
+
+
+def fake_prep_talk(request: str) -> PrepTalk:
+    """Talking points and questions resting on the pack's first fact, as a careful AI would
+    write them, plus one that invents a prize and a year: the pack must leave that one out."""
+    first_fact = re.search(r"^1\. (.*)$", request, re.MULTILINE)
+    fact = first_fact.group(1) if first_fact else "nothing"
+    return PrepTalk(
+        talking_points=[
+            PrepItem(text=f"What draws me in: {fact}", facts=[1]),
+            PrepItem(text=INVENTED_TALKING_POINT, facts=[1]),
+        ],
+        recruiter_questions=[PrepItem(text="What does the interview process look like?")],
+        manager_questions=[PrepItem(text=f"How does this team build on this: {fact}", facts=[1])],
+    )
+
+
+def posting_text(company: str = "Acme", role: str = "Data Analyst Intern") -> str:
+    """A whole posting as someone would paste it from LinkedIn or Handshake; the fake AI
+    reads its company and role (labeled_fields)."""
+    return (
+        f"Role: {role}\nCompany: {company}\nLocation: Urbana, IL\n"
+        "About the job: you'll build dashboards and reports with SQL and Python, working with "
+        "the analytics team on questions from the product and sales teams.\n"
+        "What we look for: curiosity, clear writing, and coursework in statistics.\n"
+    )
+
+
+def labeled_fields(posting: str) -> PostingFields:
+    """A posting's "Company: …" and "Role: …" lines, as the AI would point at them."""
+
+    def labeled(label: str) -> str:
+        found = re.search(rf"^{label}: (.+)$", posting, re.MULTILINE)
+        return found.group(1).strip() if found else ""
+
+    return PostingFields(company=labeled("Company"), role=labeled("Role"))
+
+
 def group_in(system: str) -> str:
     return next(g for g in SECTION_FOR_GROUP if f"section '{SECTION_FOR_GROUP[g]}'" in system)
 
@@ -216,7 +257,14 @@ class FakeLLM:
         website_options: dict[str, list[tuple[str, str]]] | None = None,
         estimates: dict[str, tuple[str | None, str | None, str]] | None = None,
         verdicts: dict[str, str] | None = None,
+        posting_fields: PostingFields | None = None,
+        prep_talk: PrepTalk | Exception | None = None,
     ):
+        # What the AI points at in a job posting (and its "Company:" and "Role:" lines
+        # when these don't say), and its talking points and questions for a prep pack (default:
+        # fake_prep_talk, written from the pack's first fact).
+        self.posting_fields = posting_fields
+        self.prep_talk = prep_talk
         self.failing_groups = failing_groups
         self.agent_failing_groups = agent_failing_groups
         self.discovery_candidates = discovery_candidates or []
@@ -307,6 +355,21 @@ class FakeLLM:
             return fake_review()
         raise AssertionError(f"unexpected finish schema {finish}")
 
+    def prep_answer(self, schema: type, user: str):
+        """What a prep pack asks for: a posting's fields, or its talking points."""
+        if schema is PostingFields:
+            canned = self.posting_fields or PostingFields()
+            labeled = labeled_fields(user)
+            return canned.model_copy(
+                update={
+                    "company": canned.company or labeled.company,
+                    "role": canned.role or labeled.role,
+                }
+            )
+        if isinstance(self.prep_talk, Exception):
+            raise self.prep_talk
+        return self.prep_talk or fake_prep_talk(user)
+
     def structured[T: BaseModel](
         self, schema: type[T], system: str, user: str, step: StepRecord
     ) -> T:
@@ -330,8 +393,13 @@ class FakeLLM:
                     for company, url in self.website_options.get(user, [])
                 ]
             )
+        if schema in (PostingFields, PrepTalk):
+            return self.prep_answer(schema, user)
         if schema is ClaimChecks:
-            claims = re.findall(r"^Claim (\d+): (.*)$", user, re.MULTILINE)
+            # The brief's fact check lists "Claim 3: …"; a prep pack's, "Item 3 (rests on …): …".
+            claims = re.findall(
+                r"^(?:Claim|Item) (\d+)(?: \(rests on [^)]*\))?: (.*)$", user, re.MULTILINE
+            )
             return ClaimChecks(
                 checks=[
                     ClaimCheck(

@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 from firmfinds.accounts.briefs import briefs_for
 from firmfinds.accounts.past_searches import past_searches_for
+from firmfinds.accounts.prep_packs import packs_for
 from firmfinds.accounts.saved_items import COMPANIES, JOBS, saved_for
 from firmfinds.accounts.settings import settings_for
 from firmfinds.accounts.usage import MemoryStore, PostgresStore, TavilyCreditsLeft, Usage
@@ -42,6 +43,7 @@ def local_app(database_url: str, tavily_key: str | None = None) -> FastAPI:
         saved_jobs=saved_for(store, JOBS),
         saved_companies=saved_for(store, COMPANIES),
         past_searches=past_searches_for(store),
+        prep_packs=packs_for(store),
         known_websites=KnownWebsites(store),
     )
 

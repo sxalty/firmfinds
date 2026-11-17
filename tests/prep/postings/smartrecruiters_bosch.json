@@ -1,0 +1,59 @@
+{
+ "id": "744000161849899",
+ "name": "Contract Management & Export Control Intern (m/f/d)",
+ "company": {
+  "name": "Bosch Group",
+  "identifier": "BoschGroup"
+ },
+ "location": {
+  "city": "Cernusco sul Naviglio",
+  "region": "Lombardia",
+  "country": "it",
+  "address": "Strada Padana Superiore",
+  "remote": false,
+  "hybrid": true,
+  "latitude": "45.5153963",
+  "longitude": "9.3370022",
+  "fullLocation": "Cernusco sul Naviglio, Lombardia, Italy"
+ },
+ "releasedDate": "2026-11-16T15:49:47.567Z",
+ "postingUrl": "https://jobs.smartrecruiters.com/BoschGroup/744000161849899-contract-management-export-control-intern-m-f-d-",
+ "jobAd": {
+  "sections": {
+   "companyDescription": {
+    "title": "Company Description",
+    "text": "<p>The&#xa0;<strong>Bosch Group&#xa0;</strong>is a leading global supplier of technology and services. It employs roughly 410,000 associates worldwide. The company generated sales of 78.5 billion euros in 2018. Its operations are divided into four business sectors: Mobility Solutions, Industrial Technology, Consumer Goods, and Energy and Building Technology. As a leading IoT company, Bosch offers innovative solutions for smart homes, smart cities, connected mobility, and connected manufacturing. It uses its expertise in sensor technology, software, and services, as well as its own IoT cloud, to offer its customers connected, crossdomain solutions from a single source. The Bosch Group’s strategic objective is to create solutions for a connected life.</p><p>The special ownership structure of Robert Bosch GmbH guarantees the entrepreneurial freedom of the Bosch Group, making it possible for the company to plan over the long term and to undertake significant upfront investments in the safeguarding of its future.</p><p>Welcome to a place where your ideas lead to something big. Welcome to Bosch.</p><p>As a global partner,&#xa0;<strong>Bosch Rexroth</strong>&#xa0;supports mechanical and plant engineering challenges around the world with its cutting-edge technology and unique industry knowledge. More than 32,300 employees worldwide work on safe, efficient, intelligent and powerful solutions. For example, they help in the economical production of small batch sizes, or save energy while simultaneously raising productivity. With our cross-technology portfolio, digital services and comprehensive service, we are your partner for machines and plants.&#xa0;</p><p>Today you can be part of this world.&#xa0;We are looking for great talents and the next one could be YOU.&#xa0;</p><p>Apply!</p><p>WE MOVE. YOU WIN.</p>"
+   },
+   "jobDescription": {
+    "title": "Job Description",
+    "text": "<p><strong>What will you take care of?</strong></p><p>As our <strong>Contract Management &amp; Export Control Intern</strong>, you will join a dynamic and collaborative environment.</p><p>This internship is a concrete opportunity to put into practice the skills acquired during your academic journey in Law, while working alongside experienced colleagues in contract management, compliance, and export control.</p><p>You will be trained to:</p><p><strong>Take on responsibility:</strong> Support daily contract management activities, including drafting, reviewing, monitoring deadlines, and archiving. You will also contribute to corporate secretarial tasks such as preparing minutes and managing legal documentation of corporate bodies.</p><p><strong>Experience cooperation:</strong> Collaborate with cross-functional teams and departments, gaining exposure to different areas of the company while learning how legal processes support business activities at a global level.</p><p><strong>Help shaping the future:</strong> Contribute to compliance activities by preparing supporting documentation and analyzing commercial information relevant to export control procedures. Your work will help ensure the company meets regulatory standards and supports sustainable business growth.</p><p><strong>Use creativity and scope for development:</strong> Monitor legislative updates, collect key insights, and prepare reports for the team. Your proactive approach will help identify opportunities to improve internal processes and strengthen compliance practices.</p>"
+   },
+   "qualifications": {
+    "title": "Qualifications",
+    "text": "<p><strong>Qualifications</strong></p><p><strong>What distinguishes you?</strong></p><p><strong>Education:</strong></p><ul><li>Master’s degree student or recent graduate in Law.</li></ul><p><strong>Personal Skills:</strong></p><ul><li>Excellent knowledge of English</li><li>Knowledge of German is an advantage.</li><li>Strong organizational skills, precision, and attention to detail.</li><li>Collaborative mindset and willingness to learn from experienced colleagues.</li><li>Interest in corporate law, contract management, and compliance topics.</li></ul>"
+   },
+   "additionalInformation": {
+    "title": "Additional Information",
+    "text": "<p>Bosch is proud to be an Equal Opportunity Employer. All qualified applicants will receive consideration for employment without regard to race, color, religion, sex, sexual orientation, gender identity, marital status, national origin or ancestry, age, disability or any other protected class</p>"
+   }
+  }
+ },
+ "compensation": {
+  "min": 600,
+  "max": 800,
+  "currency": "EUR",
+  "period": "MONTHLY"
+ },
+ "function": {
+  "id": "legal",
+  "label": "Legal"
+ },
+ "experienceLevel": {
+  "id": "entry_level",
+  "label": "Entry Level"
+ },
+ "typeOfEmployment": {
+  "id": "permanent",
+  "label": "Full-time"
+ }
+}

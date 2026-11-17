@@ -75,6 +75,10 @@ class FirmFinds:
     # ----- Results on each tab -----
 
     def panel(self, name: str) -> Locator:
+        """A tab's panel; Prep for a job isn't a tab (since 2026-11-17), only a section of
+        the new home page."""
+        if name == "Prep for a job":
+            return self.page.locator("#panel-prep")
         return self.page.get_by_role("tabpanel", name=name)
 
     @property
@@ -88,6 +92,33 @@ class FirmFinds:
     def error_in(self, tab: str) -> Locator:
         """The problem shown for a tab, in its form or in place of its result."""
         return self.panel(tab).get_by_role("alert").locator("visible=true")
+
+    @property
+    def pack(self) -> Locator:
+        return self.page.locator("#panel-prep .brief")
+
+    @property
+    def prep_packs(self) -> Locator:
+        return self.page.get_by_role("complementary", name="Your prep sheets")
+
+    def expect_pack(self) -> None:
+        expect(self.page.get_by_role("heading", name="Your prep sheet is ready")).to_be_visible()
+        expect(self.pack).to_be_visible()
+
+    def prep(self, posting: str, website: str = "") -> None:
+        """Pastes a job's link or whole posting into Prep for a job's one box, on the new
+        home page (/new), and presses its button. With `website`, types it into the box the
+        page shows when it can't find the company's site, and presses again."""
+        form = self.page.locator("#prep-form")
+        if not form.is_visible():
+            self.open("/new")
+        form.get_by_label("The job").fill(posting)
+        self.button("Build prep sheet").click()
+        if website:
+            box = form.get_by_label("Employer's website")
+            expect(box).to_be_visible()
+            box.fill(website)
+            self.button("Build prep sheet").click()
 
     def expect_brief_for(self, company: str) -> None:
         expect(
