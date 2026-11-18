@@ -1,14 +1,9 @@
 """A brief that reads finished: quiet marks on partly confirmed lines, developments in
 order, the right gap for a public company, and each phone number once (2026-11-08)."""
 
-from datetime import UTC, datetime
-
 import pytest
 
-from firmfinds.accounts.briefs import SavedBriefText
-from firmfinds.ask.answer import passages_in
 from firmfinds.core.models import Bullet, CompanyChannel
-from firmfinds.research.changes import bullets as brief_lines
 from firmfinds.research.checks import newest_first, phones_shown_once
 from firmfinds.research.render import Citer, render_bullet, with_core_figures
 from firmfinds.web.app import brief_html
@@ -28,22 +23,6 @@ def test_the_mark_explains_itself_on_the_page():
     page = brief_html("## TL;DR\n\n- Acme sells software. **⚠ Partly confirmed**\n")["html"]
 
     assert 'class="tag tone-caution partly-mark"' in page and "data-tip=" in page
-
-
-def test_the_mark_is_not_counted_as_a_change():
-    marked = "## Recent developments\n\n- June 2026: Acme grew. [1] **⚠ Partly confirmed**\n"
-
-    assert brief_lines(marked)["Recent developments"] == ["June 2026: Acme grew."]
-
-
-def test_ask_your_briefs_still_knows_a_line_is_partly_confirmed():
-    markdown = "## Recent developments\n\n- June 2026: Acme grew. [1] **⚠ Partly confirmed**\n"
-    brief = {"markdown": markdown, "sources": {"1": {"url": "https://acme.example", "title": "A"}}}
-    saved = SavedBriefText(1, "Acme", datetime(2026, 11, 8, tzinfo=UTC), brief)
-
-    assert [(p.text, p.unconfirmed) for p in passages_in(saved)] == [
-        ("June 2026: Acme grew.", True)
-    ]
 
 
 def test_developments_are_newest_first_whatever_way_they_are_dated():

@@ -1,6 +1,6 @@
 // Prep for a job (2026-11-16): paste a job already picked, get a cited prep sheet.
-// Shown only on the new home page at /new (home.js); not a tab since 2026-11-17.
-// Loaded after app.js, whose helpers it uses ($, element, run, outputs, requestJson, …).
+// Shown on the home page (home.js moves it there). Loaded after app.js, whose helpers it
+// uses ($, element, run, outputs, requestJson, …).
 //
 // One box takes the job's link or the whole posting (2026-11-17). Pressing the button
 // does up to three things, each only when still needed:
@@ -235,6 +235,7 @@ function resetPrep() {
 // browser for a guest; an account's was saved by the server before it was sent.
 function showPack(pack, saved = null) {
   packTitle = pack.title;
+  sheetSources = pack.sources || {};
   const result = outputs.prep.freshResult();
   if (saved) {
     outputs.prep.status.hidden = true;
@@ -384,11 +385,13 @@ function savedPackItem(place, item) {
   return row;
 }
 
-$("#saved-packs-delete-all").addEventListener("click", () => {
+// From the list's Delete all and from Settings. An account's company research goes with
+// its sheets (DELETE /api/prep-packs).
+function confirmDeleteAllPacks() {
   confirmScreen({
     title: "Delete all your prep sheets?",
     message: accessToken
-      ? "Every prep sheet saved to your account will be deleted, on all your devices. This can't be undone."
+      ? "Every prep sheet saved to your account will be deleted, on all your devices, with the company research kept to build them. This can't be undone."
       : "Every prep sheet saved in this browser will be deleted. This can't be undone.",
     confirmLabel: "Delete all prep sheets",
     action: async () => {
@@ -399,6 +402,8 @@ $("#saved-packs-delete-all").addEventListener("click", () => {
       }
     },
   });
-});
+}
+
+$("#saved-packs-delete-all").addEventListener("click", confirmDeleteAllPacks);
 
 showSavedPacks();

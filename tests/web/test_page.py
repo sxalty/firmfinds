@@ -124,16 +124,15 @@ def test_the_contrast_formula_matches_known_values():
     assert contrast("#777777", "#ffffff") == pytest.approx(4.48, abs=0.01)
 
 
-def test_every_request_but_problem_reports_says_who_is_signed_in():
+def test_every_request_says_who_is_signed_in():
     # Regression (2026-10-31): website lookups went without the sign-in, so a signed-in
-    # reader's lookups counted in the guests' limits. Reports stay anonymous on purpose;
-    # the two settings requests are public and come before sign-in.
+    # reader's lookups counted in the guests' limits. The two settings requests are public
+    # and come before sign-in.
     calls = re.findall(r"fetch\(([^;]*?)\);", SCRIPT, re.DOTALL)
     unsigned = [call.split(",")[0] for call in calls if "signedInHeaders" not in call]
 
     assert len(calls) > len(unsigned) > 0
     assert unsigned == [
-        '"/api/report"',
         "`${settings.supabase_url}/auth/v1/settings`",
         '"/api/settings")).json(',
     ]

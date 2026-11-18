@@ -13,7 +13,6 @@ from psycopg import sql
 
 from firmfinds.accounts.briefs import PostgresBriefs
 from firmfinds.accounts.prep_packs import PostgresPacks
-from firmfinds.accounts.saved_items import COMPANIES, JOBS, PostgresSaved
 from firmfinds.accounts.settings import PostgresSettings
 from firmfinds.accounts.usage import Person, PostgresStore
 
@@ -58,19 +57,9 @@ def assert_only_this_account(query: str, values: tuple) -> None:
 
 
 READS_AND_DELETES = {
-    "open a brief": lambda db: PostgresBriefs(db).get(ME, 7),
-    "list briefs": lambda db: PostgresBriefs(db).recent(ME),
     "latest brief on a company": lambda db: PostgresBriefs(db).latest(ME, "Acme"),
-    "briefs for Ask": lambda db: PostgresBriefs(db).everything(ME),
-    "delete a brief": lambda db: PostgresBriefs(db).delete(ME, 7),
     "delete all briefs": lambda db: PostgresBriefs(db).delete_all(ME),
     "read settings": lambda db: PostgresSettings(db).get(ME),
-    "list saved jobs": lambda db: PostgresSaved(db, JOBS).list(ME),
-    "delete a saved job": lambda db: PostgresSaved(db, JOBS).delete(ME, 7),
-    "delete all saved jobs": lambda db: PostgresSaved(db, JOBS).delete_all(ME),
-    "delete all saved companies": lambda db: PostgresSaved(db, COMPANIES).delete_all(ME),
-    "list saved companies": lambda db: PostgresSaved(db, COMPANIES).list(ME),
-    "delete a saved company": lambda db: PostgresSaved(db, COMPANIES).delete(ME, 7),
     "list prep packs": lambda db: PostgresPacks(db).recent(ME),
     "open a prep pack": lambda db: PostgresPacks(db).get(ME, 7),
     "delete a prep pack": lambda db: PostgresPacks(db).delete(ME, 7),
@@ -91,9 +80,8 @@ def test_every_read_and_delete_is_limited_to_the_account_asking(action):
 
 def test_opening_or_deleting_by_id_needs_both_the_account_and_the_id():
     for action in (
-        lambda db: PostgresBriefs(db).get(ME, 7),
-        lambda db: PostgresBriefs(db).delete(ME, 7),
-        lambda db: PostgresSaved(db, JOBS).delete(ME, 7),
+        lambda db: PostgresPacks(db).get(ME, 7),
+        lambda db: PostgresPacks(db).delete(ME, 7),
     ):
         database = RecordingDatabase()
         action(database)
@@ -109,27 +97,6 @@ def test_saving_a_brief_writes_it_under_the_account_and_trims_only_that_accounts
     (insert, insert_values), (trim, trim_values) = database.queries
     assert insert.startswith("INSERT INTO saved_briefs (user_id,") and insert_values[0] == ME
     assert "ON CONFLICT (user_id, lower(company))" in insert  # never another account's row
-    assert_only_this_account(trim, trim_values)
-
-
-@pytest.mark.parametrize(
-    "kind, item",
-    [
-        (JOBS, {"title": "Analyst", "company": "", "location": "", "url": "https://a.example"}),
-        (COMPANIES, {"name": "Acme", "website": "", "research_website": "", "does": ""}),
-    ],
-    ids=["a job", "a company"],
-)
-def test_saving_an_item_writes_it_under_the_account_and_trims_only_that_accounts_list(kind, item):
-    item = {name: item.get(name, "") for name in kind.fields} | {"card": {}}
-    row = (1, *(item[name] for name in kind.fields), SAVED_AT)
-    database = RecordingDatabase(answer=row)
-
-    PostgresSaved(database, kind).save(ME, item)
-
-    (insert, insert_values), (trim, trim_values) = database.queries
-    assert insert.startswith(f'INSERT INTO "{kind.table}" (user_id,') and insert_values[0] == ME
-    assert "ON CONFLICT (user_id," in insert
     assert_only_this_account(trim, trim_values)
 
 
@@ -170,8 +137,6 @@ def test_the_schema_is_read_correctly():
     assert {
         "usage_events",
         "saved_briefs",
-        "saved_jobs",
-        "saved_companies",
         "user_settings",
         "prep_packs",
     } <= tables_holding_an_account()
@@ -228,17 +193,3 @@ def test_the_guests_shared_pool_counts_only_guests():
     (guests, _), (everyone, _) = store.database.queries
     assert "guest_hash IS NOT NULL" in guests
     assert "guest_hash" not in everyone
-
-
-def test_the_sample_brief_is_given_under_the_account_once_and_never_over_its_own():
-    database = RecordingDatabase()
-
-    PostgresBriefs(database).give_once(ME, "AMD", {"markdown": "# AMD"}, SAVED_AT)
-
-    (give, give_values), (trim, trim_values) = database.queries
-    assert give.startswith("WITH given AS (INSERT INTO sample_brief_given (user_id) VALUES (%s)")
-    assert "ON CONFLICT (user_id) DO NOTHING RETURNING user_id" in give  # once per account
-    assert "SELECT user_id, %s, %s, %s FROM given" in give  # only the account just given it
-    assert give.endswith("ON CONFLICT (user_id, lower(company)) DO NOTHING")
-    assert give_values[0] == ME
-    assert_only_this_account(trim, trim_values)

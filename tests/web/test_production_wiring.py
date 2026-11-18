@@ -5,11 +5,10 @@ is reached: PostgresStore only connects on first use."""
 import pytest
 
 from firmfinds.accounts.briefs import MemoryBriefs, PostgresBriefs
-from firmfinds.accounts.saved_items import COMPANIES, JOBS, MemorySaved, PostgresSaved
+from firmfinds.accounts.prep_packs import MemoryPacks, PostgresPacks
 from firmfinds.accounts.settings import MemorySettings, PostgresSettings
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, PostgresStore, Usage
-from firmfinds.research.reports import MemoryReports, PostgresReports
 from firmfinds.research.run_stats import MemoryRunStats, PostgresRunStats
 from firmfinds.research.shared_links import MemoryLinks, PostgresLinks
 from firmfinds.web import app as web_app
@@ -42,15 +41,12 @@ def test_with_a_database_everything_is_kept_in_it(built):
         ("briefs", PostgresBriefs),
         ("shared_links", PostgresLinks),
         ("run_stats", PostgresRunStats),
-        ("reports", PostgresReports),
         ("preferences", PostgresSettings),
-        ("saved_jobs", PostgresSaved),
-        ("saved_companies", PostgresSaved),
+        ("prep_packs", PostgresPacks),
     ):
         kept = getattr(state, name)
         assert isinstance(kept, kind), name
         assert kept.store is store, name
-    assert state.saved_jobs.kind is JOBS and state.saved_companies.kind is COMPANIES
     assert handed == {"known_websites": [store], "shared_searches": [store]}
 
 
@@ -63,10 +59,8 @@ def test_without_a_database_everything_is_kept_in_memory(built):
         ("briefs", MemoryBriefs),
         ("shared_links", MemoryLinks),
         ("run_stats", MemoryRunStats),
-        ("reports", MemoryReports),
         ("preferences", MemorySettings),
-        ("saved_jobs", MemorySaved),
-        ("saved_companies", MemorySaved),
+        ("prep_packs", MemoryPacks),
     ):
         assert isinstance(getattr(state, name), kind), name
     assert handed == {"known_websites": [], "shared_searches": []}

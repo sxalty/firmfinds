@@ -6,20 +6,17 @@ systems (Cho, Ruberto and Terragni 2025; the 2026 survey of metamorphic testing 
 LLMs). These run the real workflow code with the offline fakes, so they cost nothing.
 """
 
-import random
 from datetime import UTC, datetime
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from firmfinds.core.models import Brief, Bullet, Fact, Source
-from firmfinds.discovery.graph import clean_criteria, run_discovery
 from firmfinds.research.checks import check_brief
 from firmfinds.research.evidence import passages
 from firmfinds.research.graph import run_research
 from firmfinds.research.render import render_markdown
-from tests.discovery.test_graph import company
-from tests.fakes import FakeLLM, fake_services
+from tests.fakes import fake_services
 
 NOW = datetime(2026, 10, 22, tzinfo=UTC)
 
@@ -102,23 +99,3 @@ def test_how_the_name_and_website_are_typed_does_not_change_the_research(tmp_pat
     # The same pages ("www." is kept as typed, and is the same site).
     assert [same_site(s.url) for s in one["sources"]] == [same_site(s.url) for s in two["sources"]]
     assert one["removed_claims"] == two["removed_claims"]
-
-
-def test_the_order_the_ai_lists_companies_in_does_not_change_who_is_shown(tmp_path):
-    criteria = clean_criteria("B2B SaaS", "Minnesota Twin Cities", "100-200")
-    candidates = [
-        company("Calabrio", "calabrio.com", "150"),
-        company("Jamf", "jamf.com", "120"),
-        company("Code42", "code42.com", "180"),
-        company("SPS Commerce", "spscommerce.com", "190"),
-    ]
-    reordered = candidates[:]
-    random.Random(7).shuffle(reordered)
-
-    shown = []
-    for i, listed in enumerate((candidates, reordered)):
-        services, _ = fake_services(tmp_path / str(i), llm=FakeLLM(discovery_candidates=listed))
-        state = run_discovery(criteria, services)
-        shown.append(sorted(m.candidate.name for m in state["matches"]))
-
-    assert shown[0] == shown[1]

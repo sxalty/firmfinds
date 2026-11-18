@@ -56,11 +56,6 @@ def read_api_key(name: str) -> str:
     return value
 
 
-def discovery_budget() -> Budget:
-    """3 searches + 1 page read, and 4 AI calls: extract, classify, estimate, websites."""
-    return Budget(max_credits=6, max_llm_calls=4, max_seconds=90, pool_credits={})
-
-
 def real_services(
     label: str,
     budget: Budget | None = None,

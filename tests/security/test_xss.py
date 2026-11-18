@@ -3,13 +3,14 @@
 hold only the tags it makes itself, and only https:// or in-page links."""
 
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
-from firmfinds.accounts.saved_items import BadSaved, clean_job
 from firmfinds.web import app as web
-from firmfinds.web.app import SAMPLE_BRIEF, brief_html, only_safe_html
+from firmfinds.web.app import brief_html, only_safe_html
 
+AMD_BRIEF = Path(__file__).parents[2] / "evals" / "prep_briefs" / "amd.md"
 # What brief_html itself writes; anything else came from the text.
 ALLOWED_ATTRIBUTES = {
     "href",
@@ -250,8 +251,8 @@ PAGES = {
 
 @pytest.mark.parametrize(
     ("markdown", "contents"),
-    [(EVERY_PART, PAGES), (SAMPLE_BRIEF.read_text(), {})],
-    ids=["every part a brief can have", "the AMD sample brief"],
+    [(EVERY_PART, PAGES), (AMD_BRIEF.read_text(), {})],
+    ids=["every part a brief can have", "a real brief (AMD)"],
 )
 def test_the_rebuild_keeps_everything_a_brief_writes_itself(monkeypatch, markdown, contents):
     """The lists of what's allowed must name every tag, attribute, and class brief_html
@@ -274,16 +275,6 @@ def test_bare_addresses_in_the_text_still_become_links():
     html = brief_html(markdown)["html"]
 
     assert '<a href="https://acme.example/news" target="_blank"' in html
-
-
-@pytest.mark.parametrize(
-    "url",
-    ["http://jobs.example/1", "javascript:alert(1)", "data:text/html,x", "//jobs.example/1"],
-)
-def test_a_saved_job_keeps_only_an_https_address(url):
-    """Saved jobs open from the Menu as links; only https:// links are shown anywhere."""
-    with pytest.raises(BadSaved):
-        clean_job({"title": "Analyst", "company": "Acme", "location": "Remote", "url": url})
 
 
 def test_a_source_number_in_a_links_text_does_not_put_a_link_inside_a_link():

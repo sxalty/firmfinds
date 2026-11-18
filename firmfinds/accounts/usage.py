@@ -47,7 +47,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from firmfinds.accounts.limits import in_words, int_setting
 from firmfinds.core.budget import Budget
 
-UseKind = Literal["research", "discover", "lookup", "lookup_search", "jobs", "ask"]
+UseKind = Literal["research", "lookup", "lookup_search"]
 WINDOW = timedelta(hours=1)
 DAY = timedelta(days=1)
 TAVILY_USAGE_URL = "https://api.tavily.com/usage"
@@ -109,7 +109,7 @@ def pools_from_env() -> dict[str, Pool]:
     return {
         "uses": Pool(
             "uses",
-            ("research", "discover"),
+            ("research",),
             per_account=int_setting("USES_PER_HOUR_SIGNED_IN", 6),
             per_guest=int_setting("USES_PER_HOUR_GUEST", 3),
             all_guests=int_setting("USES_PER_HOUR_ALL_GUESTS", 6),
@@ -139,29 +139,6 @@ def pools_from_env() -> dict[str, Pool]:
             all_guests_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL_GUESTS", 20),
             everyone_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL", 40),
             spends_credits=True,
-        ),
-        "jobs": Pool(
-            "job searches",
-            ("jobs",),
-            per_account=int_setting("JOB_SEARCHES_PER_HOUR_SIGNED_IN", 20),
-            per_guest=int_setting("JOB_SEARCHES_PER_HOUR_GUEST", 10),
-            all_guests=int_setting("JOB_SEARCHES_PER_HOUR_ALL_GUESTS", 30),
-            everyone=int_setting("JOB_SEARCHES_PER_HOUR_ALL", 60),
-            all_guests_per_day=int_setting("JOB_SEARCHES_PER_DAY_ALL_GUESTS", 100),
-            everyone_per_day=int_setting("JOB_SEARCHES_PER_DAY_ALL", 200),
-            spends_credits=False,
-        ),
-        # Ask your briefs: signed-in only (2026-10-29), 3 AI calls and no credits.
-        "questions": Pool(
-            "questions",
-            ("ask",),
-            per_account=int_setting("QUESTIONS_PER_HOUR_SIGNED_IN", 20),
-            per_guest=0,
-            all_guests=0,
-            everyone=int_setting("QUESTIONS_PER_HOUR_ALL", 100),
-            all_guests_per_day=0,
-            everyone_per_day=int_setting("QUESTIONS_PER_DAY_ALL", 400),
-            spends_credits=False,
         ),
     }
 
@@ -395,8 +372,8 @@ class Allowance:
 
 
 class Usage:
-    """Decides whether a brief, company search, website lookup, or job search may start, and
-    records it."""
+    """Decides whether a prep sheet (its brief), a website lookup, or a website search may
+    start, and records it."""
 
     def __init__(
         self,

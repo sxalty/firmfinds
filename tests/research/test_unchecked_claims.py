@@ -4,7 +4,6 @@ shows, after the code checks and again after the fact-checker."""
 
 import re
 
-from firmfinds.ask.answer import Answer, AnswerSentence, SearchWords, answer_question
 from firmfinds.core.models import (
     AnalystFindings,
     Brief,
@@ -17,7 +16,6 @@ from firmfinds.core.models import (
 from firmfinds.research.checks import check_brief
 from firmfinds.research.fact_check import apply_checks, claims_to_check, unchecked_count
 from firmfinds.research.graph import run_research
-from tests.ask.test_answer import RAMP, ScriptedLLM, passage_id
 from tests.fakes import FakeLLM, fake_brief, fake_services
 
 
@@ -88,27 +86,6 @@ def test_a_full_answer_from_the_fact_checker_adds_no_warning(tmp_path):
     assert "Partly confirmed" not in markdown
     assert "no verdict" not in markdown
 
-
-def test_ask_does_not_show_a_sentence_the_checker_skipped(tmp_path):
-    llm = ScriptedLLM(
-        SearchWords(companies=["Ramp"], words=["CEO"]),
-        lambda sent: Answer(
-            sentences=[
-                AnswerSentence(
-                    text="Eric Glyman runs Ramp.", passage_ids=[passage_id(sent, "Eric")]
-                )
-            ]
-        ),
-        ClaimChecks(checks=[]),
-    )
-    services, _ = fake_services(tmp_path, llm=llm)
-
-    answer = answer_question("Who runs Ramp?", [RAMP], services)
-
-    assert answer["sentences"] == [] and answer["removed"] == 1
-
-
-# ----- "What this means" -----
 
 SUMMARY = "Revenue of $2,684 million against a $40 billion valuation is modest."
 

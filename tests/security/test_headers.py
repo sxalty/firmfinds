@@ -25,6 +25,7 @@ from firmfinds.web.app import (
     BodyLimit,
     create_app,
 )
+from tests.fakes import posting_text
 from tests.security.harness import services_factory
 
 
@@ -92,7 +93,11 @@ def test_only_the_pinned_script_may_load_from_another_site(client):
 
 @pytest.mark.parametrize(
     "path",
-    ["/api/research?company=Acme&website=acme.example", "/api/website?company=Acme", "/api/limits"],
+    [
+        "/api/prep?posting=x&company=Acme&website=acme.example",
+        "/api/website?company=Acme",
+        "/api/limits",
+    ],
 )
 def test_a_request_another_website_made_the_browser_send_is_refused(client, path):
     """Another site could make a visitor's browser start a run (an image or a link is
@@ -119,7 +124,9 @@ def test_links_from_other_websites_still_open_pages(client, path):
     assert client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
 
 
-@pytest.mark.parametrize("path", ["/api/limits", "/api/settings", "/api/briefs", "/api/nothing"])
+@pytest.mark.parametrize(
+    "path", ["/api/limits", "/api/settings", "/api/prep-packs", "/api/nothing"]
+)
 def test_api_answers_are_never_kept_by_a_browser_or_a_cache(client, path):
     assert client.get(path).headers["cache-control"] == "no-store"
 
@@ -145,7 +152,7 @@ def test_other_sites_cannot_read_the_api(client):
     origin = {"Origin": "https://evil.example"}
 
     preflight = client.options(
-        "/api/briefs",
+        "/api/prep-packs",
         headers=origin
         | {
             "Access-Control-Request-Method": "GET",
@@ -209,8 +216,8 @@ def test_the_page_needs_no_inline_script_or_style():
 
 def test_a_huge_request_body_is_refused_before_it_is_read(client):
     response = client.post(
-        "/api/report",
-        content=b'{"note": "' + b"x" * 2_000_000 + b'"}',
+        "/api/prep/posting",
+        content=b'{"text": "' + b"x" * 2_000_000 + b'"}',
         headers={"Content-Type": "application/json"},
     )
 
@@ -223,17 +230,14 @@ def test_a_huge_body_without_a_stated_length_is_refused_too(client):
             yield b"x" * 50_000
 
     response = client.post(
-        "/api/report", content=chunks(), headers={"Content-Type": "application/json"}
+        "/api/prep/posting", content=chunks(), headers={"Content-Type": "application/json"}
     )
 
     assert response.status_code == 413
 
 
 def test_ordinary_bodies_still_work(client):
-    response = client.post(
-        "/api/report",
-        json={"company": "Acme", "line": "Revenue was $5", "reason": "wrong", "note": ""},
-    )
+    response = client.post("/api/prep/posting", json={"text": posting_text()})
 
     assert response.status_code == 200
 

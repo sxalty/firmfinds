@@ -24,7 +24,7 @@ def client() -> TestClient:
     )
 
 
-@pytest.mark.parametrize("path", ["/", "/saved", "/legal", "/no-such-page"])
+@pytest.mark.parametrize("path", ["/", "/settings", "/legal", "/no-such-page"])
 def test_every_screen_links_to_privacy_and_terms_and_the_contact(client, path):
     page = client.get(path).text
 
@@ -135,12 +135,6 @@ def test_about_has_one_key_for_every_label_in_its_real_color(client):
         assert f'<dt><span class="tag {tone}">{label}</span></dt>' in page
 
 
-def test_about_shows_an_example_of_the_change_marks(client):
-    page = client.get("/about").text
-
-    assert '<li class="change-added">' in page and '<li class="change-removed">' in page
-
-
 def test_visited_links_cannot_outrank_a_menu_entrys_own_color(client):
     # Browsers hide visited styling from scripts, so this reads the rule itself.
     css = client.get("/static/style.css").text
@@ -171,14 +165,10 @@ CANONICAL = re.compile(r'rel="canonical" href="([^"]+)"')
 @pytest.mark.parametrize(
     ("path", "title_part"),
     [
-        ("/", "Free Company Research"),
-        ("/companies", "Find Companies"),
-        ("/jobs", "Find Remote Jobs"),
-        ("/ask", "Ask Your Company Briefs"),
-        ("/saved", "Saved"),
+        ("/", "A Cited Prep Sheet for Any Job"),
+        ("/settings", "Settings"),
         ("/about", "About FirmFinds"),
         ("/legal", "Privacy and Terms"),
-        ("/new", "A Cited Prep Sheet for Any Job"),
     ],
 )
 def test_each_page_has_its_own_title_and_names_its_real_address(client, path, title_part):
@@ -189,14 +179,14 @@ def test_each_page_has_its_own_title_and_names_its_real_address(client, path, ti
     assert CANONICAL.findall(page.text) == [f"https://firmfinds.com{path}"]
 
 
-@pytest.mark.parametrize("path", ["/", "/companies", "/jobs", "/about", "/legal"])
+@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
 def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert client.head(path).status_code == 200
     assert 'name="robots"' not in client.get(path).text
 
 
-@pytest.mark.parametrize("path", ["/ask", "/saved", "/new"])
-def test_pages_that_need_an_account_or_are_on_trial_stay_out_of_search(client, path):
+@pytest.mark.parametrize("path", ["/settings", "/sign-in", "/create-account"])
+def test_personal_pages_stay_out_of_search(client, path):
     assert '<meta name="robots" content="noindex" />' in client.get(path).text
     assert path not in client.get("/sitemap.xml").text
 
@@ -213,37 +203,21 @@ def test_the_sitemap_lists_only_the_real_public_addresses(client):
 
     assert answer.headers["content-type"].startswith("application/xml")
     listed = re.findall(r"<loc>https://firmfinds.com([^<]*)</loc>", answer.text)
-    assert sorted(listed) == ["/", "/about", "/companies", "/jobs", "/legal"]
+    assert sorted(listed) == ["/", "/about", "/legal"]
 
 
-def test_search_engines_can_follow_links_to_each_tool(client):
-    """Google finds pages through plain links, and the sitemap alone rarely earns a sitelink."""
-    links = re.findall(r'<a\b[^>]*\bhref="([^"]+)"', client.get("/").text)
+@pytest.mark.parametrize("path", ["/new", "/prep", "/companies", "/jobs", "/ask", "/saved"])
+def test_the_old_sites_addresses_open_the_home_page(client, path):
+    """The old site's four tools and Saved are on the archive/old-tools branch since
+    2026-11-17; /new was the home page's trial address. Old links still work."""
+    answer = client.get(path, follow_redirects=False)
 
-    assert {"/", "/companies", "/jobs", "/about"} <= set(links)
-
-
-def test_the_sample_brief_has_no_page_of_its_own_but_comes_as_a_past_brief(client):
-    """(2026-11-14): no separate page; guests' browsers keep it as a past brief."""
-    assert client.get("/sample").status_code == 404
-
-    sample = client.get("/api/sample-brief").json()
-
-    assert sample["company"] == "AMD"
-    assert "Financial transparency" in sample["html"] and sample["markdown"].startswith("# AMD")
-    assert sample["saved_at"].startswith("2026-11-14T12:00")
+    assert answer.status_code == 301 and answer.headers["location"] == "/"
 
 
-def test_the_new_home_page_is_only_at_its_own_address(client):
-    """Tried beside the old site (2026-11-17): the old pages don't change."""
-    assert 'id="home-prep"' in client.get("/new").text
-    for path in ("/", "/companies", "/about"):
+def test_the_home_page_has_no_tabs_and_the_other_pages_no_prep_box(client):
+    home = client.get("/").text
+
+    assert 'id="home-prep"' in home and 'role="tablist"' not in home
+    for path in ("/about", "/legal"):
         assert 'id="home-prep"' not in client.get(path).text
-
-
-def test_the_old_prep_address_opens_the_new_home_page(client):
-    """Prep for a job left the old site's tabs on 2026-11-17; old links still work."""
-    answer = client.get("/prep", follow_redirects=False)
-
-    assert answer.status_code == 302 and answer.headers["location"] == "/new"
-    assert 'id="tab-prep"' not in client.get("/").text

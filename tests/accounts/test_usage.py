@@ -67,18 +67,6 @@ def test_an_account_gets_6_uses_an_hour_and_sees_when_the_next_comes_back(clock)
     assert allowance.as_json()["email"] == "pat@example.com"
 
 
-def test_research_and_company_searches_share_one_pool(clock):
-    usage = make_usage(clock)
-    use_up(usage, PAT, 5, clock)
-
-    assert usage.try_start(PAT, "discover") is None
-    refusal = usage.try_start(PAT, "discover")
-
-    assert (
-        refusal == "You've used your 6 uses for this hour. The next one comes back in about 1 hour."
-    )
-
-
 def test_each_use_comes_back_an_hour_after_it_started(clock):
     usage = make_usage(clock)
     use_up(usage, PAT, 6, clock, minutes_apart=5)  # 15:00, 15:05, … 15:25
@@ -258,7 +246,7 @@ def test_guests_together_get_half_of_a_days_uses_so_accounts_keep_the_rest(clock
             started += usage.try_start(guest(f"198.51.100.{n}", "s"), "research") is None
         clock.wait(60)
 
-    refusal = usage.try_start(GUEST, "discover")
+    refusal = usage.try_start(GUEST, "research")
 
     assert started == 20
     assert refusal == (
@@ -287,7 +275,7 @@ def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
 
     assert pools["lookups"].all_guests_per_day == 150
     assert pools["lookup searches"].all_guests_per_day == 20
-    assert pools["jobs"].all_guests_per_day == 100
+    assert set(pools) == {"uses", "lookups", "lookup searches"}  # the old tools' pools are gone
 
 
 # The clock starts on October 22: 10 days of the month are left, today included. With 10
@@ -311,7 +299,7 @@ def test_accounts_can_use_the_credits_kept_from_guests_down_to_the_reserve(clock
 
     assert usage.try_start(GUEST, "research") is not None
     assert usage.try_start(PAT, "research") is None
-    assert usage.try_start(PAT, "discover") is None
+    assert usage.try_start(PAT, "research") is None
 
 
 def test_each_new_day_releases_more_credits_to_guests(clock):
@@ -357,7 +345,6 @@ def test_guests_are_not_paused_when_tavilys_counter_cannot_be_read(clock):
 def test_only_what_spends_credits_is_paused_for_guests(clock):
     usage = make_usage(clock, credits_left=150)
 
-    assert usage.try_start(GUEST, "jobs") is None
     assert usage.try_start(GUEST, "lookup") is None
     assert usage.try_start(GUEST, "lookup_search") is not None
 

@@ -21,7 +21,7 @@ from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.services import Services
-from tests.fakes import FakeLLM, FakeSearch, site_result
+from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result
 
 
 class SlowLLM(FakeLLM):
@@ -105,6 +105,17 @@ def fresh_usage() -> Usage:
 def get(base: str, path: str, headers: dict | None = None, **params) -> httpx.Response:
     with httpx.Client(timeout=60) as client:
         return client.get(f"{base}{path}", params=params, headers=headers or {})
+
+
+def prep_params(base: str, headers: dict | None = None, company: str = "Acme") -> dict:
+    """What /api/prep needs for a pasted posting at `company`, read on the live server first
+    (one website lookup)."""
+    with httpx.Client(timeout=60) as client:
+        answer = client.post(
+            f"{base}/api/prep/posting", json={"text": posting_text(company)}, headers=headers or {}
+        )
+    answer.raise_for_status()
+    return {"posting": answer.json()["token"], "company": company, "website": "acme.example"}
 
 
 def disabled_sign_in() -> SignIn:

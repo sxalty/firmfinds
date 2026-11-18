@@ -6,15 +6,15 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.settings import MemorySettings
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import BudgetExceeded
 from firmfinds.core.models import Brief
-from tests.ask.test_answer import RAMP
+from firmfinds.prep.posting import PostingFields
 from tests.fakes import FakeLLM, FakeSearch
 from tests.web.test_app import OneAccount, events, make_client, research
-from tests.web.test_saved_briefs import SIGNED_IN
+
+SIGNED_IN = {"Authorization": "Bearer good-token"}
 
 RAW_WORDS = ("Traceback", "Internal Server Error", "Error:", "psycopg", "database down", "secret")
 
@@ -43,27 +43,18 @@ def assert_plain(response, status: int = 503) -> None:
         assert word not in message
 
 
-JOB = {"title": "Analyst", "url": "https://jobs.example/1"}
-COMPANY = {"name": "Acme"}
-REPORT = {"company": "Acme", "line": "A line", "reason": "wrong"}
-
 ROUTES_NEEDING_THE_DATABASE = {
-    "list briefs": ("briefs", "GET", "/api/briefs", None),
-    "open a brief": ("briefs", "GET", "/api/briefs/1", None),
-    "delete a brief": ("briefs", "DELETE", "/api/briefs/1", None),
-    "delete all briefs": ("briefs", "DELETE", "/api/briefs", None),
-    "Ask reading briefs": ("briefs", "POST", "/api/ask", {"question": "Who runs Ramp?"}),
+    "list prep sheets": ("prep_packs", "GET", "/api/prep-packs", None),
+    "open a prep sheet": ("prep_packs", "GET", "/api/prep-packs/1", None),
+    "delete a prep sheet": ("prep_packs", "DELETE", "/api/prep-packs/1", None),
+    "delete all prep sheets": ("prep_packs", "DELETE", "/api/prep-packs", None),
+    "delete all prep sheets, briefs": ("briefs", "DELETE", "/api/prep-packs", None),
     "delete account, briefs": (
         "briefs",
         "POST",
         "/api/account/delete",
         {"confirm": "delete my account"},
     ),
-    "list saved jobs": ("saved_jobs", "GET", "/api/saved-jobs", None),
-    "save a job": ("saved_jobs", "POST", "/api/saved-jobs", JOB),
-    "remove a saved job": ("saved_jobs", "DELETE", "/api/saved-jobs/1", None),
-    "list saved companies": ("saved_companies", "GET", "/api/saved-companies", None),
-    "save a company": ("saved_companies", "POST", "/api/saved-companies", COMPANY),
     "read settings": ("preferences", "GET", "/api/account/settings", None),
     "save settings": ("preferences", "PUT", "/api/account/settings", {"theme": "dark"}),
     "delete account, settings": (
@@ -72,7 +63,6 @@ ROUTES_NEEDING_THE_DATABASE = {
         "/api/account/delete",
         {"confirm": "delete my account"},
     ),
-    "send a report": ("reports", "POST", "/api/report", REPORT),
 }
 
 
@@ -87,7 +77,7 @@ def test_a_database_failure_is_a_plain_message(tmp_path, store, method, path, bo
     assert_plain(client.request(method, path, json=body, headers=SIGNED_IN))
 
 
-@pytest.mark.parametrize("broken", ["reports", "run_stats"])
+@pytest.mark.parametrize("broken", ["run_stats"])
 def test_the_dashboard_says_so_when_its_data_cannot_be_read(tmp_path, broken):
     _, app_client = make_client(
         tmp_path,
@@ -121,63 +111,15 @@ def test_a_failed_account_deletion_can_be_tried_again(tmp_path):
     assert preferences.deleted == ["user-1"]
 
 
-class AIDownOnAsk(FakeLLM):
-    def structured(self, schema, system, user, step):
-        raise RuntimeError("503 UNAVAILABLE: raw details")
-
-
-def test_the_ai_being_down_on_ask_is_a_plain_message_and_frees_the_question(tmp_path):
-    briefs = MemoryBriefs()
-    briefs.save("user-1", "Ramp", RAMP.brief)
-    app, client = make_client(tmp_path, llm=AIDownOnAsk(), sign_in=OneAccount(), briefs=briefs)
-
-    response = client.post("/api/ask", json={"question": "Who runs Ramp?"}, headers=SIGNED_IN)
-
-    assert_plain(response)
-    assert "raw details" not in response.text
-    assert not app.state.asking.busy()
-
-
-@pytest.mark.parametrize(
-    "error",
-    [ValueError("bad JSON from a job source"), KeyError("jobs"), RuntimeError("boom")],
-    ids=["unreadable answer", "missing field", "anything else"],
-)
-def test_an_unexpected_job_search_failure_is_a_plain_message(tmp_path, error):
-    def broken_jobs(criteria):
-        raise error
-
-    _, app_client = make_client(tmp_path, find_jobs=broken_jobs)
-    client = TestClient(app_client.app, raise_server_exceptions=False)
-
-    response = client.get("/api/jobs", params={"field": "Data analyst"})
-
-    assert_plain(response)
-    assert "boom" not in response.text and "bad JSON" not in response.text
-
-
-def test_an_unexpected_failure_on_a_companys_own_site_is_a_plain_message(tmp_path):
-    def nothing_on_boards(criteria):
-        from firmfinds.jobs.finder import Found
-
-        return Found([], "", "", found_company=False)
-
-    def broken_site(criteria, look_up):
-        raise RuntimeError("boom")
-
-    _, app_client = make_client(tmp_path, find_jobs=nothing_on_boards, jobs_on_site=broken_site)
-    client = TestClient(app_client.app, raise_server_exceptions=False)
-
-    assert_plain(client.get("/api/jobs", params={"company": "Acme"}))
-
-
-# ----- A brief's own services -----
+# ----- A sheet's own services -----
 
 
 class OutOfCoins(FakeLLM):
-    """Lumen answers every call with its out-of-coins error."""
+    """Lumen answers every call with its out-of-coins error, once the posting is read."""
 
     def structured(self, schema, system, user, step):
+        if schema is PostingFields:
+            return super().structured(schema, system, user, step)
         raise RuntimeError("429 insufficient_quota: budget exceeded for key sk-secret")
 
     def run_agent(self, *args, **kwargs):
@@ -216,13 +158,13 @@ class TavilyOutOfCredits(FakeSearch):
     ],
     ids=["Lumen out of coins", "out of coins at the writer", "time limit", "Tavily out of credits"],
 )
-def test_a_brief_that_cannot_finish_says_so_without_leaking_details(tmp_path, broken):
+def test_a_sheet_that_cannot_finish_says_so_without_leaking_details(tmp_path, broken):
     _, client = make_client(tmp_path, **broken)
 
     received = events(research(client))
     kinds = [kind for kind, _ in received]
 
-    assert kinds[-1] == "done" and "brief" not in kinds
+    assert kinds[-1] == "done" and "pack" not in kinds
     [message] = [data["message"] for kind, data in received if kind == "error"]
     assert len(message) > 20
     for leak in ("secret", "429", "432", "Traceback", "RuntimeError"):
@@ -236,21 +178,20 @@ class CheckerOutOfCoins(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_a_brief_the_fact_checker_could_not_check_says_why_in_plain_words(tmp_path):
+def test_a_sheet_the_fact_checker_could_not_check_says_why_in_plain_words(tmp_path):
     _, client = make_client(tmp_path, llm=CheckerOutOfCoins())
 
-    brief = dict(events(research(client)))["brief"]
+    pack = dict(events(research(client)))["pack"]
 
-    assert (
-        "The fact check couldn't run: the AI's coins for this account ran out" in brief["markdown"]
-    )
-    assert "sk-secret" not in json.dumps(brief)
+    assert "the AI's coins for this account ran out" in pack["markdown"]
+    assert "sk-secret" not in json.dumps(pack)
 
 
-def test_no_store_failure_spends_a_use_on_nothing(tmp_path):
+def test_the_kept_briefs_being_down_still_gives_the_sheet_for_its_one_use(tmp_path):
     usage = Usage(MemoryStore(), lambda: None)
     client = client_with(tmp_path, usage=usage, briefs=DatabaseDown())
 
-    assert_plain(client.post("/api/ask", json={"question": "Who runs Ramp?"}, headers=SIGNED_IN))
+    received = dict(events(research(client, headers=SIGNED_IN)))
 
-    assert usage.store.rows == []
+    assert "pack" in received and "error" not in received
+    assert sum(row["kind"] == "research" for row in usage.store.rows) == 1

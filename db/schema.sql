@@ -27,14 +27,17 @@ alter table usage_events enable row level security;
 
 -- The kinds of use (2026-10-23: website lookups and their paid fallback search are
 -- counted too; 2026-10-25: job searches; 2026-10-29: questions to Ask your briefs).
--- Dropping and re-adding the rule makes this file safe to run again.
+-- Dropping and re-adding the rule makes this file safe to run again. 'discover', 'jobs' and
+-- 'ask' were the old site's tools (archive/old-tools branch since 2026-11-17); older rows
+-- still have them.
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
   check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs', 'ask'));
 
--- Briefs saved to an account (2026-10-28: signed-in briefs are saved automatically, the owner:
--- "it is a SaaS not a top secret build"; anyone can delete one or all of theirs). One row
--- per company per account, the latest; the server keeps at most 50 per account.
+-- Company briefs kept for an account (2026-10-28: signed-in briefs are saved automatically,
+-- "it is a SaaS not a top secret build"), so a prep sheet for the same company soon
+-- after reuses or updates the last one. One row per company per account, the latest; the
+-- server keeps at most 50 per account. Deleting all prep sheets deletes them too.
 create table if not exists saved_briefs (
   id bigint generated always as identity primary key,
   -- Deleting the account deletes its briefs.
@@ -52,45 +55,6 @@ create index if not exists saved_briefs_recent on saved_briefs (user_id, saved_a
 -- Like usage_events: the page's public key can't read or change this table; only the
 -- server, connected as the database owner, can.
 alter table saved_briefs enable row level security;
-
--- Jobs saved from Find jobs (2026-10-31): one row per job page per account, for the
--- Menu's Saved jobs. Deleting the account deletes them.
-create table if not exists saved_jobs (
-  id bigint generated always as identity primary key,
-  user_id uuid not null references auth.users (id) on delete cascade,
-  title text not null,
-  company text not null default '',
-  location text not null default '',
-  url text not null,
-  saved_at timestamptz not null default now(),
-  unique (user_id, url)
-);
-create index if not exists saved_jobs_recent on saved_jobs (user_id, saved_at desc);
-alter table saved_jobs enable row level security;
-
--- Companies saved from Find companies (2026-10-31): one row per company name and website
--- per account, for the Menu's Saved companies (research later, or download as CSV).
--- website is '' when Find companies couldn't confirm one. Deleting the account deletes them.
-create table if not exists saved_companies (
-  id bigint generated always as identity primary key,
-  user_id uuid not null references auth.users (id) on delete cascade,
-  name text not null,
-  website text not null default '',
-  research_website text not null default '',
-  does text not null default '',
-  location text not null default '',
-  employees text not null default '',
-  search text not null default '',
-  saved_at timestamptz not null default now(),
-  unique (user_id, name, website)
-);
-create index if not exists saved_companies_recent on saved_companies (user_id, saved_at desc);
-alter table saved_companies enable row level security;
-
--- The exact card each item was saved from, so the Saved page draws it again
--- (2026-10-31, "Only save the exact card").
-alter table saved_jobs add column if not exists card jsonb not null default '{}';
-alter table saved_companies add column if not exists card jsonb not null default '{}';
 
 -- Useful links shared by everyone's briefs (2026-10-29, "Reuse everyone's useful
 -- links and update it everytime someone run the same company and it is more than a month
@@ -123,19 +87,6 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
 
--- Readers' problem reports on a line of a brief (2026-10-30): the company, the line, a
--- reason, an optional note. Never who sent it. Shown on the quality dashboard.
-create table if not exists brief_reports (
-  id bigint generated always as identity primary key,
-  created_at timestamptz not null default now(),
-  company text not null,
-  line text not null,
-  reason text not null,
-  note text not null default ''
-);
-create index if not exists brief_reports_recent on brief_reports (created_at desc);
-alter table brief_reports enable row level security;
-
 -- A reader's settings (2026-10-30): theme, text size, font, and spacing, so every device
 -- looks the same. Deleting the account deletes them.
 create table if not exists user_settings (
@@ -145,20 +96,12 @@ create table if not exists user_settings (
 );
 alter table user_settings enable row level security;
 
--- Accounts already given the sample brief as a saved brief (2026-11-14), so one deleted
--- stays gone after signing in again. Deleting the account deletes its row.
-create table if not exists sample_brief_given (
-  user_id uuid primary key references auth.users (id) on delete cascade,
-  given_at timestamptz not null default now()
-);
-alter table sample_brief_given enable row level security;
-
 -- The page's public key (Postgres's anon and authenticated roles) gets no rights on any of
 -- these tables (pentest, 2026-10-31). Supabase grants both roles everything on new tables,
 -- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
 -- The server connects as the owner and needs none of these grants.
-revoke all on table usage_events, saved_briefs, saved_jobs, saved_companies, shared_links,
-  run_stats, brief_reports, user_settings, sample_brief_given from anon, authenticated;
+revoke all on table usage_events, saved_briefs, shared_links, run_stats, user_settings
+  from anon, authenticated;
 
 -- Tavily search results for 24 hours, shared by everyone's runs (2026-11-03): the cache
 -- was a folder on the server's disk, which Render wipes when the free server sleeps, so a
@@ -188,23 +131,6 @@ revoke all on table known_websites from anon, authenticated;
 
 -- The app stopped using this column on 2026-11-08. Run only after that code is live.
 alter table usage_events drop column if exists tavily_credits;
-
--- Past runs of Find companies and Find jobs (2026-11-09), reopened free from the tool's side
--- panel: each account's newest 10 of each, one row per search. Deleting the account deletes them.
-create table if not exists past_searches (
-  id bigint generated always as identity primary key,
-  user_id uuid not null references auth.users (id) on delete cascade,
-  tool text not null check (tool in ('companies', 'jobs')),
-  search_key text not null,
-  label text not null,
-  form jsonb not null,
-  results jsonb not null,
-  saved_at timestamptz not null default now(),
-  unique (user_id, tool, search_key)
-);
-create index if not exists past_searches_recent on past_searches (user_id, tool, saved_at desc);
-alter table past_searches enable row level security;
-revoke all on table past_searches from anon, authenticated;
 
 -- Prep sheets ("prep packs" in the code) from "Prep for a job" (2026-11-16), saved like
 -- briefs and reopened free: one row per job per account (job_key: the job's link without

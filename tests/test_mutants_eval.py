@@ -8,7 +8,7 @@ def plant(monkeypatch, tmp_path, original: str, tests_pass_with_the_bug: bool = 
     target = tmp_path / "code.py"
     target.write_text("safe = True\n")
     results = iter([True, tests_pass_with_the_bug])
-    monkeypatch.setattr(mutants, "run_tests", lambda: next(results))
+    monkeypatch.setattr(mutants, "run_tests", lambda selection: next(results))
     monkeypatch.setattr(mutants, "restore_on_stop", lambda path, text: None)
     monkeypatch.setattr(mutants, "FAKE_BUGS", [(str(target), original, "safe = False", "a bug")])
     return target
@@ -32,3 +32,9 @@ def test_a_fake_bug_the_tests_miss_fails_the_check(monkeypatch, tmp_path):
     plant(monkeypatch, tmp_path, "safe = True", tests_pass_with_the_bug=True)
 
     assert mutants.main() == 1
+
+
+def test_a_fake_bug_in_the_pages_own_files_is_checked_in_a_real_browser():
+    assert mutants.tests_for("firmfinds/web/static/app.js") == mutants.PAGE_TESTS
+    assert "tests/e2e" in mutants.PAGE_TESTS
+    assert mutants.tests_for("firmfinds/web/app.py") == mutants.FAST_TESTS

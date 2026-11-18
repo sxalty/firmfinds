@@ -12,96 +12,35 @@ PHONE = {"width": 390, "height": 844}
 SIDEWAYS_SCROLL = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 
 
-def test_the_tabs_switch_and_the_arrow_keys_move_between_them(app: FirmFinds):
-    app.open()
-
-    app.open_tab("Find jobs")
-    expect(app.panel("Find jobs")).to_be_visible()
-    expect(app.panel("Research a company")).to_be_hidden()
-
-    app.tab("Find jobs").press("ArrowRight")
-    expect(app.tab("Ask your briefs")).to_be_focused()
-    expect(app.tab("Ask your briefs")).to_have_attribute("aria-selected", "true")
+ABOUT_HEADING = "What's in a prep sheet"
 
 
-def test_about_explains_how_a_brief_is_made(app: FirmFinds):
+def home_bar(app: FirmFinds):
+    return app.page.locator(".home-hero").get_by_label("The job")
+
+
+def expect_home(app: FirmFinds) -> None:
+    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
+    expect(home_bar(app)).to_be_visible()
+
+
+def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
     app.open()
 
     app.open_menu().get_by_role("link", name="About").click()
 
     expect(app.page).to_have_url(re.compile("/about$"))
-    expect(app.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+    expect(app.page.get_by_role("heading", name=ABOUT_HEADING)).to_be_visible()
 
 
-def test_each_tool_opens_directly_from_its_own_address(app: FirmFinds):
-    for path, tab, title in (
-        ("/companies", "Find companies", "Find Companies by Industry and Location | FirmFinds"),
-        ("/jobs", "Find jobs", "Find Remote Jobs and Research the Employer | FirmFinds"),
-        ("/ask", "Ask your briefs", "Ask Your Company Briefs | FirmFinds"),
-        ("/", "Research a company", "FirmFinds: Free Company Research with Cited Sources"),
+def test_each_page_has_its_own_address_and_title(app: FirmFinds):
+    for path, title in (
+        ("/", "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes"),
+        ("/about", "About FirmFinds: How a Cited Prep Sheet Is Made"),
+        ("/legal", "Privacy and Terms | FirmFinds"),
     ):
         app.open(path)
-        expect(app.tab(tab)).to_have_attribute("aria-selected", "true")
-        expect(app.panel(tab)).to_be_visible()
         expect(app.page).to_have_title(title)
-
-
-def test_clicking_a_tab_keeps_what_was_typed_on_the_page(app: FirmFinds):
-    app.open()
-    company = app.panel("Research a company").get_by_role("textbox").first
-    company.fill("Datadog")
-
-    app.open_tab("Find jobs")
-    app.open_tab("Research a company")
-
-    expect(company).to_have_value("Datadog")
-
-
-def test_ctrl_click_opens_a_tool_in_a_new_browser_tab(app: FirmFinds):
-    app.open()
-
-    with app.page.context.expect_page() as opened:
-        app.tab("Find jobs").click(modifiers=["Control"])
-
-    expect(opened.value).to_have_url(re.compile("/jobs$"))
-    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
-
-
-def test_tabs_change_the_address_and_back_returns_to_the_last_tab(app: FirmFinds):
-    app.open()
-
-    app.open_tab("Find companies")
-    expect(app.page).to_have_url(re.compile("/companies$"))
-    app.open_tab("Find jobs")
-    expect(app.page).to_have_url(re.compile("/jobs$"))
-
-    app.page.go_back()
-    expect(app.page).to_have_url(re.compile("/companies$"))
-    expect(app.tab("Find companies")).to_have_attribute("aria-selected", "true")
-    app.page.go_back()
-    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
-
-
-def test_the_site_name_goes_home_from_another_tool(app: FirmFinds):
-    app.open("/jobs")
-
-    app.page.get_by_role("link", name="FirmFinds", exact=True).click()
-
-    expect(app.page).to_have_url(re.compile("/$"))
-    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
-
-
-def test_a_saved_card_opens_the_right_tool_and_address(app: FirmFinds):
-    app.open()
-    app.find_jobs()
-    app.button("Save job").click()
-    app.open_saved_page()
-
-    app.button("Research Northwind Analytics →").click()
-
-    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
-    expect(app.page.get_by_label("Company name")).to_have_value("Northwind Analytics")
 
 
 @pytest.mark.parametrize(
@@ -112,7 +51,7 @@ def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path
     app.open(path)
 
     expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
-    expect(app.tab("Research a company")).to_be_hidden()
+    expect(app.panel).to_be_hidden()
     expect(app.page.locator("#sign-in-button")).to_be_visible()
     expect(app.button("Find on this page")).to_be_visible()
     expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
@@ -176,21 +115,15 @@ def test_signing_in_works_from_a_text_page(app: FirmFinds):
     expect(app.page.get_by_role("heading", name="About FirmFinds")).to_be_visible()
 
 
-def test_a_past_brief_opens_from_a_text_page(phone: FirmFinds):
-    phone.open()
-    phone.research()
+def test_the_menu_offers_saved_sheets_only_on_the_home_page(phone: FirmFinds):
+    """Saved sheets open on the home page, so other pages' menus leave them out."""
     phone.open("/about")
+    expect(phone.open_menu().get_by_role("button", name="Your prep sheets")).to_be_hidden()
 
+    phone.open("/settings")
     menu = phone.open_menu()
-    menu.get_by_role("button", name="Your past briefs").click()
-    menu.get_by_role("button", name="Acme").first.click()
-
-    expect(phone.page).to_have_url(re.compile(f"^{re.escape(phone.site.url)}/$"))
-    expect(phone.brief).to_contain_text("Acme sells monitoring software.")
-    expect(phone.page.get_by_role("heading", name="How a brief is made")).to_have_count(0)
-
-    phone.page.go_back()
-    expect(phone.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+    expect(menu.get_by_role("button", name="Your prep sheets")).to_be_hidden()
+    expect(menu.get_by_role("button", name="On this page")).to_be_hidden()  # it has none
 
 
 def test_the_site_name_leaves_a_text_page(app: FirmFinds):
@@ -198,9 +131,18 @@ def test_the_site_name_leaves_a_text_page(app: FirmFinds):
 
     app.page.get_by_role("link", name="FirmFinds", exact=True).click()
 
-    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-    expect(app.tab("Research a company")).to_have_attribute("aria-selected", "true")
+    expect_home(app)
     expect(app.page.get_by_role("heading", name="Privacy and Terms")).to_have_count(0)
+
+
+def test_the_site_name_leaves_settings(app: FirmFinds):
+    app.open()
+    app.open_settings()
+
+    app.page.get_by_role("link", name="FirmFinds", exact=True).click()
+
+    expect_home(app)
+    expect(app.page.get_by_role("region", name="Settings")).to_be_hidden()
 
 
 def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
@@ -226,41 +168,19 @@ def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
     expect(settings.get_by_role("radio", name="Dark")).to_be_visible()
 
     app.page.go_back()
-    expect(app.tab("Research a company")).to_be_visible()
+    expect(home_bar(app)).to_be_visible()
 
 
-@pytest.mark.parametrize(
-    ("path", "side_bars"),
-    [
-        ("/", ["Your past briefs"]),
-        ("/companies", ["Saved companies", "Your past searches"]),
-        ("/jobs", ["Saved jobs", "Your past searches"]),
-    ],
-)
-def test_the_main_page_and_two_tools_each_have_their_own_side_bars(
-    app: FirmFinds, path: str, side_bars: list[str]
-):
-    app.open(path)
+def test_the_home_page_has_one_side_bar_its_saved_sheets(app: FirmFinds):
+    app.open()
 
-    for name in side_bars:
-        expect(app.page.get_by_role("complementary", name=name)).to_be_visible()
-    expect(app.page.get_by_role("complementary").locator("visible=true")).to_have_count(
-        len(side_bars)
-    )
-
-
-def test_saved_items_sit_left_and_past_searches_right(app: FirmFinds):
-    app.open("/jobs")
-
-    saved = app.page.get_by_role("complementary", name="Saved jobs").bounding_box()
-    searches = app.page.get_by_role("complementary", name="Your past searches").bounding_box()
-
-    assert saved and searches and saved["x"] < searches["x"]
+    expect(app.prep_packs).to_be_visible()
+    expect(app.page.get_by_role("complementary").locator("visible=true")).to_have_count(1)
 
 
 @pytest.mark.parametrize(
     "path",
-    ["/ask", "/saved", "/settings", "/about", "/legal"],
+    ["/settings", "/about", "/legal"],
 )
 def test_every_other_page_has_no_side_panels(app: FirmFinds, path: str):
     app.open(path)
@@ -270,18 +190,18 @@ def test_every_other_page_has_no_side_panels(app: FirmFinds, path: str):
 
 def test_side_panels_follow_the_page_without_a_reload(app: FirmFinds):
     app.open()
-    expect(app.past_briefs).to_be_visible()
+    expect(app.prep_packs).to_be_visible()
 
     app.open_settings()
-    expect(app.past_briefs).to_be_hidden()
+    expect(app.prep_packs).to_be_hidden()
 
     app.page.go_back()
-    expect(app.past_briefs).to_be_visible()
+    expect(app.prep_packs).to_be_visible()
 
 
 def test_sign_in_is_a_pop_up_with_its_own_address(app: FirmFinds):
-    app.open("/jobs")
-    panel = app.page.locator("#past-searches-jobs")
+    app.open("/about")
+    panel = app.page.get_by_role("heading", name=ABOUT_HEADING)
 
     dialog = app.open_sign_in()
     expect(app.page).to_have_url(re.compile("/sign-in$"))
@@ -291,7 +211,7 @@ def test_sign_in_is_a_pop_up_with_its_own_address(app: FirmFinds):
     expect(app.page).to_have_url(re.compile("/create-account$"))
 
     app.page.go_back()
-    expect(app.page).to_have_url(re.compile("/jobs$"))
+    expect(app.page).to_have_url(re.compile("/about$"))
     expect(app.page.locator("dialog[open]")).to_have_count(0)
 
 
@@ -299,7 +219,7 @@ def test_closing_sign_in_or_signing_in_returns_to_the_same_page(app: FirmFinds):
     app.open("/about")
     app.open_sign_in().get_by_role("button", name="Close").click()
     expect(app.page).to_have_url(re.compile("/about$"))
-    expect(app.page.get_by_role("heading", name="How a brief is made")).to_be_visible()
+    expect(app.page.get_by_role("heading", name=ABOUT_HEADING)).to_be_visible()
 
     app.sign_in()
     expect(app.page).to_have_url(re.compile("/about$"))
@@ -318,8 +238,7 @@ def test_a_link_to_sign_in_opens_the_pop_up_over_the_main_page(
     expect(app.page).to_have_url(re.compile(f"{path}$"))
 
     dialog.get_by_role("button", name="Close").click()
-    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-    expect(app.tab("Research a company")).to_be_visible()
+    expect_home(app)
 
 
 def test_a_signed_in_reader_who_opens_sign_in_goes_to_the_main_page(app: FirmFinds):
@@ -329,50 +248,6 @@ def test_a_signed_in_reader_who_opens_sign_in_goes_to_the_main_page(app: FirmFin
     app.open("/sign-in")
 
     expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-
-
-def test_a_past_company_search_reopens_with_its_form_filled(app: FirmFinds):
-    app.open("/companies")
-    app.find_companies()
-    panel = app.page.get_by_role("complementary", name="Your past searches")
-    expect(panel.get_by_role("listitem")).to_contain_text("B2B SaaS · Minneapolis")
-
-    app.page.reload()
-    app.ready()
-    panel.get_by_role("listitem").get_by_role("button").first.click()
-
-    expect(app.page.locator("#panel-discover .company").first).to_be_visible()
-    expect(app.page.get_by_label("Industry")).to_have_value("B2B SaaS")
-    expect(app.page.get_by_label("Location")).to_have_value("Minneapolis")
-    expect(app.page.locator("#panel-discover .notice").first).to_contain_text("Find companies")
-
-
-def test_a_signed_in_reader_can_save_a_company_with_a_checked_website(app: FirmFinds):
-    app.open("/companies")
-    app.sign_in()
-    app.find_companies()
-
-    app.button("Save").first.click()
-
-    expect(app.button("Saved ✓").first).to_be_visible()
-    saved = app.page.get_by_role("complementary", name="Saved companies")
-    expect(saved.get_by_role("listitem")).to_have_count(1)
-
-
-def test_a_saved_company_in_the_side_bar_fills_research_without_starting_it(app: FirmFinds):
-    app.open("/companies")
-    app.find_companies()
-    app.button("Save").first.click()
-    saved = app.page.get_by_role("complementary", name="Saved companies")
-    uses_before = app.uses_line.inner_text()
-
-    saved.get_by_role("listitem").get_by_role("button").first.click()
-
-    expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-    expect(app.page.get_by_label("Company name")).not_to_have_value("")
-    expect(app.button("Research")).to_be_focused()
-    expect(app.brief).to_be_hidden()
-    assert app.uses_line.inner_text() == uses_before
 
 
 def test_settings_follow_the_account(app: FirmFinds, second_device):
@@ -392,7 +267,7 @@ def test_settings_follow_the_account(app: FirmFinds, second_device):
 
 def test_find_on_this_page_counts_matches(app: FirmFinds):
     app.open()
-    app.research()
+    app.build_sheet()
 
     app.button("Find on this page").click()
     app.page.get_by_role("searchbox", name="Find on this page").fill("Jane Doe")
@@ -415,7 +290,7 @@ def test_a_page_that_does_not_exist_leads_back_home(app: FirmFinds):
     assert response.status == 404
     expect(app.page.get_by_role("heading", name="We can't find that page")).to_be_visible()
     app.page.get_by_role("link", name="Go to FirmFinds").click()
-    expect(app.tab("Research a company")).to_be_visible()
+    expect_home(app)
 
 
 # ----- Phones -----
@@ -427,11 +302,11 @@ def phone(app: FirmFinds) -> FirmFinds:
     return app
 
 
-def test_a_phone_can_research_and_nothing_scrolls_sideways(phone: FirmFinds):
+def test_a_phone_can_build_a_sheet_and_nothing_scrolls_sideways(phone: FirmFinds):
     phone.open()
-    expect(phone.page.get_by_role("tab", name="Research", exact=True)).to_be_visible()
+    expect(home_bar(phone)).to_be_visible()
 
-    phone.research()
+    phone.build_sheet()
 
     assert phone.page.evaluate(SIDEWAYS_SCROLL) <= 0
 
@@ -446,20 +321,20 @@ def test_a_phone_fits_the_logo_and_sign_in_on_one_row(phone: FirmFinds):
     assert sign_in and sign_in["x"] + sign_in["width"] <= phone.page.viewport_size["width"]
 
 
-def test_a_phone_finds_past_briefs_and_sections_in_the_menu(phone: FirmFinds):
+def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
     phone.open()
-    phone.research()
-    expect(phone.page.get_by_role("navigation", name="In this brief")).to_be_hidden()
+    phone.build_sheet()
+    expect(phone.page.get_by_role("navigation", name="In this prep sheet")).to_be_hidden()
 
     menu = phone.open_menu()
-    menu.get_by_role("button", name="In this brief").click()
+    menu.get_by_role("button", name="In this prep sheet").click()
     menu.get_by_role("button", name="People to know").click()
-    expect(phone.brief.get_by_role("heading", name="People to know")).to_be_focused()
+    expect(phone.pack.get_by_role("heading", name="People to know")).to_be_focused()
 
     menu = phone.open_menu()
-    menu.get_by_role("button", name="Your past briefs").click()
-    menu.get_by_role("button", name="Acme", exact=False).first.click()
-    expect(phone.page.get_by_text("Saved brief from")).to_be_visible()
+    menu.get_by_role("button", name="Your prep sheets").click()
+    menu.get_by_role("button", name="Data Analyst Intern", exact=False).first.click()
+    expect(phone.page.get_by_text("Saved prep sheet from")).to_be_visible()
 
 
 # ----- The admin dashboard -----
@@ -469,7 +344,7 @@ def test_an_admin_opens_the_quality_dashboard(app: FirmFinds):
     app.site.admins.add(FakeSupabase.user_id(ME))
     app.open()
     app.sign_in()
-    app.research()
+    app.build_sheet()
 
     app.open_menu().get_by_role("button", name="Dashboard").click()
 

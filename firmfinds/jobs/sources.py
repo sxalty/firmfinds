@@ -1,14 +1,16 @@
-"""Where job offers come from, none needing a signup or a key (checked 2026-10-26):
+"""Where a company's job openings come from, none needing a signup or a key (checked
+2026-10-26). Prep sheets read a posting (prep/posting.py) and the company's other open
+roles (prep/roles.py) from here:
 
-- Himalayas (https://himalayas.app/docs/remote-jobs-api): remote jobs at any company. Its
-  terms let us show the jobs on our own site, personal or commercial, if Apply uses its
-  applicationLink and the page credits Himalayas. Callers without a key share one public
-  allowance, so answers are kept for 30 minutes and asked for again only after that.
 - A company's own careers page on Greenhouse, Lever, Ashby, or SmartRecruiters: public,
   read-only JSON that each company publishes for its own job listings, straight from
   the employer. Workday careers sites answer the same JSON their own pages ask for; they
   can't be guessed from a name, so careers_site.py finds them linked from the company's
-  own website.
+  own website. Answers are kept for 30 minutes, so a sheet built again soon after asks
+  nothing twice.
+
+Remote jobs at any company from Himalayas, the old site's Find jobs tool, are on the
+archive/old-tools branch since 2026-11-17.
 
 Only these fixed https addresses are opened. A careers page's address is built from a
 "slug" (e.g. "ramp") made of lowercase letters, digits, and hyphens only, so nothing the
@@ -30,17 +32,13 @@ from typing import Any
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
 from firmfinds.jobs.finder import (
-    SENIORITY_LEVELS,
     Found,
     Job,
     JobCriteria,
     Level,
     PayPeriod,
-    matches_field,
 )
 
-HIMALAYAS_SEARCH = "https://himalayas.app/jobs/api/search"
-HIMALAYAS_PAGES = 2  # 20 jobs a page
 WORKDAY_PAGES = 3  # 20 jobs a page, the most Workday gives at once
 SMARTRECRUITERS_JOBS = 100  # the most SmartRecruiters gives at once
 TIMEOUT_SECONDS = 15
@@ -79,7 +77,6 @@ COMPANY_SUFFIXES = re.compile(
 )
 UNREACHABLE = "Couldn't reach the job listings right now. Please try again in a minute."
 
-FindJobs = Callable[[JobCriteria], Found]
 FetchJson = Callable[..., Any]  # (url) for a GET, (url, body) for a POST of JSON
 
 
@@ -139,75 +136,6 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
         raise JobSearchUnavailable(UNREACHABLE) from error
     keep_answer(key, data, len(answer))
     return data
-
-
-def find_jobs(criteria: JobCriteria, fetch: FetchJson = fetch_json) -> Found:
-    if criteria.company:
-        return careers_page_jobs(criteria, fetch)
-    return himalayas_jobs(criteria, fetch)
-
-
-# ----- Himalayas: remote jobs at any company -----
-
-
-def himalayas_url(criteria: JobCriteria, page: int) -> str:
-    query: dict[str, str | int] = {"q": criteria.field, "country": criteria.country.upper()}
-    seniority = {"entry": "Entry-level", "senior": "Senior"}.get(criteria.level or "")
-    if seniority:
-        query["seniority"] = seniority
-    if page > 1:
-        query["page"] = page
-    return f"{HIMALAYAS_SEARCH}?{urllib.parse.urlencode(query)}"
-
-
-def himalayas_jobs(criteria: JobCriteria, fetch: FetchJson) -> Found:
-    urls = [himalayas_url(criteria, page) for page in range(1, HIMALAYAS_PAGES + 1)]
-    with ThreadPoolExecutor(len(urls)) as pool:
-        pages = list(pool.map(fetch, urls))
-    jobs, seen = [], set()
-    for page in pages:
-        for result in page.get("jobs", []) if isinstance(page, dict) else []:
-            if (job := job_from_himalayas(result)) and job.apply_url not in seen:
-                seen.add(job.apply_url)
-                jobs.append(job)
-    # Himalayas also searches descriptions, so "data analyst" put behavior analysts first
-    # (debug round, 2026-11-01). Jobs named for the field come first, in Himalayas'
-    # order; the rest stay below, since some are real matches with other titles.
-    jobs.sort(key=lambda job: not matches_field(job, criteria.field))
-    return Found(jobs, "Himalayas", "https://himalayas.app")
-
-
-def job_from_himalayas(result: dict) -> Job | None:
-    title = text(result.get("title"))
-    apply_url = str(result.get("applicationLink") or "")
-    if not title or not apply_url.startswith("https://"):
-        return None
-    countries = [str(place) for place in result.get("locationRestrictions") or []]
-    where = (
-        ", ".join(countries)
-        if 0 < len(countries) <= 3
-        else ("many countries" if countries else "anywhere")
-    )
-    period = pay_period(result.get("salaryPeriod") or "year")
-    seniority: Level | None = next(
-        (SENIORITY_LEVELS[s] for s in result.get("seniority") or [] if s in SENIORITY_LEVELS),
-        None,
-    )
-    return Job(
-        title=title,
-        company=text(result.get("companyName")),
-        location=f"Remote ({where})",
-        salary_min=number(result.get("minSalary")) if period else None,
-        salary_max=number(result.get("maxSalary")) if period else None,
-        currency=text(result.get("currency")) if period else "",
-        pay_period=period or "year",
-        seniority=seniority,
-        posted=from_unix(result.get("pubDate")),
-        contract=text(result.get("employmentType")),
-        category=text((result.get("parentCategories") or [""])[0]),
-        description=text(result.get("excerpt")),
-        apply_url=apply_url,
-    )
 
 
 # ----- A company's own careers page -----

@@ -90,17 +90,15 @@ class PostgresSettings:
         )
 
     def delete_account(self, user_id: str) -> None:
-        """Everything kept about the account, then the sign-in itself. Uses, briefs, saved
-        jobs and companies, and settings also go with the sign-in (on delete cascade);
-        they're deleted first anyway, in case a table was ever made without that rule."""
+        """Everything kept about the account, then the sign-in itself. Uses, briefs, prep
+        sheets and settings also go with the sign-in (on delete cascade); they're deleted
+        first anyway, in case a table was ever made without that rule. So do the rows the
+        old site's tools kept (saved jobs and companies, past searches; on the
+        archive/old-tools branch since 2026-11-17), whose tables all have that rule."""
         self.store.run("DELETE FROM usage_events WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM saved_briefs WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM saved_jobs WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM saved_companies WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM past_searches WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM prep_packs WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM user_settings WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM sample_brief_given WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM auth.users WHERE id = %s", (user_id,))
 
 

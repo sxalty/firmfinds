@@ -7,7 +7,15 @@ import pytest
 
 from firmfinds.accounts.usage import MemoryStore, TavilyCreditsLeft, Usage
 from tests.fakes import FakeLLM, FakeSearch, run_slot_freed
-from tests.web.test_app import TEST_VISITOR, OneAccount, events, make_client, research
+from tests.web.test_app import (
+    TEST_VISITOR,
+    OneAccount,
+    build,
+    events,
+    make_client,
+    read_posting,
+    research,
+)
 
 
 class BrokenSearch(FakeSearch):
@@ -51,16 +59,16 @@ def assert_ends_cleanly(app, received):
     [{"search": BrokenSearch()}, {"llm": BrokenLLM()}, {"llm": GarbageLLM()}],
     ids=["every search times out", "the AI is overloaded", "the AI answers garbage"],
 )
-def test_a_brief_whose_services_all_fail_ends_in_plain_words(tmp_path, broken):
+def test_a_sheet_whose_services_all_fail_ends_in_plain_words(tmp_path, broken):
     app, client = make_client(tmp_path, **broken)
 
     received = events(research(client))
 
     assert_ends_cleanly(app, received)
-    assert any(kind in ("error", "brief") for kind, _ in received)
+    assert any(kind in ("error", "pack") for kind, _ in received)
 
 
-def test_a_second_click_while_a_brief_runs_is_told_to_wait_and_uses_nothing(tmp_path):
+def test_a_second_click_while_a_sheet_runs_is_told_to_wait_and_uses_nothing(tmp_path):
     store = MemoryStore()
     app, client = make_client(tmp_path, usage=Usage(store, lambda: None))
     app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
@@ -69,7 +77,7 @@ def test_a_second_click_while_a_brief_runs_is_told_to_wait_and_uses_nothing(tmp_
 
     assert response.status_code == 429
     assert "still running" in response.json()["error"]
-    assert store.rows == []
+    assert [row for row in store.rows if row["kind"] == "research"] == []
 
 
 @pytest.mark.parametrize(
@@ -84,14 +92,14 @@ def test_a_second_click_while_a_brief_runs_is_told_to_wait_and_uses_nothing(tmp_
 def test_unusual_company_names_are_refused_or_researched_never_crash(tmp_path, company, status):
     _, client = make_client(tmp_path)
 
-    response = client.get("/api/research", params={"company": company, "website": "acme.example"})
+    response = build(client, read_posting(client), company=company)
 
     assert response.status_code == status
     if status == 200:
-        # The page inserts only the brief's html, so HTML typed as a name must arrive
+        # The page inserts only the sheet's html, so HTML typed as a name must arrive
         # there as harmless text (the raw name is only used for copying and file names).
-        brief = next(data for kind, data in events(response) if kind == "brief")
-        assert "<script>" not in brief["html"] and "<img" not in brief["html"]
+        pack = next(data for kind, data in events(response) if kind == "pack")
+        assert "<script>" not in pack["html"] and "<img" not in pack["html"]
 
 
 @pytest.mark.parametrize(
@@ -114,14 +122,3 @@ def test_an_unreadable_tavily_counter_does_not_block_anyone(monkeypatch):
     monkeypatch.setattr("urllib.request.urlopen", garbled)
 
     assert TavilyCreditsLeft("tvly-test")() is None
-
-
-def test_out_of_range_query_values_are_refused_in_plain_words(tmp_path):
-    _, client = make_client(tmp_path)
-
-    response = client.get(
-        "/api/discover", params={"industry": "SaaS", "location": "Chicago", "size": "-5--1"}
-    )
-
-    assert response.status_code == 400
-    assert "isn't a size" in response.json()["error"]

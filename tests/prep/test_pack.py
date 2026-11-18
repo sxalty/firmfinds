@@ -1,6 +1,6 @@
 """Cutting a prep pack from a finished brief, and the rule that decides which talking
 points and questions stay. The brief is the real AMD one the site gives as its example
-(firmfinds/web/sample_brief.md); the AI is a canned answer."""
+(evals/prep_briefs/amd.md); the AI is a canned answer."""
 
 import re
 from datetime import datetime
@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-import firmfinds.web
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import RunLog
 from firmfinds.prep.pack import (
@@ -37,7 +36,7 @@ from firmfinds.prep.pack import (
 )
 from firmfinds.prep.posting import Posting
 
-AMD_BRIEF = (Path(firmfinds.web.__file__).parent / "sample_brief.md").read_text()
+AMD_BRIEF = (Path(__file__).parents[2] / "evals" / "prep_briefs" / "amd.md").read_text()
 WHEN = datetime(2026, 11, 16, 12, 0)
 
 

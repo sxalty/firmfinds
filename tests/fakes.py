@@ -11,23 +11,15 @@ from firmfinds.core.models import (
     AnalystFindings,
     Brief,
     Bullet,
-    Candidate,
     ClaimCheck,
     ClaimChecks,
     CompanyChannel,
-    CompanyEstimate,
-    CompanyEstimates,
-    CompanyKind,
-    CompanyKinds,
     CriterionScore,
-    DiscoveryFindings,
     ExpertReview,
     Fact,
     Gap,
-    Homepage,
     HomepageOption,
     HomepageOptions,
-    Homepages,
     PersonContact,
     Recommendation,
     SearchQuery,
@@ -233,16 +225,6 @@ def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
     return observation
 
 
-def fake_estimate(name: str, headquarters, employees, where: str) -> CompanyEstimate:
-    """The model's answer that should lead the code to conclude `where` (the area is in
-    the United States)."""
-    country = {"same_country": "USA", "other_country": "Hungary"}.get(where)
-    in_area = {"in_area": "yes", "unclear": "unclear"}.get(where, "no")
-    return CompanyEstimate(
-        name=name, headquarters=headquarters, employees=employees, country=country, in_area=in_area
-    )
-
-
 class FakeLLM:
     """Stands in for the AI (Lumen). Its agents use their real tools, so tests cover the plumbing:
     the People analyst searches for the CTO and the reviewer checks a figure."""
@@ -251,11 +233,7 @@ class FakeLLM:
         self,
         failing_groups: tuple[str, ...] = (),
         agent_failing_groups: tuple[str, ...] = (),
-        discovery_candidates: list[Candidate] | None = None,
-        kinds: dict[str, str] | None = None,
-        homepages: dict[str, str] | None = None,
         website_options: dict[str, list[tuple[str, str]]] | None = None,
-        estimates: dict[str, tuple[str | None, str | None, str]] | None = None,
         verdicts: dict[str, str] | None = None,
         posting_fields: PostingFields | None = None,
         prep_talk: PrepTalk | Exception | None = None,
@@ -267,13 +245,7 @@ class FakeLLM:
         self.prep_talk = prep_talk
         self.failing_groups = failing_groups
         self.agent_failing_groups = agent_failing_groups
-        self.discovery_candidates = discovery_candidates or []
-        self.kinds = kinds or {}  # name -> product/services/unclear (default product)
-        self.homepages = homepages or {}  # name -> suggested homepage
         self.website_options = website_options or {}  # typed name -> [(company, url)]
-        # name -> (headquarters, employees, where): where is "in_area", "same_country",
-        # "other_country", or "unclear" (default), as the code should conclude it
-        self.estimates = estimates or {}
         # claim text (or part of it) -> fact-check verdict; default "supported"
         self.verdicts = verdicts or {}
         self.reviewer_prompt: str | None = None
@@ -411,32 +383,6 @@ class FakeLLM:
                     )
                     for claim_id, text in claims
                 ]
-            )
-        if schema is DiscoveryFindings:
-            return DiscoveryFindings(candidates=self.discovery_candidates)
-        names = [line[2:].split(" | ")[0] for line in user.splitlines() if line.startswith("- ")]
-        if schema is CompanyKinds:
-            return CompanyKinds(
-                companies=[
-                    CompanyKind(
-                        name=n,
-                        kind=self.kinds.get(n, "product"),
-                        why="fake",
-                        summary=f"{n} software",
-                    )
-                    for n in names
-                ]
-            )
-        if schema is CompanyEstimates:
-            return CompanyEstimates(
-                area_country="United States",
-                companies=[
-                    fake_estimate(n, *self.estimates.get(n, (None, None, "unclear"))) for n in names
-                ],
-            )
-        if schema is Homepages:
-            return Homepages(
-                companies=[Homepage(name=n, website=self.homepages.get(n)) for n in names]
             )
         raise AssertionError(f"unexpected schema {schema}")
 

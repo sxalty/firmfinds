@@ -13,10 +13,9 @@ from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.research.graph import InvalidInput, clean_company_name
-from firmfinds.research.reports import BadReport, clean_report
 from firmfinds.web.app import create_app
-from tests.fakes import run_slot_freed
-from tests.security.harness import SlowLLM, live_server, services_factory
+from tests.fakes import posting_text, run_slot_freed
+from tests.security.harness import SlowLLM, live_server, prep_params, services_factory
 
 
 @pytest.mark.parametrize(
@@ -55,11 +54,6 @@ def test_control_characters_in_a_company_name_are_refused(name):
         clean_company_name(name)
 
 
-def test_control_characters_in_a_report_are_refused():
-    with pytest.raises(BadReport):
-        clean_report("Acme", "Revenue\x1b[2J was $5", "wrong", "")
-
-
 def test_ordinary_names_from_any_language_still_work():
     for name in ("Société Générale", "株式会社メルカリ", "Ben & Jerry's", "AT&T", "Yandex N.V."):
         assert clean_company_name(name) == name
@@ -69,7 +63,11 @@ SECRET = "sk-SENTINEL-in-an-error-0001"
 
 
 def test_a_failing_run_tells_the_reader_nothing_about_the_server(tmp_path):
+    working = services_factory(tmp_path)
+
     def broken_services(label, budget, log):
+        if label == "posting":
+            return working(label, budget, log)  # the posting is read, then the run breaks
         raise RuntimeError(f"connect failed for /home/app/.env key={SECRET}")
 
     app = create_app(
@@ -77,7 +75,9 @@ def test_a_failing_run_tells_the_reader_nothing_about_the_server(tmp_path):
     )
     client = TestClient(app, raise_server_exceptions=False)
 
-    run = client.get("/api/research", params={"company": "Acme", "website": "acme.example"})
+    read = client.post("/api/prep/posting", json={"text": posting_text()})
+    params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
+    run = client.get("/api/prep", params=params)
     lookup = client.get("/api/website", params={"company": "Acme"})
 
     for response in (run, lookup):
@@ -115,9 +115,7 @@ def test_a_reader_who_leaves_mid_run_gives_the_run_slot_back(tmp_path):
     with live_server(app) as base:
         with (
             httpx.Client(timeout=30) as client,
-            client.stream(
-                "GET", f"{base}/api/research", params={"company": "Acme", "website": "acme.example"}
-            ) as stream,
+            client.stream("GET", f"{base}/api/prep", params=prep_params(base)) as stream,
         ):
             next(stream.iter_lines())  # the first progress step, then hang up
 
@@ -126,10 +124,6 @@ def test_a_reader_who_leaves_mid_run_gives_the_run_slot_back(tmp_path):
         while app.state.runs.busy() and time.monotonic() < deadline:
             time.sleep(0.05)
         assert run_slot_freed(app)
-        again = httpx.get(
-            f"{base}/api/discover",
-            params={"industry": "software", "location": "Chicago"},
-            timeout=30,
-        )
-        assert again.status_code == 200 and "event: companies" in again.text
+        again = httpx.get(f"{base}/api/prep", params=prep_params(base), timeout=30)
+        assert again.status_code == 200 and "event: pack" in again.text
     assert threading.active_count() < 50

@@ -1,16 +1,17 @@
-"""Run briefs for several pseudo accounts at once, to check they run in parallel while
-each account runs one at a time, and to measure the server's memory (2026-10-29).
+"""Build prep sheets for several pseudo accounts at once, to check they run in parallel
+while each account runs one at a time, and to measure the server's memory (on
+2026-10-29; prep sheets in place of the old site's briefs since 2026-11-17).
 
     uv run python -m evals.parallel [accounts] [--real]
 
 Starts FirmFinds on a free local port with pseudo accounts ("account-1", "account-2", …)
-and usage kept in memory, so nothing reaches Supabase. Every account starts a brief at the
-same moment; while they run, account 1 tries a second one, which must be refused. Then it
-prints each brief's time and result, and the server's peak memory (Render's free plan has
-512 MB).
+and usage kept in memory, so nothing reaches Supabase. Every account pastes a short posting
+and starts its sheet at the same moment; while they run, account 1 tries a second one,
+which must be refused. Then it prints each sheet's time and result, and the server's peak
+memory (Render's free plan has 512 MB).
 
 Without --real, the AI and search are offline fakes that pause like real calls (free).
-With --real, briefs use Lumen and Tavily on companies researched earlier today, so most
+With --real, sheets use Lumen and Tavily on companies researched earlier today, so most
 searches come from the 24-hour cache: mostly Lumen tokens, few or no Tavily credits.
 """
 
@@ -44,6 +45,13 @@ COMPANIES = (
     ("Zalo", "zalo.me"),
 )
 FAKE_CALL_SECONDS = 0.5
+# A pasted posting, long enough to be read as one (prep/posting.py wants 200 characters).
+POSTING = (
+    "Software Engineering Intern at {company}. Join the platform team for twelve weeks this "
+    "summer. You will build and test services in Python and Go, review code with your mentor, "
+    "and present a project at the end. Requirements: studying computer science, one internship "
+    "or project in backend systems, and clear writing."
+)
 BUSY = "still running"
 
 
@@ -107,12 +115,19 @@ def start_server(real: bool, accounts: int) -> str:
     return f"http://127.0.0.1:{port}"
 
 
-def research(base: str, account: str, company: str, website: str) -> dict:
-    """One brief as `account`: how long it took and how it ended."""
-    query = urllib.parse.urlencode({"company": company, "website": website, "full": "true"})
+def read_posting(base: str, account: str, company: str) -> str:
+    """The token for a pasted posting at `company`, read as `account`."""
     request = urllib.request.Request(
-        f"{base}/api/research?{query}", headers={"Authorization": f"Bearer {account}"}
+        f"{base}/api/prep/posting",
+        data=json.dumps({"text": POSTING.format(company=company)}).encode(),
+        headers={"Authorization": f"Bearer {account}", "Content-Type": "application/json"},
     )
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return json.load(response)["token"]
+
+
+def prep(base: str, account: str, company: str, website: str) -> dict:
+    """One prep sheet as `account`: how long it took and how it ended."""
     started = time.monotonic()
     result: dict[str, Any] = {
         "account": account,
@@ -121,15 +136,22 @@ def research(base: str, account: str, company: str, website: str) -> dict:
         "error": "",
     }
     try:
+        token = read_posting(base, account, company)
+        query = urllib.parse.urlencode(
+            {"posting": token, "company": company, "website": website, "full": "true"}
+        )
+        request = urllib.request.Request(
+            f"{base}/api/prep?{query}", headers={"Authorization": f"Bearer {account}"}
+        )
         with urllib.request.urlopen(request, timeout=400) as response:
             kind = ""
             for raw in response:
                 line = raw.decode().strip()
                 if line.startswith("event: "):
                     kind = line.removeprefix("event: ")
-                elif line.startswith("data: ") and kind in ("brief", "error"):
+                elif line.startswith("data: ") and kind in ("pack", "error"):
                     data = json.loads(line.removeprefix("data: "))
-                    result["status"] = "brief" if kind == "brief" else "error"
+                    result["status"] = "sheet" if kind == "pack" else "error"
                     result["error"] = data.get("message", "") if kind == "error" else ""
     except urllib.error.HTTPError as error:
         result["status"] = f"refused ({error.code})"
@@ -157,15 +179,15 @@ def main() -> int:
         company, website = COMPANIES[(n - 1) % len(COMPANIES)]
         thread = threading.Thread(
             target=lambda n=n, c=company, w=website: results.append(
-                research(base, f"account-{n}", c, w)
+                prep(base, f"account-{n}", c, w)
             )
         )
         threads.append(thread)
     started = time.monotonic()
     for thread in threads:
         thread.start()
-    time.sleep(2 if real else 0.3)  # every brief has started
-    second = research(base, "account-1", *COMPANIES[1])
+    time.sleep(3 if real else 0.6)  # every sheet has started
+    second = prep(base, "account-1", *COMPANIES[1])
     for thread in threads:
         thread.join()
     total = time.monotonic() - started
@@ -174,11 +196,11 @@ def main() -> int:
     for result in sorted(results, key=lambda r: int(r["account"].split("-")[1])):
         line = f"{result['account']:<11} {result['company']:<10} {result['status']:<8}"
         print(f"{line} {result['seconds']:>6.1f} s  {result['error'][:90]}")
-    print(f"{'account-1':<11} 2nd brief  {second['status']}  {second['error'][:70]}")
-    finished = sum(r["status"] == "brief" for r in results)
+    print(f"{'account-1':<11} 2nd sheet  {second['status']}  {second['error'][:70]}")
+    finished = sum(r["status"] == "sheet" for r in results)
     longest = max(r["seconds"] for r in results)
-    print(f"\n{finished}/{accounts} briefs finished; all together took {total:.0f} s")
-    print(f"(the longest single brief: {longest:.0f} s, so they ran at the same time)")
+    print(f"\n{finished}/{accounts} prep sheets finished; all together took {total:.0f} s")
+    print(f"(the longest single sheet: {longest:.0f} s, so they ran at the same time)")
     print(f"Server memory at peak: {peak_memory_mb():.0f} MB (Render free plan: 512 MB)")
     ok = finished == accounts and BUSY in second["error"]
     print("OK" if ok else "PROBLEM: see above")

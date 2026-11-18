@@ -20,6 +20,7 @@ from tests.security.harness import (
     fresh_usage,
     get,
     live_server,
+    prep_params,
     services_factory,
 )
 
@@ -28,7 +29,13 @@ EVERYONE_ALLOWED = 20  # USES_PER_HOUR_ALL default
 
 
 def research(base, headers=None):
-    return get(base, "/api/research", headers=headers, company="Acme", website="acme.example")
+    """A prep sheet for a pasted posting, read first as the same visitor."""
+    return get(base, "/api/prep", headers=headers, **prep_params(base, headers))
+
+
+def uses_recorded(usage) -> int:
+    """Prep sheets started; reading a posting is a website lookup, counted apart."""
+    return sum(row["kind"] == "research" for row in usage.store.rows)
 
 
 # ----- X-Forwarded-For spoofing (Kettle 2023; XFF-trust CVEs 2025-2026) -----
@@ -52,7 +59,7 @@ def test_spoofed_x_forwarded_for_without_a_proxy_is_bounded_by_the_shared_guest_
             research(base, {"X-Forwarded-For": f"10.0.0.{i}"}).status_code
             for i in range(GUEST_ALLOWED + 5)
         ]
-    recorded = len(usage.store.rows)
+    recorded = uses_recorded(usage)
     shared_guest_pool = usage.pools["uses"].all_guests
     assert recorded <= shared_guest_pool, (
         f"forged addresses recorded {recorded} uses (all guests together: {shared_guest_pool}); "
@@ -68,7 +75,7 @@ def test_spoofed_x_forwarded_for_with_trailing_real_proxy(tmp_path):
     with live_server(app) as base:
         for i in range(GUEST_ALLOWED + 5):
             research(base, {"X-Forwarded-For": f"203.0.113.{i}, 70.0.0.1"})
-    recorded = len(usage.store.rows)
+    recorded = uses_recorded(usage)
     assert recorded <= GUEST_ALLOWED, (
         f"spoofing the leftmost X-Forwarded-For entry recorded {recorded} uses "
         f"(allowance {GUEST_ALLOWED})"
@@ -137,7 +144,7 @@ def test_many_accounts_cannot_exceed_the_app_wide_cap(tmp_path, signing_key):
         for i in range(EVERYONE_ALLOWED + 15):
             token = jwt.encode(_claims(issuer, sub=f"user-{i}"), signing_key, algorithm="ES256")
             research(base, {"Authorization": f"Bearer {token}"})
-    recorded = len(usage.store.rows)
+    recorded = uses_recorded(usage)
     assert recorded <= EVERYONE_ALLOWED, (
         f"{recorded} uses recorded across many accounts; the app-wide cap is {EVERYONE_ALLOWED}"
     )

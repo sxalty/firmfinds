@@ -1,14 +1,14 @@
-"""The web page: research a company or find companies, with live progress, or find jobs.
+"""The web page: paste a job, get a cited prep sheet, with live progress.
 
     uv run python -m firmfinds serve      then open http://127.0.0.1:8000
 
-Each run streams Server-Sent Events to the page: "step" (progress in plain English),
-then "brief" or "companies" (the result), "error", and finally "done". The research
-stream ends as soon as the brief is sent; the internal review finishes in the
-background. Each person has one run at a time until its result is shown, and at most
+Each prep sheet researches the job's company as a brief (research/graph.py) and cuts the
+sheet from it (prep/pack.py). The run streams Server-Sent Events to the page: "step"
+(progress in plain English), then "pack" (the result), "error", and finally "done". The
+stream ends as soon as the sheet is sent; the internal review finishes in the background.
+Each person has one run at a time until its result is shown, and at most
 MAX_RUNS_AT_ONCE run in all (RunSlots), so a second click can't spend the free credits
-twice. Job searches are a
-few quick requests to free job sources and answer with plain JSON.
+twice.
 """
 
 import contextlib
@@ -27,7 +27,7 @@ from collections import deque
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import lru_cache, partial
 from html.parser import HTMLParser
 from pathlib import Path
@@ -47,28 +47,11 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from firmfinds.accounts.briefs import BriefStore, SavedBrief, briefs_for
-from firmfinds.accounts.past_searches import (
-    TOOLS,
-    PastSearchStore,
-    company_search,
-    for_the_page,
-    job_search,
-    past_searches_for,
-)
+from firmfinds.accounts.briefs import BriefStore, briefs_for
 from firmfinds.accounts.prep_packs import PackStore, job_key, packs_for
-from firmfinds.accounts.saved_items import (
-    COMPANIES,
-    JOBS,
-    BadSaved,
-    SavedStore,
-    clean_company,
-    clean_job,
-    saved_for,
-)
 from firmfinds.accounts.settings import BadSettings, SettingsStore, clean_settings, settings_for
 from firmfinds.accounts.sign_in import SignIn, page_settings, sign_in_from_env
 from firmfinds.accounts.usage import (
@@ -80,36 +63,16 @@ from firmfinds.accounts.usage import (
     guest_salt,
     usage_from_env,
 )
-from firmfinds.ask.answer import (
-    MAX_QUESTION_CHARS,
-    MIN_QUESTION_CHARS,
-    answer_question,
-    ask_budget,
-    clean_question,
-)
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.core.models import REVIEW_CRITERIA, ResearchState, WebsiteLookup
+from firmfinds.core.models import REVIEW_CRITERIA, ResearchState
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.shared_searches import SharedSearches
 from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import host_of
-from firmfinds.discovery.graph import (
-    clean_criteria,
-    describe_criteria,
-    group_headings,
-    match_view,
-    nothing_local_note,
-    run_discovery,
-    save_discovery_run,
-    sources_by_id,
-)
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.lookup import find_company_websites, lookup_budget
 from firmfinds.discovery.websites import GetText, SiteReader
-from firmfinds.jobs.careers_site import CHECK_UNAVAILABLE, JobsOnSite, jobs_on_company_site
-from firmfinds.jobs.finder import clean_job_criteria, jobs_result
-from firmfinds.jobs.sources import FetchJson, FindJobs, JobSearchUnavailable, fetch_json
-from firmfinds.jobs.sources import find_jobs as find_jobs_online
+from firmfinds.jobs.sources import FetchJson, fetch_json
 from firmfinds.prep.pack import (
     OpenRoles,
     Pack,
@@ -127,7 +90,6 @@ from firmfinds.prep.posting import (
 )
 from firmfinds.prep.posting import cleaned as check_posting_input
 from firmfinds.prep.roles import MAX_SITE_PAGES, open_roles
-from firmfinds.research.changes import changes_since
 from firmfinds.research.checks import PRESS
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
@@ -143,15 +105,7 @@ from firmfinds.research.graph import (
 from firmfinds.research.history import research_record
 from firmfinds.research.naming import same_letters
 from firmfinds.research.render import UNCONFIRMED_MARK
-from firmfinds.research.reports import (
-    BadReport,
-    ReportStore,
-    add_report,
-    clean_report,
-    reports_for,
-)
 from firmfinds.research.run_stats import (
-    DAYS_SHOWN,
     RunStatsStore,
     dashboard_data,
     run_stats_for,
@@ -159,50 +113,20 @@ from firmfinds.research.run_stats import (
 )
 from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
 from firmfinds.research.update import UPDATE_AFTER, can_update, same_website
-from firmfinds.services import MissingKeyError, Services, discovery_budget, real_services
+from firmfinds.services import MissingKeyError, Services, real_services
 
 STATIC_DIR = Path(__file__).parent / "static"
-BUSY = "Your other search is still running. Please wait for it to finish, then try again."
-FULL = "FirmFinds is busy with other people's searches. Please try again in a minute."
+BUSY = "Your other prep sheet is still running. Please wait for it to finish, then try again."
+FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
 # Runs mostly wait on Tavily and the AI, so several at once are light for the server; what
 # they may spend is limited by the uses (accounts/usage.py). MAX_RUNS_AT_ONCE in .env
 # changes it. Measured 2026-10-29 with evals/parallel.py: 5 real briefs at once took 81 s
 # in all (one alone takes 65-95 s) and raised memory from 209 to 286 MB (Render free: 512).
 MAX_RUNS_AT_ONCE = 5
-# Questions are 3 quick AI calls, apart from briefs, so asking doesn't wait for a brief.
-ASKS_AT_ONCE = 10
-
-
-class JobToSave(BaseModel):
-    title: str = ""
-    company: str = ""
-    location: str = ""
-    url: str = ""
-    card: dict[str, Any] = {}
-
-
-class CompanyToSave(BaseModel):
-    """A Find companies card as saved: what it showed, and the search that found it."""
-
-    name: str = ""
-    website: str = ""
-    research_website: str = ""
-    does: str = ""
-    location: str = ""
-    employees: str = ""
-    search: str = ""
-    card: dict[str, Any] = {}
 
 
 class AccountDeletion(BaseModel):
     confirm: str = ""
-
-
-class Question(BaseModel):
-    """What the page sends to Ask your briefs. In the request's body, because an address
-    is written to the server's logs (security cycle, 2026-11-09)."""
-
-    question: str = ""
 
 
 class PostingToRead(BaseModel):
@@ -211,15 +135,6 @@ class PostingToRead(BaseModel):
 
     link: str = ""
     text: str = ""
-
-
-class ProblemReport(BaseModel):
-    """What the page sends when a reader reports a problem with a line of a brief."""
-
-    company: str = ""
-    line: str = ""
-    reason: str = ""
-    note: str = ""
 
 
 def admin_ids() -> set[str]:
@@ -338,7 +253,7 @@ class ReadPostings:
         return kept[2]
 
 
-SIGN_IN_FOR_BRIEFS = "Sign in to keep your briefs on any device."
+SIGN_IN_TO_SAVE = "Sign in to keep your prep sheets on any device."
 POSTING_GONE = "That posting needs to be read again. Please press the button once more."
 POSTING_FAILED = "Couldn't read the posting right now. Please try again in a minute."
 PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
@@ -346,35 +261,10 @@ PACKS_UNAVAILABLE = "Couldn't reach your saved prep sheets right now. Please try
 PACK_FAILED = (
     "The company was researched, but the prep sheet couldn't be put together. Please try again."
 )
-BRIEF_NOT_FOUND = "That brief isn't saved anymore. It may have been removed on another device."
-BRIEFS_UNAVAILABLE = "Couldn't reach your saved briefs right now. Please try again in a minute."
-PAST_SEARCHES_UNAVAILABLE = (
-    "Couldn't reach your past searches right now. Please try again in a minute."
-)
-PAST_SEARCH_GONE = "That search isn't saved anymore."
-SAVED_JOBS_UNAVAILABLE = "Couldn't reach your saved jobs right now. Please try again in a minute."
-CANT_SAVE = "That couldn't be saved. Please try again."
-SAVED_COMPANIES_UNAVAILABLE = (
-    "Couldn't reach your saved companies right now. Please try again in a minute."
-)
-SIGN_IN_TO_ASK = "Sign in to ask your briefs: they need briefs saved to your account."
-BAD_QUESTION = f"Please ask a question of {MIN_QUESTION_CHARS} to {MAX_QUESTION_CHARS} characters."
-ASKING = "Your other question is still being answered. Please wait for it, then ask again."
-NO_BRIEFS_TO_ASK = (
-    "You have no saved briefs to ask yet. Research a company while signed in: "
-    "the brief is saved to your account, and then you can ask about it here."
-)
 SETTINGS_UNAVAILABLE = "Couldn't reach your settings right now. Please try again in a minute."
 DELETE_CONFIRMATION = "delete my account"
 TYPE_TO_DELETE = f'To delete your account, type "{DELETE_CONFIRMATION}".'
-REPORT_UNAVAILABLE = "Couldn't send your report right now. Please try again in a minute."
-TOO_MANY_REPORTS = (
-    "FirmFinds can't take more reports right now. Please try again later, or email "
-    "hello@firmfinds.com."
-)
 DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
-ASK_FAILED = "Couldn't answer right now: the AI may be busy. Please try again in a minute."
-JOBS_FAILED = "Couldn't search for jobs right now. Please try again in a minute."
 
 USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
@@ -400,25 +290,14 @@ STAGES = {
     "P2 talking_points": "Writing talking points and questions",
     "P3 check_talk": "Checking them against the sheet's facts",
     "P4 open_roles": "Looking for the company's open roles",
-    "D1 plan_queries": "Planning the searches",
-    "D3 read_list_pages": "Reading company lists",
-    "D4 discovery_expert": "Collecting companies",
-    "D5 shortlist": "Shortlisting",
-    "D6 classify": "Checking what each company does",
-    "D7 estimate": "Estimating location and size",
-    "D8 find_websites": "Finding websites",
-    "D9 check_sites": "Visiting websites",
-    "D10 finalize": "Formatting",
 }
 
 
-# How many of those steps a run will show, for "Step 5 of 13". A company search shares the
-# brief's web search step; updating a brief skips its overview and people analysts.
-# A prep pack adds its own three steps (P…) to the brief's.
+# How many of those steps a run will show, for "Step 5 of 13". Updating a brief skips its
+# overview and people analysts; a prep pack adds its own three steps (P…) to the brief's.
 PACK_STEPS = sum(name.startswith("P") for name in STAGES)
-BRIEF_STEPS = sum(not name.startswith(("D", "P")) for name in STAGES)
+BRIEF_STEPS = sum(not name.startswith("P") for name in STAGES)
 UPDATE_STEPS = BRIEF_STEPS - 2
-COMPANY_SEARCH_STEPS = sum(name.startswith("D") for name in STAGES) + 1
 
 
 def stage_label(step_name: str) -> str | None:
@@ -984,16 +863,15 @@ def check_unless_listed(
 def research_work(
     start: ResearchState,
     save: Callable[[dict], None] | None = None,
-    previous: tuple[dict, datetime] | None = None,
     shared: LinkStore | None = None,
     stats: RunStatsStore | None = None,
     known: KnownWebsites | None = None,
 ) -> Callable:
-    """`save` keeps a finished brief for a signed-in account; a failed save is logged and
-    never stops the brief. `previous` is the account's last brief on the company, and its
-    differences from the new one are sent with it ("What changed since …"). `shared` holds
-    everyone's useful links (research/shared_links.py): reused when under a month old,
-    replaced by this brief's otherwise; failures there only cost credits."""
+    """The company's brief, which a prep pack is cut from (prep_work). `save` keeps a
+    finished brief for a signed-in account, so a pack for the same company soon after
+    reuses it; a failed save is logged and never stops the run. `shared` holds everyone's
+    useful links (research/shared_links.py): reused when under a month old, replaced by
+    this brief's otherwise; failures there only cost credits."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         check_unless_listed(start, services, known)
@@ -1018,14 +896,6 @@ def research_work(
                 }
                 if record := start.get("previous"):
                     brief["update"] = {"since": record["researched_at"]}
-                if previous:
-                    old_brief, saved_at = previous
-                    brief["changes"] = {
-                        "since": saved_at.isoformat(),
-                        "sections": changes_since(
-                            old_brief.get("markdown", ""), state["markdown"], saved_at
-                        ),
-                    }
                 if shared and not start.get("previous") and not start.get("shared_links"):
                     save_shared_links(state, shared, services)
                 if save:
@@ -1157,35 +1027,12 @@ def prep_work(
     return work
 
 
-def discovery_work(criteria, remember: Callable[[dict | None], None]) -> Callable:
-    """`remember` keeps the search for a signed-in account (accounts/past_searches.py)."""
-
-    def work(services: Services, emit: Callable[[str, dict], None]) -> None:
-        emit("plan", {"steps": COMPANY_SEARCH_STEPS})
-        state = run_discovery(criteria, services)
-        sources = sources_by_id(state)
-        answer = {
-            "criteria": describe_criteria(criteria),
-            "location": criteria.location,
-            "headings": group_headings(criteria.location),
-            "companies": [match_view(m, sources) for m in state.get("matches", [])],
-            "note": nothing_local_note(criteria, state.get("matches", [])),
-        }
-        search = company_search(criteria, answer)
-        remember(search)  # before the page hears, so its side panel can list this search
-        emit("companies", answer | {"past_search": for_the_page(search)})
-        save_discovery_run(state, services)
-
-    return work
-
-
 logger = logging.getLogger(__name__)
 
 
 # ----- Pages and what search engines read -----
 
 SITE_ADDRESS = "https://firmfinds.com"
-SAMPLE_BRIEF = Path(__file__).parent / "sample_brief.md"
 ROBOTS = f"User-agent: *\nDisallow: /api/\n\nSitemap: {SITE_ADDRESS}/sitemap.xml\n"
 # Where to report a security problem (RFC 9116). It expires the day the domain's
 # registration ends; renew both together.
@@ -1202,60 +1049,41 @@ class ToolPage:
     title: str
     description: str
     listed: bool = True  # False: needs an account or is personal, so kept out of search
-    content: str | None = None  # a page of text shown in place of the tabs
+    content: str | None = None  # the page's own content, put into index.html's main area
 
 
 TOOL_PAGES = {
+    # The home page, the one tool: paste a job, get a prep sheet (2026-11-17; tried at
+    # /new beside the old site's four tools, which are kept on the archive/old-tools branch).
     "/": ToolPage(
-        "FirmFinds: Free Company Research with Cited Sources",
-        "A free personal research suite for job hunts and sales calls: research companies, "
-        "find jobs, and check every fact against its source.",
-    ),
-    "/companies": ToolPage(
-        "Find Companies by Industry and Location | FirmFinds",
-        "Describe the companies you're looking for by industry, location, and size, then "
-        "research the ones that fit.",
-    ),
-    "/jobs": ToolPage(
-        "Find Remote Jobs and Research the Employer | FirmFinds",
-        "Find current remote jobs or the openings on a company's own careers page, then "
-        "research the employer before you apply.",
-    ),
-    "/ask": ToolPage(
-        "Ask Your Company Briefs | FirmFinds",
-        "Ask questions across the company briefs saved to your account, answered only from "
-        "their sources.",
-        listed=False,
-    ),
-    "/saved": ToolPage(
-        "Saved | FirmFinds", "The jobs and companies you saved on FirmFinds.", listed=False
-    ),
-    "/settings": ToolPage(
-        "Settings | FirmFinds",
-        "Change FirmFinds' theme, text size, font, and spacing, or delete your briefs or account.",
-        listed=False,
-    ),
-    "/sign-in": ToolPage(
-        "Sign in | FirmFinds", "Sign in to keep your briefs on every device.", listed=False
-    ),
-    "/create-account": ToolPage(
-        "Create an account | FirmFinds",
-        "Create a free FirmFinds account to keep your briefs on every device.",
-        listed=False,
-    ),
-    # The new home page, tried here beside the old site before it replaces anything
-    # (2026-11-17); kept out of search until then.
-    "/new": ToolPage(
         "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes",
         "Paste a job link or posting and get a prep sheet in about two minutes: the job's "
         "details, a cited company snapshot, people to know, talking points, and questions to ask.",
+        content="home.html",
+    ),
+    "/settings": ToolPage(
+        "Settings | FirmFinds",
+        "Change FirmFinds' theme, text size, font, and spacing, or delete your prep sheets or "
+        "account.",
+        listed=False,
+    ),
+    # The sign-in pop-up's own addresses open it over the home page.
+    "/sign-in": ToolPage(
+        "Sign in | FirmFinds",
+        "Sign in to keep your prep sheets on every device.",
+        listed=False,
+        content="home.html",
+    ),
+    "/create-account": ToolPage(
+        "Create an account | FirmFinds",
+        "Create a free FirmFinds account to keep your prep sheets on every device.",
         listed=False,
         content="home.html",
     ),
     "/about": ToolPage(
-        "About FirmFinds: How a Cited Company Brief Is Made",
-        "How FirmFinds researches a company, what each part of a brief means, and what the site "
-        "stores.",
+        "About FirmFinds: How a Cited Prep Sheet Is Made",
+        "How FirmFinds researches a job's company, what each part of a prep sheet means, and "
+        "what the site stores.",
         content="about.html",
     ),
     "/legal": ToolPage(
@@ -1265,6 +1093,9 @@ TOOL_PAGES = {
         content="legal.html",
     ),
 }
+# Addresses of the old site that now open the home page: the old tools (on the
+# archive/old-tools branch since 2026-11-17), Saved, and the home page's trial address.
+MOVED_TO_HOME = ("/new", "/prep", "/companies", "/jobs", "/ask", "/saved")
 
 
 def sitemap() -> str:
@@ -1295,20 +1126,6 @@ def tool_page_html(path: str) -> str:
     if page.content:
         text = text.replace("<!-- page content -->", (STATIC_DIR / page.content).read_text())
     return text
-
-
-@lru_cache
-def sample_brief() -> tuple[dict, datetime]:
-    """A real brief (AMD's), given once to each guest's browser and each account as an
-    ordinary past brief, dated the day it was written (2026-11-14). Noon UTC, so the
-    date shown is the same day in every American time zone."""
-    markdown = SAMPLE_BRIEF.read_text()
-    company = markdown.split("\n", 1)[0].removeprefix("# ").strip()
-    written = re.search(r"Brief generated (\d{4}-\d{2}-\d{2})", markdown)
-    if not written:
-        raise RuntimeError("sample_brief.md has no 'Brief generated' date")
-    saved_at = datetime.fromisoformat(written.group(1)).replace(hour=12, tzinfo=UTC)
-    return {"company": company, "markdown": markdown, **brief_html(markdown)}, saved_at
 
 
 def tool_page(path: str) -> HTMLResponse:
@@ -1436,18 +1253,12 @@ def create_app(  # noqa: C901
     usage: Usage | None = None,
     sign_in: SignIn | None = None,
     salt: str | None = None,
-    find_jobs: FindJobs | None = None,
-    jobs_on_site: JobsOnSite | None = None,
     briefs: BriefStore | None = None,
     shared_links: LinkStore | None = None,
     run_stats: RunStatsStore | None = None,
     admin_user_ids: set[str] | None = None,
-    reports: ReportStore | None = None,
     preferences: SettingsStore | None = None,
     known_websites: KnownWebsites | None = None,
-    past_searches: PastSearchStore | None = None,
-    saved_jobs: SavedStore | None = None,
-    saved_companies: SavedStore | None = None,
     prep_packs: PackStore | None = None,
     job_boards: FetchJson = fetch_json,
     job_pages: GetText | None = None,
@@ -1456,12 +1267,8 @@ def create_app(  # noqa: C901
     app = FastAPI(title="FirmFinds", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(BodyLimit)
     runs = app.state.runs = RunSlots()
-    asking = app.state.asking = RunSlots(size=ASKS_AT_ONCE)
-    # The page asks for uses left a few times per brief; 30 a minute is far more than that.
+    # The page asks for uses left a few times per sheet; 30 a minute is far more than that.
     limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
-    # Reports have their own limit: sharing the one above, a reader who had loaded the page
-    # a few times was refused (found by the page check, 2026-10-30).
-    reports_rate = app.state.reports_rate = RequestRate(per_minute=10)
     known_rate = app.state.known_rate = RequestRate(per_minute=60)
     usage = app.state.usage = usage or usage_from_env()
     make_services = with_shared_searches(make_services, usage.store)
@@ -1470,20 +1277,12 @@ def create_app(  # noqa: C901
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
     shared_links = app.state.shared_links = shared_links or links_for(usage.store)
     run_stats = app.state.run_stats = run_stats or run_stats_for(usage.store)
-    reports = app.state.reports = reports or reports_for(usage.store)
     preferences = app.state.preferences = preferences or settings_for(usage.store)
-    past_searches = app.state.past_searches = past_searches or past_searches_for(usage.store)
-    saved_jobs = app.state.saved_jobs = saved_jobs or saved_for(usage.store, JOBS)
-    saved_companies = app.state.saved_companies = saved_companies or saved_for(
-        usage.store, COMPANIES
-    )
     packs = app.state.prep_packs = prep_packs or packs_for(usage.store)
     postings = app.state.postings = ReadPostings()
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
-    find_jobs = find_jobs or find_jobs_online
-    jobs_on_site = jobs_on_site or jobs_on_company_site
 
     def person(request: Request) -> Person:
         """The signed-in account, or a guest known by network address."""
@@ -1495,15 +1294,6 @@ def create_app(  # noqa: C901
         (429)."""
         try:
             refusal = usage.try_start(visitor, kind)
-        except Exception:
-            raise Refused(USAGE_UNAVAILABLE, 503) from None
-        if refusal:
-            raise Refused(refusal, 429)
-
-    def check_limit(visitor: Person, kind: UseKind) -> None:
-        """Refused if no use is left or the counts can't be read; records nothing."""
-        try:
-            refusal = usage.refusal(visitor, kind)
         except Exception:
             raise Refused(USAGE_UNAVAILABLE, 503) from None
         if refusal:
@@ -1555,9 +1345,8 @@ def create_app(  # noqa: C901
     # server gives each address its own title so search results describe the right page.
     for path in TOOL_PAGES:
         add_page(path, partial(tool_page, path))
-    # Prep for a job was a tab here until 2026-11-17; it's only on the new home page now
-    #, so old links to it open that page. Temporary while the page is on trial.
-    add_page("/prep", partial(RedirectResponse, "/new", status_code=302))
+    for path in MOVED_TO_HOME:
+        add_page(path, partial(RedirectResponse, "/", status_code=301))
     add_page("/robots.txt", partial(PlainTextResponse, ROBOTS))
     add_page("/sitemap.xml", partial(Response, sitemap(), media_type="application/xml"))
     add_page("/.well-known/security.txt", partial(PlainTextResponse, SECURITY_TXT))
@@ -1577,13 +1366,13 @@ def create_app(  # noqa: C901
         """What the page needs to offer sign-in (nothing secret)."""
         return page_settings()
 
-    # ----- Briefs saved to the signed-in account (accounts/briefs.py) -----
+    # ----- What the signed-in account keeps -----
 
     def account(request: Request) -> str:
         """The signed-in account's id; Refused for guests and for too many requests."""
         visitor = person(request)
         if not visitor.user_id:
-            raise Refused(SIGN_IN_FOR_BRIEFS, 401)
+            raise Refused(SIGN_IN_TO_SAVE, 401)
         if not limits_rate.allow(visitor.key):
             raise Refused(TOO_MANY_REQUESTS, 429)
         return visitor.user_id
@@ -1623,200 +1412,10 @@ def create_app(  # noqa: C901
         try:
             briefs.delete_all(user_id)
             packs.delete_all(user_id)
-            saved_jobs.delete_all(user_id)
-            saved_companies.delete_all(user_id)
-            past_searches.delete_all(user_id)
             preferences.delete_account(user_id)
         except Exception:
             return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
         return JSONResponse({"deleted": True})
-
-    @app.get("/api/sample-brief")
-    def the_sample_brief() -> Response:
-        """For a guest's browser to keep once (app.js); accounts get it below."""
-        brief, saved_at = sample_brief()
-        return JSONResponse(brief | {"saved_at": saved_at.isoformat()})
-
-    @app.get("/api/briefs")
-    def saved_briefs(request: Request) -> Response:
-        user_id = account(request)
-        sample, sample_at = sample_brief()
-        try:
-            briefs.give_once(user_id, sample["company"], sample, sample_at)
-        except Exception as error:  # the account's own briefs still load
-            logger.warning("Couldn't give the sample brief: %s", type(error).__name__)
-
-        def listed(saved: SavedBrief) -> dict:
-            # Listed as "AMD (Example)" until the account researches AMD itself (2026-11-14).
-            is_sample = saved.company == sample["company"] and saved.saved_at == sample_at
-            return saved.as_json() | ({"example": True} if is_sample else {})
-
-        return or_unavailable(
-            BRIEFS_UNAVAILABLE,
-            lambda: JSONResponse({"briefs": [listed(b) for b in briefs.recent(user_id)]}),
-        )
-
-    @app.get("/api/briefs/{brief_id}")
-    def saved_brief(request: Request, brief_id: int) -> Response:
-        user_id = account(request)
-
-        def answer() -> Response:
-            brief = briefs.get(user_id, brief_id)
-            if brief is None:
-                return JSONResponse({"error": BRIEF_NOT_FOUND}, status_code=404)
-            # The research record is for later runs, not the page.
-            return JSONResponse({k: v for k, v in brief.items() if k != "research"})
-
-        return or_unavailable(BRIEFS_UNAVAILABLE, answer)
-
-    @app.delete("/api/briefs/{brief_id}")
-    def delete_saved_brief(request: Request, brief_id: int) -> Response:
-        user_id = account(request)
-        return or_unavailable(
-            BRIEFS_UNAVAILABLE,
-            lambda: JSONResponse({"deleted": int(briefs.delete(user_id, brief_id))}),
-        )
-
-    @app.delete("/api/briefs")
-    def delete_all_saved_briefs(request: Request) -> Response:
-        user_id = account(request)
-        return or_unavailable(
-            BRIEFS_UNAVAILABLE, lambda: JSONResponse({"deleted": briefs.delete_all(user_id)})
-        )
-
-    def keep_search(visitor: Person, search: dict | None) -> None:
-        """Keeps a signed-in account's search; a failure never costs the reader the answer."""
-        if not search or not visitor.user_id:
-            return
-        try:
-            past_searches.save(visitor.user_id, search)
-        except Exception as error:
-            logger.warning("Couldn't keep a past search: %s", type(error).__name__)
-
-    @app.get("/api/past-searches")
-    def past_search_list(request: Request, tool: str = "") -> Response:
-        user_id = account(request)
-        if tool not in TOOLS:
-            return JSONResponse({"error": "Pick a tool."}, status_code=400)
-        return or_unavailable(
-            PAST_SEARCHES_UNAVAILABLE,
-            lambda: JSONResponse({"items": past_searches.list(user_id, tool)}),
-        )
-
-    @app.get("/api/past-searches/{search_id}")
-    def past_search(request: Request, search_id: int) -> Response:
-        user_id = account(request)
-
-        def answer() -> Response:
-            found = past_searches.get(user_id, search_id)
-            if found is None:
-                return JSONResponse({"error": PAST_SEARCH_GONE}, status_code=404)
-            return JSONResponse(found)
-
-        return or_unavailable(PAST_SEARCHES_UNAVAILABLE, answer)
-
-    @app.delete("/api/past-searches/{search_id}")
-    def delete_past_search(request: Request, search_id: int) -> Response:
-        user_id = account(request)
-        return or_unavailable(
-            PAST_SEARCHES_UNAVAILABLE,
-            lambda: JSONResponse({"deleted": int(past_searches.delete(user_id, search_id))}),
-        )
-
-    @app.delete("/api/past-searches")
-    def delete_all_past_searches(request: Request, tool: str = "") -> Response:
-        user_id = account(request)
-        if tool not in TOOLS:
-            return JSONResponse({"error": "Pick a tool."}, status_code=400)
-
-        def answer() -> Response:
-            past_searches.delete_all(user_id, tool)
-            return JSONResponse({"deleted": True})
-
-        return or_unavailable(PAST_SEARCHES_UNAVAILABLE, answer)
-
-    def saved_list(
-        path: str,
-        store: SavedStore,
-        sent_as: type[BaseModel],
-        clean: Callable[[dict[str, Any]], dict],
-        unavailable: str,
-    ) -> None:
-        """List, save and remove routes for one of the account's saved lists
-        (accounts/saved_items.py). Guests keep theirs in the browser."""
-
-        def listed(request: Request) -> Response:
-            user_id = account(request)
-            return or_unavailable(unavailable, lambda: JSONResponse({"items": store.list(user_id)}))
-
-        def saved(request: Request, item: dict[str, Any]) -> Response:
-            user_id = account(request)
-            try:
-                cleaned = clean(sent_as.model_validate(item).model_dump())
-            except ValidationError:
-                return JSONResponse({"error": CANT_SAVE}, status_code=400)
-            except BadSaved as problem:
-                return JSONResponse({"error": str(problem)}, status_code=400)
-            return or_unavailable(unavailable, lambda: JSONResponse(store.save(user_id, cleaned)))
-
-        def removed(request: Request, item_id: int) -> Response:
-            user_id = account(request)
-            return or_unavailable(
-                unavailable, lambda: JSONResponse({"deleted": int(store.delete(user_id, item_id))})
-            )
-
-        app.add_api_route(path, listed, methods=["GET"])
-        app.add_api_route(path, saved, methods=["POST"])
-        app.add_api_route(f"{path}/{{item_id}}", removed, methods=["DELETE"])
-
-    saved_list(
-        "/api/saved-jobs",
-        saved_jobs,
-        JobToSave,
-        clean_job,
-        SAVED_JOBS_UNAVAILABLE,
-    )
-    saved_list(
-        "/api/saved-companies",
-        saved_companies,
-        CompanyToSave,
-        clean_company,
-        SAVED_COMPANIES_UNAVAILABLE,
-    )
-
-    @app.post("/api/ask")
-    def ask(request: Request, sent: Question) -> Response:
-        """An answer from the signed-in account's saved briefs only (ask/answer.py): one
-        question at a time per account, from its own hourly pool, no search credits."""
-        visitor = person(request)
-        if not visitor.user_id:
-            return JSONResponse({"error": SIGN_IN_TO_ASK}, status_code=401)
-        if not (cleaned := clean_question(sent.question)):
-            return JSONResponse({"error": BAD_QUESTION}, status_code=400)
-        if asking.take(visitor.key):
-            return JSONResponse({"error": ASKING}, status_code=429)
-        try:
-            # The limit first: reading every saved brief is the costly part. Regression
-            # (sweep, 2026-11-06): 200 questions over the limit read them all 200 times.
-            check_limit(visitor, "ask")
-            try:
-                saved = briefs.everything(visitor.user_id)
-            except Exception:
-                return JSONResponse({"error": BRIEFS_UNAVAILABLE}, status_code=503)
-            if not saved:
-                return JSONResponse({"error": NO_BRIEFS_TO_ASK}, status_code=404)
-            use(visitor, "ask")
-            budget, log = ask_budget(), RunLog("ask", echo=lambda _: None)
-            try:
-                answer = answer_question(cleaned, saved, make_services("ask", budget, log))
-            except Exception:
-                return JSONResponse({"error": ASK_FAILED}, status_code=503)
-            finally:
-                with contextlib.suppress(Exception):
-                    log.save(budget, {})
-            return JSONResponse(answer | {"question": cleaned})
-        finally:
-            asking.give_back(visitor.key)
 
     @app.get("/api/dashboard")
     def dashboard(request: Request) -> Response:
@@ -1828,43 +1427,17 @@ def create_app(  # noqa: C901
         visitor = person(request)
         if not visitor.user_id or visitor.user_id not in admins:
             return JSONResponse({"error": "Not found."}, status_code=404)
-        now = datetime.now(UTC)
         try:
-            questions = usage.store.count_since(now - timedelta(days=7), ("ask",))
-            credits_left = usage.credits_left()
-            recent_reports = reports.since(now - timedelta(days=DAYS_SHOWN))
             data = dashboard_data(
                 run_stats,
-                now,
-                credits_left,
-                questions,
-                recent_reports,
+                datetime.now(UTC),
+                usage.credits_left(),
                 usage.credit_reserve,
                 usage.limits(),
             )
         except Exception:
             return JSONResponse({"error": DASHBOARD_UNAVAILABLE}, status_code=503)
         return JSONResponse(data)
-
-    @app.post("/api/report")
-    def report_problem(request: Request, sent: ProblemReport) -> Response:
-        """A reader's problem report on one line of a brief (research/reports.py): from
-        anyone, guests too, at most 10 a minute each and a limit for everyone together,
-        never recording who sent it."""
-        visitor = person(request)
-        if not reports_rate.allow(visitor.key):
-            return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)
-        try:
-            report = clean_report(sent.company, sent.line, sent.reason, sent.note)
-        except BadReport as error:
-            return JSONResponse({"error": str(error)}, status_code=400)
-        try:
-            saved = add_report(reports, report)
-        except Exception:
-            return JSONResponse({"error": REPORT_UNAVAILABLE}, status_code=503)
-        if not saved:
-            return JSONResponse({"error": TOO_MANY_REPORTS}, status_code=429)
-        return JSONResponse({"ok": True})
 
     @app.get("/api/limits")
     def uses_left(request: Request) -> Response:
@@ -1897,28 +1470,6 @@ def create_app(  # noqa: C901
         if record and not full and can_update(record, start["website"]):
             start["previous"] = record
         return (lambda brief: briefs.save(user_id, brief["company"], brief)), previous
-
-    @app.get("/api/research")
-    def research(
-        request: Request, company: str = "", website: str = "", full: bool = False
-    ) -> Response:
-        """A brief. For an account whose last brief on the company is 1 day to 2 weeks past
-        its last full research, an update (research/update.py) unless `full` is asked."""
-        try:
-            start = research_input(company, website)
-        except InvalidInput as error:
-            return JSONResponse({"error": str(error)}, status_code=400)
-        visitor = person(request)
-        save, previous = account_history(visitor.user_id, start, full)
-        return stream_run(
-            runs,
-            visitor.key,
-            make_services,
-            start["company"],
-            None,
-            research_work(start, save, previous, shared_links, run_stats, known_websites),
-            lambda: use(visitor, "research"),
-        )
 
     # ----- Prep for a job (prep/): read the posting, then build the pack -----
 
@@ -1994,7 +1545,7 @@ def create_app(  # noqa: C901
         research = (
             None
             if recent
-            else research_work(start, save_brief, previous, shared_links, run_stats, known_websites)
+            else research_work(start, save_brief, shared_links, run_stats, known_websites)
         )
         return stream_run(
             runs,
@@ -2044,10 +1595,15 @@ def create_app(  # noqa: C901
 
     @app.delete("/api/prep-packs")
     def delete_all_saved_packs(request: Request) -> Response:
+        """Every prep sheet, and the company research kept to build the next ones from."""
         user_id = account(request)
-        return or_unavailable(
-            PACKS_UNAVAILABLE, lambda: JSONResponse({"deleted": packs.delete_all(user_id)})
-        )
+
+        def answer() -> Response:
+            deleted = packs.delete_all(user_id)
+            briefs.delete_all(user_id)
+            return JSONResponse({"deleted": deleted})
+
+        return or_unavailable(PACKS_UNAVAILABLE, answer)
 
     @app.get("/api/website")
     def website(request: Request, company: str = "") -> Response:
@@ -2077,76 +1633,6 @@ def create_app(  # noqa: C901
         except Exception as error:
             return JSONResponse({"error": friendly_error(error)}, status_code=503)
         return JSONResponse(lookup.model_dump(exclude={"unsure"}))
-
-    @app.get("/api/discover")
-    def discover(
-        request: Request, industry: str = "", location: str = "", size: str = ""
-    ) -> Response:
-        try:
-            criteria = clean_criteria(industry, location, size or None)
-        except InvalidInput as error:
-            return JSONResponse({"error": str(error)}, status_code=400)
-        label = f"discover {criteria.industry} {criteria.location}"
-        visitor = person(request)
-        return stream_run(
-            runs,
-            visitor.key,
-            make_services,
-            label,
-            discovery_budget(),
-            discovery_work(criteria, partial(keep_search, visitor)),
-            lambda: use(visitor, "discover"),
-        )
-
-    @app.get("/api/jobs")
-    def jobs(
-        request: Request,
-        field: str = "",
-        company: str = "",
-        website: str = "",
-        country: str = "",
-        salary_min: str = "",
-        salary_max: str = "",
-        level: str = "",
-    ) -> Response:
-        """Remote jobs from Himalayas, or one company's jobs from its careers page, found
-        through its own website when no careers board has it under its name. A few quick
-        requests, so it doesn't take a run slot."""
-        try:
-            criteria = clean_job_criteria(
-                field, company, country, salary_min, salary_max, level, website
-            )
-        except InvalidInput as error:
-            return JSONResponse({"error": str(error)}, status_code=400)
-        visitor = person(request)
-        use(visitor, "jobs")
-
-        def look_up(name: str) -> WebsiteLookup:
-            """Whether the company exists: 1 AI call, never a search credit (don't
-            spend anything more on a company that doesn't exist)."""
-            try:
-                refusal = usage.try_start(visitor, "lookup")
-                services = make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
-            except Exception as error:
-                raise JobSearchUnavailable(CHECK_UNAVAILABLE) from error
-            if refusal:
-                raise JobSearchUnavailable(refusal)
-            return find_company_websites(
-                name, services, may_search=lambda: False, known=known_websites
-            )
-
-        try:
-            found = find_jobs(criteria)
-            if criteria.company and not found.found_company:
-                found = jobs_on_site(criteria, look_up)
-            answer = jobs_result(criteria, found)
-            search = job_search(criteria, answer)
-            keep_search(visitor, search)
-            return JSONResponse(answer | {"past_search": for_the_page(search)})
-        except JobSearchUnavailable as error:
-            return JSONResponse({"error": str(error)}, status_code=503)
-        except Exception:  # an answer from a job source in a shape nobody expected
-            return JSONResponse({"error": JOBS_FAILED}, status_code=503)
 
     return app
 

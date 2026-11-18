@@ -14,7 +14,8 @@ import psycopg
 import pytest
 
 from firmfinds.accounts.usage import PostgresStore, guest
-from firmfinds.research.reports import PostgresReports
+from firmfinds.core.models import SearchResult
+from firmfinds.research.shared_links import PostgresLinks, key_of
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="TEST_DATABASE_URL not set")
@@ -90,17 +91,23 @@ def first_column(db, table: str) -> str:
 @pytest.mark.parametrize("text", HOSTILE)
 def test_hostile_text_is_stored_as_text(text):
     store = PostgresStore(DATABASE_URL)
-    reports = PostgresReports(store)
+    links = PostgresLinks(store)
     person = guest(text, salt=secrets.token_hex(8))
     started = datetime.now(UTC) - timedelta(seconds=1)
+    company = f"{text} {secrets.token_hex(4)}"
+    page = SearchResult(
+        group="overview", query=text, url="https://acme.example/", title=text, snippet=text, score=1
+    )
     try:
-        reports.add({"company": text, "line": text, "reason": "other", "note": text})
+        links.save(company, "acme.example", [page])
         store.record_start(person, "research", datetime.now(UTC))
 
-        found = [r for r in reports.since(started) if r["company"] == text]
-        assert reports.count_since(started) >= 1
-        assert found and found[0]["line"] == text and found[0]["note"] == text
+        found = links.get(company, "acme.example")
+        assert found and found.links[0].title == text and found.links[0].snippet == text
         assert len(store.starts_since(person, started, ("research",))) == 1
     finally:
-        store.run("DELETE FROM brief_reports WHERE company = %s", (text,))
+        store.run(
+            "DELETE FROM shared_links WHERE company_key = %s AND domain = %s",
+            key_of(company, "acme.example"),
+        )
         store.run("DELETE FROM usage_events WHERE guest_hash = %s", (person.guest_hash,))
