@@ -3,7 +3,8 @@
     uv run python -m evals.mutants
 
 Each fake bug is a small, realistic mistake in code that protects trust or credits. The
-file is changed, the whole test suite runs, and the file is restored, whatever happens.
+file is changed, the tests run (the browser tests for the page's own files, the fast tests
+for the rest), and the file is restored, whatever happens.
 A fake bug the tests miss ("survived") means a missing test. No API calls.
 """
 
@@ -225,12 +226,6 @@ FAKE_BUGS = [
         "a brief's text can take the look of another part of the page",
     ),
     (
-        "firmfinds/discovery/graph.py",
-        "            return numbers[0], NO_LIMIT",
-        "            return numbers[0], numbers[0]",
-        "'500+' is read as exactly 500",
-    ),
-    (
         "firmfinds/research/render.py",
         "return self.numbers.setdefault(source_id, len(self.numbers) + 1)",
         "return self.numbers.setdefault(source_id, source_id)",
@@ -326,24 +321,6 @@ FAKE_BUGS += [
         "an agent repeats the same search with new wording",
     ),
     (
-        "firmfinds/discovery/graph.py",
-        '    if found.in_area == "yes":\n        return "in_area"',
-        '    if found.in_area == "no":\n        return "in_area"',
-        "companies elsewhere are listed as local",
-    ),
-    (
-        "firmfinds/discovery/graph.py",
-        "        AREA_RANK[candidate.area],\n",
-        "",
-        "local companies no longer come first",
-    ),
-    (
-        "firmfinds/discovery/graph.py",
-        "return 2 * EARTH_RADIUS_MILES * math.asin",
-        "return EARTH_RADIUS_MILES * math.asin",
-        "distances are half what they should be",
-    ),
-    (
         "firmfinds/research/render.py",
         "return published is not None and now - published > STALE_AFTER",
         "return False",
@@ -423,9 +400,9 @@ FAKE_BUGS += [
 FAKE_BUGS += [
     (
         "firmfinds/accounts/briefs.py",
-        '"SELECT brief FROM saved_briefs WHERE user_id = %s AND id = %s", (user_id, brief_id)',
-        '"SELECT brief FROM saved_briefs WHERE %s IS NOT NULL AND id = %s", (user_id, brief_id)',
-        "any account can open any saved brief by its number",
+        '"SELECT brief, saved_at FROM saved_briefs WHERE user_id = %s"',
+        '"SELECT brief, saved_at FROM saved_briefs WHERE %s IS NOT NULL"',
+        "a prep sheet is built from another account's saved research",
     ),
     (
         "firmfinds/accounts/briefs.py",
@@ -434,22 +411,10 @@ FAKE_BUGS += [
         "'Delete all my briefs' deletes everyone's",
     ),
     (
-        "firmfinds/accounts/briefs.py",
-        '"SELECT id, company, saved_at, brief FROM saved_briefs WHERE user_id = %s"',
-        '"SELECT id, company, saved_at, brief FROM saved_briefs WHERE %s IS NOT NULL"',
-        "Ask your briefs answers from other accounts' briefs",
-    ),
-    (
-        "firmfinds/accounts/saved_items.py",
-        '"SELECT {columns} FROM {table} WHERE user_id = %s ORDER BY saved_at DESC"',
-        '"SELECT {columns} FROM {table} WHERE %s IS NOT NULL ORDER BY saved_at DESC"',
-        "everyone's saved jobs and companies are listed",
-    ),
-    (
         "firmfinds/accounts/settings.py",
-        '        self.store.run("DELETE FROM saved_jobs WHERE user_id = %s", (user_id,))\n',
+        '        self.store.run("DELETE FROM prep_packs WHERE user_id = %s", (user_id,))\n',
         "",
-        "deleting an account leaves its saved jobs in the database",
+        "deleting an account leaves its prep sheets in the database",
     ),
     (
         "firmfinds/accounts/settings.py",
@@ -465,35 +430,15 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/app.py",
-        '            use(visitor, "ask")\n',
-        "",
-        "questions to Ask your briefs have no limit",
-    ),
-    (
-        "firmfinds/web/app.py",
-        "            saved_jobs.delete_all(user_id)\n",
-        "",
-        "deleting an account leaves its saved jobs in memory",
+        "            briefs.delete_all(user_id)\n            packs.delete_all(user_id)\n",
+        "            briefs.delete_all(user_id)\n",
+        "deleting an account leaves its prep sheets in memory",
     ),
     (
         "firmfinds/web/app.py",
         '        if not same_website(record, start["website"]):\n',
         "        if False:\n",
-        "another company with the same name is shown as 'what changed'",
-    ),
-    (
-        "firmfinds/web/app.py",
-        "        except Exception:  # an answer from a job source in a shape nobody expected\n",
-        "        except ZeroDivisionError:\n",
-        "an unexpected job search failure is a raw server error",
-    ),
-    (
-        "firmfinds/web/app.py",
-        """            except Exception:
-                return JSONResponse({"error": ASK_FAILED}, status_code=503)""",
-        """            except ZeroDivisionError:
-                return JSONResponse({"error": ASK_FAILED}, status_code=503)""",
-        "the AI being down on Ask is a raw server error",
+        "a sheet is cut from a recent brief on another company with the same name",
     ),
     (
         "firmfinds/web/app.py",
@@ -502,12 +447,6 @@ FAKE_BUGS += [
         """        except ZeroDivisionError:
             return JSONResponse({"error": message}, status_code=503)""",
         "the database being down on saved lists is a raw server error",
-    ),
-    (
-        "firmfinds/web/app.py",
-        'return JSONResponse({k: v for k, v in brief.items() if k != "research"})',
-        "return JSONResponse(brief)",
-        "the research record is sent to the page",
     ),
     (
         "firmfinds/research/checks.py",
@@ -548,16 +487,6 @@ FAKE_BUGS += [
         "a reader isn't told the fact-checker skipped claims",
     ),
     (
-        "firmfinds/research/changes.py",
-        """        except ValueError:
-            return False
-        return True""",
-        """        except ZeroDivisionError:
-            return False
-        return True""",
-        "an impossible date in an old brief loses the new brief",
-    ),
-    (
         "firmfinds/research/fact_check.py",
         '            bullet.tag = "unconfirmed"\n        elif check.verdict in REMOVE:',
         "            continue\n        elif check.verdict in REMOVE:",
@@ -580,12 +509,6 @@ FAKE_BUGS += [
         "    except (AttributeError, KeyError, TypeError, ValueError):\n        return False",
         "    except ZeroDivisionError:\n        return False",
         "a damaged saved record is a raw server error",
-    ),
-    (
-        "firmfinds/ask/answer.py",
-        'if verdicts.get(i, "contradicted") not in REMOVE',
-        'if verdicts.get(i, "supported") not in REMOVE',
-        "Ask shows a sentence the fact-checker skipped",
     ),
     (
         "firmfinds/research/update.py",
@@ -713,18 +636,6 @@ FAKE_BUGS += [
         "a link is written inside another link's text",
     ),
     (
-        "firmfinds/research/reports.py",
-        "            or store.count_since(now - timedelta(days=1)) >= REPORTS_PER_DAY_ALL\n",
-        "",
-        "a slow stream of reports fills the database",
-    ),
-    (
-        "firmfinds/research/reports.py",
-        "            store.count_since(now - timedelta(hours=1)) >= REPORTS_PER_HOUR_ALL\n",
-        "            False\n",
-        "a burst of reports from many addresses fills the database",
-    ),
-    (
         "firmfinds/accounts/sign_in.py",
         '        if claims.get("is_anonymous"):',
         "        if False:",
@@ -827,24 +738,24 @@ FAKE_BUGS += [
         'prepBox("bar").classList.toggle("posting", false);',
         "a pasted posting is squeezed into the home page's one-line bar",
     ),
-    # The new home page at /new (2026-11-17).
+    # The home page (2026-11-17; at / since the old tools were removed).
     (
         "firmfinds/web/app.py",
-        '    add_page("/prep", partial(RedirectResponse, "/new", status_code=302))\n',
-        "",
+        'MOVED_TO_HOME = ("/new", "/prep", ',
+        'MOVED_TO_HOME = ("/new", ',
         "an old link to Prep for a job shows the page-not-found screen",
     ),
     (
         "firmfinds/web/static/app.js",
-        'const contentAddresses = ["/about", "/legal", "/new"];',
+        'const contentAddresses = ["/", "/about", "/legal"];',
         'const contentAddresses = ["/about", "/legal"];',
-        "Back to the home page from another page shows Research instead",
+        "Back to the home page from Settings leaves an empty page",
     ),
     (
         "firmfinds/web/app.py",
-        '        listed=False,\n        content="home.html",',
-        '        content="home.html",',
-        "the home page on trial is offered to search engines",
+        '"Sign in to keep your prep sheets on every device.",\n        listed=False,',
+        '"Sign in to keep your prep sheets on every device.",',
+        "the sign-in address is offered to search engines",
     ),
     (
         "firmfinds/web/app.py",
@@ -913,19 +824,56 @@ FAKE_BUGS += [
         "talk_facts = list(pack.facts)",
         "the AI never sees the posting, so questions can't be about the job",
     ),
+    # The prep-only site: the four old tools removed (2026-11-17).
+    (
+        "firmfinds/web/app.py",
+        "            deleted = packs.delete_all(user_id)\n            briefs.delete_all(user_id)\n",
+        "            deleted = packs.delete_all(user_id)\n",
+        "Delete all my prep sheets keeps the company research behind them",
+    ),
+    (
+        "firmfinds/web/static/app.js",
+        '    $("#main").append(panels.prep);\n',
+        "",
+        "the page breaks on Settings when the uses left change (signing out, deleting)",
+    ),
+    (
+        "firmfinds/web/app.py",
+        'FirmFinds account to keep your prep sheets on every device.",\n'
+        '        listed=False,\n        content="home.html",',
+        'FirmFinds account to keep your prep sheets on every device.",\n        listed=False,',
+        "a link to Create an account opens over an empty page",
+    ),
+    (
+        "firmfinds/web/static/app.js",
+        "!onHomePage() && !outlineSections().length;",
+        "!onHomePage();",
+        "on a phone, About and Privacy lose their sections in the menu",
+    ),
 ]
 
 
 # A fake bug can make a test wait forever (with the one-run lock off, a test waited for a
 # second run): a hang counts as caught. Restoring the file must survive being stopped too.
-TEST_TIMEOUT_SECONDS = 120
+# The limit is well above a whole run of the tests (about 170 s with the browser tests on
+# 2026-11-18), so a slow laptop can't pass off a missed fake bug as a hang.
+TEST_TIMEOUT_SECONDS = 600
+
+FAST_TESTS = ["-m", "not e2e"]
+# Only a real browser runs the page's own files, so a fake bug in one is checked by the
+# browser tests, plus the page checks that read the files' text (tests/web).
+PAGE_TESTS = ["tests/e2e", "tests/web"]
 
 
-def run_tests() -> bool:
-    """True if the test suite passes (so the fake bug went unnoticed)."""
+def tests_for(file: str) -> list[str]:
+    return PAGE_TESTS if file.startswith("firmfinds/web/static/") else FAST_TESTS
+
+
+def run_tests(selection: list[str]) -> bool:
+    """True if the chosen tests pass (so the fake bug went unnoticed); [] runs them all."""
     try:
         result = subprocess.run(
-            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", "-m", "not e2e"],
+            [sys.executable, "-m", "pytest", "-x", "-q", "-p", "no:cacheprovider", *selection],
             capture_output=True,
             text=True,
             timeout=TEST_TIMEOUT_SECONDS,
@@ -947,7 +895,7 @@ def restore_on_stop(path: Path, text: str) -> None:
 
 
 def main() -> int:
-    if not run_tests():
+    if not run_tests([]):
         print("The tests fail without any fake bug; fix them first.")
         return 1
     survived = []
@@ -962,7 +910,7 @@ def main() -> int:
         restore_on_stop(path, text)
         path.write_text(text.replace(original, buggy))
         try:
-            missed = run_tests()
+            missed = run_tests(tests_for(file))
         finally:
             path.write_text(text)
         print(f"{number:2}. {'SURVIVED' if missed else 'caught  '}  {effect}")

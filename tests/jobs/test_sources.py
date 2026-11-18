@@ -1,9 +1,8 @@
-"""The job sources, with their answers faked: Himalayas and companies' careers pages."""
+"""The job sources, with their answers faked: companies' careers pages."""
 
 import io
 import json
 import urllib.error
-from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -13,27 +12,11 @@ from firmfinds.jobs.sources import (
     JobSearchUnavailable,
     NotFound,
     board_slugs,
+    careers_page_jobs,
     fetch_json,
-    find_jobs,
-    himalayas_url,
     jobs_from_greenhouse,
 )
 
-HIMALAYAS_JOB = {
-    "title": "Data  Analyst",
-    "companyName": "Northwind",
-    "minSalary": "75000",
-    "maxSalary": "95000",
-    "currency": "USD",
-    "salaryPeriod": "annual",
-    "seniority": ["Entry-level"],
-    "locationRestrictions": ["United States"],
-    "employmentType": "Full Time",
-    "parentCategories": ["Data Science"],
-    "excerpt": "Build dashboards.",
-    "pubDate": 1792915688,
-    "applicationLink": "https://himalayas.app/companies/northwind/jobs/data-analyst",
-}
 ASHBY_BOARD = {
     "jobs": [
         {
@@ -95,64 +78,6 @@ def fake_fetch(answers: dict[str, object]):
     return fetch
 
 
-def test_remote_search_asks_himalayas_for_the_field_country_and_level():
-    url = urlsplit(himalayas_url(clean_job_criteria("Data analyst", level="entry"), 1))
-
-    assert (url.netloc, url.path) == ("himalayas.app", "/jobs/api/search")
-    assert parse_qs(url.query) == {
-        "q": ["Data analyst"],
-        "country": ["US"],
-        "seniority": ["Entry-level"],
-    }
-
-
-def test_himalayas_jobs_keep_their_salary_level_and_apply_link():
-    fetch = fake_fetch({"https://himalayas.app/": {"jobs": [HIMALAYAS_JOB]}})
-
-    found = find_jobs(clean_job_criteria("Data analyst"), fetch)
-
-    assert found.source == "Himalayas"
-    assert len(found.jobs) == 1  # the same job on two pages is listed once
-    job = found.jobs[0]
-    assert (job.title, job.company, job.location) == (
-        "Data Analyst",
-        "Northwind",
-        "Remote (United States)",
-    )
-    assert (job.salary_min, job.salary_max, job.currency) == (75000.0, 95000.0, "USD")
-    assert job.seniority == "entry"
-    assert job.apply_url == HIMALAYAS_JOB["applicationLink"]  # Himalayas' terms require it
-
-
-def test_himalayas_jobs_named_for_the_field_come_first_and_the_rest_stay():
-    # Debug round (2026-11-01): Himalayas also searches descriptions, so "data analyst"
-    # listed behavior analysts above data analysts.
-    behavior = HIMALAYAS_JOB | {
-        "title": "Board Certified Behavior Analyst",
-        "parentCategories": ["Healthcare"],
-        "applicationLink": "https://jobs.example/bcba",
-    }
-    data = HIMALAYAS_JOB | {
-        "title": "Senior Data Analyst",
-        "applicationLink": "https://jobs.example/da",
-    }
-    fetch = fake_fetch({"https://himalayas.app/": {"jobs": [behavior, data]}})
-
-    found = find_jobs(clean_job_criteria("Data analyst"), fetch)
-
-    assert [job.title for job in found.jobs] == [
-        "Senior Data Analyst",
-        "Board Certified Behavior Analyst",
-    ]
-
-
-def test_a_job_without_an_https_link_to_apply_is_dropped():
-    bad = HIMALAYAS_JOB | {"applicationLink": "javascript:alert(1)"}
-    fetch = fake_fetch({"https://himalayas.app/": {"jobs": [bad]}})
-
-    assert find_jobs(clean_job_criteria("Data analyst"), fetch).jobs == []
-
-
 def test_careers_page_names_come_from_the_website_and_the_company_name():
     assert board_slugs("Acme Rocket Co", "") == ["acme", "acmerocket", "acme-rocket"]
     assert board_slugs("Palantir Technologies", "https://www.palantir.com") == ["palantir"]
@@ -169,7 +94,7 @@ def test_two_companies_with_one_name_the_larger_careers_page_wins():
         }
     )
 
-    found = find_jobs(clean_job_criteria(company="Ramp"), fetch)
+    found = careers_page_jobs(clean_job_criteria(company="Ramp"), fetch)
 
     assert found.source == "Ramp's careers page on Ashby"
     assert found.source_url == "https://jobs.ashbyhq.com/ramp"
@@ -198,7 +123,7 @@ def test_a_careers_page_on_the_companys_own_website_wins_over_a_bigger_one():
         }
     )
 
-    found = find_jobs(clean_job_criteria(company="Airbnb", website="airbnb.com"), fetch)
+    found = careers_page_jobs(clean_job_criteria(company="Airbnb", website="airbnb.com"), fetch)
 
     assert found.source == "Airbnb's careers page on Greenhouse"
 
@@ -215,7 +140,7 @@ def test_lever_jobs_are_read_with_their_yearly_salary():
     ]
     fetch = fake_fetch({"https://api.lever.co/v0/postings/palantir": lever})
 
-    job = find_jobs(clean_job_criteria(company="Palantir"), fetch).jobs[0]
+    job = careers_page_jobs(clean_job_criteria(company="Palantir"), fetch).jobs[0]
 
     assert (job.title, job.location, job.currency, job.salary_max) == (
         "Backend Engineer",
@@ -227,7 +152,7 @@ def test_lever_jobs_are_read_with_their_yearly_salary():
 
 
 def test_a_company_without_a_careers_page_is_reported_not_as_an_error():
-    found = find_jobs(clean_job_criteria(company="Zzqqxx"), fake_fetch({}))
+    found = careers_page_jobs(clean_job_criteria(company="Zzqqxx"), fake_fetch({}))
 
     assert found.found_company is False and found.jobs == []
 
@@ -237,7 +162,7 @@ def test_when_no_careers_service_answers_the_search_says_so():
     fetch = fake_fetch({"https://": down})
 
     with pytest.raises(JobSearchUnavailable, match="Couldn't reach"):
-        find_jobs(clean_job_criteria(company="Ramp"), fetch)
+        careers_page_jobs(clean_job_criteria(company="Ramp"), fetch)
 
 
 class Answer(io.BytesIO):
@@ -248,7 +173,7 @@ class Answer(io.BytesIO):
         return False
 
 
-def test_answers_are_kept_for_a_while_so_the_shared_allowance_lasts(monkeypatch):
+def test_answers_are_kept_for_a_while_so_a_sheet_built_again_asks_nothing_twice(monkeypatch):
     calls = []
 
     def urlopen(request, timeout):
@@ -258,8 +183,8 @@ def test_answers_are_kept_for_a_while_so_the_shared_allowance_lasts(monkeypatch)
     monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(sources, "cache", {})
 
-    fetch_json("https://himalayas.app/jobs/api/search?q=kept")
-    fetch_json("https://himalayas.app/jobs/api/search?q=kept")
+    fetch_json("https://api.greenhouse.io/v1/boards/kept/jobs")
+    fetch_json("https://api.greenhouse.io/v1/boards/kept/jobs")
 
     assert len(calls) == 1
 
@@ -267,20 +192,20 @@ def test_answers_are_kept_for_a_while_so_the_shared_allowance_lasts(monkeypatch)
 @pytest.mark.parametrize(
     "code, raised, message",
     [
-        (404, NotFound, "himalayas"),
+        (404, NotFound, "greenhouse"),
         (429, JobSearchUnavailable, "busy"),
         (500, JobSearchUnavailable, "Couldn't reach"),
     ],
 )
 def test_source_failures_are_explained_in_plain_words(monkeypatch, code, raised, message):
     def fail(*_, **__):
-        raise urllib.error.HTTPError("https://himalayas.app", code, "no", None, None)  # type: ignore[arg-type]
+        raise urllib.error.HTTPError("https://api.greenhouse.io", code, "no", None, None)  # type: ignore[arg-type]
 
     monkeypatch.setattr(sources.urllib.request, "urlopen", fail)
     monkeypatch.setattr(sources, "cache", {})
 
     with pytest.raises(raised, match=message):
-        fetch_json(f"https://himalayas.app/jobs/api/search?q={code}")
+        fetch_json(f"https://api.greenhouse.io/v1/boards/b{code}/jobs")
 
 
 def test_old_answers_are_removed_when_a_new_one_is_kept(monkeypatch):

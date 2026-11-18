@@ -43,7 +43,7 @@ PAGE_FILES = ("/static/style.css", "/static/app.js", "/static/display-settings.j
 SIGNED_IN_SHARE = 0.6
 TOO_MANY_FAILURES = 0.25
 STOP_SERVER = ["systemctl", "--user", "stop", f"{UNIT}.scope"]
-SHOWN_KINDS = ("page", "quick", "lookup", "jobs", "research", "discover", "ask")
+SHOWN_KINDS = ("page", "quick", "lookup", "posting", "prep")
 COMPANIES = (
     ("Acme", "acme.example"),
     ("Datadog", "datadoghq.com"),
@@ -56,18 +56,18 @@ COMPANIES = (
 NAMES_TO_LOOK_UP = ("Apple", "Microsoft", "Nvidia", "Starbucks", "Some Local Bakery", "Notion")
 ACTIONS = {
     "read": 20,
-    "research": 12,
-    "discover": 6,
-    "jobs": 14,
-    "save job": 7,
-    "save company": 5,
-    "saved lists": 10,
-    "open brief": 10,
-    "ask": 6,
+    "prep": 18,
+    "open sheet": 12,
     "settings": 4,
-    "report": 2,
     "look up": 8,
 }
+# A pasted posting, long enough to be read as one (prep/posting.py wants 200 characters).
+POSTING = (
+    "Data Analyst Intern at {company}. Join the analytics team for the summer. You will "
+    "build dashboards in SQL and Python, clean data with your mentor, and present what you "
+    "found at the end. Requirements: studying statistics or computer science, and clear "
+    "writing about numbers."
+)
 # Supabase stand-ins, as for tests/security/test_database.py.
 SUPABASE_STANDINS = """
 create schema if not exists auth;
@@ -104,7 +104,7 @@ class Results:
     def record(self, kind: str, seconds: float, status: int, note: str = "") -> None:
         self.seconds[kind].append(seconds)
         self.answers[kind][status] += 1
-        if status != 200 and not (kind in ("research", "discover") and status == 429):
+        if status != 200 and not (kind == "prep" and status == 429):
             self.unexpected[f"{kind} {status} {note[:70]}"] += 1
 
     def total(self) -> int:
@@ -192,81 +192,40 @@ class Person:
 
     async def act(self) -> None:
         action = self.rng.choices(list(ACTIONS), list(ACTIONS.values()))[0]
-        if self.signed_in or action in (
-            "read",
-            "research",
-            "discover",
-            "jobs",
-            "report",
-            "look up",
-        ):
+        if self.signed_in or action in ("read", "prep", "look up"):
             await getattr(self, "do_" + action.replace(" ", "_"))()
 
     async def do_read(self) -> None:
-        await self.get("page", self.rng.choice(("/", "/saved")))
+        await self.get("page", self.rng.choice(("/", "/about")))
 
     async def do_look_up(self) -> None:
         await self.get("lookup", f"/api/website?company={quote(self.rng.choice(NAMES_TO_LOOK_UP))}")
 
-    async def do_research(self) -> None:
+    async def do_prep(self) -> None:
         name, website = self.rng.choice(COMPANIES)
-        await self.get("lookup", f"/api/website?company={name}")
-        await self.run("research", f"/api/research?company={name}&website={website}")
-
-    async def do_discover(self) -> None:
-        industry = self.rng.choice(("software", "fintech", "retail"))
-        location = self.rng.choice(("Chicago", "Vietnam", "Germany"))
-        await self.run("discover", f"/api/discover?industry={industry}&location={location}")
-
-    async def do_jobs(self) -> None:
-        field_name = quote(self.rng.choice(("data analyst", "design", "sales")))
-        await self.get("jobs", f"/api/jobs?field={field_name}")
-
-    async def do_save_job(self) -> None:
-        url = f"https://jobs.example/{self.rng.randrange(40)}"
-        job = {"title": "Analyst", "company": "Acme", "url": url, "card": {"pay": "$1"}}
-        saved = await self.send("POST", "/api/saved-jobs", job)
-        await self.get("quick", "/api/saved-jobs")
-        if saved is not None and saved.status_code == 200 and self.rng.random() < 0.3:
-            await self.get_delete(f"/api/saved-jobs/{saved.json()['id']}")
-
-    async def get_delete(self, path: str) -> None:
-        await request(self.client, self.results, "quick", "DELETE", path, self.headers)
-
-    async def do_save_company(self) -> None:
-        company = {"name": f"Co {self.rng.randrange(40)}", "website": "https://co.example"}
-        await self.send("POST", "/api/saved-companies", company)
-        await self.get("quick", "/api/saved-companies")
-
-    async def do_saved_lists(self) -> None:
-        await self.get("quick", "/api/saved-jobs")
-        await self.get("quick", "/api/saved-companies")
-
-    async def do_open_brief(self) -> None:
-        listed = await self.get("quick", "/api/briefs")
-        if listed is not None and listed.status_code == 200 and listed.json()["briefs"]:
-            brief = self.rng.choice(listed.json()["briefs"])
-            await self.get("quick", f"/api/briefs/{brief['id']}")
-
-    async def do_ask(self) -> None:
-        await request(
+        read = await request(
             self.client,
             self.results,
-            "ask",
+            "posting",
             "POST",
-            "/api/ask",
+            "/api/prep/posting",
             self.headers,
-            timeout=240,
-            json={"question": "Who is the CEO?"},
+            json={"text": POSTING.format(company=name)},
         )
+        if read is None or read.status_code != 200:
+            return
+        token = read.json()["token"]
+        await self.run("prep", f"/api/prep?posting={token}&company={name}&website={website}")
+
+    async def do_open_sheet(self) -> None:
+        listed = await self.get("quick", "/api/prep-packs")
+        if listed is not None and listed.status_code == 200 and listed.json()["packs"]:
+            pack = self.rng.choice(listed.json()["packs"])
+            await self.get("quick", f"/api/prep-packs/{pack['id']}")
 
     async def do_settings(self) -> None:
         theme = {"theme": self.rng.choice(("system", "light", "dark"))}
         await self.send("PUT", "/api/account/settings", theme)
-
-    async def do_report(self) -> None:
-        report = {"company": "Acme", "line": "A line.", "reason": "wrong", "note": "Looks off."}
-        await self.send("POST", "/api/report", report)
 
 
 def make_person(client, results, rng: random.Random, accounts: list[str], number: int) -> Person:
@@ -311,7 +270,7 @@ def print_step(people: int, results: Results) -> None:
     print(
         f"\n{people} people: {total} requests, {results.failures()} failed, "
         f"peak memory {peak_memory_mb()} MB; refused: "
-        f"briefs {results.refused('research')}, company searches {results.refused('discover')}"
+        f"prep sheets {results.refused('prep')}"
     )
     for kind in SHOWN_KINDS:
         if times := results.seconds.get(kind):

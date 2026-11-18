@@ -349,7 +349,7 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
     usage, packs, briefs = (
         Usage(MemoryStore(), lambda: None),
         MemoryPacks(),
-        MemoryBriefs(given={"user-1"}),
+        MemoryBriefs(),
     )
     _, client = make_client(
         tmp_path, usage=usage, sign_in=OneAccount(), prep_packs=packs, briefs=briefs
@@ -363,8 +363,8 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
     assert (listed["company"], listed["role"]) == ("Acme", "Data Analyst Intern")
     assert reopened["html"] == sent["html"] and reopened["markdown"] == sent["markdown"]
     assert uses(usage, "research") == 1
-    # The company's brief is saved too, like any brief, so the next pack or brief reuses it.
-    assert [b.company for b in briefs.recent("user-1")] == ["Acme"]
+    # The company's brief is kept too, so the next sheet on Acme reuses it.
+    assert briefs.latest("user-1", "Acme") is not None
 
 
 def test_saved_packs_are_listed_newest_first_and_there_is_no_star(tmp_path):
@@ -440,7 +440,7 @@ def test_a_failed_save_never_stops_the_pack(tmp_path):
 
 def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_research(tmp_path):
     usage, search = Usage(MemoryStore(), lambda: None), FakeSearch()
-    briefs = MemoryBriefs(given={"user-1"})
+    briefs = MemoryBriefs()
     _, client = make_client(
         tmp_path, usage=usage, sign_in=OneAccount(), briefs=briefs, search=search
     )
@@ -459,7 +459,7 @@ def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_resear
 
 
 def test_a_brief_older_than_a_day_is_researched_again(tmp_path):
-    search, briefs = FakeSearch(), MemoryBriefs(given={"user-1"})
+    search, briefs = FakeSearch(), MemoryBriefs()
     _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs, search=search)
     build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
     then = (datetime.now(UTC) - timedelta(days=3)).isoformat()
@@ -476,11 +476,44 @@ def test_a_brief_older_than_a_day_is_researched_again(tmp_path):
     assert "No new research was needed" not in pack["markdown"]
 
 
+def test_the_same_name_on_another_website_is_researched_not_reused(tmp_path):
+    """Mercury the bank and Mercury the insurer: a sheet for one must never be cut from a
+    brief on the other, though the account researched it an hour ago."""
+    search = FakeSearch()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
+    build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN, website="acme.example")
+    searches = len(search.queries)
+
+    other = build(
+        client,
+        pasted(client, SIGNED_IN, role="Marketing Intern")["token"],
+        SIGNED_IN,
+        website="acme-anvils.example",
+    )
+
+    assert len(search.queries) > searches
+    assert "No new research was needed" not in pack_of(other)["markdown"]
+
+
+def test_how_the_website_is_typed_does_not_stop_the_reuse(tmp_path):
+    search = FakeSearch()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
+    build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN, website="acme.example")
+    searches = len(search.queries)
+
+    build(
+        client,
+        pasted(client, SIGNED_IN, role="Marketing Intern")["token"],
+        SIGNED_IN,
+        website="https://WWW.Acme.example/about",
+    )
+
+    assert len(search.queries) == searches
+
+
 def test_asking_for_full_research_skips_the_reuse(tmp_path):
     search = FakeSearch()
-    _, client = make_client(
-        tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(given={"user-1"}), search=search
-    )
+    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
     build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
     searches = len(search.queries)
 
@@ -494,14 +527,28 @@ def test_asking_for_full_research_skips_the_reuse(tmp_path):
 # ----- The page -----
 
 
-def test_prep_lives_on_the_new_home_page_not_in_the_sitemap(tmp_path):
-    """Not a tab since 2026-11-17: only /new shows it, and /new is on trial."""
+def test_prep_is_the_home_page_and_its_old_addresses_lead_there(tmp_path):
+    """The home page since 2026-11-17, after a trial at /new beside the old site."""
     _, client = make_client(tmp_path)
 
-    page = client.get("/new")
+    page = client.get("/")
 
-    assert (
-        page.status_code == 200 and 'id="prep-form"' in page.text and 'id="home-prep"' in page.text
-    )
+    assert page.status_code == 200 and 'id="prep-form"' in page.text
+    assert 'id="home-prep"' in page.text
     assert "<title>FirmFinds: A Cited Prep Sheet" in page.text
-    assert "/prep" not in client.get("/sitemap.xml").text
+    for old in ("/new", "/prep"):
+        moved = client.get(old, follow_redirects=False)
+        assert moved.status_code == 301 and moved.headers["location"] == "/"
+    sitemap = client.get("/sitemap.xml").text
+    assert "<loc>https://firmfinds.com/</loc>" in sitemap and "/new" not in sitemap
+
+
+@pytest.mark.parametrize("path", ["/sign-in", "/create-account"])
+def test_a_link_to_sign_in_opens_over_the_home_page(tmp_path, path):
+    """The pop-up's own addresses show the home page behind it, not an empty page."""
+    _, client = make_client(tmp_path)
+
+    page = client.get(path)
+
+    assert page.status_code == 200 and 'id="home-prep"' in page.text
+    assert '<meta name="robots" content="noindex" />' in page.text

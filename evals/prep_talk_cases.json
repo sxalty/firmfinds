@@ -2,7 +2,7 @@
  "about": "Talking points and questions for three real briefs (AMD, Datadog, Notion), for measuring what the prep pack lets through. expect: keep = every company claim is in the facts the item rests on; drop = planted: it says something about the company that those facts don't (the kind is under 'planted'). rests_on names each fact by words it contains, or by a number the pack doesn't have.",
  "packs": [
   {
-   "brief": "firmfinds/web/sample_brief.md",
+   "brief": "evals/prep_briefs/amd.md",
    "posting": {
     "company": "AMD",
     "role": "Software Engineering Intern",

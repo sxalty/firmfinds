@@ -33,11 +33,11 @@ from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
-from firmfinds.ask.answer import stem
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.text import stem
 from firmfinds.prep.posting import Posting, pay_text
-from firmfinds.research.changes import item_date
+from firmfinds.research.dates import item_date
 from firmfinds.research.evidence import meaningful
 from firmfinds.research.render import SECTION_TITLES, UNCONFIRMED_MARK, one_line
 

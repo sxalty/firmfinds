@@ -5,9 +5,9 @@
 One-time setup: uv run --with playwright python -m playwright install firefox
 
 Runs FirmFinds with the offline fakes (no API keys, no credits), opens it in headless
-Firefox, and goes through each screen: the research form, the company search tab, the
-sign-in and create-account views, a finished brief, company results, the job search tab,
-and job results. For each it
+Firefox, and goes through each screen: the home page, the sign-in and create-account views,
+a pasted posting as read, a finished prep sheet and its PDF, the menu, Settings, About,
+Privacy and Terms, and the admin dashboard. For each it
 reports sideways scrolling, tap targets smaller than 44 x 44 px (Apple's and Google's
 minimum; links inside sentences are exempt), and accessibility problems found by axe,
 the standard automated checker. Screenshots go to runs/page_check/.
@@ -27,8 +27,6 @@ import uvicorn
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
-from firmfinds.core.models import Candidate
-from firmfinds.jobs.finder import Found, Job
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
 from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result
@@ -40,41 +38,11 @@ SIZES = {
     "phone-dark": (390, 844, "dark"),
     "tablet": (768, 1024, "light"),
     "desktop": (1280, 900, "light"),
-    # Wide enough for the side panels: sections left, past briefs right (2026-10-28).
+    # Wide enough for the side panels: sections left, prep sheets right (2026-10-28).
     "zoomed laptop": (960, 700, "dark"),
     "wide": (1440, 900, "light"),
 }
 SHOTS = Path("runs/page_check")
-CANDIDATES = [
-    Candidate(name=name, website=site, employees="150", location="Minneapolis", source_ids=[1])
-    for name, site in [("Calabrio", "calabrio.com"), ("Jamf", "jamf.com"), ("Code42", "code42.com")]
-]
-
-JOBS = Found(
-    [
-        Job(
-            title=title,
-            company="Northwind Analytics",
-            location="Remote (United States)",
-            salary_min=salary,
-            salary_max=salary and salary + 8000,
-            currency="USD" if salary else "",
-            seniority=seniority,
-            posted="2026-10-20T09:00:00+00:00",
-            contract="Full Time",
-            category="Data Science",
-            description="Build dashboards for the sales team and explain what the numbers mean.",
-            apply_url="https://himalayas.app/companies/northwind/jobs/1",
-        )
-        for title, salary, seniority in [
-            ("Graduate Data Analyst", 58000.0, None),
-            ("Data Analyst", None, None),
-        ]
-    ],
-    "Himalayas",
-    "https://himalayas.app",
-)
-
 # Buttons and links that are too small to tap, ignoring links inside running text.
 SMALL_TARGETS = """
 () => [...document.querySelectorAll('button, a[href], input, select, summary')]
@@ -101,7 +69,7 @@ def fake_services(label, budget, log):
     log.runs_dir = Path(tempfile.mkdtemp())
     return Services(
         search=FakeSearch(),
-        llm=FakeLLM(discovery_candidates=CANDIDATES),
+        llm=FakeLLM(),
         budget=budget or Budget(),
         log=log,
         check_site=lambda url, name: site_result(url, "confirmed"),
@@ -110,7 +78,7 @@ def fake_services(label, budget, log):
 
 def start_app() -> str:
     """FirmFinds with fakes on a free local port, in a background thread. Uses are
-    unlimited here: the checker runs a brief and a company search at every size."""
+    unlimited here: the checker builds several prep sheets at every size."""
     for setting in (
         "USES_PER_HOUR_GUEST",
         "USES_PER_HOUR_ALL_GUESTS",
@@ -120,9 +88,6 @@ def start_app() -> str:
         "LOOKUPS_PER_HOUR_GUEST",
         "LOOKUPS_PER_HOUR_ALL_GUESTS",
         "LOOKUPS_PER_DAY_ALL_GUESTS",
-        "JOB_SEARCHES_PER_HOUR_GUEST",
-        "JOB_SEARCHES_PER_HOUR_ALL_GUESTS",
-        "JOB_SEARCHES_PER_DAY_ALL_GUESTS",
     ):
         os.environ[setting] = "1000"
     with socket.socket() as probe:
@@ -133,7 +98,6 @@ def start_app() -> str:
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=SignIn(None),
         salt="x",
-        find_jobs=lambda criteria: JOBS,
         # Prep for a job reads careers boards and pages: here none has anything.
         job_boards=no_job_board,
         job_pages=no_job_page,
@@ -145,140 +109,63 @@ def start_app() -> str:
     return f"http://127.0.0.1:{port}"
 
 
-SAMPLE_CHANGED_BRIEF = {
-    "company": "Acme",
-    "html": (
-        "<h1>Acme</h1><h2>TL;DR</h2><ul><li>Sells software.</li></ul>"
-        "<h2>Financial transparency</h2><ul>"
-        "<li><strong>Reported:</strong> Revenue: Q3 2026 revenue was $1.21 billion. [1]</li>"
-        "<li><strong>Reported:</strong> Free cash flow: $279 million. [1]</li></ul>"
-        "<h2>People to know</h2><ul><li>Jane Doe, CEO [2]</li><li>Sam Roe, CTO [2]</li></ul>"
-    ),
-    "markdown": "# Acme",
-    "sources": {},
-    "changes": {
-        "since": "2026-10-21T10:00:00+00:00",
-        "sections": [
-            {
-                "title": "Financial transparency",
-                "lines": [
-                    {"kind": "removed", "text": "Revenue: Q2 2026 revenue was $1.12 billion."},
-                    {"kind": "added", "text": "Revenue: Q3 2026 revenue was $1.21 billion."},
-                ],
-            },
-            {"title": "People to know", "lines": [{"kind": "added", "text": "Sam Roe, CTO"}]},
-        ],
-    },
-}
-
-
-# The old revenue line sits in its own section, right above the line that replaced it.
-OLD_LINE_IN_PLACE = """() => {
-  const old = document.querySelector('.brief li.change-removed');
-  const section = old.parentElement.previousElementSibling.textContent;
-  return section === 'Financial transparency'
-    && old.nextElementSibling.classList.contains('change-added');
-}"""
-
-
-def show_sample_changes(page) -> None:
-    """ "What changed since …" marked green and red in each changed section, like a git
-    diff (2026-10-28). Shown on a signed-in account's repeat brief, so the page draws a
-    sample here."""
-    page.evaluate("brief => showBrief(brief)", SAMPLE_CHANGED_BRIEF)
-    page.locator(".brief li.change-removed").first.wait_for()
-    if not page.evaluate(OLD_LINE_IN_PLACE):
-        raise AssertionError("the old line isn't right above its new one in its section")
-
-
-def turn_changes_off(page) -> None:
-    page.click("#show-changes")
-    if page.locator(".brief li.change-removed").first.is_visible():
-        raise AssertionError("unticking 'Show changes' left the old lines showing")
-
-
-def show_updated_brief(page) -> None:
-    """An update's note with its Full research button (2026-10-28)."""
-    brief = SAMPLE_CHANGED_BRIEF | {"update": {"since": "2026-10-21T10:00:00+00:00"}}
-    page.evaluate("brief => showBrief(brief)", brief)
-    page.get_by_role("button", name="Full research").wait_for()
-
-
-def show_update_with_nothing_new(page) -> None:
-    """One note saying what an update did and didn't check, not "No changes" under it,
-    which made Full research look pointless (2026-10-29)."""
-    since = "2026-10-25T10:00:00+00:00"
-    brief = SAMPLE_CHANGED_BRIEF | {
-        "update": {"since": since},
-        "changes": {"since": since, "sections": []},
-    }
-    page.evaluate("brief => showBrief(brief)", brief)
-    page.get_by_role("button", name="Full research").wait_for()
-    shown = page.inner_text("#research-result")
-    if "No changes since" in shown or "weren't rechecked" not in shown:
-        raise AssertionError("an update with nothing new should say only what wasn't checked")
-
-
 def show_as_pdf(page) -> None:
-    """The brief as "Download PDF" prints it: the brief alone, no menus or buttons."""
-    toolbar = page.inner_text("#research-result .toolbar")
-    if "Download PDF" not in toolbar or "Download brief" in toolbar:
-        raise AssertionError(f"the toolbar should offer only a PDF download: {toolbar!r}")
+    """The sheet as "Download PDF" prints it: the sheet alone, no menus, form or home page."""
+    toolbar = page.inner_text("#prep-result .toolbar")
+    if "Download PDF" not in toolbar:
+        raise AssertionError(f"the toolbar should offer a PDF download: {toolbar!r}")
     page.evaluate("document.body.classList.add('printing-brief')")
     page.emulate_media(media="print")
-    for hidden in (".top-bar", ".tabs", "#research-form", ".page-footer", ".toolbar"):
+    for hidden in (".top-bar", "#prep-form", ".page-footer", ".toolbar", ".home-section", "h1"):
         if page.is_visible(hidden):
             raise AssertionError(f"{hidden} shows in the PDF")
-    if not page.is_visible("#research-result .brief"):
-        raise AssertionError("the brief is missing from the PDF")
-    # Regression (2026-10-30): emails and phone numbers are copy buttons on screen, and
-    # hiding the brief's buttons left "Email: [2]" with no address.
-    if not page.is_visible("#research-result .brief button.copy"):
-        raise AssertionError("contact details are missing from the PDF")
+    if not page.is_visible("#prep-result .brief"):
+        raise AssertionError("the prep sheet is missing from the PDF")
+    # Regression (2026-10-30): copy buttons on screen must stay as text on paper.
+    if not page.is_visible("#prep-result .brief button.copy"):
+        raise AssertionError("the job's details are missing from the PDF")
 
 
-def open_briefs_panel(page, base: str) -> None:
+def open_sheets_panel(page, base: str) -> None:
+    """Your prep sheets: beside the page on wide screens; on others in the menu, collapsed
+    until opened (not at the bottom of the page). The menu is on every screen."""
+    back_to_screen(page)  # from the PDF view before it
     page.goto(base)
-    tab_heights = page.eval_on_selector_all(".tab", "tabs => tabs.map(t => t.offsetHeight)")
-    if max(tab_heights) > 60:
-        raise AssertionError(f"a tab label wraps onto several lines: heights {tab_heights}")
-    # The menu is on every screen. Past briefs: beside the page on wide screens; on others
-    # in the menu, collapsed until opened (not at the bottom of the page).
-    if not page.is_visible("#briefs-button"):
+    if not page.is_visible("#menu-button"):
         raise AssertionError("the Menu button should be on every screen")
     if page.viewport_size["width"] >= 940:
-        if not page.is_visible("#saved-briefs-list li"):
-            raise AssertionError("wide screens show past briefs beside the page")
-        page.click("#briefs-button")
-        if page.is_visible("#briefs-toggle") or not page.is_visible("#menu-settings-button"):
-            raise AssertionError("on wide screens the menu has Settings, not past briefs")
+        if not page.is_visible("#saved-packs-list li"):
+            raise AssertionError("wide screens show the saved prep sheets beside the page")
+        page.click("#menu-button")
+        if page.is_visible("#packs-toggle") or not page.is_visible("#menu-settings-button"):
+            raise AssertionError("on wide screens the menu has Settings, not the sheets")
         page.keyboard.press("Escape")
         return
-    if page.is_visible("#saved-briefs"):
-        raise AssertionError("past briefs shouldn't also sit at the bottom of the page")
-    page.click("#briefs-button")
-    if page.is_visible("#saved-briefs-list"):
-        raise AssertionError("past briefs should start collapsed in the menu")
-    page.click("#briefs-toggle")
-    page.wait_for_selector("#briefs-drawer[open] #saved-briefs-list li", timeout=10_000)
+    if page.is_visible("#saved-packs"):
+        raise AssertionError("prep sheets shouldn't also sit at the bottom of the page")
+    page.click("#menu-button")
+    if page.is_visible("#saved-packs-list"):
+        raise AssertionError("prep sheets should start collapsed in the menu")
+    page.click("#packs-toggle")
+    page.wait_for_selector("#menu-drawer[open] #saved-packs-list li", timeout=10_000)
 
 
-def open_brief_from_panel(page) -> None:
-    page.click("#saved-briefs-list li .link-button")
-    page.wait_for_selector("#research-result .brief", timeout=10_000)
-    if page.is_visible("#briefs-drawer"):
-        raise AssertionError("the panel should close when a brief is opened from it")
+def open_sheet_from_panel(page) -> None:
+    page.click("#saved-packs-list li .link-button")
+    page.wait_for_selector("#prep-result .notice:has-text('Saved prep sheet from')")
+    if page.is_visible("#menu-drawer"):
+        page.keyboard.press("Escape")
 
 
 def open_jump_list(page) -> None:
-    """Menu → Jump to spot lists the open brief's sections (narrower screens only)."""
+    """Menu → In this prep sheet lists the open sheet's sections (narrower screens only)."""
     if page.viewport_size["width"] >= 940:
         return  # the sections show beside the page there
-    page.click("#briefs-button")
+    page.click("#menu-button")
     page.click("#jump-toggle")
     page.wait_for_selector("#jump-list li", timeout=5_000)
     if "People to know" not in page.inner_text("#jump-list"):
-        raise AssertionError("Jump to spot doesn't list the brief's sections")
+        raise AssertionError("the menu doesn't list the sheet's sections")
 
 
 def jump_to_section(page) -> None:
@@ -286,10 +173,10 @@ def jump_to_section(page) -> None:
         return
     page.click("#jump-list >> text=People to know")
     page.wait_for_timeout(800)  # the smooth scroll
-    if page.is_visible("#briefs-drawer"):
+    if page.is_visible("#menu-drawer"):
         raise AssertionError("the menu should close after jumping")
     top = page.eval_on_selector(
-        "#research-result .brief h2 >> text=People to know", "h => h.getBoundingClientRect().top"
+        "#prep-result .brief h2 >> text=People to know", "h => h.getBoundingClientRect().top"
     )
     if not 0 <= top < page.viewport_size["height"] / 2:
         raise AssertionError(f"People to know isn't near the top after jumping (top {top})")
@@ -299,13 +186,15 @@ def open_settings(page, base: str) -> None:
     """Settings as a guest (Menu → Settings, a page of its own since 2026-11-09): display
     choices only, kept in this browser."""
     page.goto(base)
-    page.click("#briefs-button")
+    page.click("#menu-button")
     page.click("#menu-settings-button")
     page.wait_for_selector("#settings-page:not([hidden]) #settings-display fieldset")
     if not page.url.endswith("/settings"):
         raise AssertionError("Settings should have its own address")
     if page.is_visible("#settings-account") or not page.is_visible("#settings-guest-note"):
         raise AssertionError("guests should see display settings only, with the sign-in note")
+    if page.is_visible(".home-hero"):
+        raise AssertionError("the home page shouldn't show under Settings")
 
 
 def apply_settings(page) -> None:
@@ -331,43 +220,66 @@ def apply_settings(page) -> None:
     page.evaluate("localStorage.removeItem('firmfinds-settings')")
 
 
-def confirm_delete_briefs(page, base: str) -> None:
-    """Delete all briefs (in Settings, and the past briefs' Delete all) opens a confirm
+def confirm_delete_sheets(page, base: str) -> None:
+    """Delete all prep sheets (in Settings, and the list's Delete all) opens a confirm
     screen saying what will be deleted, here as a guest."""
     page.goto(base)
-    page.evaluate("confirmDeleteAllBriefs()")
+    page.evaluate("confirmDeleteAllPacks()")
     page.wait_for_selector("#confirm-dialog[open]")
-    if "Delete all your briefs?" not in page.inner_text("#confirm-dialog"):
+    if "Delete all your prep sheets?" not in page.inner_text("#confirm-dialog"):
         raise AssertionError("the confirm screen should say what will be deleted")
 
 
-def open_new_home(page, base: str) -> None:
-    """The new home page at /new (2026-11-17): the job bar first, an example sheet,
-    how it works, why to trust it, and the other tools."""
-    page.goto(f"{base}/new")
+def open_home(page, base: str) -> None:
+    """The home page (2026-11-17): the job bar first, an example sheet, how it works,
+    and why to trust it; none of the old site's tools."""
+    page.goto(base)
     page.wait_for_selector(".home-hero #prep-form")
     text = page.inner_text("main")
-    for part in ("Paste a job.", "What a prep sheet looks like", "How it works", "Find jobs"):
+    for part in ("Paste a job.", "What a prep sheet looks like", "How it works"):
         if part not in text:
-            raise AssertionError(f"the new home page has no {part!r}")
+            raise AssertionError(f"the home page has no {part!r}")
+    for old in ("Find jobs", "Find companies", "Ask your briefs", "Research a company"):
+        if old in text:
+            raise AssertionError(f"the home page still offers {old!r}")
+    expect_tab_title(page, "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes")
+
+
+def old_addresses_go_home(page, base: str) -> None:
+    """The old site's tools (archive/old-tools branch) and /new open the home page."""
+    for old in ("/jobs", "/companies", "/ask", "/saved", "/new", "/prep"):
+        page.goto(f"{base}{old}")
+        if page.url.rstrip("/") != base:
+            raise AssertionError(f"{old} should open the home page, not {page.url}")
+    page.wait_for_selector(".home-hero #prep-form")
 
 
 def open_about(page, base: str) -> None:
-    """Menu → About: how a brief is made, an example brief with its parts numbered and
-    explained, the labels, and what's stored."""
+    """Menu → About: what's in a prep sheet, how the facts are found, an example, the
+    labels, and what's stored."""
     page.goto(base)
-    page.click("#briefs-button")
+    page.click("#menu-button")
     page.click("#menu-help-button")
     page.wait_for_selector(".help-sample")
     text = page.inner_text("main")
-    for part in ("How a brief is made", "An example", "What's stored", "Estimate"):
+    for part in ("What's in a prep sheet", "An example", "What's stored", "Estimate"):
         if part not in text:
             raise AssertionError(f"About is missing {part!r}")
+    for old in ("Find jobs", "Find companies", "Ask your briefs", "Report a problem"):
+        if old in text:
+            raise AssertionError(f"About still mentions {old!r}")
+
+
+def open_legal(page, base: str) -> None:
+    page.goto(f"{base}/legal")
+    page.wait_for_selector("#page-content h1")
+    if "Himalayas" in page.inner_text("main"):
+        raise AssertionError("Privacy and Terms still names the old job search's source")
 
 
 def show_searching_paused(page, base: str) -> None:
-    """The month's web searches used up: Research says so up front, its button is off, and
-    the note points to what still works."""
+    """The month's web searches used up: the home page says so up front, and its button
+    and example are off."""
     limits = {
         "signed_in": False,
         "email": None,
@@ -379,36 +291,21 @@ def show_searching_paused(page, base: str) -> None:
     }
     page.route("**/api/limits", lambda route: route.fulfill(json=limits))
     page.goto(base)
-    page.wait_for_selector("#panel-research .searching-paused")
-    if not page.is_disabled("#research-button") or not page.is_disabled("#research-example"):
-        raise AssertionError("Research and its example should be off while searching is paused")
+    page.wait_for_selector("#panel-prep .searching-paused")
+    if not page.is_disabled("#prep-button") or not page.is_disabled("#prep-example"):
+        raise AssertionError("Build prep sheet and its example should be off while paused")
     if page.inner_text("#uses").strip():
         raise AssertionError("uses left this hour shouldn't show while searching is paused")
-    if "Find jobs" not in page.inner_text("#panel-research .searching-paused"):
-        raise AssertionError("the note should point to what still works")
     page.unroute("**/api/limits")
 
 
-def fill_report(page) -> None:
-    page.click("#research-result .toolbar >> text=Report a problem")
-    page.wait_for_selector(".report-dialog[open]")
-    page.check(".report-lines input >> nth=1")
-    page.check("input[value=outdated]")
-    page.fill("#report-note", "This person left in 2025.")
-
-
-def send_report(page) -> None:
-    page.click(".report-dialog >> text=Send report")
-    page.wait_for_selector(".report-thanks", timeout=10_000)
-
-
 def show_backup_note(page) -> None:
-    """A brief written partly by a backup model. The models are up, so the note's line is
+    """A sheet written partly by a backup model. The models are up, so the note's line is
     added the way the server writes it (ai/lumen.py backup_note)."""
     page.keyboard.press("Escape")
     page.evaluate(
         """() => {
-          const brief = document.querySelector('#research-result .brief');
+          const brief = document.querySelector('#prep-result .brief');
           const line = document.createElement('li');
           line.textContent = 'The main AI model was down, so we downgraded to a backup '
             + 'model: beam-1.0 (write brief), beam-1.0 (fact check).';
@@ -416,8 +313,8 @@ def show_backup_note(page) -> None:
           showBackupNote(brief);
         }"""
     )
-    if not page.is_visible("#research-result .brief .backup-note"):
-        raise AssertionError("the backup-model note isn't at the top of the brief")
+    if not page.is_visible("#prep-result .brief .backup-note"):
+        raise AssertionError("the backup-model note isn't at the top of the sheet")
 
 
 def fake_dashboard() -> dict:
@@ -483,7 +380,6 @@ def fake_dashboard() -> dict:
         "this_week": week,
         "last_week": week
         | {"briefs": 6, "credits": 13.3, "backup_share": 0.0, "error_share": 0.13},
-        "questions_week": 3,
         "recent": [
             run,
             run
@@ -495,16 +391,6 @@ def fake_dashboard() -> dict:
             },
         ],
         "today": "2026-10-30",
-        "reports_week": 1,
-        "reports": [
-            {
-                "created_at": "2026-10-30T11:02:00-05:00",
-                "company": "Datadog",
-                "line": "Olivier Pomel, CEO & Co-Founder [1]",
-                "reason": "outdated",
-                "note": "Check the leadership page.",
-            }
-        ],
     }
 
 
@@ -545,7 +431,7 @@ def show_dashboard(page, base: str) -> None:
             route.fulfill(json=limits)
 
     page.route("**/api/limits", answer_limits)
-    page.route("**/api/briefs", lambda route: route.fulfill(json={"briefs": []}))
+    page.route("**/api/prep-packs", lambda route: route.fulfill(json={"packs": []}))
     page.route("**/api/dashboard", lambda route: route.fulfill(json=fake_dashboard()))
     page.clock.install()
     page.goto(base)
@@ -578,7 +464,7 @@ def show_dashboard(page, base: str) -> None:
         raise AssertionError(f"Log out is off the screen (its right edge at {right}px)")
     # Signed in, Settings also has Account (the two deletes, each with a confirm screen).
     page.route("**/api/account/settings", lambda route: route.fulfill(json={}))
-    page.click("#briefs-button")
+    page.click("#menu-button")
     page.click("#menu-settings-button")
     if not page.is_visible("#settings-account") or page.is_visible("#settings-guest-note"):
         raise AssertionError("signed in, Settings should show Account")
@@ -587,7 +473,7 @@ def show_dashboard(page, base: str) -> None:
         raise AssertionError("deleting the account should ask to type the confirmation")
     page.click("#confirm-cancel")
     page.keyboard.press("Escape")
-    page.click("#briefs-button")
+    page.click("#menu-button")
     page.click("#dashboard-button")
     page.wait_for_selector(".dashboard-dialog .chart-bar", timeout=10_000)
     page.focus(".chart-hit >> nth=10")  # the tooltip for the busiest day
@@ -600,100 +486,16 @@ def back_to_screen(page) -> None:
     page.evaluate("document.body.classList.remove('printing-brief')")
 
 
-def forget_past_briefs(page) -> None:
-    """Start as a first-time visitor: a past Acme brief would be offered instead of a new one."""
+def forget_saved_sheets(page) -> None:
+    """Start as a first-time visitor, with no prep sheets kept in this browser."""
     page.evaluate("localStorage.clear()")
     page.reload()
 
 
-def open_saved_page(page) -> None:
-    page.click("#briefs-button")
-    page.click("#menu-saved-button")
-    page.wait_for_url("**/saved")
-
-
-def save_a_job(page) -> None:
-    page.locator("#jobs-result .save-jobs").first.click()
-    page.wait_for_function(
-        "document.querySelector('#jobs-result .save-jobs').textContent === 'Saved ✓'"
-    )
-    title = page.inner_text("#jobs-result .job h3 >> nth=0")
-    open_saved_page(page)
-    cards = page.locator("#saved-jobs-list .job")
-    if cards.count() != 1 or page.inner_text("#saved-jobs-list .job h3") != title:
-        raise AssertionError("the Saved page doesn't show the saved job's card")
-    if not page.get_attribute("#saved-jobs-list .job a", "href").startswith("https://"):
-        raise AssertionError("the saved job's card has no Apply link")
-
-
-def remove_saved_job(page) -> None:
-    page.click("#saved-jobs-list .save-jobs")
-    page.wait_for_selector("#saved-jobs-empty:not([hidden])")
-    if page.locator("#saved-jobs-list .job").count():
-        raise AssertionError("the job's card is still on the Saved page after removing it")
+def home_link_scrolls_to_top(page, base: str) -> None:
+    page.goto(f"{base}/settings")
     page.click("#home-link")
-    page.wait_for_url(lambda url: not url.endswith("/saved"))
-    if page.inner_text("#jobs-result .save-jobs >> nth=0") != "Save job":
-        raise AssertionError("the job card still says Saved after removing it")
-    page.evaluate("localStorage.removeItem('firmfinds.savedJobs')")
-
-
-def save_two_companies(page) -> None:
-    buttons = page.locator("#discover-result .save-companies")
-    if buttons.count() < 2:
-        raise AssertionError("company cards don't offer Save")
-    for index in (0, 1):
-        buttons.nth(index).click()
-        page.wait_for_function(
-            f"document.querySelectorAll('#discover-result .save-companies')[{index}]"
-            ".textContent === 'Saved ✓'"
-        )
-    open_saved_page(page)
-    page.click("#tab-saved-companies")
-    page.wait_for_selector("#saved-companies-download:not([hidden])")
-    if page.locator("#saved-companies-list .company").count() != 2:
-        raise AssertionError("Saved companies doesn't show both saved cards")
-    if not page.locator("#saved-companies-list .citation").count():
-        raise AssertionError("the saved company cards lost their source numbers")
-
-
-def download_companies(page) -> None:
-    with page.expect_download() as waiting:
-        page.click("#saved-companies-download")
-    download = waiting.value
-    if download.suggested_filename != "FirmFinds_saved_companies.csv":
-        raise AssertionError(f"the download is named {download.suggested_filename}")
-    lines = Path(download.path()).read_text(encoding="utf-8-sig").splitlines()
-    if not lines[0].startswith('"Name","Website"') or len(lines) != 3:
-        raise AssertionError(f"the CSV isn't a header and two companies: {lines[:3]}")
-
-
-def research_saved_company(page) -> None:
-    name = page.inner_text("#saved-companies-list .company h3 >> nth=0")
-    page.click("#saved-companies-list .company >> nth=0 >> button.primary")
-    page.wait_for_selector("#research-result .brief", timeout=30_000)
-    if page.url.endswith("/saved") or page.input_value("#company") != name:
-        raise AssertionError("Research on a saved card didn't research it on the main page")
-
-
-def remove_saved_companies(page) -> None:
-    page.go_back()
-    page.wait_for_url("**/saved")
-    page.click("#tab-saved-companies")
-    for left in (1, 0):
-        page.click("#saved-companies-list .save-companies >> nth=0")
-        page.wait_for_function(
-            f"document.querySelectorAll('#saved-companies-list .company').length === {left}"
-        )
-    page.wait_for_selector("#saved-companies-empty:not([hidden])")
-    if not page.is_hidden("#saved-companies-download"):
-        raise AssertionError("Download as CSV shows with nothing saved")
-    page.evaluate("localStorage.removeItem('firmfinds.savedCompanies')")
-
-
-def home_link_scrolls_to_top(page) -> None:
-    page.click("#home-link")
-    page.wait_for_url(lambda url: not url.endswith("/saved"))
+    page.wait_for_selector(".home-hero #prep-form")
     page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
     page.click("#home-link")
     page.wait_for_function("() => window.scrollY === 0")
@@ -704,25 +506,22 @@ def expect_tab_title(page, title: str) -> None:
         raise AssertionError(f"the browser tab should say {title!r}, not {page.title()!r}")
 
 
-def check_tab_title(page) -> None:
-    """The browser tab names the open brief, only while the Research tab shows it."""
-    expect_tab_title(page, "Acme · FirmFinds")
-    page.click("#tab-jobs")
-    expect_tab_title(page, "Find Remote Jobs and Research the Employer | FirmFinds")
-    page.click("#tab-research")
-    expect_tab_title(page, "Acme · FirmFinds")
+def wait_until_free(page) -> None:
+    page.wait_for_selector("#prep-button:not([disabled])")
+    page.wait_for_timeout(500)  # the run's slot comes back just after the sheet is shown
 
 
 def prep_screens(page, base: str):
-    """Prep for a job (2026-11-16; on the new home page at /new since 2026-11-17): the form,
-    the box grown for a pasted posting, the posting as read, the prep sheet below the bar."""
+    """Prep for a job (2026-11-16; the home page since 2026-11-17): the form, the box
+    grown for a pasted posting, the posting as read, the prep sheet below the bar."""
 
     def prep_form():
-        wait_until_research_is_free(page)
-        page.goto(f"{base}/new")
+        page.goto(base)
+        forget_saved_sheets(page)
         page.wait_for_selector(".home-hero #prep-form")
-        if not page.is_visible("#saved-packs"):
-            raise AssertionError("Your prep sheets should show beside the new home page")
+        wide = page.viewport_size["width"] >= 940
+        if page.is_visible("#saved-packs") != wide:
+            raise AssertionError(f"Your prep sheets should show beside wide pages only ({wide})")
 
     yield "prep form", prep_form
 
@@ -740,10 +539,8 @@ def prep_screens(page, base: str):
     yield "prep posting read", prep_posting_read
 
     def prep_pack():
-        # The website is found by an earlier screen's stand-in lookup, or asked for.
-        page.wait_for_function(
-            "document.querySelector('#panel-prep .brief, #prep-lookup.warn, #prep-lookup.ask')",
-            timeout=30_000,
+        page.wait_for_selector(
+            "#panel-prep .brief, #prep-lookup.warn, #prep-lookup.ask", timeout=30_000
         )
         if not page.query_selector("#panel-prep .brief"):
             page.fill("#prep-website", "acme.example")
@@ -752,15 +549,54 @@ def prep_screens(page, base: str):
         if "Data Analyst Intern" not in page.inner_text("#saved-packs-list"):
             raise AssertionError("the sheet is missing from Your prep sheets")
         if "The posting doesn't say:" not in page.inner_text("#panel-prep .brief"):
-            raise AssertionError("the pack should name once what the posting doesn't state")
+            raise AssertionError("the sheet should name once what the posting doesn't state")
+        wide = page.viewport_size["width"] >= 940
+        if page.is_visible("#brief-outline") != wide:
+            raise AssertionError(f"the section list should show only on wide screens ({wide})")
+        if not page.title().endswith(" · FirmFinds") or "Data Analyst Intern" not in page.title():
+            raise AssertionError(f"the browser tab should name the open sheet: {page.title()!r}")
+        wait_until_free(page)
 
     yield "prep sheet", prep_pack
+
+    # "Download PDF" (2026-10-30): printing shows the sheet alone.
+    yield "prep sheet as pdf", lambda: show_as_pdf(page)
+
+
+def failures_in_plain_words(page, base: str) -> None:
+    """A stream cut short, and a sleeping server's HTML page, explained to the reader."""
+    page.goto(base)
+    forget_saved_sheets(page)
+    page.route(
+        "**/api/prep/posting",
+        lambda route: route.fulfill(status=502, content_type="text/html", body="<html>Bad</html>"),
+    )
+    page.fill("#prep-posting", posting_text())
+    page.click("#prep-button")
+    page.wait_for_selector("#prep-form .form-error:has-text('waking up')")
+    page.unroute("**/api/prep/posting")
+    step = {"phase": "start", "stage": "Searching the web", "failed": False}
+    body = f"event: step\ndata: {json.dumps(step)}\n\n"
+    page.route(
+        "**/api/prep?*",
+        lambda route: route.fulfill(status=200, content_type="text/event-stream", body=body),
+    )
+    page.click("#prep-button")
+    # A selector, not a script: the page's security rules block scripts made from text.
+    page.wait_for_selector(
+        "#panel-prep .error-box:not([hidden]), #prep-lookup.warn, #prep-lookup.ask",
+        timeout=30_000,
+    )
+    if not page.is_visible("#panel-prep .error-box"):
+        page.fill("#prep-website", "acme.example")
+        page.click("#prep-button")
+    page.wait_for_selector("#panel-prep .error-box:has-text('dropped before')")
+    page.unroute("**/api/prep?*")
 
 
 def screens(page, base: str):
     """Each screen to check: (name, how to get there)."""
-    yield "research form", lambda: page.goto(base)
-    yield "company search tab", lambda: page.click("#tab-discover")
+    yield "home page", lambda: open_home(page, base)
 
     def sign_in():
         page.goto(base)
@@ -770,259 +606,25 @@ def screens(page, base: str):
     yield "sign-in dialog", sign_in
     yield "create-account view", lambda: page.click("[data-view='sign-up']")
 
-    def brief():
-        page.goto(base)
-        forget_past_briefs(page)
-        expect_tab_title(page, "FirmFinds: Free Company Research with Cited Sources")
-        page.fill("#company", "Acme")
-        page.fill("#website", "acme.example")
-        page.click("#research-button")
-        page.wait_for_selector(".brief", timeout=30_000)
-        if "Acme" not in page.inner_text("#saved-briefs-list"):
-            raise AssertionError("the brief is missing from Your past briefs")
-        wide = page.viewport_size["width"] >= 940
-        if page.is_visible("#brief-outline") != wide:
-            raise AssertionError(f"the section list should show only on wide screens ({wide})")
-        check_tab_title(page)
+    yield from prep_screens(page, base)
 
-    yield "finished brief", brief
-
-    # "Download PDF" (2026-10-30): the only download; printing shows the brief alone.
-    yield "brief as pdf", lambda: show_as_pdf(page)
-
-    # Researching the same company within 24 hours offers the saved brief for free
-    # instead of spending credits again (2026-10-28).
-    def recent_brief_offer():
-        back_to_screen(page)
-        page.click("#research-button")
-        page.wait_for_selector("#recent-brief:not([hidden])", timeout=10_000)
-
-    yield "recent brief offer", recent_brief_offer
-
-    def recent_brief_opened():
-        page.click("text=Open it (free)")
-        page.wait_for_selector(".notice:has-text('Saved brief from')", timeout=10_000)
-
-    yield "recent brief opened", recent_brief_opened
-
-    yield "what changed", lambda: show_sample_changes(page)
-    yield "what changed, marks off", lambda: turn_changes_off(page)
-    yield "updated brief note", lambda: show_updated_brief(page)
-    yield "update, nothing new", lambda: show_update_with_nothing_new(page)
-
-    def companies():
-        page.goto(base)
-        page.click("#tab-discover")
-        page.click("#discover-example")
-        page.click("#discover-button")
-        page.wait_for_selector(
-            "#discover-result:not([hidden]) li, #discover-result:not([hidden]) article",
-            timeout=30_000,
-        )
-
-    yield "company results", companies
-
-    # 2026-10-31: Save two company cards → Menu → Saved → Saved companies shows both cards
-    # (with their sources); Download as CSV gives a header and two rows; Research on one
-    # researches it on the main page; Back returns to /saved, where both are removed.
-    yield "saved companies", lambda: save_two_companies(page)
-    yield "saved companies download", lambda: download_companies(page)
-    yield "saved company researched", lambda: research_saved_company(page)
-    yield "saved companies removed", lambda: remove_saved_companies(page)
-    yield "title goes home, then to the top", lambda: home_link_scrolls_to_top(page)
-
-    def job_search():
-        page.goto(base)
-        page.click("#tab-jobs")
-
-    yield "job search tab", job_search
-
-    def jobs():
-        page.click("#jobs-example")
-        page.click("#jobs-button")
-        page.wait_for_selector("#jobs-result:not([hidden]) .job", timeout=30_000)
-
-    yield "job results", jobs
-
-    # 2026-10-31: Save job → Menu → Saved shows its card with the Apply link; Saved ✓ there
-    # removes it, and the title returns home. A guest here, so it's kept in this browser.
-    yield "saved jobs", lambda: save_a_job(page)
-    yield "saved job removed", lambda: remove_saved_job(page)
-
-    # Regression (2026-10-27): all tabs shared one result area, so a job search replaced
-    # the brief. Each tab now keeps its own result.
-    def brief_after_jobs():
-        page.goto(base)
-        forget_past_briefs(page)
-        page.fill("#company", "Acme")
-        page.fill("#website", "acme.example")
-        page.click("#research-button")
-        page.click("#tab-jobs")
-        page.click("#jobs-example")
-        page.click("#jobs-button")
-        page.wait_for_selector("#jobs-result:not([hidden]) .job", timeout=30_000)
-        page.click("#tab-research")
-        page.wait_for_selector("#research-result .brief", timeout=30_000)
-
-    yield "brief kept after jobs", brief_after_jobs
-
-    def ask_tab():
-        page.goto(base)
-        page.click("#tab-ask")
-
-    yield "ask your briefs tab", ask_tab
-
-    # 2026-10-30: the "Your briefs" panel, reporting a problem, and the backup-model note.
-    yield "your briefs panel", lambda: open_briefs_panel(page, base)
-    yield "brief from the panel", lambda: open_brief_from_panel(page)
+    yield "your prep sheets", lambda: open_sheets_panel(page, base)
+    yield "sheet from the list", lambda: open_sheet_from_panel(page)
     yield "menu jump list", lambda: open_jump_list(page)
     yield "jumped to a section", lambda: jump_to_section(page)
-    yield "report a problem", lambda: fill_report(page)
-    yield "report sent", lambda: send_report(page)
     yield "backup model note", lambda: show_backup_note(page)
     yield "settings", lambda: open_settings(page, base)
     yield "settings applied", lambda: apply_settings(page)
-    yield "confirm deleting briefs", lambda: confirm_delete_briefs(page, base)
-
+    yield "confirm deleting prep sheets", lambda: confirm_delete_sheets(page, base)
+    yield "logo goes home, then to the top", lambda: home_link_scrolls_to_top(page, base)
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
-    yield "new home page", lambda: open_new_home(page, base)
-
-    yield "card research after a brief", lambda: research_card_after_a_brief(page, base)
-    yield "second start refused", lambda: second_start_is_refused(page, base)
+    yield "privacy and terms", lambda: open_legal(page, base)
+    yield "old addresses go home", lambda: old_addresses_go_home(page, base)
     yield "failures in plain words", lambda: failures_in_plain_words(page, base)
-    yield "enter looks up once", lambda: enter_looks_up_once(page, base)
-    yield "small fixes", lambda: small_fixes(page, base)
-
-    yield from prep_screens(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.
     yield "dashboard", lambda: show_dashboard(page, base)
-
-
-def wait_until_research_is_free(page) -> None:
-    page.wait_for_selector("#research-button:not([disabled])")
-    page.wait_for_timeout(500)  # the run's slot comes back just after the brief is shown
-
-
-def find_companies(page) -> None:
-    page.click("#tab-discover")
-    page.click("#discover-example")
-    page.click("#discover-button")
-    page.wait_for_selector("#discover-result .company", timeout=30_000)
-    page.wait_for_timeout(500)
-
-
-def research_card_after_a_brief(page, base: str) -> None:
-    """Regression (sweep, 2026-11-06): after any brief, a card's Research dropped its
-    confirmed website and looked one up, so the brief didn't start."""
-    page.goto(base)
-    forget_past_briefs(page)
-    page.fill("#company", "Acme")
-    page.fill("#website", "acme.example")
-    page.click("#research-button")
-    page.wait_for_selector(".brief", timeout=30_000)
-    wait_until_research_is_free(page)
-    find_companies(page)
-    research = page.locator("#discover-result button", has_text="Research").first
-    with page.expect_request("**/api/research*") as request:
-        research.click()
-    if "calabrio.com" not in request.value.url:
-        raise AssertionError(f"the card's website wasn't used: {request.value.url}")
-    wait_until_research_is_free(page)
-
-
-def second_start_is_refused(page, base: str) -> None:
-    """A card's Research during a running brief must leave the run and its form alone.
-    The server never answers until the end, when the connection drops: that must read in
-    plain words, not the browser's "NetworkError"."""
-    page.goto(base)
-    forget_past_briefs(page)
-    find_companies(page)
-    page.click("#tab-research")
-    held = []
-    page.route("**/api/research*", lambda route: held.append(route))
-    page.fill("#company", "Acme")
-    page.fill("#website", "acme.example")
-    page.click("#research-button")
-    page.wait_for_selector("#research-button[disabled]")
-    page.click("#tab-discover")
-    page.locator("#discover-result button", has_text="Research").first.click()
-    page.wait_for_selector("#research-form .form-error:has-text('still running')")
-    if page.input_value("#company") != "Acme" or len(held) != 1:
-        raise AssertionError("a second start changed the form or sent a second request")
-    held[0].abort()
-    page.wait_for_selector("#research-form .form-error:has-text('Check your connection')")
-    page.unroute("**/api/research*")
-
-
-def failures_in_plain_words(page, base: str) -> None:
-    """A stream cut short, and a sleeping server's HTML page, explained to the reader."""
-    page.goto(base)
-    forget_past_briefs(page)
-    step = {"phase": "start", "stage": "Searching the web", "failed": False}
-    body = f"event: step\ndata: {json.dumps(step)}\n\n"
-    page.route(
-        "**/api/research*",
-        lambda route: route.fulfill(status=200, content_type="text/event-stream", body=body),
-    )
-    page.fill("#company", "Acme")
-    page.fill("#website", "acme.example")
-    page.click("#research-button")
-    page.wait_for_selector("#panel-research .error-box:has-text('dropped before')")
-    page.unroute("**/api/research*")
-    page.route(
-        "**/api/website*",
-        lambda route: route.fulfill(status=502, content_type="text/html", body="<html>Bad</html>"),
-    )
-    page.fill("#website", "")
-    page.fill("#company", "Calabrio")
-    page.evaluate("lookUpWebsite()")
-    page.wait_for_selector("#website-lookup:has-text('waking up')")
-    page.unroute("**/api/website*")
-
-
-def enter_looks_up_once(page, base: str) -> None:
-    """Enter in the name box fires "change" and then submits: one lookup must answer both."""
-    page.goto(base)
-    forget_past_briefs(page)
-    asked = []
-    page.on(
-        "request",
-        lambda request: asked.append(request.url) if "/api/website" in request.url else None,
-    )
-    page.click("#company")
-    page.keyboard.type("Calabrio")
-    page.keyboard.press("Enter")
-    page.wait_for_selector("#website-lookup:not(.busy)")
-    page.wait_for_timeout(300)
-    if len(asked) != 1:
-        raise AssertionError(f"Enter sent {len(asked)} website lookups")
-
-
-def small_fixes(page, base: str) -> None:
-    """Sweep, 2026-11-06: a blocked clipboard is reported, a guest keeps one brief per
-    company whatever its capitals, and very old listings don't count days."""
-    page.goto(base)
-    forget_past_briefs(page)
-    page.fill("#company", "Acme")
-    page.fill("#website", "acme.example")
-    page.click("#research-button")
-    page.wait_for_selector(".brief", timeout=30_000)
-    wait_until_research_is_free(page)
-    page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error()); }")
-    page.click("button:has-text('Copy text')")
-    page.wait_for_selector('button:has-text("Couldn\'t copy")')
-    page.evaluate(
-        "saveBrief({ company: 'acme', html: '', markdown: '', sources: {} })",
-    )
-    # The example brief every guest is given once is in the list too.
-    stored = page.evaluate("savedBriefs().map((brief) => brief.company)")
-    if [company for company in stored if company.lower() == "acme"] != ["acme"]:
-        raise AssertionError(f"a guest's briefs differ only by capitals: {stored}")
-    if page.evaluate("postedText('2020-01-01T00:00:00Z')") != "Over a year ago":
-        raise AssertionError("a very old listing should say Over a year ago")
-    page.evaluate("showSavedBriefs()")
 
 
 def main() -> int:
@@ -1047,7 +649,7 @@ def main() -> int:
                 page.wait_for_timeout(300)
                 overflow = page.evaluate(OVERFLOW)
                 # Paper has nothing to tap: the PDF view skips the tap-size check.
-                tappable = size.startswith("phone") and name != "brief as pdf"
+                tappable = size.startswith("phone") and name != "prep sheet as pdf"
                 small = page.evaluate(SMALL_TARGETS) if tappable else []
                 axe = Axe().run(page).response["violations"]
                 shot = SHOTS / f"{size}-{name.replace(' ', '-')}.png"

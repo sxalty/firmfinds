@@ -89,7 +89,7 @@ def test_the_dashboard_shows_each_jobs_models_and_how_many_briefs_had_errors():
     stats.add(run_summary(log(NOW, error="Timeout"), BRIEF))
     stats.add(run_summary(log(NOW - timedelta(hours=1)), BRIEF))
 
-    data = dashboard_data(stats, NOW, credits_left=476, questions_week=0, credit_reserve=100)
+    data = dashboard_data(stats, NOW, credits_left=476, credit_reserve=100)
 
     assert data["this_week"]["error_share"] == 0.5
     assert data["new_briefs_left"] == 34 and data["credit_reserve"] == 100
@@ -111,9 +111,9 @@ def test_the_dashboard_compares_this_week_with_last_and_counts_each_day():
         stats.add(summary | {"tavily_credits": credits})
     stats.add(run_summary(log(NOW), BRIEF) | {"tavily_credits": 11})  # the same run again
 
-    data = dashboard_data(stats, NOW, credits_left=48, questions_week=3)
+    data = dashboard_data(stats, NOW, credits_left=48)
 
-    assert data["credits_left"] == 48 and data["questions_week"] == 3
+    assert data["credits_left"] == 48 and "questions_week" not in data
     assert data["this_week"]["briefs"] == 3 and data["this_week"]["credits"] == 8.3
     assert data["last_week"]["briefs"] == 1 and data["last_week"]["credits"] == 14
     assert len(data["per_day"]) == 14

@@ -22,7 +22,7 @@ class Clock:
 
 people = st.sampled_from([ACCOUNT, guest("10.0.0.1", "salt"), guest("10.0.0.2", "salt")])
 clicks = st.lists(
-    st.tuples(st.integers(0, 90), people, st.sampled_from(["research", "discover"])),
+    st.tuples(st.integers(0, 90), people, st.just("research")),
     max_size=40,
 )
 

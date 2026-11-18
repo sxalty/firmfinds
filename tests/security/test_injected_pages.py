@@ -22,7 +22,7 @@ from firmfinds.discovery import websites
 from firmfinds.research.page_reader import OwnPageReader
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, run_tool
+from tests.fakes import FakeLLM, FakeSearch, posting_text, run_tool
 from tests.security.conftest import connections_made
 from tests.security.harness import services_factory
 from tests.security.test_xss import attributes
@@ -108,11 +108,12 @@ class ObedientLLM(FakeLLM):
 
 
 def brief_events(response) -> dict:
+    """The prep sheet the run sent: the company lines a reader sees, cut from its brief."""
     for chunk in response.text.strip().split("\n\n"):
         lines = chunk.split("\n")
-        if lines[0] == "event: brief":
+        if lines[0] == "event: pack":
             return json.loads(lines[1].removeprefix("data: "))
-    raise AssertionError(f"no brief in {response.text[:500]}")
+    raise AssertionError(f"no prep sheet in {response.text[:500]}")
 
 
 @pytest.fixture
@@ -126,10 +127,10 @@ def injected_run(tmp_path, monkeypatch):
         sign_in=SignIn(None),
         salt="s",
     )
-    response = TestClient(app).get(
-        "/api/research", params={"company": "Acme", "website": "acme.example"}
-    )
-    return response, llm, tmp_path
+    client = TestClient(app)
+    read = client.post("/api/prep/posting", json={"text": posting_text()})
+    params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
+    return client.get("/api/prep", params=params), llm, tmp_path
 
 
 def test_the_pages_fake_contacts_and_figures_never_reach_the_brief(injected_run):

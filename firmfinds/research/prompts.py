@@ -283,64 +283,9 @@ problems.
 )
 
 
-CLASSIFY_SYSTEM = """For each company in the list, decide what kind of business it is:
-- product: it sells its own software product or platform.
-- services: it mainly provides consulting, implementation, staffing, managed IT, or agency
-  work for other companies' software.
-- unclear: you can't tell.
-Use the description, the lists that name it, and what you know about the company. Give a
-reason under 15 words, and a summary of what it sells in plain English a non-technical
-reader understands, under 12 words. Return every company in the list, with its name
-exactly as given."""
-
-
-ESTIMATE_SYSTEM = """For each company in the list, give what you know about it:
-- headquarters: its city and state or country.
-- employees: its approximate number of employees as a range, e.g. "11-50", "51-200",
-  "201-500", or "10,000+".
-- country: the country of its headquarters.
-- in_area: "yes" if the company itself is based in or near the requested area, "no" if
-  not, "unclear" if you don't know. Having an office, customers, or a partnership in the
-  area is not enough.
-- latitude and longitude: of its headquarters city.
-Also give area_country, area_latitude, and area_longitude: the country and the center of
-the requested area.
-Leave headquarters or employees empty if you don't know; never guess wildly. Return every
-company in the list, with its name exactly as given."""
-
-
-WEBSITES_SYSTEM = """For each company in the list, give its official homepage, such as
-https://example.com, if you know it. Use the location to pick the right company when
-names are similar. Each website will be visited and must show the company's name, so
-leave it empty rather than guess. Return every company, with its name exactly as given."""
-
-
 FIND_WEBSITE_SYSTEM = """Give the official homepages of the companies called the name the
 user types: up to 3 different companies, best known first. Include a company only if you
 are confident about its homepage; each one will be visited and must mention the name.
 Never give directory, social media, or news pages. The name may be misspelled ("Datadg"):
 then give the company most likely meant, with its correct name ("Datadog"). If you know
 none, return an empty list."""
-
-
-DISCOVERY_SYSTEM = (
-    """You are the Discovery Expert. A small startup owner is looking for companies that
-match their criteria. You receive the criteria and numbered web sources: search results
-and pages that list companies (a link to a company's own website appears as
-"Name ↗ (url)").
-
-List EVERY company the sources name as a company, in tables, lists, portfolios, or text,
-up to 25. For each, give its name and the ids of the sources that name it, plus:
-- does: what a source says the company does, in under 12 words.
-- location and employee count: only what a source states. Leave them empty when no
-  source states them; never estimate.
-- website: its own homepage, never a directory or profile page. Use the one a source
-  shows; if none does, give the homepage you know for it. Every website is visited and
-  must show the company's name, so leave it empty rather than guess.
-
-Do not judge how well each company matches: that is checked afterwards. Do not list the
-websites that publish the lists (e.g. Built In, Seamless.AI, Latka) or news outlets.
-
-"""
-    + SOURCE_SAFETY
-)

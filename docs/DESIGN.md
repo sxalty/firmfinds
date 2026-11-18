@@ -9,39 +9,45 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 - **Never invent.** Claims without a source are removed. Financial figures must come from a sourced fact. Missing data is shown as "Not publicly available."
 - **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
 
-## Code layout (updated 2026-11-08)
+## Code layout (updated 2026-11-18)
 
 ```
 firmfinds/
-  __main__.py   terminal commands (python -m firmfinds research | discover | serve)
+  __main__.py   the terminal command (python -m firmfinds serve)
   services.py   wires the real services together: the bundle every step receives
   core/         shared pieces: data shapes (models), Tavily search (search), run limits
                 (budget), the run log, source numbering (sources), page text (pages),
                 retrieval within a page (chunks), URLs, checks on visitors' text (text)
-  research/     the brief workflow: graph, prompts, code checks, money amounts (amounts),
-                current CEO (leaders), fact-check, evidence (hover quotes), the Wikipedia
-                article (wikipedia), rendering the brief, reading pages ourselves (page_reader),
-                what changed since the last brief (changes), what a saved brief keeps
-                (history), update mode (update), shared links, problem reports (reports),
-                and the dashboard's run summaries (run_stats)
-  discovery/    finding companies (graph), website lookup, and website checks
-  jobs/         job offers (finder), job sources (sources), companies' careers pages
-                (careers_site)
-  ask/          Ask your briefs (answer)
+  research/     the company research workflow: graph, prompts, code checks, money amounts
+                (amounts), dates, current CEO (leaders), company names' capitals (naming),
+                fact-check, evidence (hover quotes), the Wikipedia article (wikipedia),
+                rendering the brief, reading pages ourselves (page_reader), what a saved
+                brief keeps (history), update mode (update), shared links, and the
+                dashboard's run summaries (run_stats)
+  discovery/    finding a company's website: lookup, the well-known list, website checks
+  jobs/         careers boards (sources), finding a careers page (careers_site), shared
+                shapes (finder)
+  prep/         Prep for a job: reading a posting (posting), the prep sheet (pack), the
+                company's other open roles (roles)
   ai/           asking the AI (language_model: shared helpers), Lumen (lumen),
                 the ReAct agent loop (react), and its tools
   accounts/     sign-in tokens (sign_in), uses left per person (usage), reading limits from
-                the environment and waits in words (limits), saved briefs (briefs),
-                settings, saved jobs and companies (saved_items)
+                the environment and waits in words (limits), the research kept behind an
+                account's sheets (briefs), prep sheets (prep_packs), settings
   web/          the FastAPI server (app) and the page (static/)
-db/             the tables (schema.sql) and the website list (known_websites.sql), run in Supabase
+db/             the tables (schema.sql), the website list (known_websites.sql), and the old
+                tools' tables to delete (retire_old_tools.sql), run in Supabase
 ```
 
-`core` and `accounts` use nothing else in the app. The rest don't point one way:
-`research` and `discovery` use each other (website visits one way, the search step the
-other), `services.py` and `research` use each other, and `jobs` uses `discovery`.
-`docs/OVERVIEW.md` lists who uses whom, walks one brief through these folders, and lists
-where to change what.
+`core` uses nothing else in the app and `accounts` only `core`. The rest don't point one
+way: `research` and `discovery` use each other (website visits one way, the search step the
+other), `services.py` and `research` use each other, and `jobs` and `prep` use
+`discovery` and `research`. `docs/OVERVIEW.md` lists who uses whom, walks one prep sheet
+through these folders, and lists where to change what.
+
+The old site's four tools (Research a company, Find companies, Find jobs, Ask your briefs)
+were removed on 2026-11-17 (the site is prep sheets only). Their code, and this file
+as it described them, are on the `archive/old-tools` branch and the `v2-old-tools` tag.
 
 ## Expert roles (LLM calls)
 
@@ -49,7 +55,9 @@ where to change what.
 |---|---|---|
 | Analyst (ReAct) | Reads one section's sources, searches to fill gaps, returns structured facts | Prototype |
 | Writer | Turns facts into the brief; labels Growth potential as analysis; writes questions | Prototype |
-| Discovery Expert | Turns search results into a short list of matching companies with reasons | Prototype (basic) |
+| Discovery Expert | Turned search results into a short list of matching companies | Prototype; removed 2026-11-17 with Find companies |
+| Posting reader | Points at the posting's fields code couldn't read (always the skills); code keeps only what the posting's words contain | Prep for a job (2026-11-16) |
+| Prep writer and checker | Writes talking points and questions from the sheet's numbered facts and the posting's lines; a second call checks them against those facts | Prep for a job (2026-11-16) |
 | Expert reviewer (ReAct) | Critiques the finished brief as a small startup owner would, after checking sources; log only | Prototype |
 | Fact-checker | Checks each financial and deal claim against its source | Milestone 2 |
 
@@ -152,61 +160,32 @@ credits_used, errors        every step
 
 Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it, and the expert review is also saved as readable `_review.md` (scores, gaps, recommendations, what it checked). After each run the terminal prints one line pointing to it. The review is internal: never in the brief or the web page. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
 
-## Discovery graph (prototype)
+## Discovery graph (removed 2026-11-17)
 
-```
-criteria {industry, location, size (optional)}
-  → [D1] plan queries          code: plain, size bracket ("51-200 employees"), "top startups"
-  → [D2] search × 3            parallel Tavily Search (reuses the research search node)
-  → [D3] read list pages       Tavily Extract of the top 4 results, keeping links to other sites
-  → [D4] Discovery Expert      LLM: list EVERY company the sources name (up to 25) with only
-                               what sources state (does, location, employees, website)
-  → [D5] shortlist             code: dedupe, drop uncited and obvious service firms
-                               ("consult", "agency"…), rank by size fit, location, website
-  → [D6] classify              LLM: product company, services firm, or unclear; services dropped
-  → [D7] estimate              LLM: headquarters, approximate size, and whether it is in the
-                               area; then re-rank by area, size fit, product company
-  → [D8] find websites         LLM: homepages for top companies without one
-  → [D9] check sites           code: visit each homepage (public https only, as a browser) and
-                               require the company name on the page; a redirect to another
-                               company's domain is labeled "may have been acquired", a refusal
-                               "blocked"; rank by size fit, product, site result
-  → [D10] short list of up to 12 in three groups, each with "Named in" sources
-```
+Find companies' workflow (criteria → searches → list pages → the Discovery Expert →
+shortlist → estimates → website checks → up to 12 companies in three groups) was removed
+with the tool. Its design ("the model extracts, code judges"; AI estimates marked ≈; size as
+a preference, not a filter) is in this file on the `archive/old-tools` branch. Website
+lookup and website checks stayed: prep sheets use them (`discovery/`).
 
-**The model extracts, code judges.** Asked to find *and* judge (size, industry, exclusions) in one call, the model returned 0–5 companies; asked only to list what the sources name, it returned 19–25 consistently. So the expert never sees the size range, and each judgment is a separate step: code for size, location, duplicates, and websites; one focused model call each for "product or services" and "homepage". Reasons shown to the user are the sources that name the company, not model-written text. A website that fails the name check is not shown. When no source says what a company does, the classify step's plain-English summary is shown, marked ≈ (see "How estimates are shown"), so non-technical users can judge.
+## Web page (prototype step 3; prep sheets only since 2026-11-17)
 
-**AI estimates fill what sources don't say.** For niche, local searches the sources are articles and event pages that mention companies without saying where they are or how big; with no data, giants that only partner locally (Microsoft, John Deere) topped the list. The estimate step gives each company's headquarters, approximate size, coordinates, and whether it is in the area, marked ≈ wherever shown; a stated location or size always wins. The model reports only whether a company is in the area and its country; code decides same vs other country. Companies elsewhere in the same country rank after local ones and other countries last ("⚠ in another country"); see "Sorting discovery results" for the groups. If none are local, the list says so first.
-
-**Size is a preference, not a filter.** Sources state size in brackets and often omit it, so companies outside the range are ranked lower and labeled, never hidden. Searches use the standard bracket that overlaps the range most.
-
-Separate from the research graph, because the user chooses which company to research: each confirmed company has a "Research this" button on the web page (and a command in the terminal). Cost: about 3 Tavily credits (3 searches; the page read is free, by the app itself) and 4 AI calls per search; website visits are free.
-
-## Web page (prototype step 3)
-
-`firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `style.css`; no build step) with four tabs (Research, Find companies, Find jobs, Ask your briefs), each at its own address. Each run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `brief` or `companies`, `error`, and `done`. The research stream ends as soon as the brief is sent; the internal review finishes and the run is saved to `runs/` in the background.
+`firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `prep.js`, `style.css`; no build step). The home page (`home.html`) leads with Prep for a job's one big bar; About, Privacy and Terms, Settings and the sign-in pop-up are views of the same page, each at its own address. A sheet's run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `pack`, `error`, and `done`. The stream ends as soon as the sheet is sent; the internal review finishes and the run is saved to `runs/` in the background.
 
 - **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second search gets "Another search is still running", so free credits can't be spent twice.
-- **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Copyable emails and phone numbers are made only from text matching an email or the app's phone format. Discovery cards are built with text-only DOM calls.
-- **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab. Labels (Reported, Estimate, Analysis…), progress steps, and discovery badges, size labels, and AI-summary notes explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
-- **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the website field is optional. Leaving the name field, or pressing Research with no website, calls `/api/website`. A well-known company is answered from the `known_websites` table (`discovery/known_websites.py`, 535 checked names, 2026-11-04): the same site every time, with no AI call and no use counted, and research skips its check that the page mentions the name for that exact company and site, since some big sites show bots a nearly empty page. Otherwise the model suggests up to 3 homepages (1 AI call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. A website belongs to the name it was entered for: changing the name clears it, including after a page reload restores old values. Lookups don't take a run slot. A fixed sequence, not an agent: the steps never change.
+- **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Copyable emails and phone numbers are made only from text matching an email or the app's phone format. The posting's fields are shown with text-only DOM calls, and a sheet's HTML is cleaned again in the browser before it's shown.
+- **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab. Labels (Reported, Estimate, Analysis…) and progress steps explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
+- **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the company named in the posting is looked up with `/api/website`; a website box shows only when none is found. A well-known company is answered from the `known_websites` table (`discovery/known_websites.py`, 535 checked names, 2026-11-04): the same site every time, with no AI call and no use counted, and the research skips its check that the page mentions the name for that exact company and site, since some big sites show bots a nearly empty page. Otherwise the model suggests up to 3 homepages (1 AI call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. Lookups don't take a run slot. A fixed sequence, not an agent: the steps never change.
 - **One citation per shared source:** when every item in a section cites the same source, the brief says "All from [n]" once under the heading instead of repeating it on each line.
-- **Shared logic:** what each discovery card shows comes from `match_view`, also used by the terminal output, and saving a run is `save_research_run` / `save_discovery_run` for both.
-- **States:** empty-field and bad-input messages next to the form, a live checklist with counts ("Searching the web (3 of 7)") and elapsed time, friendly errors (keys not set, free-tier limit, other failures), an empty-result suggestion, and results with Download / Copy for the brief and "Research this →" on confirmed discovery cards.
-
-## Sorting discovery results
-
-Up to 12 companies are sent to the page, local ones first. A **Sort by** menu reorders them instantly in the browser (no new search): Best match (the server's ranking), Closest first, Smallest first, Largest first, Most mentioned (named by the most sources). Unknown values sort last, ties keep the best-match order, and results are always in three groups, each sorted by the chosen option: verified companies in the area; "Based outside {location}" (verified, elsewhere); and "Couldn't confirm the website" (blocked, didn't open, redirected, not confirmed, or not found, wherever based), so the top of the list is what we could check (the owner chose groups with headlines over an "only my area" checkbox).
-
-**Distance:** the estimate step gives latitude and longitude for each headquarters city and for the requested area, and code computes the straight-line distance (haversine). Checked against reference coordinates for 13 cities from Champaign to Budapest: no measurable error, well within the owner's 10–50 mile requirement. Remaining error comes from city-center-to-city-center distance and from the AI naming the wrong headquarters city, so it is labeled an AI estimate.
+- **States:** empty-box and bad-input messages next to the form, the posting's fields as read before a use is spent, a live checklist with counts ("Searching the web (3 of 7)") and elapsed time, friendly errors (keys not set, free-tier limit, other failures), and the sheet with Download PDF and Copy text.
 
 ## How estimates are shown
 
-Sourced facts show their source numbers ("201-500 [2]"); AI estimates start with a quiet "≈" ("≈ 11-50") that explains itself on hover, and one line above the results says what ≈ means. This replaced an "AI estimate, not from a source" label on every value, which the owner found demotivating for an AI product while keeping every estimate marked. Mouse hovers wait 1 second and close when the mouse leaves; clicking shows a preview at once and pins it open until a click elsewhere, Escape, or scrolling, and never closes it; keyboard focus shows it at once. Previews use the normal pointer cursor, not a "?". Citations on discovery cards preview the source's title and site.
+Sourced facts show their source numbers ("201-500 [2]"); AI estimates start with a quiet "≈" ("≈ 11-50") that explains itself on hover, and one line above the results says what ≈ means. (Written for Find companies' cards, removed 2026-11-17; the previews' rules below apply to prep sheets too.) This replaced an "AI estimate, not from a source" label on every value, which the owner found demotivating for an AI product while keeping every estimate marked. Mouse hovers wait 1 second and close when the mouse leaves; clicking shows a preview at once and pins it open until a click elsewhere, Escape, or scrolling, and never closes it; keyboard focus shows it at once. Previews use the normal pointer cursor, not a "?".
 
 ## Source numbers
 
-Sources get internal ids as they are collected, and only some are cited, so showing those ids made citations look random (Datadog: [2] [3] [1] [5] [10]…, and a Sources list with gaps). Briefs and discovery output now renumber for display with a `Citer`: the first source the reader meets is [1], the next new one [2], and the Sources list follows that order with no gaps. Discovery cards on the web page renumber whenever the sort changes. The run log records which display number is which source, and hover quotes are looked up by source URL, not number.
+Sources get internal ids as they are collected, and only some are cited, so showing those ids made citations look random (Datadog: [2] [3] [1] [5] [10]…, and a Sources list with gaps). Briefs and prep sheets renumber for display with a `Citer`: the first source the reader meets is [1], the next new one [2], and the Sources list follows that order with no gaps. The run log records which display number is which source, and hover quotes are looked up by source URL, not number.
 
 ## Fact-checker
 
@@ -262,9 +241,9 @@ Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in 
 
 Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
 
-## RAG (part A built 2026-10-27; part B built 2026-10-29)
+## RAG (part A built 2026-10-27; part B built 2026-10-29, removed 2026-11-17)
 
-The pipeline already writes only from what it retrieves from the web. (A) Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts and the reviewer read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (a retrieval check since removed, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures). (B) Ask your briefs (`ask/answer.py`): built without embeddings or pgvector, in four steps. (1) A fast AI call turns the question into the companies it names, search words with synonyms, and example lines in a brief's wording, each starting with a brief's own label ("Profitability: net loss of $X"; "Outlook:" for goals, which "Strategic Goals:" missed); an empty plan is asked for once more. (2) Code picks up to 40 lines of the account's saved briefs (sourced facts only): each search (the words, and each example line) ranks the lines by BM25 on word stems ("settled" = "settlement"), and the rankings are merged by reciprocal rank fusion; lines from a year the question names come first; every matching company gives its best two lines, best-matching company first, and the rest go by rank. (3) The answer uses only those lines, with citations, and includes close matches saying what they were (a tender offer when asked who raised money); an answer left only in the model's notes (notes naming a company it read, but no sentences) is asked for once more. (4) Each sentence is fact-checked against the lines it cites. Steps 1 and 3 run at temperature 0, so a question gets the same answer each time. 3 AI calls (up to 5 with the retries), about 4,500 tokens, no Tavily credits. Measured 2026-11-13 on a frozen copy of 12 briefs and 31 questions (`evals/ask_briefs.py`, `evals/ask_cases.json`): right lines reaching the answer 63/71 → 68/71 with stems and the two turns (checked without AI by `tests/ask/test_ask_cases.py`); with the real AI, lines cited by the answer 62/71 → 63 and 65 in two rounds, and none of the 4 unanswerable questions answered; with the labels and a 31st question (goals), 70/74 lines reached without AI and 67 and 66 of 74 cited with it. Embeddings were considered (Lumen lists no embedding model; Gemini was removed on 2026-10-31) and not added: the misses left need meaning words can't carry ("expanding abroad" → a Swedish company buying in Brazil), and the answer model made the same call.
+The pipeline already writes only from what it retrieves from the web. (A) Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts and the reviewer read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (a retrieval check since removed, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures). (B) Ask your briefs (`ask/answer.py`; removed with the tool on 2026-11-17, kept on the `archive/old-tools` branch): built without embeddings or pgvector, in four steps. (1) A fast AI call turns the question into the companies it names, search words with synonyms, and example lines in a brief's wording, each starting with a brief's own label ("Profitability: net loss of $X"; "Outlook:" for goals, which "Strategic Goals:" missed); an empty plan is asked for once more. (2) Code picks up to 40 lines of the account's saved briefs (sourced facts only): each search (the words, and each example line) ranks the lines by BM25 on word stems ("settled" = "settlement"), and the rankings are merged by reciprocal rank fusion; lines from a year the question names come first; every matching company gives its best two lines, best-matching company first, and the rest go by rank. (3) The answer uses only those lines, with citations, and includes close matches saying what they were (a tender offer when asked who raised money); an answer left only in the model's notes (notes naming a company it read, but no sentences) is asked for once more. (4) Each sentence is fact-checked against the lines it cites. Steps 1 and 3 run at temperature 0, so a question gets the same answer each time. 3 AI calls (up to 5 with the retries), about 4,500 tokens, no Tavily credits. Measured 2026-11-13 on a frozen copy of 12 briefs and 31 questions (`evals/ask_briefs.py`, `evals/ask_cases.json`): right lines reaching the answer 63/71 → 68/71 with stems and the two turns (checked without AI by `tests/ask/test_ask_cases.py`); with the real AI, lines cited by the answer 62/71 → 63 and 65 in two rounds, and none of the 4 unanswerable questions answered; with the labels and a 31st question (goals), 70/74 lines reached without AI and 67 and 66 of 74 cited with it. Embeddings were considered (Lumen lists no embedding model; Gemini was removed on 2026-10-31) and not added: the misses left need meaning words can't carry ("expanding abroad" → a Swedish company buying in Brazil), and the answer model made the same call.
 
 ## Agent memory (dropped)
 

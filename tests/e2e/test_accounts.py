@@ -131,7 +131,7 @@ def test_forgot_password_starts_with_the_email_typed_on_sign_in(app: FirmFinds):
 def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFinds):
     app.open()
     app.sign_in()
-    app.research()
+    app.build_sheet()
 
     settings = app.open_settings()
     settings.get_by_role("button", name="Delete my account…").click()
@@ -139,7 +139,8 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     confirm.get_by_label("Type").fill("wrong words")
     confirm.get_by_role("button", name="Delete my account").click()
     expect(confirm.get_by_role("alert")).to_have_text('Please type "delete my account" to confirm.')
-    assert len(app.site.briefs.rows) == 2  # Acme and the AMD sample
+    assert len(app.site.packs.rows) == 1
+    assert len(app.site.briefs.rows) == 1  # the company research kept behind the sheet
 
     confirm.get_by_label("Type").fill("delete my account")
     confirm.get_by_role("button", name="Delete my account").click()
@@ -148,13 +149,14 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
         "Your account and everything kept about it were deleted."
     )
     expect(app.page.locator("#sign-in-button")).to_be_visible()
+    assert app.site.packs.rows == []
     assert app.site.briefs.rows == []
 
 
 # ----- A sign-in that arrives by link (security cycle 2, 2026-11-11) -----
 # Email links come back with a sign-in in the page's address, and the page used to accept
 # any it found. So a link made from someone else's account signed the visitor in to it
-# silently, and whatever they researched next was saved where its sender could read it.
+# silently, and whatever they prepared next was saved where its sender could read it.
 
 
 def link_signing_in_as(app: FirmFinds, email: str, kind: str = "signup") -> str:

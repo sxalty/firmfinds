@@ -185,16 +185,12 @@ def dashboard_data(
     store: RunStatsStore,
     now: datetime,
     credits_left: int | None,
-    questions_week: int,
-    reports: list[dict] | None = None,
     credit_reserve: int = 0,
     limits: list[dict] | None = None,
 ) -> dict:
     """What the dashboard shows: each limit and whether it's stopping people right now
     (accounts/usage.py), credits and new briefs left, credits per day, this week against
-    last, the models in use, the latest runs, and readers' problem reports
-    (research/reports.py)."""
-    reports = reports or []
+    last, the models in use, and the latest runs."""
     rows = store.since(now - timedelta(days=DAYS_SHOWN))
     today = now.date()
     days = [today - timedelta(days=n) for n in range(DAYS_SHOWN - 1, -1, -1)]
@@ -217,11 +213,6 @@ def dashboard_data(
         ],
         "this_week": week_figures([r for r in rows if started(r) >= week_start]),
         "last_week": week_figures([r for r in rows if started(r) < week_start]),
-        "questions_week": questions_week,
         "recent": list(reversed(rows))[:RECENT_RUNS],
-        "reports_week": sum(
-            1 for r in reports if datetime.fromisoformat(r["created_at"]) >= week_start
-        ),
-        "reports": reports[:RECENT_RUNS],
         "today": today.isoformat(),
     }

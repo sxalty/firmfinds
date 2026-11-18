@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from firmfinds.prep.posting import PostingFields
 from tests.e2e.firmfinds_page import FirmFinds, eventually
-from tests.fakes import INVENTED_TALKING_POINT, posting_text
+from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, posting_text
 
 POSTINGS = Path(__file__).parent.parent / "prep" / "postings"
 DISCORD_LINK = "https://job-boards.greenhouse.io/discord/jobs/8927168002"
@@ -45,7 +45,7 @@ def acme_is_known(app: FirmFinds) -> FirmFinds:
 
 
 def build_discord_pack(app: FirmFinds) -> None:
-    with_discord(app).open("/new")
+    with_discord(app).open("/")
     app.prep(DISCORD_LINK, website="discord.example")
     app.expect_pack()
 
@@ -71,7 +71,7 @@ def test_paste_a_link_and_get_the_pack_for_one_use(app: FirmFinds):
 
 def test_the_posting_is_shown_as_read_before_the_pack_is_built(app: FirmFinds):
     """With no website given and none found, the run stops after reading: no use is spent."""
-    with_discord(app).open("/new")
+    with_discord(app).open("/")
     website = app.page.get_by_label("Employer's website")
     expect(website).to_be_hidden()  # only asked for when it can't be found
 
@@ -97,7 +97,7 @@ def test_a_shared_company_name_asks_which_one_then_builds(app: FirmFinds):
     app.site.llm.website_options = {
         "Acme": [("Acme Software", "https://acme.example"), ("Acme Anvils", "https://acme.test")]
     }
-    app.open("/new")
+    app.open("/")
 
     app.prep(posting_text())
     app.button("Acme Anvils", exact=False).click()
@@ -141,7 +141,7 @@ def test_copy_text_gives_the_whole_pack_as_plain_text(app: FirmFinds):
     build_discord_pack(app)
     app.page.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }")
 
-    app.panel("Prep for a job").get_by_role("button", name="Copy text").click()
+    app.panel.get_by_role("button", name="Copy text").click()
 
     copied = app.page.evaluate("window.copied")
     assert copied.startswith(f"{ROLE} at Discord")
@@ -158,14 +158,14 @@ def test_a_guest_reopens_a_sheet_for_free_after_reloading_and_there_is_no_star(
     expect(rows).to_have_count(2)
     expect(rows.first).to_contain_text("Data Analyst Intern · Acme")  # the newest
 
-    app.open("/new")
+    app.open("/")
     expect(rows.last).to_contain_text(f"{ROLE} · Discord")
     rows.last.get_by_role("button", name=re.compile(f"^{re.escape(ROLE)}")).click()
 
     expect(app.pack.get_by_role("heading", level=1)).to_have_text(f"{ROLE} at Discord")
     expect(app.page.get_by_text("Saved prep sheet from")).to_be_visible()
     # 2026-11-17: "Remove the star thing from the past prep packs".
-    panel = app.panel("Prep for a job")
+    panel = app.panel
     expect(panel.get_by_role("button", name=re.compile("Star"))).to_have_count(0)
     expect(app.prep_packs.get_by_role("button", name=re.compile("Star"))).to_have_count(0)
     for place in (panel, app.prep_packs):
@@ -193,13 +193,13 @@ def test_a_guest_deletes_a_pack_and_then_all_of_them(app: FirmFinds):
 def test_an_accounts_sheets_follow_it_to_another_device(
     app: FirmFinds, second_device: Callable[[], FirmFinds]
 ):
-    with_discord(app).open("/new")
+    with_discord(app).open("/")
     app.sign_in()
     app.prep(DISCORD_LINK, website="discord.example")
     app.expect_pack()
     eventually(lambda: len(app.site.packs.rows) == 1)
 
-    other = second_device().open("/new")
+    other = second_device().open("/")
     expect(other.prep_packs.get_by_role("listitem")).to_have_count(0)  # a guest there
     other.sign_in()
     row = other.prep_packs.get_by_role("listitem")
@@ -216,10 +216,10 @@ def test_a_link_that_cannot_be_read_says_so_and_pasted_text_works(app: FirmFinds
     app.site.llm.posting_fields = PostingFields(
         company="Acme", role="Perception Intern", pay="$38 - $45 per hour", skills=["ROS"]
     )
-    acme_is_known(app).open("/new")
+    acme_is_known(app).open("/")
 
     app.prep("https://www.linkedin.com/jobs/view/123")
-    expect(app.error_in("Prep for a job")).to_contain_text("paste it instead")
+    expect(app.error).to_contain_text("paste it instead")
     assert app.site.uses() == 0
 
     text = posting_text(role="Perception Intern") + "Pay: $38 - $45 per hour. We use ROS daily."
@@ -233,26 +233,26 @@ def test_a_link_that_cannot_be_read_says_so_and_pasted_text_works(app: FirmFinds
 
 def test_an_empty_box_or_a_company_name_alone_is_asked_for_again(app: FirmFinds):
     """2026-11-17: typing just a company and a role gave a pack with no job in it."""
-    app.open("/new")
+    app.open("/")
 
     app.button("Build prep sheet").click()
-    expect(app.error_in("Prep for a job")).to_contain_text("Paste the job's link")
+    expect(app.error).to_contain_text("Paste the job's link")
     app.prep("Nvidia Software Engineering Intern")
-    expect(app.error_in("Prep for a job")).to_contain_text("too short to be a posting")
+    expect(app.error).to_contain_text("too short to be a posting")
     assert app.site.uses() == 0 and app.site.uses("lookup") == 0
 
 
 def test_a_posting_that_names_no_company_says_so(app: FirmFinds):
-    app.open("/new")
+    app.open("/")
 
     app.prep(posting_text().replace("Company: Acme\n", ""))
 
-    expect(app.error_in("Prep for a job")).to_contain_text("doesn't name the company")
+    expect(app.error).to_contain_text("doesn't name the company")
     assert app.site.uses() == 0
 
 
 def test_the_example_is_a_real_intern_posting_link(app: FirmFinds):
-    app.open("/new")
+    app.open("/")
 
     app.button("Try an example: Figma intern").click()
 
@@ -262,7 +262,7 @@ def test_the_example_is_a_real_intern_posting_link(app: FirmFinds):
 
 
 def test_text_from_a_posting_never_runs_as_part_of_the_page(app: FirmFinds):
-    acme_is_known(app).open("/new")
+    acme_is_known(app).open("/")
 
     app.prep(posting_text(role="<img src=x onerror=window.hacked=1> Intern"))
     app.expect_pack()
@@ -275,7 +275,7 @@ def test_text_from_a_posting_never_runs_as_part_of_the_page(app: FirmFinds):
 def test_clear_empties_the_boxes_and_keeps_the_pack(app: FirmFinds):
     build_discord_pack(app)
 
-    app.panel("Prep for a job").get_by_role("button", name="Clear").click()
+    app.panel.get_by_role("button", name="Clear").click()
 
     expect(app.page.get_by_label("The job")).to_have_value("")
     expect(app.page.get_by_label("Employer's website")).to_be_hidden()
@@ -286,7 +286,7 @@ def test_clear_empties_the_boxes_and_keeps_the_pack(app: FirmFinds):
 def test_the_pack_has_its_own_address_title_and_section_list(app: FirmFinds):
     build_discord_pack(app)
 
-    expect(app.page).to_have_url(re.compile("/new$"))
+    expect(app.page).to_have_url(re.compile(r"127\.0\.0\.1:\d+/$"))
     expect(app.page).to_have_title(f"{ROLE} at Discord · FirmFinds")
     outline = app.page.get_by_role("navigation", name="In this prep sheet")
     expect(outline.get_by_role("button")).to_have_text(SECTIONS)
@@ -294,23 +294,10 @@ def test_the_pack_has_its_own_address_title_and_section_list(app: FirmFinds):
     expect(app.pack.get_by_role("heading", name="People to know")).to_be_focused()
 
 
-def test_a_brief_and_a_pack_each_keep_their_own_page(app: FirmFinds):
-    acme_is_known(app).open()
-    app.research()
-    app.prep(posting_text())  # on the new home page
-    app.expect_pack()
-
-    app.open("/")
-
-    expect(app.past_briefs).to_contain_text("Acme")
-    expect(app.prep_packs).to_be_hidden()
-    assert app.site.uses() == 2
-
-
-def test_on_a_phone_the_box_fits_and_packs_follow_the_page(app: FirmFinds):
+def test_on_a_phone_the_box_fits_and_the_saved_sheets_are_in_the_menu(app: FirmFinds):
     phone = app
     phone.page.set_viewport_size({"width": 360, "height": 740})
-    phone.open("/new")
+    phone.open("/")
     expect(phone.page.locator("#prep-form").get_by_label("The job")).to_be_visible()
     assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
 
@@ -319,5 +306,61 @@ def test_on_a_phone_the_box_fits_and_packs_follow_the_page(app: FirmFinds):
     phone.button("Build prep sheet").click()
 
     expect(phone.page.locator("#panel-prep .brief")).to_be_visible()
-    expect(phone.prep_packs.get_by_role("listitem")).to_have_count(1)
     assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    # On a phone the saved sheets are in the Menu, not at the bottom of the page.
+    expect(phone.prep_packs).to_be_hidden()
+    menu = phone.open_menu()
+    menu.get_by_role("button", name="Your prep sheets").click()
+    expect(menu.get_by_role("listitem")).to_have_count(1)
+
+
+# ----- From the old site's Research tool (archive/old-tools branch since 2026-11-17) -----
+
+
+def test_download_pdf_prints_the_sheet_under_its_company_and_role(app: FirmFinds):
+    app.page.add_init_script("window.print = () => { window.printedAs = document.title; }")
+    app.open()
+    app.build_sheet("Acme Corp.")
+
+    app.button("Download PDF").click()
+
+    assert app.page.evaluate("window.printedAs") == "FirmFinds_Acme_Corp_Data_Analyst_Intern"
+
+
+def test_a_note_appears_when_a_backup_model_wrote_part_of_the_sheet(app: FirmFinds):
+    class BackupLLM(FakeLLM):
+        def backup_note(self) -> str:
+            return "The main AI model was down, so a backup model wrote part of this brief."
+
+    app.site.llm = BackupLLM()
+    app.open()
+    app.build_sheet()
+
+    expect(app.pack.get_by_role("note")).to_contain_text("The main AI model was down")
+
+
+def test_a_finished_run_keeps_a_time_beside_each_step(app: FirmFinds):
+    app.open()
+    app.build_sheet()
+
+    app.panel.get_by_role("button", name="Show the steps").click()
+
+    times = app.panel.locator(".progress .step-time")
+    expect(times.first).to_be_visible()
+    assert all(re.fullmatch(r"<1s|\d+s|\d+m \d+s", text) for text in times.all_inner_texts())
+    expect(app.panel.locator(".status-meter")).to_be_hidden()
+    expect(app.panel.locator(".status-title")).to_contain_text("steps in")
+
+
+def test_a_cited_line_previews_its_source_on_hover(app: FirmFinds):
+    """The sheet's sources fill the preview: until 2026-11-17 a prep sheet's citations
+    showed nothing on hover, since only a brief set the sources the preview reads."""
+    app.open()
+    app.build_sheet()
+
+    app.pack.locator("a.citation").first.hover()
+
+    tip = app.page.get_by_role("tooltip")
+    expect(tip).to_be_visible()
+    expect(tip).to_contain_text("acme.example")
+    expect(tip).to_contain_text("Click to open the source")

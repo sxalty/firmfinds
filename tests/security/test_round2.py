@@ -18,7 +18,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.ai.language_model import MAX_ANSWER_TOKENS
 from firmfinds.ai.lumen import lumen_chat
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch
+from tests.fakes import FakeLLM, FakeSearch, posting_text
 from tests.security.harness import services_factory
 
 
@@ -39,9 +39,11 @@ def app_with(tmp_path, store=None, **factory):
 
 
 def research(client, **headers):
-    return client.get(
-        "/api/research", params={"company": "Acme", "website": "acme.example"}, headers=headers
-    )
+    """A prep sheet for a pasted posting at Acme: the posting is read first (a website
+    lookup), then the sheet's run starts (one use)."""
+    read = client.post("/api/prep/posting", json={"text": posting_text()}, headers=headers)
+    params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
+    return client.get("/api/prep", params=params, headers=headers)
 
 
 # ----- Run slots: refused or failed runs give everything back (OWASP API4:2023) -----
@@ -55,7 +57,7 @@ def test_a_refused_run_takes_no_slot_and_records_no_use(tmp_path):
     refused = research(client)
 
     assert refused.status_code == 429
-    assert len(usage.store.rows) == 3
+    assert sum(row["kind"] == "research" for row in usage.store.rows) == 3
     assert not app.state.runs.busy()
 
 
@@ -176,12 +178,11 @@ def test_the_answer_cap_reaches_the_ai_connection():
 @pytest.mark.parametrize(
     "path",
     [
-        "/api/research?company=%00&website=%00",
-        "/api/research?company=" + "A" * 9000,
+        "/api/prep?posting=%00&company=%00&website=%00",
+        "/api/prep?posting=x&company=" + "A" * 9000,
         "/api/website?company=" + "%F0%9F%92%A5" * 2000,
-        "/api/discover?industry=x&location=y&size=" + "9" * 500,
-        "/api/discover?industry=x&location=y&size=1-" + "9" * 400,
-        "/api/research?company=Acme&website=https://" + "a." * 3000 + "com",
+        "/api/prep-packs/" + "9" * 500,
+        "/api/prep?posting=x&company=Acme&website=https://" + "a." * 3000 + "com",
     ],
 )
 def test_odd_query_values_get_a_plain_answer_never_a_server_error(tmp_path, path):

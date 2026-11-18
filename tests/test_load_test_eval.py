@@ -24,12 +24,12 @@ def test_percentile_of_answers():
 
 def test_a_full_house_is_a_refusal_but_a_timeout_or_server_error_is_a_failure():
     results = Results()
-    results.record("research", 1, 429, "All slots are full")
-    results.record("research", 1, 200)
+    results.record("prep", 1, 429, "All slots are full")
+    results.record("prep", 1, 200)
     results.record("quick", 1, -1, "ReadTimeout")
     results.record("page", 1, 500, "boom")
 
     assert results.failures() == 2
-    assert results.refused("research") == "1/2"
+    assert results.refused("prep") == "1/2"
     assert results.total() == 4
-    assert not any(problem.startswith("research") for problem in results.unexpected)
+    assert not any(problem.startswith("prep") for problem in results.unexpected)

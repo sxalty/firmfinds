@@ -10,10 +10,8 @@ from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
-from firmfinds.core.models import Candidate
 from firmfinds.discovery.known_websites import KnownWebsites
-from firmfinds.jobs.finder import Found
-from firmfinds.jobs.sources import JobSearchUnavailable, NotFound
+from firmfinds.jobs.sources import NotFound
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import (
@@ -27,9 +25,7 @@ from firmfinds.web.app import (
     stage_label,
     stream_run,
 )
-from tests.ask.test_answer import DATADOG, RAMP
-from tests.fakes import FakeLLM, FakeSearch, run_slot_freed, site_result
-from tests.jobs.test_finder import job
+from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed, site_result
 
 
 def make_client(
@@ -40,23 +36,18 @@ def make_client(
     usage=None,
     sign_in=None,
     search=None,
-    find_jobs=None,
-    jobs_on_site=None,
     briefs=None,
     shared_links=None,
     run_stats=None,
     admin_user_ids=None,
-    reports=None,
     preferences=None,
-    saved_jobs=None,
-    saved_companies=None,
     known_websites=None,
     prep_packs=None,
     job_boards=None,
     job_pages=None,
 ):
     def make_services(label, budget, log):
-        if fail_with:
+        if fail_with and label != "posting":  # the posting is read; the run fails
             raise fail_with
         log.runs_dir = tmp_path / "runs"
         return Services(
@@ -72,19 +63,11 @@ def make_client(
         usage=usage or Usage(MemoryStore(), lambda: None),
         sign_in=sign_in or SignIn(None),
         salt="test-salt",
-        find_jobs=find_jobs
-        or (
-            lambda criteria: Found([job("Graduate Data Analyst")], "Himalayas", "https://x.example")
-        ),
-        jobs_on_site=jobs_on_site,
         briefs=briefs,
         shared_links=shared_links,
         run_stats=run_stats,
         admin_user_ids=admin_user_ids if admin_user_ids is not None else set(),
-        reports=reports,
         preferences=preferences,
-        saved_jobs=saved_jobs,
-        saved_companies=saved_companies,
         known_websites=known_websites,
         prep_packs=prep_packs,
         job_boards=job_boards or no_job_board,
@@ -111,27 +94,45 @@ def events(response) -> list[tuple[str, dict]]:
     return parsed
 
 
-def research(client):
-    return client.get("/api/research", params={"company": "Acme", "website": "acme.example"})
+def read_posting(client, headers=None, company="Acme") -> str:
+    """Reads a pasted posting at `company` and returns its token (one website lookup)."""
+    answer = client.post("/api/prep/posting", json={"text": posting_text(company)}, headers=headers)
+    assert answer.status_code == 200, answer.text
+    return answer.json()["token"]
 
 
-def test_home_page_explains_both_tasks(tmp_path):
+def build(client, token, headers=None, company="Acme", website="acme.example", **more):
+    """The prep sheet for a posting read a moment ago (`token`)."""
+    params = {"posting": token, "company": company, "website": website} | more
+    return client.get("/api/prep", params=params, headers=headers)
+
+
+def research(client, headers=None, company="Acme", website="acme.example", **more):
+    """A prep sheet for a pasted posting at `company`: its brief is researched first, as the
+    old site's Research tool did (archive/old-tools branch)."""
+    token = read_posting(client, headers, company)
+    return build(client, token, headers, company, website, **more)
+
+
+def test_the_home_page_is_prep_for_a_job_and_nothing_of_the_old_tools(tmp_path):
     _, client = make_client(tmp_path)
 
     page = client.get("/").text
 
-    for text in ("Research a company", "Find companies", "Find jobs", "Company website"):
+    for text in ("Paste a job.", "Build prep sheet", "What a prep sheet looks like"):
         assert text in page
+    for old in ("Research a company", "Find companies", "Find jobs", "Ask your briefs"):
+        assert old not in page
     assert client.get("/static/app.js").status_code == 200
 
 
-def test_research_streams_plain_progress_then_the_brief(tmp_path):
+def test_a_sheet_streams_plain_progress_then_the_sheet(tmp_path):
     _, client = make_client(tmp_path)
 
     received = events(research(client))
 
     kinds = [kind for kind, _ in received]
-    assert kinds[-2:] == ["brief", "done"]
+    assert kinds[-2:] == ["pack", "done"]
     stages = {data["stage"] for kind, data in received if kind == "step"}
     assert next(d for k, d in received if k == "plan")["steps"] == len(stages)
     assert {
@@ -141,60 +142,27 @@ def test_research_streams_plain_progress_then_the_brief(tmp_path):
         "Fact-checking claims against their sources",
     } <= stages
     assert not any("review" in stage.lower() for stage in stages)  # internal, never shown
-    brief = dict(received)["brief"]
-    assert brief["company"] == "Acme"
+    pack = dict(received)["pack"]
+    assert pack["company"] == "Acme"
     # Citations open the source itself, and every cited source has hover data.
-    assert 'class="citation" href="https://acme.example" target="_blank"' in brief["html"]
-    assert brief["sources"]["1"]["site"] == "acme.example"
-    assert '<li id="src-1">' in brief["html"]
-    assert brief["markdown"].startswith("# Acme")
-
-
-def test_discovery_streams_company_cards(tmp_path):
-    llm = FakeLLM(
-        discovery_candidates=[
-            Candidate(name="Northwind", website="nw.example", employees="150", source_ids=[1]),
-        ]
-    )
-    _, client = make_client(tmp_path, llm=llm)
-
-    received = events(
-        client.get(
-            "/api/discover",
-            params={
-                "industry": "B2B SaaS",
-                "location": "Minneapolis",
-                "size": "51-200",
-            },
-        )
-    )
-
-    stages = {data["stage"] for kind, data in received if kind == "step"}
-    assert dict(received)["plan"]["steps"] == len(stages)
-    companies = dict(received)["companies"]
-    assert companies["criteria"] == "B2B SaaS · Minneapolis · 51-200 employees"
-    card = companies["companies"][0]
-    assert card["name"] == "Northwind"
-    assert card["research_website"] == "nw.example"
-    assert card["size_label"] == "in your range"
-    assert any(data.get("stage") == "Visiting websites" for _, data in received)
+    assert 'class="citation" href="https://acme.example' in pack["html"]
+    assert all(source["site"] for source in pack["sources"].values())
+    assert '<li id="src-1">' in pack["html"]
+    assert "Acme" in pack["markdown"].splitlines()[0]
 
 
 @pytest.mark.parametrize(
-    "url, params, message",
-    [
-        ("/api/research", {"company": "", "website": "acme.example"}, "Enter a company name."),
-        ("/api/research", {"company": "Acme", "website": "acme"}, "doesn't look like a website"),
-        ("/api/discover", {"industry": "SaaS", "location": ""}, "Enter a location."),
-    ],
+    "website, message",
+    [("acme", "doesn't look like a website"), ("x" * 300, "doesn't look like a website")],
 )
-def test_bad_input_is_explained_before_anything_runs(tmp_path, url, params, message):
+def test_bad_input_is_explained_before_anything_runs(tmp_path, website, message):
     _, client = make_client(tmp_path)
 
-    response = client.get(url, params=params)
+    response = research(client, website=website)
 
     assert response.status_code == 400
     assert message in response.json()["error"]
+    assert client.get("/api/limits").json()["left"] == 3  # no use spent
 
 
 # The test client's address, as the app sees it (no proxy in front of it).
@@ -208,7 +176,7 @@ def test_a_second_search_waits_for_the_first(tmp_path):
     response = research(client)
 
     assert response.status_code == 429
-    assert "Your other search is still running" in response.json()["error"]
+    assert "Your other prep sheet is still running" in response.json()["error"]
     app.state.runs.give_back(TEST_VISITOR.key)
 
 
@@ -228,7 +196,7 @@ def test_when_the_most_searches_are_running_another_waits(tmp_path):
     response = research(client)
 
     assert response.status_code == 429
-    assert "busy with other people's searches" in response.json()["error"]
+    assert "busy with other people's prep sheets" in response.json()["error"]
 
 
 def test_missing_api_keys_are_reported_in_plain_words(tmp_path):
@@ -271,7 +239,7 @@ def test_brief_html_cannot_carry_scripts_bad_links_or_images():
     [
         ("3 search (people)", "Searching the web"),
         ("6 analyst (financials)", "Checking the finances"),
-        ("D9 check_sites", "Visiting websites"),
+        ("P4 open_roles", "Looking for the company's open roles"),
         ("11 expert_review", None),
     ],
 )
@@ -373,9 +341,9 @@ class ListedAcme:
 
 
 def research_with_site_hiding_its_name(tmp_path, company, website, known):
-    """Research where the site opens but doesn't mention the name, as big sites do for bots."""
+    """A sheet where the site opens but doesn't mention the name, as big sites do for bots."""
     _, client = make_client(tmp_path, site="name_not_on_page", known_websites=known)
-    response = client.get("/api/research", params={"company": company, "website": website})
+    response = research(client, company=company, website=website)
     return [kind for kind, _ in events(response)]
 
 
@@ -385,7 +353,7 @@ def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bot
         tmp_path, "Acme", "acme.example", KnownWebsites(ListedAcme())
     )
 
-    assert "brief" in kinds
+    assert "pack" in kinds
 
 
 def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_name(tmp_path):
@@ -397,11 +365,10 @@ def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_n
         tmp_path, search=NamelessPages(), known_websites=KnownWebsites(ListedAcme())
     )
 
-    response = client.get("/api/research", params={"company": "ACME", "website": "acme.example"})
+    response = research(client, company="ACME", website="acme.example")
 
-    brief = dict(events(response))["brief"]
-    assert brief["company"] == "Acme"
-    assert brief["markdown"].startswith("# Acme\n")
+    pack = dict(events(response))["pack"]
+    assert pack["company"] == "Acme"
 
 
 @pytest.mark.parametrize(
@@ -420,7 +387,7 @@ def test_only_the_exact_listed_company_and_site_skip_the_check(tmp_path, company
         tmp_path, company, website, KnownWebsites(ListedAcme())
     )
 
-    assert "brief" not in kinds
+    assert "pack" not in kinds
 
 
 def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
@@ -432,7 +399,7 @@ def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
         tmp_path, "Acme", "acme.example", KnownWebsites(Down())
     )
 
-    assert "brief" not in kinds
+    assert "pack" not in kinds
 
 
 def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path, monkeypatch):
@@ -532,7 +499,7 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
     received = events(research(client))
 
     kinds = [kind for kind, _ in received]
-    assert "brief" not in kinds
+    assert "pack" not in kinds
     assert ("error", {"message": NOTHING_WRITTEN}) in received
 
 
@@ -598,7 +565,7 @@ def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits
 def test_a_website_that_blocks_visits_is_still_researched(tmp_path):
     _, client = make_client(tmp_path, site="blocked")
 
-    assert [kind for kind, _ in events(research(client))][-2:] == ["brief", "done"]
+    assert [kind for kind, _ in events(research(client))][-2:] == ["pack", "done"]
 
 
 def test_render_can_check_the_app_is_up(tmp_path):
@@ -618,9 +585,10 @@ def test_a_guest_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
     app, client = make_client(tmp_path, llm=CountingLLM())
     for _ in range(3):
         assert events(research(client))[-1][0] == "done"
+    token = read_posting(client)  # reading a posting is a website lookup, not a use
     calls_before = CountingLLM.calls
 
-    response = research(client)
+    response = build(client, token)
 
     assert response.status_code == 429
     assert "Guests get 3 uses an hour" in response.json()["error"]
@@ -649,20 +617,16 @@ class PseudoAccounts:
 def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
     # 2026-10-29: many accounts at once, one run at a time per account.
     app, client = make_client(tmp_path, sign_in=PseudoAccounts())
-    app.state.runs.take("user:account-1")  # account 1's brief is running, on any device
+    app.state.runs.take("user:account-1")  # account 1's sheet is running, on any device
 
     def research_as(account):
-        return client.get(
-            "/api/research",
-            params={"company": "Acme", "website": "acme.example"},
-            headers={"Authorization": f"Bearer {account}"},
-        )
+        return research(client, headers={"Authorization": f"Bearer {account}"})
 
     second_in_same_account = research_as("account-1")
     other_account = events(research_as("account-2"))
 
     assert second_in_same_account.status_code == 429
-    assert "Your other search is still running" in second_in_same_account.json()["error"]
+    assert "Your other prep sheet is still running" in second_in_same_account.json()["error"]
     assert other_account[-1][0] == "done"
 
 
@@ -678,18 +642,12 @@ def test_the_cap_on_runs_at_once_is_a_setting(monkeypatch):
     assert RunSlots().size == 1
 
 
-def test_a_signed_in_research_uses_one_of_six_and_saves_its_cost(tmp_path):
+def test_a_signed_in_sheet_uses_one_of_six(tmp_path):
     store = MemoryStore()
     _, client = make_client(tmp_path, usage=Usage(store, lambda: None), sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
 
-    received = events(
-        client.get(
-            "/api/research",
-            params={"company": "Acme", "website": "acme.example"},
-            headers=signed_in,
-        )
-    )
+    received = events(research(client, headers=signed_in))
     limits = client.get("/api/limits", headers=signed_in).json()
 
     assert received[-1][0] == "done"
@@ -725,7 +683,7 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
 
     app, client = make_client(tmp_path, usage=Usage(BrokenStore(), lambda: None))
 
-    response = research(client)
+    response = client.post("/api/prep/posting", json={"text": posting_text()})
 
     assert response.status_code == 503
     assert "Couldn't check your remaining uses" in response.json()["error"]
@@ -752,7 +710,7 @@ def test_a_website_with_a_stray_bracket_is_a_plain_input_error(tmp_path):
     # Regression (property test): this crashed the server instead of explaining.
     _, client = make_client(tmp_path)
 
-    response = client.get("/api/research", params={"company": "Acme", "website": "http://[oops"})
+    response = research(client, website="http://[oops")
 
     assert response.status_code == 400
     assert "doesn't look like a website" in response.json()["error"]
@@ -832,177 +790,7 @@ def test_cloudflares_visitor_address_is_used_first(headers, address):
     assert visitor_address(request) == address
 
 
-def test_job_search_answers_with_job_cards_and_does_not_use_up_briefs(tmp_path):
-    usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
-
-    response = client.get("/api/jobs", params={"field": "Data analyst", "level": "entry"})
-
-    assert response.status_code == 200
-    assert [card["title"] for card in response.json()["jobs"]] == ["Graduate Data Analyst"]
-    assert usage.allowance(TEST_VISITOR).used == 0
-
-
-def test_job_searches_have_their_own_limit(tmp_path):
-    _, client = make_client(tmp_path)
-
-    answers = [client.get("/api/jobs", params={"field": "Nurse"}) for _ in range(11)]
-
-    assert [answer.status_code for answer in answers].count(200) == 10  # guests get 10
-    assert "job searches" in answers[-1].json()["error"]
-
-
-def test_bad_job_input_is_explained_and_not_counted(tmp_path):
-    usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
-
-    response = client.get("/api/jobs", params={"field": "", "company": ""})
-
-    assert response.status_code == 400
-    assert response.json()["error"] == "Enter a field or job title, or a company."
-    assert usage.store.rows == []
-
-
-def no_careers_board(criteria):
-    return Found([], "", "", found_company=False)
-
-
-def test_jobs_at_a_company_that_does_not_exist_spend_no_search_credit(tmp_path):
-    search = FakeSearch()
-    _, client = make_client(tmp_path, site="unreachable", search=search, find_jobs=no_careers_board)
-
-    answer = client.get("/api/jobs", params={"company": "Xqzzyco"}).json()
-
-    assert answer["exists"] is False and answer["jobs"] == []
-    assert search.queries == []  # only the 1 AI call that names the company's website
-
-
-def test_jobs_at_a_company_without_a_careers_board_look_on_its_own_website(tmp_path):
-    llm = FakeLLM(website_options={"Apple": [("Apple", "https://www.apple.example")]})
-    asked = []
-
-    def own_site(criteria, look_up):
-        asked.append(look_up(criteria.company).matches[0].website)
-        return Found([], "", "", found_company=False, careers_url="https://apple.example/jobs")
-
-    _, client = make_client(tmp_path, llm=llm, find_jobs=no_careers_board, jobs_on_site=own_site)
-
-    answer = client.get("/api/jobs", params={"company": "Apple"}).json()
-
-    assert asked == ["apple.example"]
-    assert answer["exists"] is True and answer["found_company"] is False
-    assert answer["careers_url"] == "https://apple.example/jobs"
-
-
-class CountingLLM(FakeLLM):
-    def __init__(self):
-        super().__init__()
-        self.asked = 0
-
-    def structured(self, *args, **kwargs):
-        self.asked += 1
-        return super().structured(*args, **kwargs)
-
-
-def test_checking_companies_for_jobs_counts_as_website_lookups(tmp_path):
-    llm = CountingLLM()
-    _, client = make_client(tmp_path, llm=llm, site="unreachable", find_jobs=no_careers_board)
-    for _ in range(10):  # a guest's hourly website lookups
-        client.get("/api/website", params={"company": "Acme"})
-    asked_before = llm.asked
-
-    response = client.get("/api/jobs", params={"company": "Xqzzyco"})
-
-    assert response.status_code == 503
-    assert "website lookups" in response.json()["error"]
-    assert llm.asked == asked_before  # no AI call once the lookups are used up
-
-
-def test_a_job_search_that_cannot_reach_the_job_sources_says_so(tmp_path):
-    def unavailable(criteria):
-        raise JobSearchUnavailable("Couldn't reach the job listings right now.")
-
-    _, client = make_client(tmp_path, find_jobs=unavailable)
-
-    response = client.get("/api/jobs", params={"field": "Nurse"})
-
-    assert response.status_code == 503
-    assert "Couldn't reach the job listings" in response.json()["error"]
-
-
-# ----- Ask your briefs -----
-
-
-def ask(client, question, signed_in=True):
-    headers = {"Authorization": "Bearer good-token"} if signed_in else {}
-    return client.post("/api/ask", json={"question": question}, headers=headers)
-
-
-def test_a_question_travels_in_the_requests_body_never_its_address(tmp_path):
-    """An address is written to the server's logs; a body isn't (security cycle,
-    2026-11-09: Privacy says the logs hold company names, not questions)."""
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    headers = {"Authorization": "Bearer good-token"}
-
-    in_address = client.get("/api/ask", params={"question": "Who runs Ramp?"}, headers=headers)
-
-    assert in_address.status_code == 405
-
-
-def test_asking_needs_sign_in_a_saved_brief_and_a_real_question(tmp_path):
-    from firmfinds.accounts.briefs import MemoryBriefs
-
-    briefs = MemoryBriefs()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
-
-    assert ask(client, "Who runs Ramp?", signed_in=False).status_code == 401
-    assert "Sign in" in ask(client, "Who runs Ramp?", signed_in=False).json()["error"]
-    no_briefs = ask(client, "Who runs Ramp?")
-    assert no_briefs.status_code == 404 and "no saved briefs" in no_briefs.json()["error"]
-    briefs.save("user-1", "Ramp", RAMP.brief)
-    assert ask(client, "hi").status_code == 400
-
-
-def test_a_signed_in_question_gets_a_cited_answer_from_its_briefs(tmp_path):
-    from firmfinds.accounts.briefs import MemoryBriefs
-    from firmfinds.ask.answer import Answer, AnswerSentence, SearchWords
-    from firmfinds.core.models import ClaimCheck, ClaimChecks
-    from tests.ask.test_answer import ScriptedLLM, passage_id
-
-    llm = ScriptedLLM(
-        SearchWords(companies=["Ramp"], words=["CEO"]),
-        lambda sent: Answer(
-            sentences=[
-                AnswerSentence(
-                    text="Ramp's CEO is Eric Glyman.", passage_ids=[passage_id(sent, "Eric")]
-                )
-            ]
-        ),
-        ClaimChecks(checks=[ClaimCheck(claim_id=0, reason="States it.", verdict="supported")]),
-    )
-    briefs = MemoryBriefs()
-    briefs.save("user-1", "Ramp", RAMP.brief)
-    briefs.save("someone-else", "Datadog", DATADOG.brief)  # never read for user-1
-    app, client = make_client(tmp_path, llm=llm, sign_in=OneAccount(), briefs=briefs)
-
-    response = ask(client, "Who runs Ramp?")
-
-    assert response.status_code == 200
-    body = response.json()
-    assert body["question"] == "Who runs Ramp?"
-    assert body["sentences"] == [
-        {"text": "Ramp's CEO is Eric Glyman.", "sources": [1, 2], "unconfirmed": False}
-    ]
-    assert body["sources"][0]["url"] == "https://ramp.example/2"
-    assert body["sources"][0]["company"] == "Ramp"
-    assert "Olivier" not in json.dumps(llm.calls)
-    assert not app.state.asking.busy()
-
-
-# ----- Everyone's useful links -----
-
-
-def test_a_second_persons_brief_reuses_the_first_ones_links_until_a_month_passes(tmp_path):
+def test_a_second_persons_sheet_reuses_the_first_ones_links_until_a_month_passes(tmp_path):
     from datetime import UTC, datetime, timedelta
 
     from firmfinds.research.shared_links import MemoryLinks, SavedLinks, key_of
@@ -1014,13 +802,9 @@ def test_a_second_persons_brief_reuses_the_first_ones_links_until_a_month_passes
     def brief_by(visitor):
         search.queries.clear()
         headers = {"Authorization": "Bearer good-token"} if visitor == "account" else {}
-        received = events(
-            client.get(
-                "/api/research",
-                params={"company": "Acme", "website": "acme.example", "full": "true"},
-                headers=headers,
-            )
-        )
+        token = read_posting(client, headers)
+        search.queries.clear()
+        received = events(build(client, token, headers, full="true"))
         assert received[-1][0] == "done"
         return list(search.queries)
 
@@ -1102,40 +886,6 @@ def test_the_dashboard_says_which_limits_are_stopping_people(tmp_path):
 # ----- Problem reports -----
 
 
-def test_anyone_can_report_a_line_and_admins_see_it_on_the_dashboard(tmp_path):
-    from firmfinds.research.reports import MemoryReports
-
-    reports = MemoryReports()
-    _, client = make_client(
-        tmp_path, sign_in=OneAccount(), reports=reports, admin_user_ids={"user-1"}
-    )
-    sent = {"company": "Acme", "line": "Jane Doe, CEO [1]", "reason": "outdated", "note": "left"}
-
-    response = client.post("/api/report", json=sent)  # a guest
-    refused = client.post("/api/report", json=sent | {"reason": "hacked"})
-
-    assert response.status_code == 200 and response.json() == {"ok": True}
-    assert refused.status_code == 400 and "choose what's wrong" in refused.json()["error"]
-    assert len(reports.rows) == 1 and "testclient" not in str(reports.rows)  # not who sent it
-    data = client.get("/api/dashboard", headers={"Authorization": "Bearer good-token"}).json()
-    assert data["reports_week"] == 1
-    assert data["reports"][0]["line"] == "Jane Doe, CEO [1]"
-
-
-def test_reporting_has_its_own_limit_apart_from_page_loads(tmp_path):
-    # Regression (2026-10-30): reports shared the 30-a-minute limit with "uses left",
-    # which every page load asks for, so a reader was refused after a few loads.
-    _, client = make_client(tmp_path)
-    for _ in range(30):
-        client.get("/api/limits")
-    sent = {"company": "Acme", "line": "Jane Doe, CEO", "reason": "wrong", "note": ""}
-
-    assert client.post("/api/report", json=sent).status_code == 200
-
-
-# ----- Settings and deleting an account -----
-
-
 def test_settings_belong_to_the_signed_in_account(tmp_path):
     _, client = make_client(tmp_path, sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
@@ -1170,7 +920,7 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
     )
 
     assert deleted.json() == {"deleted": True}
-    assert briefs.recent("user-1") == [] and preferences.deleted == ["user-1"]
+    assert briefs.latest("user-1", "Acme") is None and preferences.deleted == ["user-1"]
     assert "user-1" not in preferences.rows
 
 
@@ -1182,162 +932,6 @@ def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
     assert client.get("/api/limits").json()["searching_paused"] is True
     refused = research(client)
     assert refused.status_code == 429 and "New research is paused" in refused.json()["error"]
-
-
-def test_a_saved_job_is_listed_newest_first_kept_once_and_can_be_removed(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-    analyst = {
-        "title": "Data Analyst",
-        "company": "Acme",
-        "location": "Remote",
-        "url": "https://jobs.example/1",
-    }
-    engineer = analyst | {"title": "Engineer", "url": "https://jobs.example/2"}
-
-    assert client.get("/api/saved-jobs").status_code == 401  # guests keep theirs in the browser
-    client.post("/api/saved-jobs", json=analyst, headers=signed_in)
-    client.post("/api/saved-jobs", json=engineer, headers=signed_in)
-    client.post("/api/saved-jobs", json=analyst, headers=signed_in)  # saved again: still one
-    jobs = client.get("/api/saved-jobs", headers=signed_in).json()["items"]
-
-    assert [job["title"] for job in jobs] == ["Data Analyst", "Engineer"]
-    assert jobs[0]["url"] == "https://jobs.example/1" and "user_id" not in jobs[0]
-    removed = client.delete(f"/api/saved-jobs/{jobs[1]['id']}", headers=signed_in)
-    assert removed.json() == {"deleted": 1}
-    assert [
-        j["title"] for j in client.get("/api/saved-jobs", headers=signed_in).json()["items"]
-    ] == ["Data Analyst"]
-
-
-def test_a_job_without_a_title_or_a_web_address_is_refused(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-    good = {
-        "title": "Data Analyst",
-        "company": "Acme",
-        "location": "",
-        "url": "https://jobs.example/1",
-    }
-
-    for bad in ({"title": "  "}, {"url": "javascript:alert(1)"}, {"url": "jobs.example/1"}):
-        refused = client.post("/api/saved-jobs", json=good | bad, headers=signed_in)
-        assert refused.status_code == 400
-    assert client.get("/api/saved-jobs", headers=signed_in).json() == {"items": []}
-
-
-ACME = {
-    "name": "Acme Analytics",
-    "website": "https://acme.example",
-    "research_website": "https://acme.example",
-    "does": "Dashboards for retailers",
-    "location": "Minneapolis, MN",
-    "employees": "≈ 120",
-    "search": "B2B SaaS in Minneapolis, 51–200 employees",
-}
-
-
-def test_a_saved_company_is_listed_newest_first_kept_once_and_can_be_removed(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-    other = ACME | {"name": "Beta Labs", "website": "", "research_website": ""}
-
-    assert client.get("/api/saved-companies").status_code == 401  # guests: in the browser
-    client.post("/api/saved-companies", json=ACME, headers=signed_in)
-    client.post("/api/saved-companies", json=other, headers=signed_in)
-    again = ACME | {"employees": "≈ 130"}
-    client.post("/api/saved-companies", json=again, headers=signed_in)  # still one, updated
-    companies = client.get("/api/saved-companies", headers=signed_in).json()["items"]
-
-    assert [c["name"] for c in companies] == ["Acme Analytics", "Beta Labs"]
-    assert companies[0]["employees"] == "≈ 130" and "user_id" not in companies[0]
-    assert companies[0]["search"] == ACME["search"] and companies[1]["website"] == ""
-    removed = client.delete(f"/api/saved-companies/{companies[0]['id']}", headers=signed_in)
-    assert removed.json() == {"deleted": 1}
-    left = client.get("/api/saved-companies", headers=signed_in).json()["items"]
-    assert [c["name"] for c in left] == ["Beta Labs"]
-
-
-def test_a_company_found_with_a_bare_checked_website_can_be_saved(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-
-    saved = client.post(
-        "/api/saved-companies",
-        json=ACME | {"research_website": "capmation.com"},
-        headers=signed_in,
-    )
-
-    assert saved.status_code == 200
-    assert saved.json()["research_website"] == "https://capmation.com"
-
-
-def test_a_company_without_a_name_or_with_a_non_https_website_is_refused(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-
-    for bad in (
-        {"name": "  "},
-        {"website": "javascript:alert(1)"},
-        {"research_website": "http://acme.example"},
-        {"name": ["not", "text"]},
-    ):
-        refused = client.post("/api/saved-companies", json=ACME | bad, headers=signed_in)
-        assert refused.status_code == 400 and refused.json()["error"]
-    assert client.get("/api/saved-companies", headers=signed_in).json() == {"items": []}
-
-
-def test_saved_lists_belong_to_their_account(tmp_path):
-    class TwoAccounts:
-        def person(self, header):
-            if header in ("Bearer pat", "Bearer classmate"):
-                return Person(user_id=header[7:], email=f"{header[7:]}@example.com")
-            return None
-
-    _, client = make_client(tmp_path, sign_in=TwoAccounts())
-    saved = client.post(
-        "/api/saved-companies", json=ACME, headers={"Authorization": "Bearer pat"}
-    ).json()
-    classmate = {"Authorization": "Bearer classmate"}
-
-    assert client.get("/api/saved-companies", headers=classmate).json() == {"items": []}
-    removed = client.delete(f"/api/saved-companies/{saved['id']}", headers=classmate)
-    assert removed.json() == {"deleted": 0}
-
-
-def test_a_saved_card_comes_back_exactly_as_sent(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-    card = {
-        "name": "Acme Analytics",
-        "site_status": "confirmed",
-        "named_in": [{"url": "https://news.example/a", "title": "Twin Cities SaaS list"}],
-        "employees": "120",
-        "employees_is_ai": False,
-    }
-
-    client.post("/api/saved-companies", json=ACME | {"card": card}, headers=signed_in)
-    saved = client.get("/api/saved-companies", headers=signed_in).json()["items"]
-
-    assert saved[0]["card"] == card
-
-
-def test_a_card_too_large_to_be_real_is_refused(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-    signed_in = {"Authorization": "Bearer good-token"}
-    huge = {"does": "x" * 30_000}
-
-    refused = client.post("/api/saved-companies", json=ACME | {"card": huge}, headers=signed_in)
-
-    assert refused.status_code == 400 and "too large" in refused.json()["error"]
-
-
-def test_the_saved_page_is_the_app_page(tmp_path):
-    _, client = make_client(tmp_path)
-
-    page = client.get("/saved")
-
-    assert page.status_code == 200 and 'id="saved-tabs"' in page.text
 
 
 def test_the_next_run_can_start_once_a_result_is_shown():
@@ -1388,28 +982,3 @@ def test_a_person_can_start_again_while_the_last_run_finishes_behind_it():
 
     slots.give_back("pat")
     finish_review.set()
-
-
-def test_questions_over_the_limit_never_read_the_saved_briefs(tmp_path, monkeypatch):
-    """Regression (sweep, 2026-11-06): 200 questions at a limit of 1 an hour read every
-    saved brief 200 times."""
-    from firmfinds.accounts.briefs import MemoryBriefs
-
-    class CountingBriefs(MemoryBriefs):
-        reads = 0
-
-        def everything(self, user_id):
-            CountingBriefs.reads += 1
-            return super().everything(user_id)
-
-    monkeypatch.setenv("QUESTIONS_PER_HOUR_SIGNED_IN", "1")
-    briefs = CountingBriefs()
-    briefs.save("user-1", "Ramp", RAMP.brief)
-    app, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
-
-    ask(client, "Who runs Ramp?")
-    answers = [ask(client, "Who runs Ramp?").status_code for _ in range(5)]
-
-    assert answers == [429] * 5
-    assert CountingBriefs.reads == 1
-    assert not app.state.asking.busy()

@@ -1,6 +1,6 @@
 """End-to-end tests: a real browser using the real page and the real server.
 
-Only what lies outside FirmFinds is fake: the AI, web search, job boards, and Supabase's
+Only what lies outside FirmFinds is fake: the AI, web search, careers boards, and Supabase's
 sign-in servers. Each test gets its own server, empty stores, and a fresh browser profile,
 so tests can run in any order. Any script error on the page, or any attempt to reach the
 outside world, fails the test that caused it.
@@ -27,29 +27,20 @@ from playwright.sync_api import BrowserContext, Page, Playwright, Route, expect
 
 from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.prep_packs import MemoryPacks
-from firmfinds.accounts.saved_items import COMPANIES, JOBS, MemorySaved
 from firmfinds.accounts.settings import MemorySettings
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
-from firmfinds.core.models import Candidate
-from firmfinds.jobs.finder import Found
 from firmfinds.jobs.sources import NotFound
-from firmfinds.research.reports import MemoryReports
 from firmfinds.research.run_stats import MemoryRunStats
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
 from tests.e2e.fake_supabase import AUTH_URL, PUBLISHABLE_KEY, FakeSupabase
 from tests.e2e.firmfinds_page import FirmFinds
 from tests.fakes import FakeLLM, FakeSearch, site_result
-from tests.jobs.test_finder import job
 
 INDEX_HTML = Path("firmfinds/web/static/index.html")
 SCRIPT_CACHE = Path(".cache/e2e")
-CANDIDATES = [
-    Candidate(name=name, website=site, employees="150", location="Minneapolis", source_ids=[1])
-    for name, site in [("Calabrio", "calabrio.com"), ("Jamf", "jamf.com")]
-]
 
 # A slow laptop must not fail a test; a real hang still fails within this limit.
 expect.set_options(timeout=15_000)
@@ -89,27 +80,19 @@ def supabase_script() -> bytes:
     return body
 
 
-def _found_jobs(criteria) -> Found:
-    return Found([job("Graduate Data Analyst")], "Himalayas", "https://himalayas.app")
-
-
 @dataclass
 class Site:
     """One running FirmFinds and everything it remembers, for tests to set up and inspect."""
 
-    llm: Any = field(default_factory=lambda: FakeLLM(discovery_candidates=CANDIDATES))
+    llm: Any = field(default_factory=FakeLLM)
     search: Any = field(default_factory=FakeSearch)
     website_check: str | Callable[[str | None], str] = "confirmed"  # or by company name
     fail_with: Exception | None = None
-    find_jobs: Callable = _found_jobs
     credits_left: Callable[[], int | None] = lambda: None
     admins: set[str] = field(default_factory=set)
     auth: FakeSupabase = field(default_factory=FakeSupabase)
     briefs: MemoryBriefs = field(default_factory=MemoryBriefs)
-    reports: MemoryReports = field(default_factory=MemoryReports)
     run_stats: MemoryRunStats = field(default_factory=MemoryRunStats)
-    saved_jobs: MemorySaved = field(default_factory=lambda: MemorySaved(JOBS))
-    saved_companies: MemorySaved = field(default_factory=lambda: MemorySaved(COMPANIES))
     preferences: MemorySettings = field(default_factory=MemorySettings)
     packs: MemoryPacks = field(default_factory=MemoryPacks)
     # What Prep for a job reads: careers boards' answers and web pages, by address. Any
@@ -138,7 +121,7 @@ class Site:
 
 def _serve(site: Site, runs_dir: Path) -> uvicorn.Server:
     def make_services(label, budget, log):
-        if site.fail_with:
+        if site.fail_with and label != "posting":  # the posting is read; the run fails
             raise site.fail_with
         log.runs_dir = runs_dir
         return Services(
@@ -155,14 +138,10 @@ def _serve(site: Site, runs_dir: Path) -> uvicorn.Server:
         usage=site.usage,
         sign_in=SignIn(AUTH_URL, key_for_token=lambda token: site.auth.public_key),
         salt="e2e-salt",
-        find_jobs=lambda criteria: site.find_jobs(criteria),
         briefs=site.briefs,
         run_stats=site.run_stats,
         admin_user_ids=site.admins,
-        reports=site.reports,
         preferences=site.preferences,
-        saved_jobs=site.saved_jobs,
-        saved_companies=site.saved_companies,
         prep_packs=site.packs,
         job_boards=site.job_board,
         job_pages=site.job_page,

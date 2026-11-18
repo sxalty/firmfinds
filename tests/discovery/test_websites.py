@@ -6,7 +6,7 @@ import urllib.error
 import pytest
 
 from firmfinds.discovery import websites
-from firmfinds.discovery.websites import verify_website
+from firmfinds.discovery.websites import lands_elsewhere, verify_website
 
 
 class FakeResponse(io.BytesIO):
@@ -77,3 +77,17 @@ def test_sites_that_refuse_or_fail_are_labeled(monkeypatch, error, status):
     visit(monkeypatch, error)
 
     assert verify_website("acme.example", "Acme").status == status
+
+
+@pytest.mark.parametrize(
+    ("site", "final", "moved"),
+    [
+        ("https://abilitynetwork.com", "https://www.inovalon.com/products/", True),
+        ("https://vivial.net", "https://www.thryv.com", True),
+        ("https://sportsengine.com", "https://www.sportsengine.com/", False),
+        ("https://deskera.com", "https://www.deskera.co.uk", False),  # a country's site
+        ("https://jamf.com", "https://www.jamf.com/en/", False),
+    ],
+)
+def test_only_a_redirect_to_another_companys_domain_counts_as_moved(site, final, moved):
+    assert lands_elsewhere(site, final) == moved

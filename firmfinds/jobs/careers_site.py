@@ -83,7 +83,6 @@ MAX_LINK_WORDS = 30  # characters
 NOT_A_WORKDAY_SITE = {"wday", "login", "en", "job"}
 
 LookUp = Callable[[str], WebsiteLookup]
-JobsOnSite = Callable[[JobCriteria, LookUp], Found]
 
 
 def careers_links(page_url: str, page: str, domain: str) -> list[str]:

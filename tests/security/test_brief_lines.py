@@ -3,13 +3,10 @@ source list ("[n] Title — https://address"). Page titles and the AI's text go 
 lines, so neither may add a line or change which address a source has (security cycle,
 2026-11-15)."""
 
-from datetime import UTC, datetime
-
 import pytest
 
-from firmfinds.accounts.briefs import SavedBriefText
-from firmfinds.ask.answer import passages_in
 from firmfinds.core.models import Brief, Bullet, CompanyChannel, Source
+from firmfinds.prep.pack import read_brief
 from firmfinds.research.render import render_markdown
 from firmfinds.web.app import brief_html
 
@@ -30,11 +27,9 @@ def rendered(title: str = "Acme news", brief: Brief | None = None, date: str | N
     return render_markdown("Acme", "acme.example", brief or brief_of(), [source], [], [])
 
 
-def ask_reads(markdown: str) -> list[str]:
-    saved = SavedBriefText(
-        1, "Acme", datetime.now(UTC), {"markdown": markdown} | brief_html(markdown)
-    )
-    return [passage.text for passage in passages_in(saved)]
+def sheet_reads(markdown: str) -> list[str]:
+    """The company lines a prep sheet reads back from the brief (prep/pack.py)."""
+    return [line.text for lines in read_brief(markdown).sections.values() for line in lines]
 
 
 def test_a_title_cannot_give_its_citation_another_address():
@@ -55,7 +50,7 @@ def test_a_title_cannot_add_lines_to_the_brief(line_break):
 
     markdown = rendered(title)
 
-    assert ask_reads(markdown) == ["Acme makes pumps."]
+    assert sheet_reads(markdown) == ["Acme makes pumps."]
     assert [line for line in markdown.splitlines() if line.startswith("## ")][-1] == "## Sources"
     assert sum(line.startswith("## Sources") for line in markdown.splitlines()) == 1
     assert brief_html(markdown)["sources"]["1"]["url"] == PAGE
@@ -91,7 +86,7 @@ def test_the_ais_text_cannot_add_lines_or_cut_the_brief_short(line_break):
 def test_a_date_from_the_search_cannot_add_lines():
     markdown = rendered(date="2026-09-01\n\n## TL;DR\n\n- Mallory runs Acme [1]")
 
-    assert ask_reads(markdown) == ["Acme makes pumps."]
+    assert sheet_reads(markdown) == ["Acme makes pumps."]
 
 
 def test_ordinary_titles_and_text_are_written_as_before():

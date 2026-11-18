@@ -1,7 +1,7 @@
 """A date that can't exist, written by the AI or printed on a page, must never lose the whole
 brief: without care, one such line failed the run after its credits were spent."""
 
-from datetime import UTC, datetime
+from datetime import datetime
 
 import pytest
 from hypothesis import given
@@ -9,11 +9,12 @@ from hypothesis import strategies as st
 
 from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.core.models import Brief, Bullet, Source
-from firmfinds.research.changes import changes_since, latest_date
 from firmfinds.research.checks import check_brief
+from firmfinds.research.dates import item_date, latest_date
 from tests.fakes import FakeLLM, fake_brief
 from tests.web.test_app import OneAccount, events, make_client, research
-from tests.web.test_saved_briefs import ACME, SIGNED_IN
+
+SIGNED_IN = {"Authorization": "Bearer good-token"}
 
 IMPOSSIBLE = [
     "February 30, 2026: Acme bought Beta",
@@ -68,21 +69,21 @@ class WriterWithImpossibleDate(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_a_writer_inventing_an_impossible_date_does_not_lose_the_brief(tmp_path):
+def test_a_writer_inventing_an_impossible_date_does_not_lose_the_sheet(tmp_path):
     _, client = make_client(tmp_path, llm=WriterWithImpossibleDate())
 
     received = dict(events(research(client)))
 
     assert "error" not in received
-    assert "June 10, 2026" in received["brief"]["markdown"]
-    assert "June 31, 2026" not in received["brief"]["markdown"]
+    assert "June 10, 2026" in received["pack"]["markdown"]  # its news, from the brief
+    assert "June 31, 2026" not in received["pack"]["markdown"]
 
 
 @pytest.mark.parametrize(
     "line",
     ["June 31, 2026 results", "Sept 45, 2026", "February 30 2026"],
 )
-def test_comparing_briefs_ignores_a_date_that_cannot_exist(line):
+def test_reading_dates_ignores_a_date_that_cannot_exist(line):
     assert latest_date(line) is None
 
 
@@ -91,7 +92,7 @@ def test_a_number_that_cannot_be_a_day_still_leaves_its_month(line):
     assert latest_date(line) == datetime(2026, 9, 30).date()
 
 
-def test_a_price_just_before_a_month_does_not_stop_the_comparison():
+def test_a_price_just_before_a_month_is_read_as_its_month():
     # "$4.75 Jun 2026" reads like the day 75 of June; the month is what it means.
     assert latest_date("Cash: $4.75 Jun 2026") == datetime(2026, 6, 30).date()
 
@@ -104,16 +105,14 @@ DATE_PIECES = st.lists(
 ).map(" ".join)
 
 
-@given(DATE_PIECES, DATE_PIECES)
-def test_no_text_can_stop_two_briefs_being_compared(old_line, new_line):
-    old = f"# A\n\n## Financial transparency\n\n- Revenue: {old_line}\n"
-    new = f"# A\n\n## Financial transparency\n\n- Revenue: {new_line}\n\n"
-    new += f"## Recent developments\n\n- {new_line}\n"
-
-    changes_since(old, new, datetime(2026, 1, 1, tzinfo=UTC))
+@given(DATE_PIECES)
+def test_no_text_can_stop_a_news_item_being_dated(line):
+    # A prep sheet orders its news by these dates (prep/pack.py).
+    item_date(f"{line}: Acme opened an office")
+    latest_date(line)
 
 
-def test_an_old_saved_brief_with_an_impossible_date_does_not_lose_the_new_brief(tmp_path):
+def test_an_old_saved_brief_with_an_impossible_date_does_not_lose_the_new_sheet(tmp_path):
     briefs = MemoryBriefs()
     old = (
         "# Acme\n\n## Financial transparency\n\n- **Reported:** Revenue: $1 on June 31, 2026 [1]\n"
@@ -122,6 +121,6 @@ def test_an_old_saved_brief_with_an_impossible_date_does_not_lose_the_new_brief(
     briefs.save("user-1", "Acme", {"company": "Acme", "markdown": old, "research": research_record})
     _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
 
-    received = dict(events(client.get("/api/research", params=ACME, headers=SIGNED_IN)))
+    received = dict(events(research(client, headers=SIGNED_IN)))
 
-    assert "error" not in received and received["brief"]["markdown"]
+    assert "error" not in received and received["pack"]["markdown"]

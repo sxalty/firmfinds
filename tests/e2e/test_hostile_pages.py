@@ -1,12 +1,11 @@
 """A hostile web page, followed all the way into the reader's browser: the page puts a
-brief's HTML in as it is, so what a browser builds from it is what counts."""
+prep sheet's HTML in as it is, so what a browser builds from it is what counts."""
 
 import re
 
 from playwright.sync_api import expect
 
 from firmfinds.core.models import Brief, Bullet
-from tests.e2e.conftest import CANDIDATES
 from tests.e2e.firmfinds_page import FirmFinds
 from tests.fakes import FakeLLM, FakeSearch
 from tests.security.test_xss import ALLOWED_ATTRIBUTES
@@ -35,29 +34,28 @@ class QuotingLLM(FakeLLM):
         return answer
 
 
-def test_a_page_cannot_put_attributes_of_its_own_on_the_brief(app: FirmFinds):
+def test_a_page_cannot_put_attributes_of_its_own_on_the_sheet(app: FirmFinds):
     """Regression (security cycle, 2026-11-15): with a hover quote ending in "href=", the
     words after the next quotation mark in the brief became attributes of the citation
     link. Chromium and Firefox both built the link with an onmouseover handler, and only
     the script policy kept it from running."""
     app.site.search = PlantedSearch()
-    app.site.llm = QuotingLLM(discovery_candidates=CANDIDATES)
+    app.site.llm = QuotingLLM()
     app.open()
 
-    app.research()
+    app.build_sheet()
 
-    citation = app.brief.locator("a.citation").first
-    expect(citation).to_have_attribute("data-quote", PLANTED_LINE)
-    not_the_briefs_own = app.brief.evaluate(
+    quoted = app.pack.locator(f'a.citation[data-quote="{PLANTED_LINE}"]')
+    expect(quoted.first).to_be_attached()
+    not_the_briefs_own = app.pack.evaluate(
         """(brief, allowed) => [...brief.querySelectorAll("*")].flatMap((element) =>
             element.getAttributeNames().filter((name) => !allowed.includes(name))
                 .map((name) => `${element.tagName.toLowerCase()} ${name}`))""",
         sorted(ALLOWED_ATTRIBUTES),
     )
     assert not_the_briefs_own == []
-    lines = app.brief.get_by_role("listitem")
-    expect(lines.nth(0)).to_have_text(re.compile(r"^Acme sells monitoring software\.\s*\[1\]$"))
-    expect(lines.nth(1)).to_contain_text(QUOTED_NAME)
+    line = app.pack.get_by_role("listitem").filter(has_text="Acme sells monitoring software.")
+    expect(line.first).to_have_text(re.compile(r"^Acme sells monitoring software\.\s*\[\d+\]$"))
 
 
 OLD_BRIEF = (
@@ -71,32 +69,33 @@ OLD_BRIEF = (
 )
 
 
-def test_a_brief_saved_with_unsafe_html_is_cleaned_before_it_is_shown(app: FirmFinds):
-    """A saved brief keeps the HTML made when it was saved, in the account or in this
-    browser, so a fix to the server's HTML step never reached it. The page now cleans
-    every brief itself (security cycle, 2026-11-15)."""
+def test_a_sheet_saved_with_unsafe_html_is_cleaned_before_it_is_shown(app: FirmFinds):
+    """A saved sheet keeps the HTML made when it was saved, in the account or in this
+    browser, so a fix to the server's HTML step never reached it. The page cleans every
+    sheet itself (security cycle, 2026-11-15)."""
     app.open()
     app.page.evaluate(
-        """html => localStorage.setItem("firmfinds.savedBriefs", JSON.stringify([{
-            company: "Acme", html, markdown: "", sources: {}, savedAt: new Date().toISOString(),
+        """html => localStorage.setItem("firmfinds.prepPacks", JSON.stringify([{
+            key: "acme|intern", company: "Acme", role: "Intern", title: "Intern at Acme",
+            html, markdown: "", sources: {}, savedAt: new Date().toISOString(),
         }]))""",
         OLD_BRIEF,
     )
     app.open()
 
-    app.past_briefs.get_by_role("button", name="Acme").first.click()
+    app.prep_packs.get_by_role("button", name=re.compile("^Intern · Acme")).click()
 
-    expect(app.brief).to_contain_text("Acme sells pumps. [1]")
-    expect(app.brief).to_contain_text("Book a call today")
-    left = app.brief.evaluate(
+    expect(app.pack).to_contain_text("Acme sells pumps. [1]")
+    expect(app.pack).to_contain_text("Book a call today")
+    left = app.pack.evaluate(
         """(brief, allowed) => [...brief.querySelectorAll("*")].flatMap((element) =>
             element.getAttributeNames().filter((name) => !allowed.includes(name))
                 .map((name) => `${element.tagName.toLowerCase()} ${name}`))""",
         sorted(ALLOWED_ATTRIBUTES),
     )
     assert left == []
-    expect(app.brief.locator("script, img, iframe, form, input")).to_have_count(0)
-    expect(app.brief.get_by_role("link", name="Book a call")).to_have_attribute("href", "#")
-    expect(app.brief.locator("span")).not_to_have_attribute("class", "dashboard-dialog")
-    expect(app.brief.locator("a.citation")).to_have_attribute("data-quote", "q")
+    expect(app.pack.locator("script, img, iframe, form, input")).to_have_count(0)
+    expect(app.pack.get_by_role("link", name="Book a call")).to_have_attribute("href", "#")
+    expect(app.pack.locator("span")).not_to_have_attribute("class", "dashboard-dialog")
+    expect(app.pack.locator("a.citation")).to_have_attribute("data-quote", "q")
     assert app.page.evaluate("window.planted") is None

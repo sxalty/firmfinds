@@ -26,8 +26,6 @@ LIMIT_KINDS = {
     "USES": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
     "LOOKUPS": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
     "LOOKUP_SEARCHES": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
-    "JOB_SEARCHES": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
-    "QUESTIONS": ("SIGNED_IN", "ALL"),
 }
 NO_LIMIT = "10000000"
 DATABASE_SECONDS = 0.03  # assumed network time to Supabase; a local database has none
@@ -35,7 +33,7 @@ AI_SECONDS = (5, 13)  # paced so a brief takes about as long as a real one
 SEARCH_SECONDS = (0.4, 1.2)
 READ_SECONDS = (0.3, 1.0)
 SITE_SECONDS = (0.2, 0.8)
-JOB_SECONDS = (0.5, 2)
+JOB_SECONDS = (0.5, 2)  # a careers board's answer
 PAGES_READ_PER_CALL = 4
 WORDS = [
     "revenue",
@@ -93,8 +91,7 @@ def slow_services(runs_dir: Path):
 
     from firmfinds.core.budget import Budget
     from firmfinds.services import Services
-    from tests.fakes import FakeSearch, site_result
-    from tests.web.test_journeys import AnsweringLLM
+    from tests.fakes import FakeLLM, FakeSearch, site_result
 
     words = random.Random(7)
     long_page = " ".join(f"{' '.join(words.choices(WORDS, k=14))}." for _ in range(320))
@@ -113,7 +110,7 @@ def slow_services(runs_dir: Path):
             pages = super().extract(urls, step)
             return {url: f"{text} {long_page}" for url, text in pages.items()}
 
-    class SlowLLM(AnsweringLLM):
+    class SlowLLM(FakeLLM):
         def structured(self, *args, **kwargs):
             pause(AI_SECONDS)
             return super().structured(*args, **kwargs)
@@ -139,6 +136,14 @@ def slow_services(runs_dir: Path):
     return services
 
 
+def no_job_board(url: str, body: dict | None = None):
+    """A careers board that answers slowly that it has no such company."""
+    from firmfinds.jobs.sources import JobSearchUnavailable
+
+    pause(JOB_SECONDS)
+    raise JobSearchUnavailable("no careers board in the load test")
+
+
 def main(port: int, database_url: str) -> None:
     prepare_environment()
 
@@ -146,9 +151,7 @@ def main(port: int, database_url: str) -> None:
 
     from firmfinds.accounts.sign_in import SignIn
     from firmfinds.accounts.usage import Person, PostgresStore, Usage
-    from firmfinds.jobs.finder import Found
     from firmfinds.web.app import create_app
-    from tests.web.test_app import job
 
     class SlowStore(PostgresStore):
         def run(self, query, values):
@@ -164,19 +167,13 @@ def main(port: int, database_url: str) -> None:
                 return Person(user_id=authorization.removeprefix("Bearer acct-"))
             return None
 
-    def find_jobs(criteria):
-        pause(JOB_SECONDS)
-        return Found(
-            [job(f"Data Analyst {n}") for n in range(20)], "Himalayas", "https://x.example"
-        )
-
     app = create_app(
         slow_services(Path(tempfile.mkdtemp(prefix="firmfinds-load-runs-"))),
         usage=Usage(SlowStore(database_url), lambda: None),
         sign_in=Accounts(),
         salt="load-test",
         admin_user_ids=set(),
-        find_jobs=find_jobs,
+        job_boards=no_job_board,
     )
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
