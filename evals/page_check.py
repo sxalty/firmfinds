@@ -198,25 +198,24 @@ def open_settings(page, base: str) -> None:
 
 
 def apply_settings(page) -> None:
-    """Dark, largest text, Lato, compact: they change the page at once and stay after a
-    reload (the browser's copy, applied before the page is drawn)."""
-    for name, value in (
-        ("theme", "dark"),
-        ("text_size", "largest"),
-        ("font", "lato"),
-        ("spacing", "compact"),
-    ):
+    """Dark, largest text and high contrast: they change the page at once and stay after a
+    reload (the browser's copy, applied before the page is drawn). Font and spacing aren't
+    offered."""
+    if page.locator("input[name=setting-font], input[name=setting-spacing]").count():
+        raise AssertionError("Settings should no longer offer a font or spacing")
+    for name, value in (("theme", "dark"), ("text_size", "largest")):
         page.check(f"input[name=setting-{name}][value={value}]")
+    page.get_by_role("switch", name="High contrast").check()
     page.keyboard.press("Escape")
     page.reload()
-    root = page.eval_on_selector(
-        "html", "h => [h.dataset.theme, h.dataset.text, h.dataset.font, h.dataset.spacing]"
-    )
-    if root != ["dark", "largest", "lato", "compact"]:
+    root = page.eval_on_selector("html", "h => [h.dataset.theme, h.dataset.text]")
+    if page.get_attribute("html", "data-contrast") != "more":
+        raise AssertionError("High contrast didn't stay after a reload")
+    if root != ["dark", "largest"]:
         raise AssertionError(f"settings didn't stay after a reload: {root}")
     size = page.eval_on_selector("body", "b => getComputedStyle(b).fontSize")
-    if size != "21px":
-        raise AssertionError(f"Largest text should be 21px, not {size}")
+    if size != "24px":
+        raise AssertionError(f"Largest text should be 24px, not {size}")
     page.evaluate("localStorage.removeItem('firmfinds-settings')")
 
 
@@ -540,15 +539,15 @@ def prep_screens(page, base: str):
 
     def prep_pack():
         page.wait_for_selector(
-            "#panel-prep .brief, #prep-lookup.warn, #prep-lookup.ask", timeout=30_000
+            "#prep-result .brief, #prep-lookup.warn, #prep-lookup.ask", timeout=30_000
         )
-        if not page.query_selector("#panel-prep .brief"):
+        if not page.query_selector("#prep-result .brief"):
             page.fill("#prep-website", "acme.example")
             page.click("#prep-button")
-        page.wait_for_selector("#panel-prep .brief", timeout=30_000)
+        page.wait_for_selector("#prep-result .brief", timeout=30_000)
         if "Data Analyst Intern" not in page.inner_text("#saved-packs-list"):
             raise AssertionError("the sheet is missing from Your prep sheets")
-        if "The posting doesn't say:" not in page.inner_text("#panel-prep .brief"):
+        if "The posting doesn't say:" not in page.inner_text("#prep-result .brief"):
             raise AssertionError("the sheet should name once what the posting doesn't state")
         wide = page.viewport_size["width"] >= 940
         if page.is_visible("#brief-outline") != wide:
@@ -584,13 +583,13 @@ def failures_in_plain_words(page, base: str) -> None:
     page.click("#prep-button")
     # A selector, not a script: the page's security rules block scripts made from text.
     page.wait_for_selector(
-        "#panel-prep .error-box:not([hidden]), #prep-lookup.warn, #prep-lookup.ask",
+        "#home-results .error-box:not([hidden]), #prep-lookup.warn, #prep-lookup.ask",
         timeout=30_000,
     )
-    if not page.is_visible("#panel-prep .error-box"):
+    if not page.is_visible("#home-results .error-box"):
         page.fill("#prep-website", "acme.example")
         page.click("#prep-button")
-    page.wait_for_selector("#panel-prep .error-box:has-text('dropped before')")
+    page.wait_for_selector("#home-results .error-box:has-text('dropped before')")
     page.unroute("**/api/prep?*")
 
 

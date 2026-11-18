@@ -305,7 +305,7 @@ def test_on_a_phone_the_box_fits_and_the_saved_sheets_are_in_the_menu(app: FirmF
     phone.page.locator("#prep-form").get_by_label("The job").fill(posting_text())
     phone.button("Build prep sheet").click()
 
-    expect(phone.page.locator("#panel-prep .brief")).to_be_visible()
+    expect(phone.page.locator("#prep-result .brief")).to_be_visible()
     assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     # On a phone the saved sheets are in the Menu, not at the bottom of the page.
     expect(phone.prep_packs).to_be_hidden()

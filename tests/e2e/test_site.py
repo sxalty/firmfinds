@@ -24,6 +24,20 @@ def expect_home(app: FirmFinds) -> None:
     expect(home_bar(app)).to_be_visible()
 
 
+@pytest.mark.parametrize("path", ["/about", "/legal"])
+def test_text_pages_open_with_a_band_and_their_contents_start_below_it(app: FirmFinds, path):
+    """Every page opens with the home page's dotted band (2026-11-18), the title in it."""
+    app.open(path)
+    band = app.page.locator("#page-content > .page-band")
+    expect(band.get_by_role("heading", level=1)).to_be_visible()
+
+    contents = app.page.get_by_role("navigation", name="On this page")
+    expect(contents).to_be_visible()
+    band_box, contents_box = band.bounding_box(), contents.bounding_box()
+    assert band_box and contents_box
+    assert contents_box["y"] >= band_box["y"] + band_box["height"]
+
+
 def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
     app.open()
 
@@ -135,6 +149,33 @@ def test_the_site_name_leaves_a_text_page(app: FirmFinds):
     expect(app.page.get_by_role("heading", name="Privacy and Terms")).to_have_count(0)
 
 
+def test_the_menu_has_home_first_and_it_leads_home_from_any_page(app: FirmFinds):
+    """Home in the menu (2026-11-18), above everything else in it."""
+    app.open("/about")
+    menu = app.open_menu()
+    expect(menu.get_by_role("link").first).to_have_text("Home")
+
+    menu.get_by_role("link", name="Home").click()
+    expect_home(app)
+    expect(app.page.get_by_role("dialog", name="Menu")).to_be_hidden()
+
+    app.open_settings()
+    app.open_menu().get_by_role("link", name="Home").click()
+    expect_home(app)
+    expect(app.page.get_by_role("region", name="Settings")).to_be_hidden()
+
+
+def test_home_in_the_menu_goes_to_the_top_of_the_home_page(app: FirmFinds):
+    app.open()
+    app.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    eventually(lambda: app.page.evaluate("window.scrollY") > 0)
+
+    app.open_menu().get_by_role("link", name="Home").click()
+
+    eventually(lambda: app.page.evaluate("window.scrollY") == 0)
+    expect_home(app)
+
+
 def test_the_site_name_leaves_settings(app: FirmFinds):
     app.open()
     app.open_settings()
@@ -155,6 +196,31 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
 
     app.open()
     expect(root).to_have_attribute("data-theme", "dark")
+
+
+def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: FirmFinds):
+    """Font and spacing were removed and the text steps made bigger (2026-11-18): 17,
+    19 and 21 px were too close to notice. A font kept by an older visit does nothing."""
+    app.open()
+    old = {"font": "lato", "spacing": "compact"}
+    app.page.evaluate("old => localStorage.setItem('firmfinds-settings', JSON.stringify(old))", old)
+    settings = app.open_settings()
+    expect(settings.locator("legend")).to_have_text(["Theme", "Text size", "Copy text as"])
+    expect(settings.get_by_role("radio", name=re.compile("Noto|Lato|Compact"))).to_have_count(0)
+    body_size = "getComputedStyle(document.body).fontSize"
+    assert app.page.evaluate(body_size) == "17px"
+
+    settings.get_by_role("radio", name="Larger").check()
+    assert app.page.evaluate(body_size) == "20px"
+    settings.get_by_role("radio", name="Largest").check()
+    assert app.page.evaluate(body_size) == "24px"
+
+    app.page.reload()
+    assert app.page.evaluate(body_size) == "24px"
+    root = app.page.locator("html")
+    expect(root).not_to_have_attribute("data-font", re.compile("."))
+    expect(root).not_to_have_attribute("data-spacing", re.compile("."))
+    assert "lato" not in app.page.evaluate("localStorage.getItem('firmfinds-settings')")
 
 
 def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
@@ -289,7 +355,7 @@ def test_a_page_that_does_not_exist_leads_back_home(app: FirmFinds):
 
     assert response.status == 404
     expect(app.page.get_by_role("heading", name="We can't find that page")).to_be_visible()
-    app.page.get_by_role("link", name="Go to FirmFinds").click()
+    app.page.get_by_role("link", name="Paste a job on FirmFinds").click()
     expect_home(app)
 
 

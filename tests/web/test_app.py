@@ -892,13 +892,13 @@ def test_settings_belong_to_the_signed_in_account(tmp_path):
 
     assert client.get("/api/account/settings").status_code == 401  # guests: browser only
     saved = client.put(
-        "/api/account/settings", json={"theme": "dark", "font": "lato"}, headers=signed_in
+        "/api/account/settings", json={"theme": "dark", "text_size": "largest"}, headers=signed_in
     )
     bad = client.put("/api/account/settings", json={"theme": "neon"}, headers=signed_in)
 
     assert saved.status_code == 200 and bad.status_code == 400
     settings = client.get("/api/account/settings", headers=signed_in).json()
-    assert (settings["theme"], settings["font"]) == ("dark", "lato")
+    assert (settings["theme"], settings["text_size"]) == ("dark", "largest")
 
 
 def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):

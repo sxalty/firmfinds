@@ -66,8 +66,9 @@ class FirmFinds:
 
     @property
     def panel(self) -> Locator:
-        """Prep for a job's section, which the home page shows below its tagline."""
-        return self.page.locator("#panel-prep")
+        """Prep for a job on the home page: its box in the landing, and the run's progress
+        and the sheet below the landing (2026-11-18)."""
+        return self.page.locator(".home-page")
 
     @property
     def error(self) -> Locator:
@@ -76,7 +77,7 @@ class FirmFinds:
 
     @property
     def pack(self) -> Locator:
-        return self.page.locator("#panel-prep .brief")
+        return self.page.locator("#prep-result .brief")
 
     @property
     def prep_packs(self) -> Locator:

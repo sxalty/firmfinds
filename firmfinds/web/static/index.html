@@ -26,8 +26,8 @@
       content="FirmFinds: paste a job, get a cited prep sheet in two minutes."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="icon" href="/static/favicon.svg?v=3" type="image/svg+xml" />
-    <link rel="icon" href="/favicon.ico?v=3" sizes="48x48" />
+    <link rel="icon" href="/static/favicon.svg?v=5" type="image/svg+xml" />
+    <link rel="icon" href="/favicon.ico?v=5" sizes="48x48" />
     <link rel="apple-touch-icon" href="/static/icon-512.png" />
     <script src="/static/display-settings.js"></script>
     <link rel="stylesheet" href="/static/style.css" />
@@ -40,6 +40,7 @@
     <script src="/static/app.js" defer></script>
     <script src="/static/prep.js" defer></script>
     <script src="/static/home.js" defer></script>
+    <script src="/static/band.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the form</a>
@@ -67,7 +68,7 @@
       <!-- Back to the home page from any other page; on the home page, back to its top (2026-10-31). -->
       <h1 class="top-bar-name">
         <a href="/" id="home-link"
-          ><svg class="site-logo" viewBox="0 0 575.0 112.17" role="img" aria-label="FirmFinds">
+          ><svg class="site-logo" viewBox="0 0 580.38 112.17" role="img" aria-label="FirmFinds">
             <use href="/static/logo.svg#logo" /></svg
         ></a>
       </h1>
@@ -130,9 +131,9 @@
       </form>
     </dialog>
 
-    <!-- The menu, on every screen (2026-10-30): Dashboard for admins, Settings, About.
-       Their icons are Material Design icons (assignment, settings, info; Apache License
-       2.0), drawn in the text's color.
+    <!-- The menu, on every screen (2026-10-30): Home, Dashboard for admins, Settings,
+       About. Their icons are Material Design icons (home, assignment, settings, info; Apache
+       License 2.0), drawn in the text's color.
        When the screen is too small for the side panels, the page's sections (the open
        sheet's, or a text page's) are here too, and on the home page Your prep sheets,
        each collapsed until opened. -->
@@ -142,6 +143,21 @@
       <div class="dialog-close-row">
         <h2 id="menu-drawer-title">Menu</h2>
       </div>
+      <!-- Home first (2026-11-18), like the logo: the home page, or its top when already there. -->
+      <section class="menu-section">
+        <a class="menu-toggle" id="menu-home-button" href="/">
+          <svg
+            class="menu-icon"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+            fill="currentColor"
+          >
+            <path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z" /></svg
+          ><span class="menu-label">Home</span>
+        </a>
+      </section>
       <section class="menu-section menu-narrow">
         <button
           type="button"
@@ -207,6 +223,9 @@
 
     <!-- Opens over the current page; the address changes so it can be linked (2026-11-09). -->
     <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
+      <svg class="dialog-logo" viewBox="0 0 580.38 112.17" aria-hidden="true">
+        <use href="/static/logo.svg#logo" />
+      </svg>
       <form method="dialog" class="dialog-close-row">
         <h2 id="sign-in-title">Sign in</h2>
         <button class="link-button" aria-label="Close">Close</button>
@@ -320,7 +339,8 @@
             <!-- One big box (2026-11-17): a link or the whole posting; prep.js tells which.
                One bar with its button inside, which grows into a large text area when a whole
                posting is pasted. The website box shows only when the company's site can't be
-               found. -->
+               found. No hint under it (2026-11-18): a link that can't be read, such as
+               LinkedIn's, says to paste the posting instead. -->
             <div class="field">
               <label class="visually-hidden" for="prep-posting">The job</label>
               <div class="prep-bar" id="prep-bar">
@@ -331,14 +351,9 @@
                   maxlength="20000"
                   placeholder="Paste a job link or posting"
                   autocomplete="off"
-                  aria-describedby="prep-posting-hint"
                 ></textarea>
                 <button type="submit" class="primary" id="prep-button">Build prep sheet</button>
               </div>
-              <p class="field-hint" id="prep-posting-hint">
-                A link from a company's careers page or a job board works. For LinkedIn, Handshake
-                or Indeed, copy the whole posting and paste it here.
-              </p>
             </div>
             <div class="field" id="prep-website-field" hidden>
               <label for="prep-website">Employer's website</label>
@@ -359,7 +374,6 @@
               </button>
               <button type="button" data-clear>Clear</button>
             </div>
-            <p class="hint">Takes about two minutes. One use.</p>
             <p class="uses" id="uses" aria-live="polite"></p>
           </form>
         </section>
@@ -367,23 +381,60 @@
       <!-- Settings (2026-10-30): display for everyone; prep sheets and account when signed in.
        Signed in, choices are kept with the account; guests' stay in their browser. A page with
        its own address, not a pop-up (2026-11-09). -->
-      <section class="plain-page" id="settings-page" aria-labelledby="settings-title" hidden>
-        <h1 id="settings-title">Settings</h1>
+      <section
+        class="plain-page settings-page"
+        id="settings-page"
+        aria-labelledby="settings-title"
+        hidden
+      >
+        <header class="page-band">
+          <div class="page-band-inner">
+            <h1 id="settings-title">Settings</h1>
+          </div>
+        </header>
+        <p class="settings-where" id="settings-guest-note">
+          Saved in this browser only. Sign in to keep them on any device.
+        </p>
         <p class="hint" id="settings-status" role="status"></p>
-        <h2 class="settings-heading">Display</h2>
         <div id="settings-display"></div>
-        <div id="settings-account" hidden>
-          <h2 class="settings-heading">Account</h2>
-          <div class="settings-actions">
-            <button type="button" id="settings-delete-packs">Delete all my prep sheets…</button>
-            <button type="button" class="danger-link" id="settings-delete-account">
+        <section class="settings-card" aria-labelledby="settings-data-title">
+          <h2 class="settings-heading" id="settings-data-title">Your prep sheets</h2>
+          <div class="setting-row">
+            <div class="setting-text">
+              <span class="setting-label">Download all</span>
+              <p class="setting-hint">One Markdown file with every prep sheet you've saved.</p>
+            </div>
+            <button type="button" id="settings-download-packs">Download</button>
+          </div>
+          <div class="setting-row">
+            <div class="setting-text">
+              <span class="setting-label">Delete all</span>
+              <p class="setting-hint">
+                Asks first. The company research behind them is deleted too.
+              </p>
+            </div>
+            <button type="button" class="danger-outline" id="settings-delete-packs">
+              Delete all my prep sheets…
+            </button>
+          </div>
+        </section>
+        <section
+          class="settings-card"
+          id="settings-account"
+          aria-labelledby="settings-account-title"
+          hidden
+        >
+          <h2 class="settings-heading" id="settings-account-title">Account</h2>
+          <div class="setting-row">
+            <div class="setting-text">
+              <span class="setting-label">Delete my account</span>
+              <p class="setting-hint">Your prep sheets, settings and sign-in, for good.</p>
+            </div>
+            <button type="button" class="danger-outline" id="settings-delete-account">
               Delete my account…
             </button>
           </div>
-        </div>
-        <p class="hint" id="settings-guest-note">
-          Saved in this browser only. Sign in to keep them on any device.
-        </p>
+        </section>
       </section>
     </main>
 

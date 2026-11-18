@@ -1,14 +1,14 @@
 """The home page (2026-11-17; tried at /new, at / since the old tools were removed): the
-same top bar, menu, colors and fonts as the rest of the site, with one big bar first, a
-small hint under it, and the prep sheet right below it. The bar is Prep for a job's own
-box, moved into the page while it shows."""
+same top bar, menu, colors and fonts as the rest of the site, with the headline and one big
+bar in a raised box on a dotted band, and the prep sheet right below the band (2026-11-18).
+The bar is Prep for a job's own box, moved into the page while it shows."""
 
 import re
 
 import pytest
 from playwright.sync_api import expect
 
-from tests.e2e.firmfinds_page import FirmFinds
+from tests.e2e.firmfinds_page import FirmFinds, eventually
 from tests.e2e.test_prep import DISCORD_LINK, with_discord
 from tests.fakes import posting_text
 
@@ -31,7 +31,11 @@ def test_the_home_page_keeps_the_top_bar_and_menu_and_leads_with_the_big_bar(app
 
     expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_visible()
     expect(home_bar(app)).to_be_visible()
-    expect(app.page.locator(".home-hero").get_by_text("A link from a company's")).to_be_visible()
+    # Fewer words (2026-11-18): no line under the headline, promises, hints or uses line.
+    hero = app.page.locator(".home-hero")
+    for gone in ("A link from a company's", "Every fact links to its source", "Takes about"):
+        expect(hero.get_by_text(gone)).to_have_count(0)
+    expect(app.uses_line).to_be_hidden()  # 3 of 3 left: nothing worth saying yet
     expect(app.page.locator("#sign-in-button")).to_be_visible()
     expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
     app.page.keyboard.press("Escape")
@@ -55,7 +59,7 @@ def test_the_button_sits_inside_the_bar_at_a_normal_size(app: FirmFinds):
     button = app.button("Build prep sheet").bounding_box()
 
     assert bar and button and bar["height"] >= 72
-    assert button["height"] <= 56 and button["width"] <= 220
+    assert button["height"] <= 50 and button["width"] <= 200  # slimmed, the owner 2026-11-18
     assert bar["x"] < button["x"] and button["x"] + button["width"] < bar["x"] + bar["width"]
     assert bar["y"] < button["y"] and button["y"] + button["height"] < bar["y"] + bar["height"]
 
@@ -71,18 +75,39 @@ def build_on_the_home_page(app: FirmFinds) -> None:
     app.button("Build prep sheet").click()
 
 
-def test_the_sheet_appears_right_below_the_bar_on_the_home_page(app: FirmFinds):
+def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFinds):
+    """The landing stands apart from the sheet (2026-11-18): the sheet starts below
+    the landing's band, not inside it."""
     build_on_the_home_page(app)
 
     expect(app.page.get_by_role("heading", name="Your prep sheet is ready")).to_be_visible()
-    sheet = app.page.locator(".home-hero .brief")
+    sheet = app.page.locator("#home-results .brief")
     expect(sheet).to_be_visible()
     expect(sheet.get_by_role("heading", name="The job")).to_be_visible()
+    expect(app.page.locator(".home-landing .brief")).to_have_count(0)
     expect(app.page).to_have_url(re.compile(r"127\.0\.0\.1:\d+/$"))
     assert app.site.uses() == 1
-    bar = app.page.locator(".home-hero .prep-bar").bounding_box()
+    landing = app.page.locator(".home-landing").bounding_box()
     below = sheet.bounding_box()
-    assert bar and below and below["y"] > bar["y"] + bar["height"]
+    assert landing and below and below["y"] > landing["y"] + landing["height"]
+
+
+def test_the_saved_sheets_start_below_the_landing_then_stay_under_the_top_bar(app: FirmFinds):
+    """2026-11-18: the big headline sat level with the saved sheets beside it."""
+    app.open("/")
+    landing = app.page.locator(".home-landing").bounding_box()
+    saved = app.prep_packs.bounding_box()
+    assert landing and saved and saved["y"] >= landing["y"] + landing["height"]
+    assert landing["width"] == app.page.viewport_size["width"]  # the band spans the screen
+
+    app.page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+
+    def docked() -> bool:
+        box = app.prep_packs.bounding_box()
+        bar = app.page.locator(".top-bar").bounding_box()
+        return bool(box and bar) and abs(box["y"] - (bar["height"] + 24)) <= 2
+
+    eventually(docked)
 
 
 @pytest.mark.parametrize("path", ["/new", "/prep", "/companies", "/jobs", "/ask", "/saved"])
@@ -160,3 +185,55 @@ def test_a_phone_fits_the_home_page_without_sideways_scrolling(phone: FirmFinds)
     expect(home_bar(phone)).to_be_visible()
     expect(phone.button("Build prep sheet")).to_be_visible()
     assert phone.page.evaluate(SIDEWAYS_SCROLL) <= 0
+
+
+def test_a_long_link_stays_on_one_line_in_the_bar(app: FirmFinds):
+    """2026-11-18: a long link wrapped onto a second line the bar cut in half."""
+    app.open("/")
+    bar = home_bar(app)
+    one_line = (bar.bounding_box() or {}).get("height", 0)
+
+    bar.fill("https://boards.greenhouse.io/figma/jobs/" + "1234567890" * 12)
+
+    assert (bar.bounding_box() or {}).get("height", 0) == one_line
+    assert bar.evaluate("box => box.scrollHeight <= box.clientHeight + 1")
+    assert app.page.evaluate(SIDEWAYS_SCROLL) <= 0
+
+
+def band_pixels(app: FirmFinds) -> str:
+    return app.page.locator(".home-landing canvas.band-dots").evaluate("c => c.toDataURL()")
+
+
+def hover_the_band(app: FirmFinds) -> None:
+    """The cursor into the band beside the raised box, where the dots show."""
+    box = app.page.locator(".home-landing").bounding_box()
+    assert box
+    for step in range(6):
+        app.page.mouse.move(box["x"] + 60 + step * 8, box["y"] + 120 + step * 6)
+    app.page.wait_for_timeout(600)
+
+
+def test_the_dots_swell_under_the_cursor_like_a_lens(app: FirmFinds):
+    """2026-11-18: "turn it slightly 3D, so the area near your cursor does something"."""
+    app.open("/")
+    canvas = app.page.locator(".home-landing canvas.band-dots")
+    expect(canvas).to_have_attribute("aria-hidden", "true")
+    app.page.mouse.move(1, 1)
+    app.page.wait_for_timeout(300)
+    still = band_pixels(app)
+
+    hover_the_band(app)
+
+    assert band_pixels(app) != still
+
+
+def test_the_dots_stay_still_for_someone_who_asks_for_less_motion(app: FirmFinds):
+    app.page.emulate_media(reduced_motion="reduce")
+    app.open("/")
+    app.page.mouse.move(1, 1)
+    app.page.wait_for_timeout(300)
+    still = band_pixels(app)
+
+    hover_the_band(app)
+
+    assert band_pixels(app) == still

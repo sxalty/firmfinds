@@ -104,7 +104,7 @@ def test_the_site_has_an_icon_and_a_link_preview(client):
 
     assert client.get("/favicon.ico").status_code == 200
     # The ?v= number goes up with a new icon: browsers keep tab icons long after a page changes.
-    for icon in ("/static/favicon.svg?v=3", "/static/icon-512.png"):
+    for icon in ("/static/favicon.svg?v=5", "/static/icon-512.png"):
         assert f'href="{icon}"' in page and client.get(icon).status_code == 200
     for tag in ('name="description"', 'property="og:title"', 'property="og:description"'):
         assert tag in page

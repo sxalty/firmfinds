@@ -58,14 +58,18 @@ function followAddress() {
     if (!contentPage || contentPageAddress !== location.pathname) location.reload();
     return;
   }
-  // Prep for a job's section lives in the home page (home.js); it's kept, hidden, so the
-  // uses line and a run still going stay in the page while Settings shows.
+  // Prep for a job's section and its run's output live in the home page (home.js); they're
+  // kept, hidden, so the uses line and a run still going stay in the page while Settings
+  // shows.
   if (contentPage?.contains(panels.prep)) {
     panels.prep.hidden = true;
+    panels.prep.append(...outputs.prep.parts());
     $("#main").append(panels.prep);
   }
   contentPage?.remove();
   contentPage = null;
+  bandWatcher.disconnect();
+  placeSidePanels();
   onSettingsPage = location.pathname === "/settings";
   showPage();
 }
@@ -78,12 +82,42 @@ function goTo(path) {
 
 window.addEventListener("popstate", followAddress);
 
-// The logo goes back to the home page from anywhere else, and to its top on the home page.
-$("#home-link").addEventListener("click", (event) => {
-  event.preventDefault();
-  if (currentPageAddress() !== "/") goTo("/");
-  else window.scrollTo({ top: 0, behavior: "smooth" });
-});
+// The side lists (the page's sections, Your prep sheets) start below the band a page opens
+// with (the home page's landing, a text page's title) and move up with the page until they
+// reach the top bar, where they stay (2026-11-18: the home page's headline sat level
+// with the saved sheets beside it).
+function placeSidePanels() {
+  const band = contentPage?.querySelector(".page-band");
+  const underBar = $(".top-bar").getBoundingClientRect().height + 24;
+  const belowBand = band ? band.getBoundingClientRect().bottom + 24 : 0;
+  document.documentElement.style.setProperty("--side-top", `${Math.max(belowBand, underBar)}px`);
+}
+// Also when the band changes size: the job box moving into the landing, fonts loading, the
+// posting as read growing the box.
+const bandWatcher = new ResizeObserver(placeSidePanels);
+const pageBand = contentPage?.querySelector(".page-band");
+if (pageBand) bandWatcher.observe(pageBand);
+placeSidePanels();
+window.addEventListener("scroll", placeSidePanels, { passive: true });
+window.addEventListener("resize", placeSidePanels);
+
+// The logo and the menu's Home go back to the home page from anywhere else, and to its top
+// on the home page.
+for (const homeLink of [$("#home-link"), $("#menu-home-button")]) {
+  homeLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (menuDrawer.open) menuDrawer.close();
+    if (currentPageAddress() !== "/") goTo("/");
+    else window.scrollTo({ top: 0, behavior: scrollMotion() });
+  });
+}
+
+// Smooth scrolling, unless the reader or their device asks for less motion.
+const scrollMotion = () =>
+  document.documentElement.dataset.motion === "reduce" ||
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ? "auto"
+    : "smooth";
 
 // ----- Talking to the server -----
 
@@ -294,9 +328,14 @@ class RunOutput {
     return this.result;
   }
 
+  // The progress, the error and the result, in the page's order.
+  parts() {
+    return [this.status, this.error, this.result];
+  }
+
   // Scrolls to the result only while the home page shows, so a run can't move another page.
   scrollToResult() {
-    if (onHomePage()) this.result.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (onHomePage()) this.result.scrollIntoView({ behavior: scrollMotion(), block: "start" });
   }
 
   // Disables the form's button and Clear while the run works.
@@ -389,55 +428,109 @@ function clearForm() {
 panels.prep.querySelector("[data-clear]").addEventListener("click", clearForm);
 
 // ----- Settings -----
-// Display (theme, text size, font, spacing) for everyone; account actions when signed
+// Display (theme, text size) for everyone; account actions when signed
 // in (2026-10-30). Changes apply at once and are kept in this
 // browser; signed in, also with the account (accounts/settings.py), so devices match.
 // display-settings.js applies the browser's copy before the page is first drawn.
 
-const SETTING_CHOICES = [
-  [
-    "theme",
-    "Theme",
-    [
-      ["system", "Match my device"],
-      ["light", "Light"],
-      ["dark", "Dark"],
+// Settings in groups (2026-11-18: "looks primitive", "too empty"), laid out from
+// research: related settings grouped under headings (Android's settings guidelines), at most
+// about five groups (Microsoft's); a choice of 2 to 5 that applies at once as a segmented
+// control, and an on-off one as a switch named for the setting (NN/g's toggle-switch
+// guidelines); each with a one-line hint; deleting at the end.
+const SETTING_SECTIONS = [
+  {
+    title: "Appearance",
+    rows: [
+      {
+        name: "theme",
+        label: "Theme",
+        hint: "Match my device follows its light or dark mode.",
+        options: [
+          ["system", "Match my device"],
+          ["light", "Light"],
+          ["dark", "Dark"],
+        ],
+      },
+      {
+        name: "text_size",
+        label: "Text size",
+        hint: "For every page and prep sheet.",
+        options: [
+          ["normal", "Normal"],
+          ["larger", "Larger"],
+          ["largest", "Largest"],
+        ],
+      },
+      {
+        name: "contrast",
+        label: "High contrast",
+        hint: "Gray text and borders turn darker, or lighter in dark mode.",
+        on: "more",
+      },
     ],
-  ],
-  [
-    "text_size",
-    "Text size",
-    [
-      ["normal", "Normal"],
-      ["larger", "Larger"],
-      ["largest", "Largest"],
+  },
+  {
+    title: "Motion",
+    rows: [
+      {
+        name: "motion",
+        label: "Reduce motion",
+        hint: "Stops the lens on the dotted bands and smooth scrolling. Already on when your device asks for less motion.",
+        on: "reduce",
+      },
     ],
-  ],
-  [
-    "font",
-    "Font",
-    [
-      ["atkinson", "Atkinson Hyperlegible Next"],
-      ["noto", "Noto Sans"],
-      ["lato", "Lato"],
+  },
+  {
+    title: "Prep sheets",
+    rows: [
+      {
+        name: "previews",
+        label: "Source previews",
+        hint: "Pointing at a source number shows the line it backs, before you open it.",
+        on: "on",
+        off: "off",
+      },
+      {
+        name: "source_links",
+        label: "Open sources in a new tab",
+        hint: "Keeps your prep sheet open behind them.",
+        on: "new_tab",
+        off: "same_tab",
+      },
+      {
+        name: "copy_format",
+        label: "Copy text as",
+        hint: "Markdown keeps headings and bold for notes apps like Notion or Obsidian.",
+        options: [
+          ["plain", "Plain text"],
+          ["markdown", "Markdown"],
+        ],
+      },
     ],
-  ],
-  [
-    "spacing",
-    "Spacing",
-    [
-      ["comfortable", "Comfortable"],
-      ["compact", "Compact"],
-    ],
-  ],
+  },
 ];
-const FONT_PREVIEW = { atkinson: "Atkinson Hyperlegible Next", noto: "Noto Sans", lato: "Lato" };
+// Every setting's standard value, as accounts/settings.py has them.
+const SETTING_DEFAULTS = {
+  theme: "system",
+  text_size: "normal",
+  contrast: "standard",
+  motion: "system",
+  previews: "on",
+  source_links: "new_tab",
+  copy_format: "plain",
+};
+const setting = (name) => readerSettings[name] || SETTING_DEFAULTS[name];
+// Font and spacing were choices until 2026-11-18: a browser may still hold them.
+const RETIRED_SETTINGS = ["font", "spacing"];
 let readerSettings = storedSettings();
 let settingsSaveTimer = null;
 
 function storedSettings() {
   try {
-    return JSON.parse(localStorage.getItem("firmfinds-settings") || "{}");
+    const stored = JSON.parse(localStorage.getItem("firmfinds-settings") || "{}");
+    for (const name of RETIRED_SETTINGS) delete stored[name];
+    return stored;
   } catch {
     return {};
   }
@@ -458,6 +551,7 @@ function settingsStatus(text) {
 function changeSetting(name, value) {
   readerSettings = { ...readerSettings, [name]: value };
   applyDisplaySettings(readerSettings);
+  applySourceLinks(document);
   keepSettings();
   settingsStatus(""); // no "Saved" message: the page changing says it; errors do show
   if (!accessToken) return;
@@ -496,23 +590,55 @@ async function loadAccountSettings() {
 }
 
 function showSettings() {
-  const groups = SETTING_CHOICES.map(([name, title, options]) => {
-    const group = element("fieldset", "settings-group");
-    group.append(element("legend", "", title));
-    const chosen = readerSettings[name] || options[0][0];
-    for (const [value, text] of options) {
-      const label = choice(`setting-${name}`, value, text);
-      const input = label.querySelector("input");
-      input.checked = value === chosen;
-      input.addEventListener("change", () => changeSetting(name, value));
-      if (name === "font")
-        label.lastChild.style.fontFamily = `"${FONT_PREVIEW[value]}", system-ui, sans-serif`;
-      group.append(label);
-    }
-    return group;
+  const sections = SETTING_SECTIONS.map((section) => {
+    const card = element("section", "settings-card");
+    const heading = element("h2", "settings-heading", section.title);
+    heading.id = `settings-${section.title.toLowerCase().replace(/\W+/g, "-")}`;
+    card.setAttribute("aria-labelledby", heading.id);
+    card.append(heading, ...section.rows.map(settingRow));
+    return card;
   });
-  $("#settings-display").replaceChildren(...groups);
+  $("#settings-display").replaceChildren(...sections);
   showSettingsAccount();
+}
+
+// One setting: its name and hint on the left, its control on the right (below on phones).
+function settingRow(row) {
+  const text = element("div", "setting-text");
+  const label = element("span", "setting-label", row.label);
+  label.id = `setting-${row.name}-label`;
+  const hint = element("p", "setting-hint", row.hint);
+  hint.id = `setting-${row.name}-hint`;
+  text.append(label, hint);
+  if (!row.options) {
+    // A switch: the whole row turns it on or off.
+    const line = element("label", "setting-row setting-switch");
+    const input = element("input", "switch");
+    input.type = "checkbox";
+    input.setAttribute("role", "switch");
+    input.setAttribute("aria-labelledby", label.id);
+    input.setAttribute("aria-describedby", hint.id);
+    input.checked = setting(row.name) === row.on;
+    const off = row.off || SETTING_DEFAULTS[row.name];
+    input.addEventListener("change", () => changeSetting(row.name, input.checked ? row.on : off));
+    line.append(text, input);
+    return line;
+  }
+  // A segmented control: radio buttons drawn as joined buttons, the chosen one filled.
+  const line = element("div", "setting-row");
+  const group = element("fieldset", "segmented");
+  group.setAttribute("aria-describedby", hint.id);
+  group.append(element("legend", "visually-hidden", row.label));
+  const chosen = setting(row.name);
+  for (const [value, name] of row.options) {
+    const option = choice(`setting-${row.name}`, value, name);
+    const input = option.querySelector("input");
+    input.checked = value === chosen;
+    input.addEventListener("change", () => changeSetting(row.name, value));
+    group.append(option);
+  }
+  line.append(text, group);
+  return line;
 }
 
 // What Settings offers depends on being signed in, which can change while it's open.
@@ -567,6 +693,7 @@ function confirmScreen({ title, message, confirmLabel, phrase = "", danger = tru
 $("#confirm-cancel").addEventListener("click", () => $("#confirm-dialog").close());
 
 $("#settings-delete-packs").addEventListener("click", () => confirmDeleteAllPacks()); // prep.js
+$("#settings-download-packs").addEventListener("click", () => downloadAllPacks()); // prep.js
 
 $("#settings-delete-account").addEventListener("click", () => {
   confirmScreen({
@@ -590,9 +717,9 @@ $("#settings-delete-account").addEventListener("click", () => {
   });
 });
 
-// One radio choice with its label (Settings).
+// One option of a segmented control (Settings).
 function choice(name, value, text) {
-  const label = element("label", "report-choice");
+  const label = element("label", "segment");
   const input = element("input");
   input.type = "radio";
   input.name = name;
@@ -678,7 +805,8 @@ function copyTextButton(markdown) {
   copy.type = "button";
   copy.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(briefAsText(markdown));
+      const markdownWanted = setting("copy_format") === "markdown"; // Settings → Copy text as
+      await navigator.clipboard.writeText(markdownWanted ? markdown.trim() : briefAsText(markdown));
       copy.textContent = "Copied ✓";
       setTimeout(() => (copy.textContent = "Copy text"), 2000);
     } catch {
@@ -759,7 +887,7 @@ let packOutlineSections = []; // the open prep sheet's headings (prep.js)
 
 // Scrolls to one of the sheet's sections (from the side list, or the menu's list).
 function jumpTo(section) {
-  section.scrollIntoView({ behavior: "smooth", block: "start" });
+  section.scrollIntoView({ behavior: scrollMotion(), block: "start" });
   section.tabIndex = -1; // so keyboard users continue reading from that heading
   section.focus({ preventScroll: true });
   // Near the end of a short brief the page can't scroll that section to the top, so
@@ -909,13 +1037,23 @@ function element(tag, className, text) {
   return node;
 }
 
+// Settings → Open sources in a new tab: a sheet's outside links open in a new tab, or in
+// this one. Applied to each sheet shown, and to an open one when the setting changes.
+function applySourceLinks(within) {
+  const newTab = setting("source_links") !== "same_tab";
+  for (const anchor of within.querySelectorAll('.brief a[href^="http"], #tip a[href^="http"]')) {
+    if (newTab) anchor.target = "_blank";
+    else anchor.removeAttribute("target");
+  }
+}
+
 // A link that opens in a new tab; only https addresses become links (saved cards come
 // back from storage, so their addresses are checked here too).
 function externalLink(url, text) {
   if (!/^https:\/\//i.test(url || "")) return element("span", "", text);
   const anchor = element("a", "", text);
   anchor.href = url;
-  anchor.target = "_blank";
+  if (setting("source_links") !== "same_tab") anchor.target = "_blank";
   anchor.rel = "noopener noreferrer";
   return anchor;
 }
@@ -987,7 +1125,12 @@ function citationPreview(target) {
   return nodes;
 }
 
+// Settings → Source previews off: a source number is a plain link to its page.
+const previewsOff = (target) =>
+  target?.classList.contains("citation") && setting("previews") === "off";
+
 function showTip(target) {
+  if (previewsOff(target)) return;
   if (target.classList.contains("citation") && sheetSources[target.dataset.source]) {
     tip.replaceChildren(...citationPreview(target));
   } else if (target.dataset.tip) {
@@ -1080,6 +1223,7 @@ document.addEventListener(
 
 document.addEventListener("click", (event) => {
   const target = tipTargetOf(event);
+  if (previewsOff(target)) return; // the link opens as any link does
   if (target && (!canHover || !target.closest("a"))) {
     // Touch screens: the first tap on a citation previews it; the next tap follows the link.
     if (!canHover && target === tipTarget && target.closest("a")) return;
@@ -1152,7 +1296,7 @@ function showFindMatch() {
   if (!current) return;
   const box = current.getBoundingClientRect();
   if (box.top < 80 || box.bottom > window.innerHeight - 20) {
-    window.scrollBy({ top: box.top - window.innerHeight / 3, behavior: "smooth" });
+    window.scrollBy({ top: box.top - window.innerHeight / 3, behavior: scrollMotion() });
   }
 }
 
@@ -1217,9 +1361,12 @@ function clockTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
+// The line shows only when it matters: one use left, none, or a problem (2026-11-18:
+// fewer words on the home page). It keeps its text while hidden, for when uses change.
 function showUses() {
   const line = $("#uses");
   line.classList.toggle("empty", Boolean(uses && uses.left === 0));
+  line.hidden = Boolean(uses && !uses.error && uses.left > 1);
   if (!uses) {
     line.textContent = "";
     return;
@@ -1242,11 +1389,7 @@ function showUses() {
     text = `${who}${uses.left} of ${uses.allowed} uses left this hour`;
     if (next) text += ` · next one back at ${clockTime(next)}`;
   }
-  line.replaceChildren(text, " ");
-  const note = document.createElement("span");
-  note.className = "note";
-  note.textContent = "(a prep sheet is one use)";
-  line.append(note);
+  line.replaceChildren(text);
   if (!uses.signed_in && auth) {
     const signIn = document.createElement("button");
     signIn.type = "button";

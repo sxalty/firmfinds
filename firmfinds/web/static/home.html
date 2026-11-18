@@ -4,23 +4,21 @@
      what you get (NN/g), simple and familiar layout (Tuch et al., 2012), and a way to check
      every fact (Stanford web credibility guidelines). -->
 <article id="page-content" class="home-page" aria-labelledby="home-title">
-  <section class="home-hero">
-    <p class="home-eyebrow">Prep for a job</p>
-    <h1 id="home-title">Paste a job. Get a cited prep sheet in two minutes.</h1>
-    <p class="home-lead">
-      The job's details, a company snapshot where every fact links to its source, people to know,
-      talking points, and questions to ask.
-    </p>
-    <!-- Not "no account needed": guests pause when the month's free search credits run low. -->
-    <ul class="home-promises" aria-label="What you get">
-      <li>Free</li>
-      <li>Every fact links to its source</li>
-      <li>Questions that fit your level</li>
-    </ul>
-    <!-- Prep for a job's own box and its results are moved here while this page shows
-         (home.js), so the sheet appears right below the bar (2026-11-17). -->
-    <div id="home-prep"></div>
-  </section>
+  <!-- The landing (2026-11-18): a band the width of the screen with a soft dotted
+       background, and the headline and job bar in a raised box in its middle. It ends with a clear edge, and the run, the sheet
+       and the side lists all start below it, so the landing stands apart from the sheet. -->
+  <div class="page-band home-landing">
+    <section class="home-hero">
+      <p class="home-eyebrow">Prep for a job</p>
+      <h1 id="home-title">Paste a job. Get a cited prep sheet in two minutes.</h1>
+      <!-- Fewer words (2026-11-18: "too many words on it"): the line under the headline
+           and the three ✓ promises are gone; what they said is in the sections below. -->
+      <!-- Prep for a job's box is moved here while this page shows (home.js). -->
+      <div id="home-prep"></div>
+    </section>
+  </div>
+  <!-- The run's progress and the finished sheet, right below the landing (home.js). -->
+  <div id="home-results"></div>
 
   <section class="home-section" aria-labelledby="home-sample-title">
     <h2 id="home-sample-title">What a prep sheet looks like</h2>

@@ -1063,8 +1063,7 @@ TOOL_PAGES = {
     ),
     "/settings": ToolPage(
         "Settings | FirmFinds",
-        "Change FirmFinds' theme, text size, font, and spacing, or delete your prep sheets or "
-        "account.",
+        "Change FirmFinds' theme and text size, or delete your prep sheets or account.",
         listed=False,
     ),
     # The sign-in pop-up's own addresses open it over the home page.

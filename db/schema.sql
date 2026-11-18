@@ -87,8 +87,9 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
 
--- A reader's settings (2026-10-30): theme, text size, font, and spacing, so every device
--- looks the same. Deleting the account deletes them.
+-- A reader's settings (2026-10-30): theme and text size, so every device looks the same
+-- (font and spacing were removed 2026-11-18; old rows keep them, and the server ignores
+-- them). Deleting the account deletes them.
 create table if not exists user_settings (
   user_id uuid primary key references auth.users (id) on delete cascade,
   settings jsonb not null,
