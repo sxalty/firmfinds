@@ -1,7 +1,9 @@
 """A reader's settings (2026-10-30): how pages look.
 
-Display: theme, text size, font (three that read fast in Wallace et al.'s studies), and
-spacing. (A "Save my briefs" switch was planned and dropped, 2026-10-30.) Signed in, they're
+Appearance (theme, text size, contrast), motion, and how prep sheets behave (source
+previews, where sources open, what Copy text copies; 2026-11-18: "too empty"). Font
+and spacing choices were removed, 2026-11-18; a "Save my briefs" switch was planned
+and dropped, 2026-10-30. Signed in, they're
 kept with the account (the user_settings table, db/schema.sql), so every device matches;
 the page also keeps a copy in the browser to look right before it hears from the server.
 Guests' settings stay in their browser only.
@@ -19,10 +21,20 @@ from firmfinds.accounts.usage import PostgresStore
 CHOICES = {
     "theme": ("system", "light", "dark"),
     "text_size": ("normal", "larger", "largest"),
-    "font": ("atkinson", "noto", "lato"),
-    "spacing": ("comfortable", "compact"),
+    "contrast": ("standard", "more"),
+    "motion": ("system", "reduce"),
+    "previews": ("on", "off"),
+    "source_links": ("new_tab", "same_tab"),
+    "copy_format": ("plain", "markdown"),
 }
 DEFAULTS = {name: options[0] for name, options in CHOICES.items()}
+# Settings that existed once (the owner removed them, 2026-11-18). Accounts and browsers may still
+# hold them, so they're dropped quietly instead of refused.
+RETIRED = ("font", "spacing")
+
+
+def without_retired(settings: dict) -> dict:
+    return {name: value for name, value in settings.items() if name not in RETIRED}
 
 
 class BadSettings(ValueError):
@@ -32,7 +44,7 @@ class BadSettings(ValueError):
 def clean_settings(sent: dict) -> dict:
     """Only known settings with allowed values; anything missing keeps its default."""
     settings = dict(DEFAULTS)
-    for name, value in sent.items():
+    for name, value in without_retired(sent).items():
         if name in CHOICES:
             if value not in CHOICES[name]:
                 raise BadSettings(f"{name} can't be {value!r}.")
@@ -59,7 +71,7 @@ class MemorySettings:
 
     def get(self, user_id: str) -> dict:
         with self.lock:
-            return dict(DEFAULTS) | self.rows.get(user_id, {})
+            return dict(DEFAULTS) | without_retired(self.rows.get(user_id, {}))
 
     def save(self, user_id: str, settings: dict) -> None:
         with self.lock:
@@ -79,7 +91,7 @@ class PostgresSettings:
 
     def get(self, user_id: str) -> dict:
         rows = self.store.run("SELECT settings FROM user_settings WHERE user_id = %s", (user_id,))
-        return dict(DEFAULTS) | (rows[0][0] if rows else {})
+        return dict(DEFAULTS) | without_retired(rows[0][0] if rows else {})
 
     def save(self, user_id: str, settings: dict) -> None:
         self.store.run(

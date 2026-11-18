@@ -52,7 +52,7 @@ The company research behind a sheet costs up to 15 Tavily credits (about 9 for t
 
 ## Settings
 
-Menu → Settings: theme, text size, font (Atkinson Hyperlegible Next, Noto Sans, Lato; files and licences in `firmfinds/web/static/fonts/`), and spacing. Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Signed in, Settings can also delete all prep sheets (with the company research kept behind them) or the whole account, each after a confirm screen.
+Menu → Settings: theme and text size (the font is Atkinson Hyperlegible Next; files and licence in `firmfinds/web/static/fonts/`). Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Signed in, Settings can also delete all prep sheets (with the company research kept behind them) or the whole account, each after a confirm screen.
 
 ## Site pages
 

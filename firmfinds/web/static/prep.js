@@ -248,13 +248,15 @@ function showPack(pack, saved = null) {
     if (!accessToken) keepPackInBrowser(pack);
     showSavedPacks();
   }
+  // The main button last, on the right, as in the job bar and the confirm screens.
   const toolbar = element("div", "toolbar");
   toolbar.append(
-    downloadButton(`${pack.company}_${pack.role || "prep"}`, "prep"),
     copyTextButton(pack.markdown),
+    downloadButton(`${pack.company}_${pack.role || "prep"}`, "prep"),
   );
   const body = element("div", "brief prep-pack");
   body.append(cleanBrief(pack.html));
+  applySourceLinks(body);
   showBackupNote(body);
   result.append(toolbar, body);
   packOutlineSections = [...body.querySelectorAll(":scope > h2")];
@@ -328,6 +330,33 @@ const accountPacks = {
 };
 
 const savedPacks = () => (accessToken ? accountPacks : browserPacks);
+
+// Settings → Download all (2026-11-18): every saved sheet in one Markdown file, newest first.
+async function downloadAllPacks() {
+  const store = savedPacks();
+  const button = $("#settings-download-packs");
+  button.disabled = true;
+  try {
+    const items = await store.list();
+    if (!items.length) {
+      settingsStatus("There are no prep sheets to download yet.");
+      return;
+    }
+    const sheets = [];
+    for (const item of items) sheets.push((await store.open(item)).markdown.trim());
+    const file = new Blob([sheets.join("\n\n---\n\n") + "\n"], { type: "text/markdown" });
+    const link = element("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "FirmFinds_prep_sheets.md";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000); // after the browser has it
+    settingsStatus(`Downloaded ${items.length} prep sheet${items.length === 1 ? "" : "s"}.`);
+  } catch (error) {
+    settingsStatus(error.message || PACKS_UNREACHABLE);
+  } finally {
+    button.disabled = false;
+  }
+}
 let savedPacksRequest = 0;
 
 async function showSavedPacks() {
@@ -364,7 +393,7 @@ function savedPackItem(place, item) {
       const pack = await place.open(item);
       if (!pack) throw new Error("That prep sheet isn't saved anymore.");
       showPack(pack, { savedAt: item.savedAt });
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      window.scrollTo({ top: 0, behavior: scrollMotion() });
     } catch (error) {
       $("#saved-packs-empty").textContent = error.message;
       $("#saved-packs-empty").hidden = false;
