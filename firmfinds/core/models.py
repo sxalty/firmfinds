@@ -25,10 +25,7 @@ GROUP_QUESTIONS: dict[ResearchGroup, list[str]] = {
     "financials": [
         "revenue",
         "net income operating income profit",
-        "cash equivalents free cash flow",
-        "guidance outlook expects",
-        "funding valuation market cap",
-        "balance sheet total assets",
+        "free cash flow",
     ],
     "news_deals": [
         "acquired acquisition",
@@ -38,9 +35,8 @@ GROUP_QUESTIONS: dict[ResearchGroup, list[str]] = {
     ],
     "people": [
         "chief officer founder",
-        "email contact",
         "vice president head",
-        "partners sales",
+        "head of engineering product design data",
     ],
 }
 
@@ -60,6 +56,8 @@ class SearchQuery(BaseModel):
     query: str
     topic: Literal["general", "news", "finance"] = "general"
     time_range: Literal["day", "week", "month", "year"] | None = None
+    # Only these sites (and their subdomains): a prep sheet reads the company's own pages.
+    include_domains: tuple[str, ...] = ()
 
 
 class SearchResult(BaseModel):
@@ -103,35 +101,8 @@ class Fact(BaseModel):
     )
 
 
-ContactChannel = Literal["partnerships", "sales", "general"]
-CONTACT_CHANNELS: tuple[ContactChannel, ...] = ("partnerships", "sales", "general")
-
-
-class PersonContact(BaseModel):
-    """A leader's work email, copied exactly from a source."""
-
-    name: str = Field(description="The person's full name, as in the people facts.")
-    email: str = Field(description="This person's work email, only if a source prints it.")
-    source_ids: list[int] = Field(description="Sources that print the email.")
-
-
-class CompanyChannel(BaseModel):
-    """An official way to reach a team: an email like partners@ or a phone number."""
-
-    channel: ContactChannel
-    label: str = Field(description="Short name, e.g. 'Partner team' or 'Sales line'.")
-    value: str = Field(description="The email address or phone number, copied exactly.")
-    source_ids: list[int]
-
-
 class AnalystFindings(BaseModel):
     facts: list[Fact]
-    contacts: list[PersonContact] = Field(
-        default_factory=list, description="People analyst only: leaders' public contacts."
-    )
-    channels: list[CompanyChannel] = Field(
-        default_factory=list, description="People analyst only: official company channels."
-    )
     conflicts: list[str] = Field(
         default_factory=list, description="Places where sources disagree, naming the source ids."
     )
@@ -172,16 +143,14 @@ class Brief(BaseModel):
     financials: list[Bullet]
     developments: list[Bullet]
     deals: list[Bullet]
-    growth: list[Bullet]
     people: list[Bullet]
-    questions: list[str]
     caveats: list[str] = Field(
         default_factory=list, description="Conflicting sources and other uncertainty to flag."
     )
     financial_summary: str = Field(
         default="",
         description="One sentence of analysis: what the financial figures mean for someone "
-        "about to pitch or work with this company, using only figures in financials.",
+        "applying to work at this company, using only figures in financials.",
     )
 
 
@@ -211,55 +180,6 @@ class ClaimChecks(BaseModel):
 CITED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
 
 
-# ----- What the Expert reviewer returns (log only, never shown to users) -----
-
-
-class CriterionScore(BaseModel):
-    score: int = Field(ge=1, le=5, description="1 = poor, 5 = excellent.")
-    reason: str = Field(description="One or two sentences naming specific bullets or sources.")
-
-
-class Recommendation(BaseModel):
-    section: str = Field(description="Brief section the change applies to.")
-    issue: str
-    suggestion: str = Field(description="A specific, actionable change, e.g. a search to run.")
-    priority: Literal["high", "medium", "low"]
-
-
-class Gap(BaseModel):
-    item: str = Field(description="The missing information, e.g. 'Head of engineering'.")
-    kind: Literal["missed_in_sources", "not_searched", "likely_not_public"] = Field(
-        description="'missed_in_sources': a source has it but the brief does not; "
-        "'not_searched': we never looked for it; 'likely_not_public': companies rarely "
-        "publish it, so turn it into a question to ask."
-    )
-    suggestion: str = Field(description="How to fill it, or the question to ask instead.")
-
-
-REVIEW_CRITERIA = (
-    "accuracy",
-    "source_support",
-    "completeness",
-    "relevance",
-    "clarity",
-    "decision_usefulness",
-)
-
-
-class ExpertReview(BaseModel):
-    accuracy: CriterionScore
-    source_support: CriterionScore
-    completeness: CriterionScore
-    relevance: CriterionScore
-    clarity: CriterionScore
-    decision_usefulness: CriterionScore
-    missing_information: list[Gap] = Field(
-        default_factory=list, description="Important information a startup owner would want."
-    )
-    verdict: Literal["no_changes_needed", "improvements_recommended"]
-    recommendations: list[Recommendation] = Field(default_factory=list)
-
-
 # ----- Shared graph state -----
 
 
@@ -285,13 +205,9 @@ class ResearchState(TypedDict, total=False):
     sources: list[Source]
     brief: Brief
     removed_claims: list[str]
-    # Contact details that passed the source check in step 8.
-    contacts: list[PersonContact]
-    channels: list[CompanyChannel]
     markdown: str
     # Internal source id -> the number the brief shows for it ([1], [2]… in reading order).
     display_numbers: dict[int, int]
-    review: ExpertReview | None
 
 
 # ----- Finding a company's website -----

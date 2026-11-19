@@ -78,6 +78,8 @@ class TavilyService:
         }
         if query.time_range:
             params["time_range"] = query.time_range
+        if query.include_domains:
+            params["include_domains"] = list(query.include_domains)
         response = self._call(params, step)
         return [
             SearchResult(

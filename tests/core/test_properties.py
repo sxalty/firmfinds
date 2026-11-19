@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from firmfinds.core.pages import readable_text
-from firmfinds.core.urls import domain_of, is_official, same_page
+from firmfinds.core.urls import domain_of, is_official
 
 label = st.text(alphabet=string.ascii_lowercase + string.digits, min_size=1, max_size=12)
 domains = st.builds(lambda name, tld: f"{name}.{tld}", label, st.sampled_from(["com", "io", "vn"]))
@@ -33,15 +33,6 @@ def test_subdomains_are_official_but_look_alikes_are_not(domain, other):
     assert is_official(f"https://{other}.{domain}", domain)
     assert not is_official(f"https://{domain}.evil-{other}.net", domain)
     assert not is_official(f"https://x{domain}", domain)
-
-
-@given(domains, st.text(alphabet=string.ascii_lowercase + "/", max_size=20))
-def test_same_page_ignores_case_www_and_trailing_slash(domain, path):
-    first = f"https://{domain}/{path}"
-    second = f"https://WWW.{domain.upper()}/{path.upper()}/"
-
-    assert same_page(first, second)
-    assert same_page(second, first)
 
 
 plain_lines = st.lists(
@@ -79,7 +70,6 @@ def test_unreadable_addresses_give_an_empty_domain_instead_of_crashing():
     # Regression: "http://[oops" raised ValueError inside Python's URL parser.
     for broken in ("http://[", "https://[::1", "http://a]b"):
         assert domain_of(broken) == ""
-        assert not same_page(broken, "https://example.com")
 
 
 def test_www_alone_is_a_name_not_a_prefix():

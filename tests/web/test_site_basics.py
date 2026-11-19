@@ -126,7 +126,8 @@ def test_about_explains_when_a_line_may_be_outdated(client):
     page = " ".join(client.get("/about").text.split())
 
     assert "More than 12 months old" in page
-    assert "after 3 months or with no date" in page
+    assert "former CEO" in page
+    assert "Market caps" not in page  # no longer marked or shown (2026-11-19)
 
 
 def test_about_has_one_key_for_every_label_in_its_real_color(client):

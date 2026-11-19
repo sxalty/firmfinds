@@ -10,12 +10,11 @@ import pytest
 
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import RunLog
+from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.pack import (
     MAX_ITEMS,
     MAX_NEWS,
     Line,
-    OpenRole,
-    OpenRoles,
     PrepItem,
     PrepTalk,
     brief_line,
@@ -27,6 +26,7 @@ from firmfinds.prep.pack import (
     job_rows,
     level_of,
     news_lines,
+    notes_about,
     ordered_people,
     pack_parts,
     read_brief,
@@ -103,10 +103,10 @@ def posting(**fields) -> Posting:
     return Posting(**(defaults | fields))
 
 
-def pack(answer=None, roles: OpenRoles | None = None, brief: str = AMD_BRIEF, **fields):
+def pack(answer=None, brief: str = AMD_BRIEF, pages: CompanyPages | None = None, **fields):
     ai = answer if isinstance(answer, FakeAI) else FakeAI(answer)
     log = RunLog("pack", echo=lambda _: None)
-    return build_pack(posting(**fields), brief, ai, log, roles or OpenRoles(), now=WHEN)
+    return build_pack(posting(**fields), brief, ai, log, now=WHEN, pages=pages)
 
 
 def fact_number(built, words: str) -> int:
@@ -160,8 +160,35 @@ def test_how_they_make_money_is_not_found_rather_than_guessed():
 def test_growing_or_shrinking_is_the_financial_checklist_shortened():
     built = pack()
     starts = [line.plain.split(":")[0] for line in built.growth]
-    assert starts == ["Revenue", "Outlook"]  # no profitability, cash flow or "not found" line
-    assert built.analysis.startswith("Revenue grew 45% year-over-year")
+    # The outlook, profitability, cash flow and "not found" lines stay in the full brief.
+    assert starts == ["Revenue"]
+    # AMD's line ("ample budget for enterprise partnerships") was written for sellers.
+    assert built.analysis == ""
+
+
+@pytest.mark.parametrize(
+    "seller_line",
+    [
+        "Growing 43% with strong free cash flow: likely has budget for enterprise tools.",
+        "Profitable and growing: may be able to afford new vendors.",
+        "Revenue up 20%: a good time to pitch them.",
+        "Net income of $1.1 billion: likely capable of funding new partnerships.",
+    ],
+)
+def test_a_what_this_means_line_written_for_sellers_is_left_out(seller_line):
+    """Seen in a Figma sheet, 2026-11-19: the line spoke to someone selling to the company,
+    not to someone applying there."""
+    brief = re.sub(r"(\*\*What this means \(analysis\):\*\*) .*", rf"\1 {seller_line}", AMD_BRIEF)
+
+    assert read_brief(brief).analysis == ""
+    assert "What this means" not in pack_parts(pack(brief=brief))["markdown"]
+
+
+def test_a_what_this_means_line_for_applicants_stays():
+    line = "Growing 28% a year with positive free cash flow: likely a stable place that is hiring."
+    brief = re.sub(r"(\*\*What this means \(analysis\):\*\*) .*", rf"\1 {line}", AMD_BRIEF)
+
+    assert read_brief(brief).analysis == line
 
 
 def test_a_figure_the_brief_did_not_find_is_not_in_the_snapshot():
@@ -207,7 +234,8 @@ def test_a_sales_role_gets_the_sales_leaders():
     people = read_brief(AMD_BRIEF).sections["People to know"]
     shown, fit = ordered_people(people, posting(role="Account Executive", team="Sales"))
     assert fit
-    assert shown[0].text.startswith("Darren Grasby") and shown[1].text.startswith("Philip Guido")
+    # The sales leader, then the CEO; the other executives stay in the full brief.
+    assert [line.text.split(",")[0] for line in shown] == ["Darren Grasby", "Dr. Lisa Su"]
 
 
 def test_no_leader_for_the_team_is_said_plainly():
@@ -525,21 +553,37 @@ def test_source_numbers_run_in_reading_order_and_only_cited_sources_are_listed()
     assert listed == "[1] Seven — https://g.example  \n[2] Three — https://c.example  "
 
 
+AMD_PAGES = CompanyPages(
+    values=[
+        PageLine(
+            "Execution excellence: deliver on commitments",
+            "https://www.amd.com/en/corporate/values.html",
+            "We deliver on our commitments with execution excellence",
+        )
+    ],
+    interview=[
+        PageLine(
+            "A phone screen with a recruiter",
+            "https://careers.amd.com/students",
+            "Most interns start with a phone screen with a recruiter",
+        )
+    ],
+    titles={"https://www.amd.com/en/corporate/values.html": "AMD values"},
+    checked=True,
+)
+
+
 def test_the_whole_pack_as_text():
-    roles = OpenRoles(
-        (
-            OpenRole(
-                "Design Engineer",
-                "Austin, TX",
-                "$120,000–$150,000 a year",
-                "https://careers.amd.com/1",
-            ),
-        ),
-        "AMD's careers page on Workday",
-        "https://careers.amd.com",
-    )
+    """The interview parts first, then the company snapshot (2026-11-19)."""
     parts = pack_parts(
-        pack(talk_answer(pack()), roles, pay_min=40, pay_max=52, currency="USD", pay_period="hour")
+        pack(
+            talk_answer(pack()),
+            pages=AMD_PAGES,
+            pay_min=40,
+            pay_max=52,
+            currency="USD",
+            pay_period="hour",
+        )
     )
     text = parts["markdown"]
     assert text.startswith(
@@ -549,39 +593,155 @@ def test_the_whole_pack_as_text():
     headings = [line for line in text.splitlines() if line.startswith("## ")]
     assert headings == [
         "## The job",
-        "## Company snapshot",
-        "## People to know",
         "## Why this company",
+        "## What they value",
+        "## How they interview",
+        "## Questions they may ask you",
         "## Questions for a recruiter",
         "## Questions for a hiring manager",
-        "## Open roles at AMD",
+        "## Company snapshot",
+        "## People to know",
         "## Reliability notes",
         "## Sources",
     ]
     assert "- Pay: $40–$52 an hour" in text
-    assert (
-        "- Design Engineer · Austin, TX · $120,000–$150,000 a year — https://careers.amd.com/1"
-        in text
-    )
+    assert "Open roles" not in text
     assert "Removed by fact check" not in text
     # Every source number in the pack is in its source list, and the list has no extras.
     cited = {int(n) for n in re.findall(r"\[(\d+)\]", parts["cited"])}
     listed = {int(n) for n in re.findall(r"^\[(\d+)\]", parts["sources"], re.MULTILINE)}
     assert cited == listed == set(range(1, len(listed) + 1))
-    assert "[1] Wikipedia: AMD — https://en.wikipedia.org/wiki/AMD" in text
+    assert "Wikipedia: AMD — https://en.wikipedia.org/wiki/AMD" in text
+    assert (
+        "AMD values — https://www.amd.com/en/corporate/values.html · official company site" in text
+    )
 
 
-def test_every_company_claim_in_the_talk_cites_a_source_shown_in_the_pack():
-    parts = pack_parts(pack(talk_answer(pack())))
-    why = parts["cited"].split("## Why this company")[1].split("## Questions for a recruiter")[0]
-    assert "1. Revenue of $13.4 billion in Q3 2026" in why and "[" in why
-    assert "$99 billion" not in parts["markdown"] and "Intel merger" not in parts["markdown"]
+def test_values_and_interview_steps_cite_the_company_page_they_come_from():
+    built = pack(pages=AMD_PAGES)
+    text = pack_parts(built)["markdown"]
+    value = text.split("## What they value")[1].split("##")[0]
+    number = re.search(r"Execution excellence: deliver on commitments \[(\d+)\]", value)[1]
+
+    assert re.search(
+        rf"^\[{number}\] AMD values — https://www.amd.com/en/corporate/values", text, re.M
+    )
+    assert "- A phone screen with a recruiter [" in text
+    # The page's own words, for the line's hover preview.
+    key = (
+        "Execution excellence: deliver on commitments",
+        "https://www.amd.com/en/corporate/values.html",
+    )
+    assert built.page_quotes[key] == "We deliver on our commitments with execution excellence"
 
 
-def test_open_roles_that_cannot_be_read_leave_the_section_out():
-    """2026-11-17: Nvidia's pack showed "Couldn't read the open roles", an empty box."""
-    parts = pack_parts(pack(roles=OpenRoles()))
-    assert parts["roles"] == "" and "Open roles" not in parts["markdown"]
+def test_values_and_steps_the_company_site_does_not_state_say_so():
+    text = pack_parts(pack(pages=CompanyPages(checked=True)))["markdown"]
+
+    for heading in ("## What they value", "## How they interview"):
+        section = text.split(heading)[1].split("##")[0]
+        assert "_Not found on the company's own website._" in section
+
+
+def test_a_site_that_could_not_be_checked_is_not_said_to_be_silent():
+    """With no website, a failed search or credits out, nothing was read (2026-11-19)."""
+    text = pack_parts(pack(pages=CompanyPages(checked=False)))["markdown"]
+
+    section = text.split("## What they value")[1].split("##")[0]
+    assert "couldn't be checked this time" in section and "Not found" not in section
+
+
+def test_a_page_title_cannot_point_its_citation_elsewhere():
+    """Brief sources were fixed for this on 2026-11-15; the company's pages need it too."""
+    pages = CompanyPages(
+        values=AMD_PAGES.values,
+        titles={AMD_PAGES.values[0].url: "Our values — https://evil.example/x"},
+        checked=True,
+    )
+    text = pack_parts(pack(pages=pages))["markdown"]
+
+    assert "Our values - https://evil.example/x — https://www.amd.com/en/corporate/values" in text
+
+
+def test_a_page_the_brief_already_cites_keeps_its_number():
+    url = "https://en.wikipedia.org/wiki/AMD"  # source [1] of the AMD brief
+    line = PageLine("Execution excellence: deliver on commitments", url, "deliver on commitments")
+    built = pack(pages=CompanyPages(values=[line], checked=True))
+
+    assert built.values[0].cites == (1,)
+    assert sum(url in source for source in built.sources.values()) == 1
+
+
+def test_the_current_ceo_comes_before_a_former_one_or_another_units():
+    people = [
+        Line("Andy Jassy, Chief Executive Officer (may be outdated)", (1,)),
+        Line("Matt Garman, CEO of AWS", (2,)),
+        Line("Jane Roe, Chief Executive Officer", (3,)),
+    ]
+
+    shown, _ = ordered_people(people, posting(role="Data Analyst Intern", team=""))
+
+    assert shown[0].text.startswith("Jane Roe")
+
+
+def test_a_finance_role_may_be_asked_about_money_but_not_about_the_companys():
+    answer = talk_answer(pack())
+    answer.likely_questions = [
+        PrepItem(text="Walk me through how you would analyze an earnings report."),
+        PrepItem(text="What was AMD's revenue last quarter?"),
+    ]
+
+    likely = [
+        line.text for line in pack(answer, role="Financial Analyst Intern").talk.likely_questions
+    ]
+
+    assert likely == ["Walk me through how you would analyze an earnings report."]
+
+
+def test_emails_in_a_brief_saved_before_contacts_went_never_reach_the_sheet():
+    brief = AMD_BRIEF.replace(
+        "- Dr. Lisa Su, Chair and Chief Executive Officer",
+        "- Dr. Lisa Su, Chair and Chief Executive Officer · Email: lisa@amd.example [2]",
+        1,
+    )
+    assert "lisa@amd.example" in brief
+
+    built = pack(brief=brief)
+
+    assert "lisa@amd.example" not in pack_parts(built)["markdown"]
+    assert all("Email:" not in fact.text for fact in built.facts)
+
+
+def test_a_note_about_a_leader_the_sheet_does_not_show_goes_through_no_title_word():
+    """Stripe's sheet kept a note on Will Gaybrick's title via "Technology" (2026-11-19)."""
+    facts = [Line("Rahul Patil, Chief Technology Officer", (1,))]
+    note = "Will Gaybrick's title varies between President of Product and Technology roles."
+
+    assert notes_about([note], facts, "Stripe") == []
+
+
+def test_the_questions_they_may_ask_come_with_the_tip_for_answering():
+    answer = talk_answer(pack())
+    answer.likely_questions = [
+        PrepItem(text="Tell me about a time you debugged a hard problem."),
+        PrepItem(text="What was AMD's revenue last quarter?"),  # about money: left out
+    ]
+    built = pack(answer)
+    likely = pack_parts(built)["markdown"].split("## Questions they may ask you")[1].split("##")[0]
+
+    assert (
+        "_Answer each with a real example: the situation, what you did, and how it turned" in likely
+    )
+    assert "1. Tell me about a time you debugged a hard problem." in likely
+    assert "revenue" not in likely
+
+
+def test_people_to_know_are_the_leader_closest_to_the_team_and_the_ceo():
+    """A candidate rarely meets the rest of the executives (2026-11-19)."""
+    people = [line.plain for line in pack().people]
+
+    assert len(people) <= 2
+    assert any("Chief Executive Officer" in p or "CEO" in p for p in people)
 
 
 # ----- Found in the first real pack (Discord, 2026-11-16) -----
@@ -596,7 +756,7 @@ def test_mobile_gaming_sales_is_not_an_engineering_role():
     ]
     job = posting(role="Account Executive, Mobile Gaming", team="Advertising Solutions")
     shown, fit = ordered_people(people, job)
-    assert fit and [line.text.split(",")[0] for line in shown] == ["Ann King", "Hu Sak", "Stan Vee"]
+    assert fit and [line.text.split(",")[0] for line in shown] == ["Ann King", "Hu Sak"]
 
 
 def test_a_mobile_engineer_still_gets_the_engineering_leaders():
@@ -794,3 +954,23 @@ def test_fact_numbers_the_ai_typed_are_taken_out_of_the_text():
     assert [line.text for line in talk.talking_points] == [
         "Acquiring World Labs shows the AI research I want."
     ]
+
+
+def test_a_note_naming_only_the_company_is_not_about_the_sheet():
+    """Datadog's sheet kept "Market capitalization is not provided in the sources, despite
+    Datadog being a publicly traded company", about nothing the sheet shows (2026-11-19)."""
+    facts = [Line("Datadog makes monitoring software for cloud apps.", (1,))]
+    notes = [
+        "Market capitalization is not provided in the sources, despite Datadog being public.",
+    ]
+
+    kept = notes_about(notes, facts, "Datadog")
+
+    assert notes[0] not in kept
+
+
+def test_a_note_sharing_only_the_companys_name_with_a_line_is_left_out():
+    facts = [Line("The company Datadog sells monitoring software to cloud teams.", (1,))]
+    note = "Market capitalization for Datadog monitoring software is not provided."
+
+    assert notes_about([note], facts, "Datadog") == []

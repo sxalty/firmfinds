@@ -8,8 +8,8 @@ from firmfinds.research import checks
 
 
 def brief(**sections) -> Brief:
-    empty = dict.fromkeys(("tldr", "financials", "developments", "deals", "growth", "people"), [])
-    return Brief(**{**empty, **sections}, questions=[])
+    empty = dict.fromkeys(("tldr", "financials", "developments", "deals", "people"), [])
+    return Brief(**{**empty, **sections})
 
 
 def test_differences_say_which_lines_a_change_gained_and_lost():

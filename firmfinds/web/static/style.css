@@ -964,9 +964,6 @@ a:where(:visited) {
 .source-details {
   color: var(--muted);
 }
-.phone-extension {
-  color: var(--muted);
-}
 
 /* Companies */
 .muted {

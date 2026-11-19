@@ -11,9 +11,8 @@ Searching is unchanged: Tavily still searches.
 
 Articles are reduced to their text with Trafilatura (2026-10-29), as Tavily does:
 the first try kept whole pages, sidebars and "related stories" included, and a brief
-then mixed in another company (Notion's brief named Cursor's CEO). Contact lines (emails,
-phone numbers) anywhere on the page are added back, since footers hold them. A site's
-homepage and its about, partners, and contact pages are kept whole: they aren't articles,
+then mixed in another company (Notion's brief named Cursor's CEO). A site's homepage and
+about page are kept whole: they aren't articles,
 and Trafilatura dropped their blocks (Datadog's leaders and awards; measured on 5 briefs,
 it kept 89% of the details their bullets cited, whole pages 99%).
 """
@@ -25,7 +24,7 @@ from urllib.parse import urlparse
 import trafilatura
 
 from firmfinds.core.models import SearchQuery, SearchResult
-from firmfinds.core.pages import MAX_PAGE_CHARS, html_to_markdown, is_contact_line, readable_text
+from firmfinds.core.pages import MAX_PAGE_CHARS, html_to_markdown, readable_text
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.search import Searcher
 from firmfinds.core.urls import host_of
@@ -36,36 +35,29 @@ from firmfinds.discovery.websites import GetText, SiteReader, get_text
 MIN_READABLE_CHARS = 400
 MAX_SITES_AT_ONCE = 8
 # The paths step 1 reads on the company's own site (research/graph.py PROFILE_PATHS).
-SITE_PAGES = {"", "about", "about-us", "company", "partners", "contact", "contact-us"}
+SITE_PAGES = {"", "about", "about-us", "company"}
 
 
 def is_site_page(url: str) -> bool:
-    """A homepage or about, partners, or contact page, not an article."""
+    """A homepage or about page, not an article."""
     path = urlparse(url).path.strip("/").lower()
     return path in SITE_PAGES
 
 
 def page_markdown(html: str, asked: str, landed: str) -> str:
-    """Site pages whole; articles as their text, with the page's contact lines. Decided by
-    the address asked for: Datadog's /about redirects to a longer address."""
+    """Site pages whole; articles as their text. Decided by the address asked for:
+    Datadog's /about redirects to a longer address."""
     if is_site_page(asked):
         return html_to_markdown(html, landed)
     return article_markdown(html, landed)
 
 
 def article_markdown(html: str, url: str) -> str:
-    """The page's article as Markdown, plus its contact lines from anywhere on the page."""
+    """The page's article as Markdown."""
     article = trafilatura.extract(
         html, url=url, output_format="markdown", include_tables=True, favor_recall=True
     )
-    if not article:
-        return ""
-    contacts = [
-        line
-        for line in html_to_markdown(html, url).splitlines()
-        if is_contact_line(line) and line not in article
-    ]
-    return "\n".join([article, *dict.fromkeys(contacts)])
+    return article or ""
 
 
 def looks_like_html(page: str) -> bool:

@@ -18,13 +18,17 @@ DISCORD_API = (
     "https://boards-api.greenhouse.io/v1/boards/discord/jobs/8927168002?pay_transparency=true"
 )
 ROLE = "Account Executive, Mobile Gaming"
+# What a candidate is asked first, then the company snapshot (2026-11-19).
 SECTIONS = [
     "The job",
-    "Company snapshot",
-    "People to know",
     "Why this company",
+    "What they value",
+    "How they interview",
+    "Questions they may ask you",
     "Questions for a recruiter",
     "Questions for a hiring manager",
+    "Company snapshot",
+    "People to know",
     "Reliability notes",
     "Sources",
 ]

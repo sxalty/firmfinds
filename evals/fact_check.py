@@ -37,12 +37,10 @@ ABOUT = (
 def load_cases() -> tuple[Brief, list[dict], dict[int, Source]]:
     data = json.loads(CASES.read_text())
     sources = {s["id"]: Source(groups=["overview"], **s) for s in data["sources"]}
-    sections = {
-        name: [] for name in ("tldr", "financials", "developments", "deals", "growth", "people")
-    }
+    sections = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
     for claim in data["claims"]:
         sections[claim["section"]].append(Bullet(text=claim["text"], source_ids=claim["sources"]))
-    return Brief(**sections, questions=[]), data["claims"], sources
+    return Brief(**sections), data["claims"], sources
 
 
 def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:

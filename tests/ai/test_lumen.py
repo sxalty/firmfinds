@@ -57,7 +57,7 @@ def fact_check_step() -> StepRecord:
 
 
 def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
-    assert job_of("7 write_brief") == job_of("11 expert_review") == "careful"
+    assert job_of("7 write_brief") == job_of("P2 talking_points") == "careful"
     assert job_of("9 fact_check") == "check"
     assert job_of("A2 answer") == job_of("A3 fact_check") == "answer"
     assert job_of("6 analyst (people)") == job_of("D4 discovery_expert") == "fast"

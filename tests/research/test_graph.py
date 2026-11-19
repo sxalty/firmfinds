@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from firmfinds.core.models import Brief, Gap, SearchQuery, SearchResult, Source
+from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
 from firmfinds.research.graph import (
     NO_SOURCES,
@@ -18,10 +18,8 @@ from firmfinds.research.graph import (
     latest_results_query,
     run_research,
     select_sources,
-    settle_verdict,
 )
-from firmfinds.research.render import render_review
-from tests.fakes import FakeLLM, FakeSearch, fake_review, fake_services
+from tests.fakes import FakeLLM, FakeSearch, fake_services
 
 
 def test_full_run_produces_cited_brief_with_every_section(tmp_path):
@@ -35,21 +33,20 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
         "Financial transparency",
         "Recent developments",
         "Past business deals",
-        "Growth potential",
         "People to know",
-        "Questions to ask",
         "Sources",
     ):
         assert f"## {heading}" in markdown
     assert "Acme sells monitoring software. [1]" in markdown
     assert "**Reported:** Revenue: $2.684 billion (fiscal 2025). [1]" in markdown
-    assert "**Not found in sources:** Funding" in markdown
-    assert "**Analysis:** AI products could expand the market." in markdown
+    assert "**Not found in sources:** Profitability" in markdown
+    assert "Funding" not in markdown  # only revenue and profitability say "not found"
+    assert "Growth potential" not in markdown and "Questions to ask" not in markdown
     assert "[1] Company website — https://acme.example" in markdown
     # Deals had no facts, so the section says so instead of being blank.
     assert "_No sourced information found._" in markdown
-    # One line per step was printed: 11 nodes, with 8 searches and 4 analysts.
-    assert len(printed) == 1 + 1 + 9 + 1 + 1 + 4 + 1 + 1 + 1 + 1 + 1
+    # One line per step was printed: 10 nodes, with 6 searches and 4 analysts.
+    assert len(printed) == 1 + 1 + 6 + 1 + 1 + 4 + 1 + 1 + 1 + 1
 
 
 @pytest.mark.parametrize("typed", ["acme", "ACME", "aCmE"])
@@ -115,7 +112,7 @@ def test_run_log_is_saved_with_each_steps_details(tmp_path):
 
     log = json.loads(log_path.read_text())
     names = [step["name"] for step in log["steps"]]
-    assert names[0] == "1 fetch_profile" and names[-1] == "11 expert_review"
+    assert names[0] == "1 fetch_profile" and names[-1] == "10 finalize"
     analyst_step = next(s for s in log["steps"] if s["name"] == "6 analyst (overview)")
     assert analyst_step["llm_calls"] == 1 and analyst_step["tokens"] == 100
     assert log_path.with_name(log_path.stem + "_brief.md").exists()
@@ -198,69 +195,6 @@ def test_every_search_query_contributes_a_source(tmp_path):
         assert found & urls, f"no source kept from “{query.query}”"
 
 
-def test_expert_review_is_logged_but_never_shown_in_the_brief(tmp_path):
-    services, _ = fake_services(tmp_path)
-
-    state = run_research("Acme", "acme.example", services)
-    log_path = services.log.save(services.budget, {})
-
-    assert state["review"].verdict == "improvements_recommended"
-    for hidden in ("Expert review", "Customer count", "Acme acquisition 2026", "verdict"):
-        assert hidden not in state["markdown"]
-    review_step = json.loads(log_path.read_text())["steps"][-1]
-    assert review_step["name"] == "11 expert_review"
-    logged = json.loads(review_step["output"])
-    assert logged["recommendations"][0]["suggestion"] == "Search 'Acme acquisition 2026'."
-
-
-def test_failed_review_leaves_the_brief_untouched(tmp_path):
-    class FailingReviewLLM(FakeLLM):
-        def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
-            if finish.__name__ == "ExpertReview":
-                raise TimeoutError("The AI timed out")
-            return super().run_agent(
-                system, user, tools, finish, step, max_tool_calls, min_tool_calls
-            )
-
-        def structured(self, schema, system, user, step):
-            if schema.__name__ == "ExpertReview":
-                raise TimeoutError("The AI timed out")
-            return super().structured(schema, system, user, step)
-
-    normal, _ = fake_services(tmp_path)
-    failing, _ = fake_services(tmp_path, llm=FailingReviewLLM())
-
-    assert run_research("Acme", "acme.example", failing)["review"] is None
-    assert (
-        run_research("Acme", "acme.example", failing)["markdown"]
-        == run_research("Acme", "acme.example", normal)["markdown"]
-    )
-
-
-def test_review_verdict_always_matches_its_recommendations(tmp_path):
-    # Regression: the first real review said "no_changes_needed" while recommending fixes.
-    class ContradictoryReviewLLM(FakeLLM):
-        def structured(self, schema, system, user, step):
-            result = super().structured(schema, system, user, step)
-            if schema.__name__ == "ExpertReview":
-                result.verdict = "no_changes_needed"
-            return result
-
-        def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
-            result = super().run_agent(
-                system, user, tools, finish, step, max_tool_calls, min_tool_calls
-            )
-            if finish.__name__ == "ExpertReview":
-                result.verdict = "no_changes_needed"
-            return result
-
-    services, _ = fake_services(tmp_path, llm=ContradictoryReviewLLM())
-
-    assert run_research("Acme", "acme.example", services)["review"].verdict == (
-        "improvements_recommended"
-    )
-
-
 def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
     services, _ = fake_services(tmp_path)
 
@@ -272,26 +206,13 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
     shown = re.search(r"^- Sam Roe, CTO \[(\d+)\]", state["markdown"], re.MULTILINE).group(1)
     assert f"[{shown}] {new_source.title} — {new_source.url}" in state["markdown"]
     # The People analyst's search came from its own credit, leaving the shared pool whole.
-    assert services.budget.pool_credits == {"people": 0, "analysts": 2, "reviewer": 1}
+    assert services.budget.pool_credits == {"people": 0, "analysts": 2}
     people_step = next(
         s for s in json.loads(log_path.read_text())["steps"] if s["name"] == "6 analyst (people)"
     )
     assert people_step["stop_reason"] == "finished"
     assert people_step["trace"][0]["action"] == "SearchWeb"
     assert people_step["trace"][0]["reason"] == "Only the CEO is in my sources."
-
-
-def test_reviewer_checks_sources_with_its_tools_and_logs_gap_kinds(tmp_path):
-    services, _ = fake_services(tmp_path)
-
-    run_research("Acme", "acme.example", services)
-    log_path = services.log.save(services.budget, {})
-
-    review_step = json.loads(log_path.read_text())["steps"][-1]
-    assert review_step["trace"][0]["action"] == "FindInSources"
-    assert "Revenue was $2,684 million" in review_step["trace"][0]["observation"]
-    gap = json.loads(review_step["output"])["missing_information"][0]
-    assert gap["kind"] == "likely_not_public"
 
 
 def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
@@ -309,37 +230,6 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
     assert financials["stop_reason"].startswith("agent failed (TimeoutError)")
 
 
-def test_actionable_gaps_become_recommendations_when_the_model_lists_none():
-    # Regression: a real review listed "not_searched" gaps, gave no recommendations,
-    # and so was recorded as "no_changes_needed".
-    review = fake_review()
-    review.recommendations = []
-    review.missing_information.append(
-        Gap(item="Head of product", kind="not_searched", suggestion="Search 'Acme VP product'.")
-    )
-
-    settle_verdict(review)
-
-    assert review.verdict == "improvements_recommended"
-    # The likely_not_public "Customer count" gap becomes a question to ask, not a fix.
-    assert [r.issue for r in review.recommendations] == ["Head of product"]
-
-
-def test_low_scores_become_recommendations_when_the_model_lists_none():
-    # Regression: a real review scored accuracy 2/5 with no recommendations and was
-    # recorded as "no_changes_needed".
-    review = fake_review()
-    review.recommendations = []
-    review.missing_information = []
-    review.accuracy.score = 2
-
-    settle_verdict(review)
-
-    assert review.verdict == "improvements_recommended"
-    assert review.recommendations[0].section == "accuracy"
-    assert review.recommendations[0].priority == "high"
-
-
 @pytest.mark.parametrize(
     "url, official",
     [
@@ -352,46 +242,6 @@ def test_low_scores_become_recommendations_when_the_model_lists_none():
 )
 def test_only_the_company_domain_and_subdomains_are_official(url, official):
     assert is_official(url, "datadoghq.com") == official
-
-
-def test_people_and_channels_show_only_published_emails_and_phones(tmp_path):
-    services, _ = fake_services(tmp_path)
-
-    markdown = run_research("Acme", "acme.example", services)["markdown"]
-
-    email_cite = re.search(
-        r"- Jane Doe, CEO \[1\] · Email: jane\.doe@acme\.example \[(\d+)\]", markdown
-    )
-    assert email_cite
-    # Sam Roe's email was guessed, so it is dropped: his line has no contact details.
-    assert re.search(r"^- Sam Roe, CTO \[\d+\]$", markdown, re.MULTILINE)
-    assert "sam.roe@" not in markdown
-    # A dropped contact detail is logged, not shown: the note was clutter (Lightspeed).
-    assert "an email for Sam Roe" not in markdown
-    assert "## How to reach them" in markdown
-    contact_page = email_cite.group(1)  # the contact page is cited for both
-    assert f"- **Partnerships:** Partner team: partners@acme.example [{contact_page}]" in markdown
-    assert f"- **Sales:** Sales line: +1 612 517 2100 [{contact_page}]" in markdown
-    # No press email and no line for a team with nothing found.
-    assert "press@" not in markdown and "Main contact" not in markdown
-    assert f"[{contact_page}] Company website — https://acme.example/contact" in markdown
-    # Contact sections come before the questions.
-    assert markdown.index("## People to know") < markdown.index("## How to reach them")
-    assert markdown.index("## How to reach them") < markdown.index("## Questions to ask")
-
-
-def test_internal_review_renders_as_readable_markdown(tmp_path):
-    review = fake_review()
-    checks = [{"action": "FindInSources", "args": {"text": "Revenue"}, "reason": "verify"}]
-
-    text = render_review("Acme", review, checks)
-
-    assert text.startswith("# Internal review: Acme\n\n_Not shown to users.")
-    assert "**Verdict:** improvements recommended" in text
-    assert "- **accuracy: 4/5** Figures match source [1]." in text
-    assert "- **[high] Past business deals:** No deals listed." in text
-    assert "- **likely not public:** Customer count" in text
-    assert "1. FindInSources {'text': 'Revenue'} (verify)" in text
 
 
 class OfflineSearch(FakeSearch):
@@ -412,8 +262,6 @@ def test_no_internet_gives_a_plain_message_and_skips_the_writer(tmp_path):
     assert brief_problem(state) == NO_SOURCES
     writer = next(s for s in services.log.steps if s.name == "7 write_brief")
     assert writer.output == "skipped: no facts" and writer.llm_calls == 0
-    reviewer = next(s for s in services.log.steps if s.name == "11 expert_review")
-    assert reviewer.llm_calls == 0
 
 
 def test_a_normal_run_has_no_problem(tmp_path):
@@ -422,27 +270,15 @@ def test_a_normal_run_has_no_problem(tmp_path):
     assert brief_problem(run_research("Acme", "acme.example", services)) is None
 
 
-def test_reviewer_sees_the_same_source_numbers_as_the_brief(tmp_path):
-    # Regression: the brief renumbers sources in reading order, but the reviewer was given
-    # internal ids, so its "[10]" was a different page and it reported a false error.
-    services, _ = fake_services(tmp_path)
-
-    state = run_research("Acme", "acme.example", services)
-
-    shown = re.search(r"^- Sam Roe, CTO \[(\d+)\]", state["markdown"], re.MULTILINE).group(1)
-    listed = re.search(rf"^\[{shown}\] (.+?) — ", state["markdown"], re.MULTILINE).group(1)
-    assert f"[{shown}] {listed} (" in services.llm.reviewer_prompt
-
-
 def test_a_page_goes_to_every_analyst_whose_topics_it_mentions():
-    # Regression (Datadog brief): the market cap was on a page found by the overview
-    # search, so the financials analyst never saw it.
+    # Regression (Datadog brief): a figure was on a page found by the overview search, so
+    # the financials analyst never saw it.
     profile = Source(
         id=10,
         url="https://umbrex.example/datadog",
         title="Datadog profile",
         groups=["overview"],
-        content="| Market Cap | $78.61B |\nOlivier Pomel is the CEO.",
+        content="Net income was $78.6 million.\nOlivier Pomel is the CEO.",
     )
     plain = profile.model_copy(update={"content": "Datadog makes monitoring software."})
 
@@ -504,10 +340,8 @@ def test_facts_citing_sources_the_analyst_never_had_are_dropped(tmp_path):
     from firmfinds.core.models import AnalystFindings, Fact
 
     class InventsASource(FakeLLM):
-        def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
-            answer = super().run_agent(
-                system, user, tools, finish, step, max_tool_calls, min_tool_calls
-            )
+        def run_agent(self, system, user, tools, finish, step, max_tool_calls):
+            answer = super().run_agent(system, user, tools, finish, step, max_tool_calls)
             if finish is AnalystFindings:
                 answer.facts.append(
                     Fact(section="tldr", claim="Acme has 9 offices.", source_ids=[999])

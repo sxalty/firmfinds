@@ -129,8 +129,8 @@ class WriterWithSummary(FakeLLM):
     """The analysts also report the valuation, so the code checks keep its line and only the
     fact-checker can remove it."""
 
-    def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
-        found = super().run_agent(system, user, tools, finish, step, max_tool_calls, min_tool_calls)
+    def run_agent(self, system, user, tools, finish, step, max_tool_calls):
+        found = super().run_agent(system, user, tools, finish, step, max_tool_calls)
         if finish is AnalystFindings and any(f.section == "financials" for f in found.facts):
             found.facts.append(
                 Fact(section="financials", claim="Acme is valued at $40 billion.", source_ids=[1])

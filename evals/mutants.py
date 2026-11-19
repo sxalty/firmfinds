@@ -35,12 +35,6 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/research/checks.py",
-        "part in OTHER_TEAMS for part in re.split",
-        "part in () for part in re.split",
-        "hr-support@ is shown as a contact",
-    ),
-    (
-        "firmfinds/research/checks.py",
         "        if real:\n",
         "        if titles:\n",
         "people without a title are shown",
@@ -65,39 +59,9 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/research/checks.py",
-        "if not (is_official(source.url, official_domain) and is_contact_page(source.url)):",
-        "if not is_official(source.url, official_domain):",
-        "resellers' phone numbers from directory pages are shown",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        'return region if region in phonenumbers.SUPPORTED_REGIONS else "US"',
-        'return "US"',
-        "local numbers from .vn or .co.uk sites are dropped",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        '        return "partnerships"\n    if "sales" in words:',
-        '        return channel\n    if "sales" in words:',
-        "a partner line is filed under Main contact",
-    ),
-    (
-        "firmfinds/research/checks.py",
         "    if len(days) != 1:\n        return text",
         "    if not days:\n        return text",
         "05/06/2026 is silently guessed as one of two dates",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        "            if is_other_team(value) or any(",
-        "            if False or any(",
-        "press@ is shown as a sales contact",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        "and near_name(email, surname, cited)",
-        "and True",
-        "someone else's email is attributed to a person",
     ),
     (
         "firmfinds/research/fact_check.py",
@@ -237,18 +201,6 @@ FAKE_BUGS = [
 # Round 2: limits, ranking, the web page, and the agents (2026-10-16).
 FAKE_BUGS += [
     (
-        "firmfinds/research/checks.py",
-        "                named = country_named_in(context)\n",
-        "                named = None\n",
-        "a UAE number labeled 'United Arab Emirates' is read as American",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        "                if unsure and foreign_codes:\n                    continue",
-        "                if False:\n                    continue",
-        "a bare number on a .com site is guessed to be American",
-    ),
-    (
         "firmfinds/core/budget.py",
         "            if self.llm_calls >= self.max_llm_calls:",
         "            if False:",
@@ -328,12 +280,6 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/core/pages.py",
-        '    if url.startswith("mailto:"):',
-        "    if False:",
-        "emails in mailto links are lost",
-    ),
-    (
-        "firmfinds/core/pages.py",
         '        return f"{text}{EXTERNAL_LINK_MARK}({url})"',
         "        return text",
         "discovery loses links to company websites",
@@ -357,12 +303,6 @@ FAKE_BUGS += [
         "a site that blocks checks is called unreachable",
     ),
     (
-        "firmfinds/ai/tools.py",
-        "for match in found[:MAX_MATCHES_PER_SOURCE]:",
-        "for match in found:",
-        "one source's matches hide the others from the reviewer",
-    ),
-    (
         "firmfinds/research/evidence.py",
         "if len(claim_words & meaningful(sentence)) > 1 and score > best_score:",
         "if score > best_score:",
@@ -370,8 +310,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/checks.py",
-        "    extra = unsupported_numbers(brief.financial_summary, shown)",
-        "    extra = set()",
+        "        unsupported_numbers(brief.financial_summary, shown)\n",
+        "        set()\n",
         "the 'What this means' line can cite a figure the brief doesn't show",
     ),
     (
@@ -540,12 +480,6 @@ FAKE_BUGS += [
         "    if invented := invented_numbers(bullet.text, fact_numbers, pages):\n",
         "    if invented := set():\n",
         "a deal's invented figure reaches the brief",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        "        if invented := invented_numbers(bullet.text, fact_numbers, sources):\n",
-        "        if invented := set():\n",
-        "an analysis line's invented figure reaches the brief",
     ),
     (
         "firmfinds/research/checks.py",
@@ -789,22 +723,71 @@ FAKE_BUGS += [
         "the job section fills with empty rows again",
     ),
     (
-        "firmfinds/web/app.py",
-        '    if not found.roles:\n        return ""\n    heading = f"<h2>Open roles',
-        '    heading = f"<h2>Open roles',
-        "a pack shows an empty Open roles section",
-    ),
-    (
         "firmfinds/prep/pack.py",
-        "    if MONEY.search(item.text):",
+        "    if MONEY.search(item.text) and (not asked_of_you or about_company):",
         "    if False:",
         "an intern is told to ask about revenue figures",
     ),
     (
         "firmfinds/prep/pack.py",
-        "if draws_on_company(item, facts) and company_questions >= MAX_COMPANY_QUESTIONS:",
+        "if draws_on_company(item, facts) and company_questions >= allowed:",
         "if False:",
         "every question is about company news instead of the job",
+    ),
+    # The interview parts (2026-11-19)
+    (
+        "firmfinds/prep/pack.py",
+        "            title = source_title(pages.titles.get(found.url) or found.url)",
+        "            title = one_line(pages.titles.get(found.url) or found.url)",
+        "a company page's title can point its citation to another site",
+    ),
+    (
+        "firmfinds/prep/company_pages.py",
+        "    if len(stems_of(text) & stems_of(quote)) < MIN_SHARED_WORDS:",
+        "    if False:",
+        "a value is shown with a quote that says something else",
+    ),
+    (
+        "firmfinds/prep/company_pages.py",
+        "    return own and not others and not JOB_AD.search(url)",
+        "    return own and not JOB_AD.search(url)",
+        "a candidate's forum post is shown as the company's own interview process",
+    ),
+    (
+        "firmfinds/prep/company_pages.py",
+        "    found.checked = every_search_ran",
+        "    found.checked = True",
+        "a site that couldn't be searched is said to state no values",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        'brief_line(OLD_EMAIL.sub("", line[2:]), shared)',
+        "brief_line(line[2:], shared)",
+        "an email from a brief saved before contacts went reaches a sheet",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "    specifics = (names | numbers) - company_names - COMMON_TITLE_WORDS",
+        "    specifics = names | numbers",
+        "a note about something the sheet doesn't show stays because it names the company",
+    ),
+    (
+        "firmfinds/prep/company_pages.py",
+        "    if LINK_OR_CITATION.search(text) or plain(quote) not in on_page:",
+        "    if LINK_OR_CITATION.search(text):",
+        "a value or interview step the company's page never says is shown as its words",
+    ),
+    (
+        "firmfinds/prep/company_pages.py",
+        "        own = [result for result in results if on_site(result.url, domain)]",
+        "        own = results",
+        "values and interview steps are read from review sites, not the company's own pages",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "    shown = list(dict.fromkeys([*fits[:1], *heads[:1]]))",
+        "    shown = list(dict.fromkeys([*fits, *heads, *people]))",
+        "People to know lists every executive again, not the two who matter to the job",
     ),
     (
         "firmfinds/prep/pack.py",

@@ -5,13 +5,8 @@ from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
 from firmfinds.core.models import (
-    CONTACT_CHANNELS,
-    REVIEW_CRITERIA,
     Brief,
     Bullet,
-    CompanyChannel,
-    ExpertReview,
-    PersonContact,
     Source,
 )
 
@@ -20,12 +15,11 @@ SECTION_TITLES = {
     "financials": "Financial transparency",
     "developments": "Recent developments",
     "deals": "Past business deals",
-    "growth": "Growth potential (analysis, not established fact)",
     "people": "People to know",
 }
-# The sections whose bullets are sourced facts: all but the analysis.
-FACT_SECTIONS = tuple(title for key, title in SECTION_TITLES.items() if key != "growth")
-CHANNELS_TITLE = "How to reach them"
+# The sections whose bullets are sourced facts: all of them since the brief's analysis
+# section, Growth potential, went (2026-11-19: no prep sheet showed it).
+FACT_SECTIONS = tuple(SECTION_TITLES.values())
 
 
 def section_bullets(markdown: str) -> dict[str, list[str]]:
@@ -54,20 +48,9 @@ UNCONFIRMED_MARK = "⚠ Partly confirmed"
 
 STALE_AFTER = timedelta(days=365)
 # Always shown, found or not, so readers see what is missing instead of guessing (on
-# 2026-10-28; Ramp's brief had no profitability line at all). Funding and valuation only
-# for companies without a market cap: a public company's private rounds are old news.
+# 2026-10-28; Ramp's brief had no profitability line at all). Funding, valuation and market
+# cap went with the rest of the checklist no prep sheet showed (2026-11-19).
 CORE_FIGURES = ("Revenue", "Profitability")
-PRIVATE_FIGURES = ("Funding", "Valuation")
-# How a public company reports, unless the figures also give a funding round. "Fiscal year"
-# isn't enough: a nonprofit and private companies say it too (replay, 2026-11-08).
-PUBLIC_REPORTING = re.compile(r"(?<!\bno )\bGAAP\b")  # Notion: "no GAAP figures"
-CHANNEL_TITLES = {
-    "partnerships": "Partnerships",
-    "sales": "Sales",
-    "general": "Main contact",
-}
-MAX_DETAILS_PER_CHANNEL = 2
-NO_CHANNELS = "No published email or phone number found in the sources checked."
 
 
 def one_line(text: str) -> str:
@@ -131,37 +114,17 @@ def render_bullet(bullet: Bullet, cite: Citer) -> str:
 
 
 def with_core_figures(financials: list[Bullet]) -> list[Bullet]:
-    """Financials plus a "not found" line for each core figure they don't cover. An
-    empty section stays empty: the writer failed, and the page says so instead."""
+    """Financials plus a "not found" line for each core figure they don't cover, and no
+    other "not found" line: Ramp's brief listed six empty slots (clutter). An empty
+    section stays empty: the writer failed, and the page says so instead."""
     if not financials:
         return financials
-    # "Not found" only for core figures: Ramp's brief listed six empty slots (clutter).
-    core = {label.lower() for label in (*CORE_FIGURES, *PRIVATE_FIGURES, "Market cap")}
-    found = " ".join(b.text for b in financials if b.tag != "unavailable")
-    # Private rounds are old news for a public company, so its gap to show is the market cap.
-    real = {label_of(b) for b in financials if b.tag != "unavailable"}
-    reports_publicly = bool(PUBLIC_REPORTING.search(found)) and "funding" not in real
-    public = "market cap" in real or reports_publicly
-    private = {label.lower() for label in PRIVATE_FIGURES}
-    financials = [
-        b
-        for b in financials
-        if b.tag != "unavailable"
-        or (label_of(b) in core and not (public and label_of(b) in private))
-    ]
+    core = {label.lower() for label in CORE_FIGURES}
+    financials = [b for b in financials if b.tag != "unavailable" or label_of(b) in core]
     labels = {label_of(b) for b in financials}
-    # A Funding line may give the valuation ("valuing the company at $60 billion"), and
-    # then a "Valuation: not found" line under it would contradict it (Ramp).
-    funding = " ".join(b.text.lower() for b in financials if label_of(b) == "funding")
-    if "valu" in funding:
-        labels.add("valuation")
-    if public:
-        wanted = (*CORE_FIGURES, "Market cap")
-    else:
-        wanted = CORE_FIGURES + (PRIVATE_FIGURES if "market cap" not in labels else ())
     return financials + [
         Bullet(text=f"{label}: not found in the sources checked", tag="unavailable")
-        for label in wanted
+        for label in CORE_FIGURES
         if label.lower() not in labels
     ]
 
@@ -179,43 +142,7 @@ def shared_sources(bullets: list[Bullet]) -> list[int] | None:
     return None
 
 
-def names(contact: PersonContact, bullet: Bullet) -> bool:
-    """Whether this People line is about this contact's person."""
-    name = contact.name.strip().lower()
-    return bool(name) and name in bullet.text.lower()
-
-
-def render_person(bullet: Bullet, contacts: list[PersonContact], cite: Citer) -> str:
-    """A People line, plus an email only if a source published one.
-
-    Nothing is added when none was found: across real briefs that was nearly everyone,
-    and a "not found" on every line was clutter (the owner's feedback)."""
-    contact = next((c for c in contacts if names(c, bullet)), None)
-    parts = [render_bullet(bullet, cite)]  # first, so its sources are numbered first
-    if contact:
-        parts.append(f"Email: {one_line(contact.email)} {cite(contact.source_ids)}")
-    return " · ".join(parts)
-
-
-def render_channels(channels: list[CompanyChannel], cite: Citer) -> list[str]:
-    """Emails and phone numbers by team: one on the team's line, several as a sublist
-   . Teams with none are left out (no blank lines), and one line says so if
-    nothing was found at all."""
-    lines = []
-    for channel in CONTACT_CHANNELS:
-        found = [c for c in channels if c.channel == channel][:MAX_DETAILS_PER_CHANNEL]
-        details = [f"{one_line(c.label)}: {one_line(c.value)} {cite(c.source_ids)}" for c in found]
-        title = f"- **{CHANNEL_TITLES[channel]}:**"
-        if len(details) == 1:
-            lines.append(f"{title} {details[0]}")
-        elif details:
-            lines += [title] + [f"    - {detail}" for detail in details]
-    return lines or [NO_CHANNELS]
-
-
-def render_section(
-    section: str, brief: Brief, contacts: list[PersonContact], cite: Citer
-) -> list[str]:
+def render_section(section: str, brief: Brief, cite: Citer) -> list[str]:
     """One section's lines: its bullets, or a line saying nothing was found."""
     lines: list[str] = []
     bullets = getattr(brief, section)
@@ -228,10 +155,7 @@ def render_section(
         lines += [f"_All from {cite(shared)}_", ""]
         bullets = [b.model_copy(update={"source_ids": []}) for b in bullets]
     for bullet in bullets:
-        if section == "people":
-            lines.append(render_person(bullet, contacts, cite))
-        else:
-            lines.append(render_bullet(bullet, cite))
+        lines.append(render_bullet(bullet, cite))
     if not bullets:
         lines.append("_No sourced information found._")
     return lines
@@ -245,30 +169,18 @@ def render_markdown(
     removed_claims: list[str],
     errors: list[str],
     now: datetime | None = None,
-    contacts: list[PersonContact] | None = None,
-    channels: list[CompanyChannel] | None = None,
     cite: Citer | None = None,
     model_notes: list[str] | None = None,
 ) -> str:
     """Pass a Citer to learn which display number each source got (for the run log).
     `model_notes` say which steps a backup AI model wrote; they come first in the notes."""
-    contacts, channels = contacts or [], channels or []
     cite = cite or Citer()
     now = now or datetime.now().astimezone()
     lines = [f"# {one_line(company)}", ""]
     lines += [f"{one_line(website)} · Brief generated {now:%Y-%m-%d}", ""]
 
     for section, title in SECTION_TITLES.items():
-        lines += [f"## {title}", ""] + render_section(section, brief, contacts, cite) + [""]
-
-    lines += [f"## {CHANNELS_TITLE}", ""] + render_channels(channels, cite) + [""]
-
-    lines += ["## Questions to ask", ""]
-    questions = [one_line(question) for question in brief.questions]
-    lines += [f"{n}. {question}" for n, question in enumerate(questions, start=1)] or [
-        "_No questions could be written from the sources._"
-    ]
-    lines.append("")
+        lines += [f"## {title}", ""] + render_section(section, brief, cite) + [""]
 
     notes = (
         (model_notes or [])
@@ -292,36 +204,3 @@ def render_markdown(
             details.append("⚠ older than 12 months")
         lines.append(f"[{number}] {source_title(source.title)} — {' · '.join(details)}  ")
     return "\n".join(lines).rstrip() + "\n"
-
-
-def render_review(company: str, review: ExpertReview, checks: list[dict]) -> str:
-    """The expert review as readable Markdown for runs/. Internal: never shown to users."""
-    lines = [
-        f"# Internal review: {company}",
-        "",
-        "_Not shown to users. Written by the hidden startup-owner reviewer._",
-        "",
-        f"**Verdict:** {review.verdict.replace('_', ' ')}",
-        "",
-        "## Scores",
-        "",
-    ]
-    for criterion in REVIEW_CRITERIA:
-        score = getattr(review, criterion)
-        lines.append(f"- **{criterion.replace('_', ' ')}: {score.score}/5** {score.reason}")
-    lines += ["", "## Recommendations", ""]
-    lines += [
-        f"- **[{r.priority}] {r.section}:** {r.issue} → {r.suggestion}"
-        for r in review.recommendations
-    ] or ["- None"]
-    lines += ["", "## Missing information", ""]
-    lines += [
-        f"- **{gap.kind.replace('_', ' ')}:** {gap.item} → {gap.suggestion}"
-        for gap in review.missing_information
-    ] or ["- None"]
-    lines += ["", "## What the reviewer checked", ""]
-    lines += [
-        f"{n}. {check['action']} {check.get('args', '')} ({check.get('reason', '')})"
-        for n, check in enumerate(checks, start=1)
-    ] or ["- Nothing (the review fell back to a one-shot call)"]
-    return "\n".join(lines) + "\n"

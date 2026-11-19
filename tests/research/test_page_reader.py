@@ -69,10 +69,9 @@ def test_html_becomes_the_markdown_the_cleaner_expects():
     assert "track()" not in markdown
     assert "## Jane Doe\nChief Executive Officer\n- Founded in 2015." in markdown
     assert "[Home](https://acme.example/)" in markdown  # links made absolute
-    assert "sales@acme.example" in readable_text(markdown, 10_000)  # footers keep contacts
 
 
-def test_an_articles_sidebar_is_dropped_but_its_contact_lines_are_kept():
+def test_an_articles_sidebar_and_footer_are_dropped():
     # The first try kept whole pages, and a Notion brief took Cursor's CEO from one.
     paragraph = "Acme opened a factory in Denver to build rockets for small satellites. "
     html = (
@@ -95,7 +94,7 @@ def test_an_articles_sidebar_is_dropped_but_its_contact_lines_are_kept():
 
     assert "factory in Denver" in text
     assert "Michael Truell" not in text
-    assert "press@acme.example" in text
+    assert "press@acme.example" not in text
 
 
 def test_a_sites_about_page_is_kept_whole():

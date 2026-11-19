@@ -73,7 +73,7 @@ alter table shared_links enable row level security;
 
 -- One summary per research run, for the quality dashboard (2026-10-30): cost (Tavily
 -- credits, tokens, time) and quality (claims removed, bullets, backup models, errors,
--- the hidden reviewer's scores). The company, never who ran it. Shown only to the
+-- and, until 2026-11-19, the hidden reviewer's scores). The company, never who ran it. Shown only to the
 -- accounts in ADMIN_USER_IDS.
 create table if not exists run_stats (
   id bigint generated always as identity primary key,

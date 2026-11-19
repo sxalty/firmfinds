@@ -13,29 +13,18 @@ from firmfinds.core.models import (
     Bullet,
     ClaimCheck,
     ClaimChecks,
-    CompanyChannel,
-    CriterionScore,
-    ExpertReview,
     Fact,
-    Gap,
     HomepageOption,
     HomepageOptions,
-    PersonContact,
-    Recommendation,
     SearchQuery,
     SearchResult,
     SiteResult,
 )
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.prep.company_pages import PageItem, PagePicks
 from firmfinds.prep.pack import PrepItem, PrepTalk
 from firmfinds.prep.posting import PostingFields
 from firmfinds.services import Services
-
-CONTACT_PAGE = (
-    "Reach our CEO Jane Doe at jane.doe@acme.example for anything. "
-    "Partnership requests go to partners@acme.example and our partner team. "
-    "Call our sales team at +1 612.517.2100 on weekdays. Press: press@acme.example."
-)
 
 
 def page_text(url: str) -> str:
@@ -45,8 +34,19 @@ def page_text(url: str) -> str:
     )
 
 
-# Website pages are numbered in PROFILE_PATHS order: "", about, partners, contact, contact-us.
-CONTACT_PAGE_ID = 4
+# The company's own pages a prep sheet reads for its values and interview steps
+# (prep/company_pages.py): a search limited to the company's site finds these two.
+VALUES_PATH, HIRING_PATH = "/about/values", "/careers/how-we-hire"
+OWN_PAGES = {
+    VALUES_PATH: "Our values. Ownership: we act like owners of the whole product. "
+    "Candor: we say what we think, kindly and early.",
+    HIRING_PATH: "How we hire. It starts with a 30-minute call with a recruiter. "
+    "Then a take-home exercise, and a final round with the team.",
+}
+
+
+def own_page_text(url: str) -> str | None:
+    return next((text for path, text in OWN_PAGES.items() if url.endswith(path)), None)
 
 
 class FakeSearch:
@@ -59,6 +59,14 @@ class FakeSearch:
         if query.group in self.failing_groups:
             raise ConnectionError("network down")
         step.credits += 1
+        if query.include_domains:  # the company's own pages
+            path = HIRING_PATH if "interview" in query.query else VALUES_PATH
+            url = f"https://{query.include_domains[0]}{path}"
+            return [
+                SearchResult(
+                    group=query.group, query=query.query, url=url, title=path, snippet="", score=1
+                )
+            ]
         return [
             SearchResult(
                 group=query.group,
@@ -84,7 +92,7 @@ class FakeSearch:
 
     def extract(self, urls: list[str], step: StepRecord) -> dict[str, str]:
         step.credits += 1
-        return {url: CONTACT_PAGE if url.endswith("/contact") else page_text(url) for url in urls}
+        return {url: own_page_text(url) or page_text(url) for url in urls}
 
 
 ANALYST_FACTS = {
@@ -130,39 +138,9 @@ def fake_brief(cto_source_ids: list[int]) -> Brief:
         ],
         developments=[Bullet(text="Launched Acme AI (2026-06-10).", source_ids=[1, 99])],
         deals=[],
-        growth=[Bullet(text="AI products could expand the market.", source_ids=[1])],
         people=[
             Bullet(text="Jane Doe, CEO", source_ids=[1]),
             Bullet(text="Sam Roe, CTO", source_ids=cto_source_ids),
-        ],
-        questions=["How is Acme AI changing your roadmap?"],
-    )
-
-
-def fake_review() -> ExpertReview:
-    good = CriterionScore(score=4, reason="Figures match source [1].")
-    return ExpertReview(
-        accuracy=good,
-        source_support=good,
-        completeness=good,
-        relevance=good,
-        clarity=good,
-        decision_usefulness=good,
-        missing_information=[
-            Gap(
-                item="Customer count",
-                kind="likely_not_public",
-                suggestion="Ask how many customers use the product.",
-            )
-        ],
-        verdict="improvements_recommended",
-        recommendations=[
-            Recommendation(
-                section="Past business deals",
-                issue="No deals listed.",
-                suggestion="Search 'Acme acquisition 2026'.",
-                priority="high",
-            )
         ],
     )
 
@@ -180,6 +158,7 @@ def fake_prep_talk(request: str) -> PrepTalk:
             PrepItem(text=f"What draws me in: {fact}", facts=[1]),
             PrepItem(text=INVENTED_TALKING_POINT, facts=[1]),
         ],
+        likely_questions=[PrepItem(text="Tell me about a time you explained data to someone.")],
         recruiter_questions=[PrepItem(text="What does the interview process look like?")],
         manager_questions=[PrepItem(text=f"How does this team build on this: {fact}", facts=[1])],
     )
@@ -227,7 +206,7 @@ def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
 
 class FakeLLM:
     """Stands in for the AI (Lumen). Its agents use their real tools, so tests cover the plumbing:
-    the People analyst searches for the CTO and the reviewer checks a figure."""
+    the People analyst searches for the CTO."""
 
     def __init__(
         self,
@@ -248,7 +227,6 @@ class FakeLLM:
         self.website_options = website_options or {}  # typed name -> [(company, url)]
         # claim text (or part of it) -> fact-check verdict; default "supported"
         self.verdicts = verdicts or {}
-        self.reviewer_prompt: str | None = None
 
     def backup_note(self) -> str | None:
         return None
@@ -261,7 +239,6 @@ class FakeLLM:
         finish: type[T],
         step: StepRecord,
         max_tool_calls: int,
-        min_tool_calls: int = 0,
     ) -> T:
         step.llm_calls += 1
         step.tokens += 100
@@ -281,50 +258,9 @@ class FakeLLM:
                 new_id = int(re.match(r"\[(\d+)\]", observation).group(1))
                 facts.append(Fact(section="people", claim="Sam Roe is CTO.", source_ids=[new_id]))
                 step.stop_reason = "finished"
-                return AnalystFindings(
-                    facts=facts,
-                    contacts=[
-                        PersonContact(
-                            name="Jane Doe",
-                            email="jane.doe@acme.example",
-                            source_ids=[CONTACT_PAGE_ID],
-                        ),
-                        # Guessed from the name pattern: the check must remove it.
-                        PersonContact(
-                            name="Sam Roe",
-                            email="sam.roe@acme.example",
-                            source_ids=[CONTACT_PAGE_ID],
-                        ),
-                    ],
-                    channels=[
-                        CompanyChannel(
-                            channel="partnerships",
-                            label="Partner team",
-                            value="partners@acme.example",
-                            source_ids=[CONTACT_PAGE_ID],
-                        ),
-                        CompanyChannel(
-                            channel="sales",
-                            label="Sales line",
-                            value="+1 612.517.2100",
-                            source_ids=[CONTACT_PAGE_ID],
-                        ),
-                        # Reaches journalists, not buyers: left out.
-                        CompanyChannel(
-                            channel="sales",
-                            label="Press",
-                            value="press@acme.example",
-                            source_ids=[CONTACT_PAGE_ID],
-                        ),
-                    ],
-                )
+                return AnalystFindings(facts=facts)
             step.stop_reason = "finished"
             return AnalystFindings(facts=facts)
-        if finish is ExpertReview:
-            self.reviewer_prompt = user
-            run_tool(tools, "FindInSources", step, text="Revenue", reason="Verify revenue.")
-            step.stop_reason = "finished"
-            return fake_review()
         raise AssertionError(f"unexpected finish schema {finish}")
 
     def prep_answer(self, schema: type, user: str):
@@ -356,8 +292,6 @@ class FakeLLM:
             facts = json.loads(user.split("\n\n", 1)[1])["facts"]
             cto = [f["source_ids"] for f in facts if f["claim"] == "Sam Roe is CTO."]
             return fake_brief(cto[0] if cto else [])
-        if schema is ExpertReview:
-            return fake_review()
         if schema is HomepageOptions:
             return HomepageOptions(
                 options=[
@@ -367,6 +301,8 @@ class FakeLLM:
             )
         if schema in (PostingFields, PrepTalk):
             return self.prep_answer(schema, user)
+        if schema is PagePicks:
+            return fake_page_picks(user)
         if schema is ClaimChecks:
             # The brief's fact check lists "Claim 3: …"; a prep pack's, "Item 3 (rests on …): …".
             claims = re.findall(
@@ -385,6 +321,36 @@ class FakeLLM:
                 ]
             )
         raise AssertionError(f"unexpected schema {schema}")
+
+
+def fake_page_picks(request: str) -> PagePicks:
+    """The values and interview steps on the fake company pages, quoted from them, plus one
+    value whose quote isn't on its page: the sheet must leave that one out."""
+    pages = re.findall(r'<page number="(\d+)" address="([^"]+)">', request)
+    numbers = {address: int(number) for number, address in pages}
+    values = next((n for address, n in numbers.items() if address.endswith(VALUES_PATH)), 0)
+    hiring = next((n for address, n in numbers.items() if address.endswith(HIRING_PATH)), 0)
+    return PagePicks(
+        values=[
+            PageItem(
+                text="Ownership: act like an owner of the whole product",
+                page=values,
+                quote="we act like owners of the whole product",
+            ),
+            PageItem(text="Speed: ship every day", page=values, quote="we ship every single day"),
+        ]
+        if values
+        else [],
+        interview_steps=[
+            PageItem(
+                text="A 30-minute call with a recruiter",
+                page=hiring,
+                quote="It starts with a 30-minute call with a recruiter",
+            )
+        ]
+        if hiring
+        else [],
+    )
 
 
 def site_result(url: str | None, answer: str | SiteResult) -> SiteResult:

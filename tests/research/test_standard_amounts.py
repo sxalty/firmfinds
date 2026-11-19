@@ -57,14 +57,10 @@ def test_the_shown_brief_changes_and_the_checked_one_does_not():
         financials=[Bullet(text="Revenue: $3,427.2 million.", source_ids=[1])],
         developments=[],
         deals=[],
-        growth=[Bullet(text="Upsell to $100K+ accounts.", source_ids=[])],
         people=[],
-        questions=["How will the $5B buyback be funded?"],
         financial_summary="Cash of $45,317 million.",
     )
     shown = with_standard_amounts(brief)
     assert shown.financials[0].text == "Revenue: $3.4272 billion."
-    assert shown.growth[0].text == "Upsell to $100 thousand+ accounts."
-    assert shown.questions == ["How will the $5 billion buyback be funded?"]
     assert shown.financial_summary == "Cash of $45.317 billion."
     assert brief.financials[0].text == "Revenue: $3,427.2 million."

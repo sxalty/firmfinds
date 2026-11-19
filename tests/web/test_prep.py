@@ -11,6 +11,7 @@ import pytest
 from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import PostingFields
 from firmfinds.web.app import BRIEF_STEPS, PACK_STEPS, POSTING_GONE
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
@@ -198,7 +199,7 @@ def test_progress_names_the_packs_own_steps(tmp_path):
 
     assert "Writing the brief" in stages
     assert "Writing talking points and questions" in stages
-    assert "Looking for the company's open roles" in stages
+    assert "Reading the company's own pages" in stages
 
 
 def test_the_job_details_copy_on_click_and_missing_ones_are_named_once(tmp_path):
@@ -259,33 +260,20 @@ def test_the_pack_still_arrives_when_the_talking_points_cannot_be_written(tmp_pa
     assert "error" not in dict(received)
 
 
-def test_open_roles_come_from_the_companys_careers_page(tmp_path):
-    jobs = [
-        {
-            "id": "11111111-1111-4111-8111-111111111111",
-            "title": "Data Analyst Intern",
-            "jobUrl": "https://jobs.ashbyhq.com/acme/11111111-1111-4111-8111-111111111111",
-            "isListed": True,
-        },
-        {
-            "id": "22222222-2222-4222-8222-222222222222",
-            "title": "Data Engineer",
-            "location": "Chicago, IL",
-            "jobUrl": "https://jobs.ashbyhq.com/acme/22222222-2222-4222-8222-222222222222",
-            "isListed": True,
-        },
-    ]
-    _, client = make_client(tmp_path, job_boards=boards({ASHBY_BOARD: {"jobs": jobs}}))
+def test_values_and_interview_steps_come_from_the_companys_own_pages(tmp_path):
+    """Read from the company's own site only, each line citing its page with the page's
+    words as its preview; a value whose quote isn't on the page is left out (2026-11-19)."""
+    _, client = make_client(tmp_path)
 
     html = pack_of(build(client, pasted(client)["token"]))["html"]
-    roles = html.split("<h2>Open roles at Acme</h2>")[1].split("<h2>")[0]
+    values = html.split("<h2>What they value</h2>")[1].split("<h2>")[0]
+    steps = html.split("<h2>How they interview</h2>")[1].split("<h2>")[0]
 
-    assert (
-        '<a href="https://jobs.ashbyhq.com/acme/22222222-2222-4222-8222-222222222222"' in roles
-        and "Data Engineer" in roles
-    )
-    assert "Chicago, IL" in roles
-    assert "Data Analyst Intern" not in roles  # the job itself isn't one of the others
+    assert "Ownership: act like an owner of the whole product" in values
+    assert 'data-quote="we act like owners of the whole product"' in values
+    assert "Speed" not in values  # its quote isn't on the page
+    assert "A 30-minute call with a recruiter" in steps
+    assert "official company site" in html
 
 
 def test_text_from_a_posting_is_shown_as_text_never_as_html(tmp_path):
@@ -438,6 +426,14 @@ def test_a_failed_save_never_stops_the_pack(tmp_path):
 # ----- A second job at a company researched today -----
 
 
+def only_company_pages(queries: list[str]) -> bool:
+    """The searches a sheet makes for the company's values and interview process."""
+    return all(query.endswith(tuple(TOPICS_ENDINGS)) for query in queries)
+
+
+TOPICS_ENDINGS = [topic.removeprefix("{company}") for topic in TOPICS.values()]
+
+
 def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_research(tmp_path):
     usage, search = Usage(MemoryStore(), lambda: None), FakeSearch()
     briefs = MemoryBriefs()
@@ -450,7 +446,9 @@ def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_resear
     received = build(client, pasted(client, SIGNED_IN, role="Marketing Intern")["token"], SIGNED_IN)
     pack = pack_of(received)
 
-    assert len(search.queries) == searches  # nothing searched again
+    # No new research: only the company's own pages are looked up again, which the shared
+    # search cache answers for free within a day.
+    assert only_company_pages(search.queries[searches:])
     assert dict(received)["plan"] == {"steps": PACK_STEPS}
     assert pack["role"] == "Marketing Intern" and "Acme sells monitoring software." in pack["html"]
     assert "No new research was needed" in pack["markdown"]
@@ -508,7 +506,7 @@ def test_how_the_website_is_typed_does_not_stop_the_reuse(tmp_path):
         website="https://WWW.Acme.example/about",
     )
 
-    assert len(search.queries) == searches
+    assert only_company_pages(search.queries[searches:])
 
 
 def test_asking_for_full_research_skips_the_reuse(tmp_path):

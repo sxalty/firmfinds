@@ -5,7 +5,8 @@
 Each prep sheet researches the job's company as a brief (research/graph.py) and cuts the
 sheet from it (prep/pack.py). The run streams Server-Sent Events to the page: "step"
 (progress in plain English), then "pack" (the result), "error", and finally "done". The
-stream ends as soon as the sheet is sent; the internal review finishes in the background.
+stream ends as soon as the sheet is sent; saving the run's records finishes in the
+background.
 Each person has one run at a time until its result is shown, and at most
 MAX_RUNS_AT_ONCE run in all (RunSlots), so a second click can't spend the free credits
 twice.
@@ -25,7 +26,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import lru_cache, partial
@@ -64,17 +65,16 @@ from firmfinds.accounts.usage import (
     usage_from_env,
 )
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.core.models import REVIEW_CRITERIA, ResearchState
+from firmfinds.core.models import ResearchState
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.shared_searches import SharedSearches
-from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.lookup import find_company_websites, lookup_budget
-from firmfinds.discovery.websites import GetText, SiteReader
+from firmfinds.discovery.websites import GetText
 from firmfinds.jobs.sources import FetchJson, fetch_json
+from firmfinds.prep.company_pages import CompanyPages, company_pages
 from firmfinds.prep.pack import (
-    OpenRoles,
     Pack,
     build_pack,
     job_footnote,
@@ -89,8 +89,6 @@ from firmfinds.prep.posting import (
     read_posting,
 )
 from firmfinds.prep.posting import cleaned as check_posting_input
-from firmfinds.prep.roles import MAX_SITE_PAGES, open_roles
-from firmfinds.research.checks import PRESS
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
     InvalidInput,
@@ -211,7 +209,8 @@ class RunSlots:
         """The person's result is shown, so they may start another run, but this one still
         counts towards MAX_RUNS_AT_ONCE while it finishes. Returns what to give back then.
         Regression (sweep, 2026-11-06): for up to 48 s after a brief appeared, the hidden
-        review made the next one answer "Your other search is still running"."""
+        review (removed 2026-11-19) made the next one answer "Your other search is still
+        running"."""
         finishing = f"{key} finishing {next(self.finishing)}"
         with self.lock:
             self.running.discard(key)
@@ -273,8 +272,7 @@ USAGE_UNAVAILABLE = (
     "Please try again in a minute."
 )
 
-# Plain-English progress, by run-log step name. Steps not listed (the internal expert
-# review) are never shown.
+# Plain-English progress, by run-log step name. Steps not listed are never shown.
 STAGES = {
     "1 fetch_profile": "Reading the company's website",
     "2 plan_queries": "Planning the searches",
@@ -291,12 +289,13 @@ STAGES = {
     "10 finalize": "Formatting",
     "P2 talking_points": "Writing talking points and questions",
     "P3 check_talk": "Checking them against the sheet's facts",
-    "P4 open_roles": "Looking for the company's open roles",
+    "P5a find_company_pages": "Reading the company's own pages",
+    "P5b pick_values_and_steps": "Finding its values and interview steps",
 }
 
 
 # How many of those steps a run will show, for "Step 5 of 13". Updating a brief skips its
-# overview and people analysts; a prep pack adds its own three steps (P…) to the brief's.
+# overview and people analysts; a prep pack adds its own steps (P…) to the brief's.
 PACK_STEPS = sum(name.startswith("P") for name in STAGES)
 BRIEF_STEPS = sum(not name.startswith("P") for name in STAGES)
 UPDATE_STEPS = BRIEF_STEPS - 2
@@ -314,13 +313,6 @@ def stage_label(step_name: str) -> str | None:
 URL = re.compile(r"https://[^\s<>\"')\]]+")
 CITATION = re.compile(r"\[(\d+)\]")
 SOURCE_LINE = re.compile(r"^\[(\d+)\] (.*?) — (https://\S+)(.*?)\s*$")
-# A phone number as the brief prints it: "+1 866 329 4466 (press 1 when it answers)".
-PHONE = re.compile(
-    r"(\+\d{1,3}(?: \d+)+)(" + re.escape(PRESS).replace(re.escape("{}"), r"(\d+)") + ")?"
-)
-# A short hotline as the brief shows it: "Hotline (Egypt): 19021",
-# "Call center (Egypt): 16421".
-HOTLINE = re.compile(r"((?:Hotline|Call cent(?:er|re)) \([^)]*\): )(\d{3,6})\b")
 BLOCK = re.compile(r"<(li|p)>(.*?)</\1>", re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
 
@@ -380,30 +372,6 @@ def link_addresses(fragment: str) -> str:
     return outside_links(fragment, lambda text: URL.sub(lambda m: link(m.group(0)), text))
 
 
-def copyable_contacts(fragment: str) -> str:
-    """Emails and phone numbers copy themselves when clicked ("click to copy", not a
-    separate button). Only text between tags is changed, never a tag's attributes."""
-
-    def copyable(value: str) -> str:
-        return (
-            f'<button type="button" class="copy" data-copy="{value}" '
-            f'data-tip="Click to copy">{value}</button>'
-        )
-
-    def phone(match: re.Match) -> str:
-        number, instruction, _ = match.groups()
-        extension = f'<span class="phone-extension">{instruction}</span>' if instruction else ""
-        return copyable(number) + extension
-
-    parts = re.split(r"(<[^>]+>)", fragment)
-    for index, part in enumerate(parts):
-        if part and not part.startswith("<"):
-            part = EMAIL_PATTERN.sub(lambda m: copyable(m.group()), part)
-            part = HOTLINE.sub(lambda m: m.group(1) + copyable(m.group(2)), part)
-            parts[index] = PHONE.sub(phone, part)
-    return "".join(parts)
-
-
 # ----- The last step: only what a brief is made of reaches the page -----
 
 ANY_TEXT = re.compile(r".*", re.DOTALL)
@@ -412,7 +380,6 @@ SAFE_CLASSES = {
     "citation",
     "copy",
     "partly-mark",
-    "phone-extension",
     "source-details",
     "source-number",
     "sources",
@@ -563,7 +530,6 @@ def brief_html(
 
     body_html = markdown.markdown(html.escape(body, quote=False))
     body_html = link_addresses(body_html)
-    body_html = copyable_contacts(body_html)
     body_html = BLOCK.sub(cite_block, body_html)
     for label, tip in TAG_TIPS.items():
         body_html = body_html.replace(
@@ -660,9 +626,9 @@ def copy_button(value: str, label: str | None = None) -> str:
 
 
 def job_html(pack: Pack) -> str:
-    """The fields the posting states. Company, role, pay, deadline and link copy on click,
-    like a brief's emails and phone numbers (2026-11-16); the ones it doesn't state
-    are named once underneath (2026-11-17)."""
+    """The fields the posting states. Company, role, pay, deadline and link copy on click
+    (2026-11-16); the ones it doesn't state are named once underneath (on
+    2026-11-17)."""
     items = []
     for label, value, copies in job_rows(pack.posting):
         if label == "Link" and copies:
@@ -675,40 +641,23 @@ def job_html(pack: Pack) -> str:
     return f"<h2>The job</h2><ul>{''.join(items)}</ul><p><em>{footnote}</em></p>"
 
 
-def roles_html(pack: Pack) -> str:
-    """The company's other openings; "" when none could be read (2026-11-17)."""
-    found = pack.open_roles
-    if not found.roles:
-        return ""
-    heading = f"<h2>Open roles at {html.escape(pack.company)}</h2>"
-    items = "".join(
-        "<li>"
-        + " · ".join(
-            [
-                link(html.escape(role.url, quote=True), html.escape(role.title)),
-                *(html.escape(part) for part in (role.location, role.pay) if part),
-            ]
-        )
-        + "</li>"
-        for role in found.roles
-    )
-    source = ""
-    if found.source and found.source_url:
-        page = link(html.escape(found.source_url, quote=True), html.escape(found.source))
-        source = f"<p><em>From {page}.</em></p>"
-    return f"{heading}<ul>{items}</ul>{source}"
-
-
 def pack_html(pack: Pack, brief: dict) -> dict[str, Any]:
     """The pack for the page: its HTML, its numbered sources, and the whole pack as text.
     The cited sections are rendered like a brief; a line keeps the hover quotes its brief
     gave it, and a talking point shows the quotes of the facts it rests on."""
     parts = pack_parts(pack)
-    quotes = brief_quotes(brief)
+    quotes = brief_quotes(brief) | {
+        (claim_key(text), url): quote for (text, url), quote in pack.page_quotes.items()
+    }
     talk = pack.talk
     rests_on = {
         claim_key(line.text): [claim_key(fact.text) for fact in line.rests_on]
-        for line in (*talk.talking_points, *talk.recruiter_questions, *talk.manager_questions)
+        for line in (
+            *talk.talking_points,
+            *talk.likely_questions,
+            *talk.recruiter_questions,
+            *talk.manager_questions,
+        )
     }
 
     def quote_of(claim: str, url: str) -> str | None:
@@ -721,9 +670,6 @@ def pack_html(pack: Pack, brief: dict) -> dict[str, Any]:
     cited = "\n".join(parts[name] for name in ("head", "cited", "notes", "sources"))
     page = brief_html(cited, quote_of=quote_of)
     body = page["html"].replace("<h2>", job_html(pack) + "<h2>", 1)
-    before = next((h for h in ("<h2>Reliability notes</h2>", "<h2>Sources</h2>") if h in body), "")
-    roles = roles_html(pack)
-    body = body.replace(before, roles + before, 1) if before else body + roles
     return {"html": only_safe_html(body), "sources": page["sources"], "markdown": parts["markdown"]}
 
 
@@ -842,10 +788,8 @@ def save_run_summary(state: ResearchState, services: Services, stats: RunStatsSt
     if stats is None:
         return
     try:
-        review = state.get("review")
-        scores = {name: getattr(review, name).score for name in REVIEW_CRITERIA} if review else {}
         log = services.log.as_dict(services.budget)
-        stats.add(run_summary(log, state.get("markdown", ""), scores))
+        stats.add(run_summary(log, state.get("markdown", "")))
     except Exception as error:  # the brief is already shown; this is bookkeeping
         services.log.echo(f"run summary not saved: {type(error).__name__}: {error}")
 
@@ -884,7 +828,7 @@ def research_work(
         sent = False
         for update in build_research_graph().stream(start, context=services, stream_mode="values"):
             state = cast(ResearchState, update)
-            # Show the brief as soon as it exists; the internal review runs after it.
+            # Show the brief as soon as it exists.
             if not sent and state.get("markdown") and (problem := brief_problem(state)):
                 emit("error", {"message": problem})
                 emit("finished", {})
@@ -909,7 +853,7 @@ def research_work(
                         except Exception as error:
                             step.error = f"{type(error).__name__}: {error}"
                 emit("brief", brief)
-                emit("finished", {})  # the page is done; the review continues here
+                emit("finished", {})
                 sent = True
         if not sent:
             emit("error", {"message": "The brief couldn't be written. Please try again."})
@@ -922,33 +866,14 @@ def research_work(
 def pack_for_page(
     posting: Posting,
     brief: dict,
-    website: str,
+    pages: CompanyPages,
     services: Services,
-    job_boards: FetchJson,
-    job_pages: GetText | None,
     notes: list[str],
 ) -> tuple[dict, Pack]:
     """The pack for a posting from the company's brief as sent to the page (or saved), and
-    the pack itself (for the dashboard's summary): the open roles are read while the
-    talking points are written."""
-    company = brief["company"]
-
-    def find_roles() -> OpenRoles:
-        with services.log.step("P4 open_roles", company) as step:
-            reader = SiteReader(job_pages, max_pages=MAX_SITE_PAGES)
-            roles = open_roles(company, website, posting, job_boards, reader)
-            step.output = f"{len(roles.roles)} roles from {roles.source or 'no careers page'}"
-            return roles
-
-    with ThreadPoolExecutor(1) as pool:
-        looking = pool.submit(find_roles)
-        pack = build_pack(
-            posting, brief["markdown"], services.llm, services.log, OpenRoles(), notes
-        )
-        try:
-            pack.open_roles = looking.result()
-        except Exception:  # the roles are an extra; the step's error is in the run log
-            pack.open_roles = OpenRoles()
+    the pack itself (for the dashboard's summary). The company's own pages come in read:
+    the questions they may ask draw on its values."""
+    pack = build_pack(posting, brief["markdown"], services.llm, services.log, notes, pages=pages)
     view = {
         "company": pack.company,
         "role": pack.posting.role,
@@ -972,31 +897,71 @@ def save_sheet_summary(
         services.log.echo(f"sheet summary not saved: {type(error).__name__}: {error}")
 
 
+def update_notes(brief: dict) -> list[str]:
+    """The sheet's note when its brief updated an earlier one (research/update.py)."""
+    if update := brief.get("update"):
+        since = str(update.get("since", ""))[:10]
+        return [
+            f"The company facts were updated from your research of {since}: new results, "
+            "news and deals only."
+        ]
+    return []
+
+
+class PagesReader:
+    """The company's own pages (prep/company_pages.py), read while the company is
+    researched rather than after it: a sheet waited for both in turn (round check,
+    2026-11-19). Started only once the website has been checked, so a wrong website
+    spends nothing."""
+
+    def __init__(self, company: str, website: str, services: Services):
+        self.company, self.website, self.services = company, website, services
+        self.pool = ThreadPoolExecutor(1)
+        self.reading: Future[CompanyPages] | None = None
+
+    def __enter__(self) -> "PagesReader":
+        return self
+
+    def __exit__(self, *_) -> None:
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+    def start(self) -> None:
+        if self.reading is None:
+            self.reading = self.pool.submit(
+                company_pages, self.company, self.website, self.services
+            )
+
+    def result(self) -> CompanyPages:
+        if self.reading is None:
+            self.start()
+        return self.reading.result() if self.reading else CompanyPages()
+
+
 def prep_work(
     posting: Posting,
     website: str,
     research: Callable | None,
     recent: tuple[dict, datetime] | None,
     save: Callable[[dict], dict] | None,
-    job_boards: FetchJson,
-    job_pages: GetText | None,
     stats: RunStatsStore | None = None,
     found_by: str = "typed",
 ) -> Callable:
     """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
     `research` is a brief's own work (research_work), whose brief is turned into the pack
-    instead of being shown; the hidden review still runs after it. Or `recent` is the
+    instead of being shown. Or `recent` is the
     account's brief on the company from the last day, and nothing is researched. `save`
     keeps the pack for a signed-in account and returns its id; a failed save is
     logged and never stops the pack. `stats` keeps the sheet's summary for the dashboard,
     with `found_by` saying how the company's website was found."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
+        with PagesReader(posting.company, website, services) as pages:
+            run(services, emit, pages)
+
+    def run(services: Services, emit: Callable[[str, dict], None], pages: "PagesReader") -> None:
         def send_pack(brief: dict, notes: list[str], kind: str) -> None:
             try:
-                pack, made = pack_for_page(
-                    posting, brief, website, services, job_boards, job_pages, notes
-                )
+                pack, made = pack_for_page(posting, brief, pages.result(), services, notes)
             except Exception as error:
                 services.log.echo(f"pack not made: {type(error).__name__}: {error}")
                 emit("error", {"message": PACK_FAILED})
@@ -1014,6 +979,7 @@ def prep_work(
         if recent:
             brief, saved_at = recent
             emit("plan", {"steps": PACK_STEPS})
+            pages.start()
             send_pack(
                 brief,
                 [
@@ -1031,14 +997,9 @@ def prep_work(
             """The brief's own events, with its brief turned into the pack."""
             if kind == "plan":
                 emit("plan", {"steps": data["steps"] + PACK_STEPS})
+                pages.start()  # the website is checked by now, so the searches may run
             elif kind == "brief":
-                notes = []
-                if update := data.get("update"):
-                    notes.append(
-                        f"The company facts were updated from your research of "
-                        f"{str(update.get('since', ''))[:10]}: new results, news and deals only."
-                    )
-                send_pack(data, notes, "update" if data.get("update") else "new")
+                send_pack(data, update_notes(data), "update" if data.get("update") else "new")
             else:
                 emit(kind, data)
 
@@ -1603,8 +1564,6 @@ def create_app(  # noqa: C901
                 research,
                 recent,
                 partial(save_pack, user_id) if user_id else None,
-                job_boards,
-                job_pages,
                 run_stats,
                 found_by,
             ),

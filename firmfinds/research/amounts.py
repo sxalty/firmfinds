@@ -84,9 +84,8 @@ def standard_amounts(text: str) -> str:
 def with_standard_amounts(brief: Brief) -> Brief:
     """A copy of the brief whose amounts are shown in the standard way."""
     shown = brief.model_copy(deep=True)
-    for section in ("tldr", "financials", "developments", "deals", "growth"):
+    for section in ("tldr", "financials", "developments", "deals"):
         for bullet in getattr(shown, section):
             bullet.text = standard_amounts(bullet.text)
     shown.financial_summary = standard_amounts(shown.financial_summary)
-    shown.questions = [standard_amounts(question) for question in shown.questions]
     return shown

@@ -1,28 +1,7 @@
-from firmfinds.core.models import Brief, Bullet, PersonContact, Source
-from firmfinds.research.render import Citer, render_markdown, render_person
+from firmfinds.core.models import Brief, Bullet, Source
+from firmfinds.research.render import Citer, render_markdown
 
 CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
-
-
-def test_person_without_published_contact_details_gets_nothing_extra():
-    assert render_person(CEO, [], Citer()) == "- Jane Doe, CEO [1]"
-
-
-def test_person_shows_a_published_email():
-    contact = PersonContact(name="Jane Doe", email="jane@acme.example", source_ids=[9])
-
-    # Source 9 is the second source this reader meets, so it shows as [2].
-    assert render_person(CEO, [contact], Citer()) == (
-        "- Jane Doe, CEO [1] · Email: jane@acme.example [2]"
-    )
-
-
-def test_contact_is_only_matched_to_its_own_person():
-    # A nameless contact must not attach to every line (regression).
-    other = PersonContact(name="Sam Roe", email="sam@acme.example", source_ids=[5])
-    nameless = PersonContact(name="", email="x@acme.example", source_ids=[5])
-
-    assert render_person(CEO, [other, nameless], Citer()) == "- Jane Doe, CEO [1]"
 
 
 def test_a_source_shared_by_every_item_is_cited_once_by_the_heading():
@@ -34,12 +13,10 @@ def test_a_source_shared_by_every_item_is_cited_once_by_the_heading():
         financials=[],
         developments=[],
         deals=[],
-        growth=[],
         people=[
             Bullet(text="Jane Doe, CEO", source_ids=[10]),
             Bullet(text="Sam Roe, CTO", source_ids=[10]),
         ],
-        questions=[],
     )
     sources = [
         Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["people"])
@@ -56,16 +33,6 @@ def test_a_source_shared_by_every_item_is_cited_once_by_the_heading():
     assert "All from" not in tldr and "- Sells software. [1]" in tldr
 
 
-def test_empty_questions_say_so_like_other_sections():
-    empty = Brief(
-        tldr=[], financials=[], developments=[], deals=[], growth=[], people=[], questions=[]
-    )
-
-    markdown = render_markdown("Acme", "https://acme.example", empty, [], [], [])
-
-    assert "## Questions to ask\n\n_No questions could be written from the sources._" in markdown
-
-
 def test_sources_are_numbered_in_reading_order_with_no_gaps():
     # Numbers like [2] [3] [1] [5] [10] … with gaps in the Sources list looked random.
     brief = Brief(
@@ -76,9 +43,7 @@ def test_sources_are_numbered_in_reading_order_with_no_gaps():
         financials=[Bullet(text="Revenue grew.", source_ids=[7])],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
     sources = [
         Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["overview"])
@@ -123,9 +88,7 @@ def test_sources_over_a_year_old_are_flagged():
         financials=[],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
 
     markdown = render_markdown("Acme", "https://acme.example", brief, [old, new], [], [])
@@ -152,9 +115,7 @@ def test_the_financial_summary_opens_financial_transparency_labeled_as_analysis(
         financials=[Bullet(text="Revenue: $3.43 billion in 2025.", source_ids=[1], tag="reported")],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
         financial_summary="Growing fast: likely has budget.",
     )
     sources = [Source(id=1, url="https://s1.example", title="S1", groups=["financials"])]
@@ -172,9 +133,7 @@ def financials_shown(financials):
         financials=financials,
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
     markdown = render_markdown("Acme", "https://acme.example", brief, SOURCES, [], [])
     return markdown.split("## Financial transparency")[1].split("##")[0]
@@ -190,17 +149,8 @@ def test_core_figures_the_writer_skipped_say_not_found():
     )
 
     assert "- **Not found in sources:** Profitability: not found in the sources checked" in section
-    assert "Funding: not found" in section and "Valuation: not found" in section
-    assert "Revenue: not found" not in section
-
-
-def test_a_public_company_is_not_asked_for_funding_rounds():
-    section = financials_shown(
-        [Bullet(text="Market cap: $78 billion.", source_ids=[1], tag="estimate")]
-    )
-
     assert "Funding: not found" not in section and "Valuation: not found" not in section
-    assert "Revenue: not found" in section
+    assert "Revenue: not found" not in section
 
 
 def test_an_empty_financials_section_stays_empty():
@@ -217,27 +167,12 @@ def test_empty_slots_other_than_core_figures_are_left_out():
         ]
     )
 
-    assert "Outlook" not in section and "Valuation: not found" in section
-
-
-def test_a_figure_named_in_another_line_gets_no_not_found_line():
-    # Ramp (2026-10-28): "Funding: … at a $60 billion valuation" and "Valuation: not found".
-    section = financials_shown(
-        [
-            Bullet(text="Funding: $1.85 billion, valuing it at $60 billion.", source_ids=[1]),
-            Bullet(text="Growth trend: annualized revenue doubled.", source_ids=[1]),
-        ]
-    )
-
-    assert "Valuation: not found" not in section
-    # Ramp (2026-10-28): revenue named in another line is not a revenue figure.
-    assert "Revenue: not found" in section
+    assert "Outlook" not in section and "Valuation" not in section
+    assert "Profitability: not found" in section
 
 
 def test_a_backup_model_note_comes_first_in_reliability_notes():
-    brief = Brief(
-        tldr=[], financials=[], developments=[], deals=[], growth=[], people=[], questions=[]
-    )
+    brief = Brief(tldr=[], financials=[], developments=[], deals=[], people=[])
     brief.caveats = ["Revenue is from a press report."]
     note = "The main AI model was down, so we downgraded to a backup model: beam-1.0."
 

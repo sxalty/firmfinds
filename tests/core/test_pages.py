@@ -1,6 +1,6 @@
 from firmfinds.core.chunks import focus
 from firmfinds.core.models import GROUP_QUESTIONS, reading_questions
-from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
+from firmfinds.core.pages import readable_text
 
 MENU_THEN_ARTICLE = """* [Product](#)
   + [Infrastructure Monitoring](https://example.com/infra)
@@ -25,18 +25,19 @@ def test_menu_only_page_becomes_empty():
     assert readable_text("* [Home](/)\n* [Pricing](/pricing)", limit=6000) == ""
 
 
-def test_contact_links_are_kept_even_on_short_lines():
+def test_contact_details_on_short_lines_are_dropped_like_menus():
+    """Prep sheets show no contact details (2026-11-19), so the analysts aren't given any."""
     page = (
         "* [Pricing](/pricing)\n"
         "Adam Blitzer, COO [LinkedIn](https://www.linkedin.com/in/adamblitzer)\n"
         "Partnerships: [partners@acme.example](mailto:partners@acme.example?subject=Hi)\n"
+        "Sales\n866 329-4466 ext. 1\n"
     )
 
     text = readable_text(page, limit=6000)
 
-    assert "Pricing" not in text
-    assert "LinkedIn (https://www.linkedin.com/in/adamblitzer)" in text
-    assert "partners@acme.example (partners@acme.example)" in text
+    for gone in ("Pricing", "linkedin.com", "partners@acme.example", "866 329-4466"):
+        assert gone not in text
 
 
 def test_company_lists_keep_links_to_other_websites_but_not_menus():
@@ -100,43 +101,6 @@ def test_a_press_release_date_on_its_own_line_is_kept():
     page = f"* [Home](/)\nFebruary 10, 2022\n{article}"
 
     assert readable_text(page, limit=6000).startswith("February 10, 2022\n")
-
-
-def test_a_contact_page_keeps_its_phone_numbers_and_their_labels():
-    # Regression (Datadog's contact page): "Sales" and "866 329-4466 ext. 1" are short
-    # lines, and the menu filter dropped both, so the brief found no phone number.
-    page = "* [Pricing](/pricing)\nInquiries\ninfo@datadoghq.com\nSales\n866 329-4466 ext. 1"
-
-    assert readable_text(page, limit=6000) == (
-        "Inquiries\ninfo@datadoghq.com\nSales\n866 329-4466 ext. 1"
-    )
-
-
-def test_an_email_at_the_end_of_a_long_page_reaches_the_people_analyst():
-    # Regression (Datadog's partner guide): partners@ was past the old 6,000-character
-    # cut. The whole page is kept now, and the People analyst's reading of it includes
-    # the chunk with the email.
-    filler = "This guide explains how solution providers grow with the program. " * 200
-    page = f"{filler}\nQuestions? Reach out to us at partners@acme.example any time."
-
-    text = readable_text(page, MAX_PAGE_CHARS)
-    read = focus(text, GROUP_QUESTIONS["people"])
-
-    assert len(text) > MAX_SOURCE_CHARS
-    assert "partners@acme.example" in read
-    assert len(read) < len(text)
-
-
-def test_short_hotline_lines_are_kept():
-    # The owner, checking fawry.com: "Call Center: 16421" is too short to be a sentence and has
-    # too few digits to be a phone number, so the cleaner dropped it before the scanner.
-    page = "* [Home](/)\nCall Center: 16421\nHotline 19021\nOpen 2024\n"
-
-    text = readable_text(page, limit=6000)
-
-    assert "Call Center: 16421" in text
-    assert "Hotline 19021" in text
-    assert "Open 2024" not in text
 
 
 def test_a_long_page_shows_its_newest_revenue_figure_not_only_its_older_ones():

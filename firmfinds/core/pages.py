@@ -4,10 +4,10 @@ Extracted pages start with navigation menus, which would fill the analysts'
 reading limit before the article begins. Menus are short lines of links, so
 we keep sentences, headings, and number tables, and drop the rest.
 
-Contact details are the exception: email addresses and professional profile
-links are kept even on short lines, so the People analyst can cite them. For
-company lists (discovery), links to other websites can be kept too: menus link
-within their own site, while a list of companies links out to each one.
+For company lists (discovery), links to other websites are kept: menus link within their
+own site, while a list of companies links out to each one. Emails, phone numbers and
+profile links aren't kept on short lines since prep sheets show no contact details
+(2026-11-19).
 
 The whole clean page is kept (up to MAX_PAGE_CHARS); readers see the part that matters
 to them through core/chunks.py. Repeated paragraphs are dropped: Datadog's About page
@@ -15,9 +15,8 @@ printed every bio twice, which used half of the reading limit and cut off the la
 leaders. A short line right under
 a heading is kept, because that is where pages put a person's title ("## Sara Varni",
 then "Chief Marketing Officer"); dropping it as a menu hid every leader's title.
-Short lines with a date or a phone number are kept for the same reason: a press
-release's date, or a contact page's "Sales" and its number, are often on lines of
-their own.
+A short line with a date is kept for the same reason: a press release's date is often
+on a line of its own.
 """
 
 import re
@@ -40,7 +39,7 @@ IMAGE = re.compile(r"!\[[^\]\n]{0,500}+\]\([^)\n]{0,2000}+\)")
 LINK = re.compile(r"\[([^\]\[]{0,2000}+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
 MIN_WORDS_PER_LINE = 8
 LIST_MARKERS = ("*", "-", "+", "#", "|", "[")
-# How much of each page an analyst or the reviewer reads at once (its best chunks).
+# How much of each page an analyst reads at once (its best chunks).
 MAX_SOURCE_CHARS = 6000
 # How much of a page is kept: whole pages, but a 1.4-million-character SEC filing is
 # capped so one source can't slow every search through the sources.
@@ -54,35 +53,20 @@ DATE = re.compile(
 )
 
 
-CONTACT_HINTS = ("@", "linkedin.com/in/")
-# Loose on purpose: phone styles vary by country ("+33 1 42 68 53 00", "+49 30 12345678",
-# "+44 (0)20 7946 0958"). Keeping a short line by mistake costs little; checks.py
-# validates every number before it is shown.
-PHONE = re.compile(r"\+?\(?\d[\d ()./-]{6,}\d")
-MIN_PHONE_DIGITS = 8
-# A short hotline after its name ("Hotline: 19021", "Call Center: 16421", Fawry): too
-# few digits for PHONE, so the name next to it is what marks it.
-HOTLINE = re.compile(r"\b(hotline|call cent(?:er|re))\b[^\d\n]{0,20}(\d{3,6})\b", re.IGNORECASE)
-
-
 EXTERNAL_LINK_MARK = " ↗ "
 
 
 def keep_link(match: re.Match, page_domain: str | None = None) -> str:
-    """Replace a link with its text, but keep mailto: emails and profile URLs, and, when
-    page_domain is given, links to other websites."""
+    """Replace a link with its text, but keep links to other websites when page_domain is
+    given."""
     text, url = match.group(1), match.group(2)
-    if url.startswith("mailto:"):
-        return f"{text} ({url.removeprefix('mailto:').split('?')[0]})"
-    if "linkedin.com/in/" in url:
-        return f"{text} ({url})"
     if page_domain and url.startswith("https://") and domain_of(url) != page_domain:
         return f"{text}{EXTERNAL_LINK_MARK}({url})"
     return text
 
 
 def is_content_line(line: str) -> bool:
-    if any(hint in line for hint in (*CONTACT_HINTS, EXTERNAL_LINK_MARK)):
+    if EXTERNAL_LINK_MARK in line:
         return True
     if line.startswith("#"):
         return len(line.split()) >= 3
@@ -90,21 +74,7 @@ def is_content_line(line: str) -> bool:
         return True  # a row of a financial table
     if DATE.search(line):
         return True  # a publication or event date
-    if is_phone_line(line) or HOTLINE.search(line):
-        return True
     return len(line.split()) >= MIN_WORDS_PER_LINE
-
-
-def is_phone_line(line: str) -> bool:
-    """A line with a phone number (at least 8 digits), e.g. "866 329-4466 ext. 1"."""
-    return any(
-        sum(char.isdigit() for char in match.group()) >= MIN_PHONE_DIGITS
-        for match in PHONE.finditer(line)
-    )
-
-
-def is_contact_line(line: str) -> bool:
-    return any(hint in line for hint in CONTACT_HINTS) or is_phone_line(line)
 
 
 def readable_text(markdown: str, limit: int, page_url: str | None = None) -> str:
@@ -117,8 +87,6 @@ def readable_text(markdown: str, limit: int, page_url: str | None = None) -> str
     for line in (line.strip() for line in text.splitlines()):
         if not line:
             continue
-        if is_contact_line(line) and previous and is_label(previous) and previous not in kept:
-            kept.append(previous)  # "Sales" above its phone number says whose line it is
         worth_keeping = is_content_line(line) or is_title_line(line, previous)
         # Drop repeated paragraphs, but not short lines: two people can share a title.
         repeated_paragraph = len(line.split()) >= MIN_WORDS_PER_LINE and line in seen
@@ -127,12 +95,6 @@ def readable_text(markdown: str, limit: int, page_url: str | None = None) -> str
             seen.add(line)
         previous = line
     return "\n".join(kept)[:limit]
-
-
-def is_label(line: str) -> bool:
-    """A short line such as "Sales" or "Call Us", not a menu item or another contact."""
-    short = len(line.split()) <= 4 and not line.startswith(LIST_MARKERS)
-    return short and not is_contact_line(line)
 
 
 def is_title_line(line: str, previous: str) -> bool:

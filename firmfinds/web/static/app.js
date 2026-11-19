@@ -837,7 +837,7 @@ for (const tag of "BLOCKQUOTE BR CODE EM H1 H2 H3 H4 H5 H6 HR P PRE UL".split(" 
   BRIEF_TAGS[tag] = [];
 const BRIEF_CLASSES = new Set(
   (
-    "citation copy partly-mark phone-extension source-details source-number sources tag " +
+    "citation copy partly-mark source-details source-number sources tag " +
     "tone-confirmed tone-info tone-neutral tone-problem tone-caution tone-ai"
   ).split(" "),
 );
@@ -1077,7 +1077,7 @@ let sheetSources = {}; // the open prep sheet's sources by number, for citation 
 
 const STAGE_TIPS = {
   "Reading the company's website":
-    "Reading its homepage, about, partners, and contact pages, so we research the right company.",
+    "Reading its homepage and about page, so we research the right company.",
   "Planning the searches":
     "Choosing what to search for: products, finances, news, deals, and people.",
   "Searching the web": "Running several web searches at the same time.",
@@ -1090,7 +1090,7 @@ const STAGE_TIPS = {
     "An AI analyst collects reported figures and keeps them apart from estimates.",
   "Looking for news and deals":
     "An AI analyst finds recent news, acquisitions, and partnerships, with dates.",
-  "Finding the right people": "An AI analyst finds leaders and official ways to reach the company.",
+  "Finding the right people": "An AI analyst finds the company's leaders and their current titles.",
   "Writing the brief": "An AI writer turns the sourced facts into the brief.",
   "Checking every claim has a source":
     "Removes anything without a source and any number not found in a source.",
@@ -1101,8 +1101,10 @@ const STAGE_TIPS = {
     "An AI writes talking points and questions from the posting and the company's checked facts.",
   "Checking them against the sheet's facts":
     "Leaves out any talking point or question whose company claim no cited fact supports.",
-  "Looking for the company's open roles":
-    "Reading the company's own careers page for its other openings.",
+  "Reading the company's own pages":
+    "Searching only the company's own website for its values and how it hires.",
+  "Finding its values and interview steps":
+    "An AI picks the values and interview steps, each kept only if its quote is on the page.",
 };
 
 function withTip(node, text) {

@@ -74,18 +74,18 @@ def test_an_update_searches_only_what_changes_fast_and_only_recently():
     assert {q.time_range for q in update_queries("Acme", record(days_ago=10), NOW)} == {"month"}
 
 
-def test_reused_facts_and_contacts_cite_renumbered_sources_with_their_passages():
+def test_reused_facts_cite_renumbered_sources_and_old_contacts_are_ignored():
+    """Records saved before 2026-11-19 still hold contact details; they're never reused."""
     sources = reused_sources(record())
     findings = reused_findings(record())
 
     assert [s.id for s in sources] == [1, 2] and all(s.reused for s in sources)
     assert "Jane Doe, Chief Executive Officer" in sources[0].content
-    assert "partners@acme.example" in sources[1].content  # so the contact passes the checks
+    assert "partners@acme.example" not in sources[1].content
     assert findings.facts[0].source_ids == [1]
-    assert findings.channels[0].source_ids == [2]
 
 
-def test_an_update_run_skips_the_site_the_slow_analysts_and_the_reviewer(tmp_path):
+def test_an_update_run_skips_the_site_and_the_slow_analysts(tmp_path):
     services, _ = fake_services(tmp_path)
     first = run_research("Acme", "acme.example", services)
     previous = research_record(first, now=NOW - timedelta(days=3))
@@ -102,7 +102,6 @@ def test_an_update_run_skips_the_site_the_slow_analysts_and_the_reviewer(tmp_pat
         "6 analyst (financials)",
         "6 analyst (news_deals)",
     ]
-    assert steps["11 expert_review"].output.startswith("skipped")
     assert "## People to know" in state["markdown"] and "Jane Doe" in state["markdown"]
     # The next update still counts from the first full research.
     assert research_record(state)["full_research_at"] == previous["full_research_at"]

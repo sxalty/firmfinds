@@ -10,12 +10,8 @@ reports the ReDoS instead of hanging the whole suite.
 """
 
 import multiprocessing as mp
-import time
 
-from firmfinds.core.pages import PHONE as PAGES_PHONE
 from firmfinds.core.pages import readable_text
-from firmfinds.jobs.careers_site import boards_linked, careers_links, workdays_linked
-from firmfinds.research.checks import PHONE_CANDIDATE
 
 TIMEOUT_SECONDS = 3.0
 START_UP_SECONDS = 60.0
@@ -75,23 +71,15 @@ def test_readable_text_survives_an_adversarial_page_body():
 # ----- Sanity: the phone regexes are linear (checked, not vulnerable) -----
 
 
-def test_phone_regexes_are_linear_on_large_input():
-    blob = "+" + ("1 " * 60_000)
-    start = time.perf_counter()
-    PHONE_CANDIDATE.findall(blob)
-    PAGES_PHONE.findall(blob)
-    assert time.perf_counter() - start < 1.0
-
-
 # ----- Whole pages built to be slow (security cycle, 2026-11-15) -----
 # A page may be 1 MB of anything. Patterns that start again from every "<a", "[" or letter
 # took seconds on a few thousand characters and from minutes to an hour on a full page, and
-# nothing else is answered while a pattern runs. Find jobs reads a website the visitor
-# names (jobs/careers_site.py); research cleans every page it reads (core/pages.py).
+# nothing else is answered while a pattern runs. Research cleans every page it reads
+# (core/pages.py); the careers-site reader these tests also covered went with prep
+# sheets' open roles (2026-11-19).
 
 PAGE_CHARS = 1_000_000
 SLOW_PAGE_SECONDS = 20.0  # each set takes about 2 s here; the old patterns never finished
-CAREERS_SHAPES = ("a", "<a ", '<a href="x">', '<a href="/x"><<<<<<<<<<', "a.wd1.", "-")
 CLEANER_SHAPES = ("![", "![a", "[", "[a", "![a](", "[a](")
 
 
@@ -99,24 +87,9 @@ def _page(shape: str) -> str:
     return shape * (PAGE_CHARS // len(shape))
 
 
-def _read_careers_pages() -> None:
-    for shape in CAREERS_SHAPES:
-        page = _page(shape)
-        careers_links("https://acme.example", page, "acme.example")
-        workdays_linked(page)
-        boards_linked(page)
-
-
 def _clean_pages() -> None:
     for shape in CLEANER_SHAPES:
         readable_text(_page(shape), 100_000, "https://acme.example")
-
-
-def test_a_careers_page_built_to_be_slow_is_read_in_seconds():
-    assert completes_within(_read_careers_pages, (), SLOW_PAGE_SECONDS), (
-        "reading a 1 MB careers page for its links took too long: a pattern in "
-        "jobs/careers_site.py starts again from every '<a' or letter"
-    )
 
 
 def test_a_page_built_to_be_slow_is_cleaned_in_seconds():

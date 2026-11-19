@@ -54,7 +54,9 @@ def test_a_page_cannot_put_attributes_of_its_own_on_the_sheet(app: FirmFinds):
         sorted(ALLOWED_ATTRIBUTES),
     )
     assert not_the_briefs_own == []
-    line = app.pack.get_by_role("listitem").filter(has_text="Acme sells monitoring software.")
+    line = app.pack.get_by_role("listitem").filter(
+        has_text=re.compile(r"^Acme sells monitoring software\.")
+    )
     expect(line.first).to_have_text(re.compile(r"^Acme sells monitoring software\.\s*\[\d+\]$"))
 
 

@@ -3,9 +3,10 @@
 (2026-10-28: "optimize using less tavily and tokens"): researching a company again
 should reuse what is still fresh. Saved with each signed-in brief, this record holds the
 analysts' facts with a short passage from each fact's sources (so a reused fact can show
-its quote and be checked again), the cited sources without their full pages, and the
-published contact details. Later steps compare it with a new brief ("what changed") and
-update only what goes stale quickly. Guests' briefs, kept in their browser, have none.
+its quote and be checked again), and the cited sources without their full pages. Records
+saved before 2026-11-19 also hold contact details, which are no longer read. Later steps
+compare it with a new brief ("what changed") and update only what goes stale quickly.
+Guests' briefs, kept in their browser, have none.
 """
 
 from datetime import UTC, datetime
@@ -32,11 +33,7 @@ def research_record(state: ResearchState, now: datetime | None = None) -> dict:
                     text = found[0][:MAX_PASSAGE_CHARS] if found else ""
                     evidence.append({"source_id": source_id, "text": text})
             facts.append(fact.model_dump() | {"evidence": evidence})
-    contacts = state.get("contacts", []) + state.get("channels", [])
-    cited = sorted(
-        {source_id for fact in facts for source_id in fact["source_ids"]}
-        | {source_id for contact in contacts for source_id in contact.source_ids}
-    )
+    cited = sorted({source_id for fact in facts for source_id in fact["source_ids"]})
     now = now or datetime.now(UTC)
     previous = state.get("previous") or {}
     return {
@@ -56,6 +53,4 @@ def research_record(state: ResearchState, now: datetime | None = None) -> dict:
             for i in cited
             if i in sources
         ],
-        "contacts": [contact.model_dump() for contact in state.get("contacts", [])],
-        "channels": [channel.model_dump() for channel in state.get("channels", [])],
     }
