@@ -4,7 +4,6 @@ Each test asserts the SAFE outcome, so a FAILING test marks a real vulnerability
 """
 
 import time
-from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 import jwt
@@ -13,7 +12,6 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
-from firmfinds.core.budget import Budget
 from firmfinds.web.app import create_app
 from tests.security.harness import (
     disabled_sign_in,
@@ -152,28 +150,23 @@ def test_many_accounts_cannot_exceed_the_app_wide_cap(tmp_path, signing_key):
 
 # ----- One guest script against everyone else (Kelly et al. 2021, Denial of Wallet) -----
 # Security cycle, 2026-11-09: under the hourly limits, one anonymous visitor took all 40
-# of a day's uses in 13 hours, so accounts were refused until the next day, and the
-# month's search credits in about 35 hours, so research stopped for everyone until the
-# month ended.
+# of a day's uses in 13 hours, so accounts were refused until the next day. Guests together
+# still get only half of each day's uses. The month's credits are no longer kept from
+# guests (2026-11-19: "No need for Tavily limits"), so a script running for days can
+# use them up; that risk is accepted.
 
 
-@pytest.mark.parametrize("starts_with", [1000, 367])
-def test_a_guest_script_running_all_month_never_stops_an_account(starts_with):
+def test_a_guest_script_running_all_day_leaves_accounts_their_half_of_the_day():
     now = [datetime(2026, 11, 1, tzinfo=UTC)]
-    credits = [starts_with]
-    usage = Usage(MemoryStore(), lambda: credits[0], clock=lambda: now[0])
+    usage = Usage(MemoryStore(), lambda: 1000, clock=lambda: now[0])
     script, account = guest("203.0.113.9", "s"), Person(user_id="an-account")
-    most_a_brief_spends = Budget().max_credits
-    briefs_by_day: Counter[int] = Counter()
+    script_briefs = 0
     account_refused = 0
 
-    while now[0].month == 11:  # the script tries every 5 minutes, all month
-        if usage.try_start(script, "research") is None:
-            credits[0] -= most_a_brief_spends
-            briefs_by_day[now[0].day] += 1
+    while now[0].day == 1:  # the script tries every 5 minutes, all day
+        script_briefs += usage.try_start(script, "research") is None
         account_refused += usage.refusal(account, "research") is not None
         now[0] += timedelta(minutes=5)
 
     assert account_refused == 0
-    assert credits[0] >= usage.credit_reserve + usage.credits_kept_per_day
-    assert max(briefs_by_day.values()) <= usage.pools["uses"].all_guests_per_day
+    assert script_briefs <= usage.pools["uses"].all_guests_per_day

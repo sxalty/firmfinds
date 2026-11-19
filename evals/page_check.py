@@ -364,17 +364,11 @@ def fake_dashboard() -> dict:
     )
     limits = [
         {"name": "Tavily's credit counter", "ok": True, "detail": "210 search credits left."},
-        {"name": "Research for everyone", "ok": True, "detail": "Open: above the reserve of 100."},
-        {
-            "name": "Guests' share of credits",
-            "ok": False,
-            "detail": "Paused: today guests stop below 215. Accounts can still research. "
-            "Guests can start again in about 9 hours.",
-        },
-        {"name": "Everyone's uses today", "ok": True, "detail": "12 of 40 used."},
+        {"name": "Research for everyone", "ok": True, "detail": "Open: 210 credits left."},
+        {"name": "Everyone's uses today", "ok": False, "detail": "40 of 40 used."},
         {"name": "Guests' uses today", "ok": True, "detail": "8 of 20 used."},
     ]
-    return dashboard_data(stats, now, 476, 100, limits=limits, days=14)
+    return dashboard_data(stats, now, 476, 15, limits=limits, days=14)
 
 
 def show_dashboard(page, base: str) -> None:

@@ -7,29 +7,27 @@ Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
   which a visitor can fake, so per-guest limits are only for fairness; the shared guest
   pool is what holds (X-Forwarded-For spoofing CVEs 2025-2026; Kelly et al. 2021,
   "Denial of Wallet").
-- Everyone together: at most 20 an hour and 40 a day, and nothing starts when Tavily has
-  fewer than 100 free credits left this month (OWASP LLM10:2025, unbounded consumption).
+- Everyone together: at most 20 an hour and 40 a day (OWASP LLM10:2025, unbounded
+  consumption). Nothing that searches starts when Tavily has fewer free credits left this
+  month than one brief can spend (15): the month's credits are out.
 - Website lookups (one small AI call) and their paid fallback search are counted the same
   way, with their own, smaller pools.
 - Job searches (2026-10-25) spend no Tavily credits or AI calls, only the free job
   sources' shared allowance (jobs/sources.py), so they have their own, generous pool.
-- Guests can't take the day or the month from accounts (security cycle, 2026-11-09: one
-  guest script could use all 40 of a day's uses in 13 hours and the month's credits in 35).
-  All guests together get half of each pool's uses a day, and they can't use the credits
-  kept for accounts: 10 for each day left in the month, today included, on top of the
-  reserve, with room for the brief being started. Each midnight (UTC, like Tavily's
-  month) releases a day's credits to them.
+- Guests can't take the day from accounts (security cycle, 2026-11-09: one guest script
+  could use all 40 of a day's uses in 13 hours): all guests together get half of each
+  pool's uses a day. No credits are held back from guests or kept in reserve any more
+  (2026-11-19: "No need for Tavily limits"): guests were paused for days at a time
+  near the month's end, so a classmate without an account couldn't try the site.
 
 Checking and recording happen under one lock, so simultaneous requests can't all pass the
 same check (Kettle 2023, race conditions). Without DATABASE_URL (tests, or a laptop
 without Supabase), uses are kept in memory and start over when the server restarts.
 """
 
-import calendar
 import hashlib
 import ipaddress
 import json
-import math
 import os
 import secrets
 import threading
@@ -335,12 +333,6 @@ def limit(name: str, ok: bool, detail: str) -> dict:
     return {"name": name, "ok": ok, "detail": detail}
 
 
-GUESTS_PAUSED = (
-    "New research is paused for guests: the free web searches left right now are kept for "
-    "signed-in accounts. Sign in to carry on, or try again in {wait}."
-)
-
-
 @dataclass(frozen=True)
 class Allowance:
     """What the page shows: uses left this hour and when the next one comes back."""
@@ -386,8 +378,8 @@ class Usage:
         self.credits_left = credits_left
         self.clock = clock
         self.pools = pools_from_env()
-        self.credit_reserve = int_setting("CREDIT_RESERVE", 100)
-        self.credits_kept_per_day = int_setting("CREDITS_KEPT_PER_DAY", 10)
+        # Fewer credits than one brief can spend means the month's credits are out.
+        self.credit_reserve = int_setting("CREDIT_RESERVE", Budget().max_credits)
         # Checking and recording together, so simultaneous requests can't all pass.
         self.lock = threading.Lock()
 
@@ -414,31 +406,10 @@ class Usage:
         )
 
     def searching_paused(self) -> bool:
-        """Whether Tavily's free credits this month are down to the reserve. Unknown (its
+        """Whether Tavily's free credits this month are out. Unknown (its
         counter can't be read) counts as not paused, as in the check before each search."""
         left = self.credits_left()
         return left is not None and left < self.credit_reserve
-
-    def guests_line(self, now: datetime) -> tuple[int, int]:
-        """The credits guests may not go below today, and the days left in the month, today
-        included. Credits are kept from guests for each of those days, on top of the
-        reserve, so accounts can research every day whatever guests do; each midnight
-        releases a day's worth. A run's cost is known only when it ends, so a guest's
-        starts only with a whole brief's credits to spare above what is kept."""
-        days_left = calendar.monthrange(now.year, now.month)[1] - now.day + 1
-        kept = self.credit_reserve + self.credits_kept_per_day * days_left + Budget().max_credits
-        return kept, days_left
-
-    def guests_wait(self, now: datetime) -> float | None:
-        """Seconds until guests may next spend search credits, or None if they may now."""
-        left = self.credits_left()
-        kept, days_left = self.guests_line(now)
-        if left is None or left >= kept:
-            return None
-        # Never past the 1st of next month: Tavily's credits start over then.
-        midnights = min(math.ceil((kept - left) / self.credits_kept_per_day), days_left)
-        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        return (today + timedelta(days=midnights) - now).total_seconds()
 
     def limits(self) -> list[dict]:
         """Each limit that can stop people for more than an hour, for the admin dashboard:
@@ -454,7 +425,6 @@ class Usage:
         if left is None:
             counter = limit("Tavily's credit counter", False, COUNTER_UNREADABLE)
             everyone = limit("Research for everyone", False, unread)
-            guests = limit("Guests' share of credits", False, unread)
         else:
             counter = limit("Tavily's credit counter", True, f"{left} search credits left.")
             reserve = self.credit_reserve
@@ -462,25 +432,11 @@ class Usage:
                 everyone = limit(
                     "Research for everyone",
                     False,
-                    f"Paused: {left} credits left, under the reserve of {reserve}. It resumes "
-                    "when the credits start over on the 1st.",
+                    f"Paused: {left} credits left, fewer than one prep sheet can need "
+                    f"({reserve}). It resumes when the credits start over on the 1st.",
                 )
             else:
-                everyone = limit(
-                    "Research for everyone", True, f"Open: above the reserve of {reserve}."
-                )
-            line = self.guests_line(now)[0]
-            if (wait := self.guests_wait(now)) is not None:
-                guests = limit(
-                    "Guests' share of credits",
-                    False,
-                    f"Paused: today guests stop below {line}. Accounts can still research. "
-                    f"Guests can start again in {in_words(wait)}.",
-                )
-            else:
-                guests = limit(
-                    "Guests' share of credits", True, f"Open: today guests stop below {line}."
-                )
+                everyone = limit("Research for everyone", True, f"Open: {left} credits left.")
         pool = self.pools["uses"]
         back = "Each use comes back a day after it started."
         used = self.store.count_since(now - DAY, pool.kinds)
@@ -505,7 +461,7 @@ class Usage:
                 f"All {cap} used, so guests are refused. {back} Accounts can still research.",
             )
         )
-        return [counter, everyone, guests, everyones_uses, guests_uses]
+        return [counter, everyone, everyones_uses, guests_uses]
 
     def try_start(self, person: Person, kind: UseKind) -> str | None:
         """Record one use, or return why it can't start now (and record nothing)."""
@@ -559,10 +515,6 @@ class Usage:
             )
         if pool.spends_credits and self.searching_paused():
             return SEARCHING_PAUSED
-        if pool.spends_credits and not person.signed_in:
-            wait = self.guests_wait(now)
-            if wait is not None:
-                return GUESTS_PAUSED.format(wait=in_words(wait))
         return None
 
 

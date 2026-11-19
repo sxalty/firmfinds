@@ -38,7 +38,6 @@ def default_settings(monkeypatch):
     for name in ("USES_PER_HOUR_SIGNED_IN", "USES_PER_HOUR_GUEST", "USES_PER_HOUR_ALL"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("CREDIT_RESERVE", raising=False)
-    monkeypatch.delenv("CREDITS_KEPT_PER_DAY", raising=False)
 
 
 @pytest.fixture
@@ -110,9 +109,11 @@ def test_everyone_together_gets_20_an_hour(clock):
     assert refusal.startswith("The app allows 20 uses an hour for everyone together")
 
 
-def test_nothing_starts_when_the_credit_reserve_is_reached(clock):
-    assert usage_refusal(clock, credits_left=99) == SEARCHING_PAUSED
-    assert usage_refusal(clock, credits_left=100) is None
+def test_nothing_starts_once_the_months_credits_cannot_pay_for_a_sheet(clock):
+    # 15 credits is the most one brief can spend; no reserve is held back beyond it
+    # (2026-11-19: "No need for Tavily limits").
+    assert usage_refusal(clock, credits_left=14) == SEARCHING_PAUSED
+    assert usage_refusal(clock, credits_left=15) is None
     assert usage_refusal(clock, credits_left=None) is None  # Tavily's counter unreadable
 
 
@@ -278,82 +279,28 @@ def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
     assert set(pools) == {"uses", "lookups", "lookup searches"}  # the old tools' pools are gone
 
 
-# The clock starts on October 22: 10 days of the month are left, today included. With 10
-# credits kept for each, the reserve of 100, and room for the brief being started (15),
-# guests stop below 215.
+# No credits are kept from guests any more (2026-11-19): near the month's end they were
+# paused for days, so a classmate without an account couldn't try the site.
 
 
-def test_guests_cannot_use_the_credits_kept_for_the_rest_of_the_month(clock):
-    assert make_usage(clock, credits_left=215).try_start(GUEST, "research") is None
-
-    refusal = make_usage(clock, credits_left=214).try_start(GUEST, "research")
-
-    assert refusal == (
-        "New research is paused for guests: the free web searches left right now are kept "
-        "for signed-in accounts. Sign in to carry on, or try again in about 9 hours."
-    )
-
-
-def test_accounts_can_use_the_credits_kept_from_guests_down_to_the_reserve(clock):
-    usage = make_usage(clock, credits_left=100)
-
-    assert usage.try_start(GUEST, "research") is not None
-    assert usage.try_start(PAT, "research") is None
-    assert usage.try_start(PAT, "research") is None
-
-
-def test_each_new_day_releases_more_credits_to_guests(clock):
-    usage = make_usage(clock, credits_left=210)  # 5 short today
-    assert usage.try_start(GUEST, "research") is not None
-
-    clock.wait(9 * 60)  # midnight UTC: 9 days left, so guests stop below 205
+def test_guests_research_with_the_same_credits_as_accounts(clock):
+    # October 22 with 30 credits left: under the old rule guests stopped below 215.
+    usage = make_usage(clock, credits_left=30)
 
     assert usage.try_start(GUEST, "research") is None
+    assert usage.try_start(PAT, "research") is None
 
 
-def test_the_wait_is_until_enough_credits_have_been_released(clock):
-    # 25 short at 10 a day: the third midnight from 15:00, 57 hours away.
-    refusal = make_usage(clock, credits_left=190).try_start(GUEST, "research")
+def test_guests_and_accounts_stop_together_when_the_credits_are_out(clock):
+    usage = make_usage(clock, credits_left=14)
 
-    assert refusal.endswith("or try again in about 2 days.")
-
-
-def test_on_the_months_last_day_accounts_still_keep_that_days_credits(clock):
-    clock.now = datetime(2026, 10, 31, 23, 0, tzinfo=UTC)
-
-    assert make_usage(clock, credits_left=125).try_start(GUEST, "research") is None
-    refusal = make_usage(clock, credits_left=124).try_start(GUEST, "research")
-    assert refusal.endswith("or try again in about 1 hour.")  # the new month
-    assert make_usage(clock, credits_left=124).try_start(PAT, "research") is None
-    assert make_usage(clock, credits_left=99).try_start(GUEST, "research") == SEARCHING_PAUSED
-
-
-def test_the_month_is_counted_in_utc_like_tavilys(clock):
-    clock.now = datetime(2026, 2, 27, 23, 59, tzinfo=UTC)  # 2 days left, today included
-    assert make_usage(clock, credits_left=135).try_start(GUEST, "research") is None
-    assert make_usage(clock, credits_left=134).try_start(GUEST, "research") is not None
-
-    clock.now = datetime(2028, 2, 27, 23, 59, tzinfo=UTC)  # a leap year: 3 days left
-
-    assert make_usage(clock, credits_left=144).try_start(GUEST, "research") is not None
+    assert usage.try_start(GUEST, "research") == SEARCHING_PAUSED
+    assert usage.try_start(PAT, "research") == SEARCHING_PAUSED
+    assert usage.allowance(GUEST).searching_paused  # the page says so before anyone tries
 
 
 def test_guests_are_not_paused_when_tavilys_counter_cannot_be_read(clock):
     assert make_usage(clock, credits_left=None).try_start(GUEST, "research") is None
-
-
-def test_only_what_spends_credits_is_paused_for_guests(clock):
-    usage = make_usage(clock, credits_left=150)
-
-    assert usage.try_start(GUEST, "lookup") is None
-    assert usage.try_start(GUEST, "lookup_search") is not None
-
-
-def test_the_credits_kept_for_each_day_can_be_changed(clock, monkeypatch):
-    monkeypatch.setenv("CREDITS_KEPT_PER_DAY", "5")
-
-    assert make_usage(clock, credits_left=165).try_start(GUEST, "research") is None
-    assert make_usage(clock, credits_left=164).try_start(GUEST, "research") is not None
 
 
 @pytest.mark.parametrize(
@@ -392,33 +339,20 @@ def test_every_limit_is_ticked_with_its_numbers_while_none_stops_anyone(clock):
 
     assert by_name(usage) == {
         "Tavily's credit counter": (True, "900 search credits left."),
-        "Research for everyone": (True, "Open: above the reserve of 100."),
-        "Guests' share of credits": (True, "Open: today guests stop below 215."),
+        "Research for everyone": (True, "Open: 900 credits left."),
         "Everyone's uses today": (True, "1 of 40 used."),
         "Guests' uses today": (True, "1 of 20 used."),
     }
 
 
-def test_research_paused_for_everyone_is_crossed_with_guests_too(clock):
-    usage = make_usage(clock, credits_left=99)
+def test_research_paused_for_everyone_is_crossed(clock):
+    usage = make_usage(clock, credits_left=14)
 
-    assert crossed(usage) == ["Research for everyone", "Guests' share of credits"]
+    assert crossed(usage) == ["Research for everyone"]
     assert by_name(usage)["Research for everyone"] == (
         False,
-        "Paused: 99 credits left, under the reserve of 100. It resumes when the credits "
-        "start over on the 1st.",
-    )
-
-
-def test_guests_paused_is_crossed_and_says_for_how_long(clock):
-    # October 22, 15:00: guests stop below 215 (see above), and midnight releases 10 more.
-    usage = make_usage(clock, credits_left=210)
-
-    assert crossed(usage) == ["Guests' share of credits"]
-    assert by_name(usage)["Guests' share of credits"] == (
-        False,
-        "Paused: today guests stop below 215. Accounts can still research. Guests can "
-        "start again in about 9 hours.",
+        "Paused: 14 credits left, fewer than one prep sheet can need (15). It resumes when "
+        "the credits start over on the 1st.",
     )
 
 
@@ -428,7 +362,6 @@ def test_an_unreadable_credit_counter_crosses_the_credit_limits(clock):
     assert crossed(usage) == [
         "Tavily's credit counter",
         "Research for everyone",
-        "Guests' share of credits",
     ]
     assert by_name(usage)["Tavily's credit counter"] == (
         False,
@@ -483,7 +416,7 @@ def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
     searches = [usage.try_start(GUEST, "lookup_search") for _ in range(3)]
 
     assert sum(started is None for started in searches) == 2
-    broke = make_usage(clock, credits_left=50)
+    broke = make_usage(clock, credits_left=14)
     assert broke.try_start(PAT, "lookup_search") == SEARCHING_PAUSED
     assert broke.try_start(PAT, "lookup") is None  # the free AI guess still works
 
@@ -544,15 +477,3 @@ def test_the_connections_are_opened_with_the_encrypted_address(monkeypatch):
     PostgresStore("postgresql://u:p@db.example/postgres").pool()
 
     assert conninfo_to_dict(opened[0])["sslmode"] == "require"
-
-
-def test_the_wait_never_runs_past_the_first_of_next_month(clock):
-    """Tavily's credits start over on the 1st, so that is the longest guests ever wait."""
-    clock.now = datetime(2026, 10, 31, 23, 0, tzinfo=UTC)
-    last_day = make_usage(clock, credits_left=100).try_start(GUEST, "research")
-
-    clock.now = datetime(2026, 10, 22, 0, 0, tzinfo=UTC)
-    mid_month = make_usage(clock, credits_left=100).try_start(GUEST, "research")
-
-    assert last_day.endswith("or try again in about 1 hour.")
-    assert mid_month.endswith("or try again in about 10 days.")

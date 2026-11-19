@@ -453,9 +453,12 @@ def test_an_admin_sees_a_greenhouse_sheet_counted_and_can_take_the_numbers_out(a
 
 def open_dashboard(app: FirmFinds, credits_left: int):
     app.site.admins.add(FakeSupabase.user_id(ME))
-    app.site.credits_left = lambda: credits_left
+    # Signing in waits for the uses line, which a pause for everyone replaces, so the credits
+    # drop only once signed in.
+    app.site.credits_left = lambda: max(credits_left, 900)
     app.open()
     app.sign_in()
+    app.site.credits_left = lambda: credits_left
     app.open_menu().get_by_role("button", name="Dashboard").click()
     dashboard = app.page.get_by_role("region", name="Dashboard")
     expect(dashboard.get_by_role("heading", name="Limits right now")).to_be_visible()
@@ -508,22 +511,20 @@ def test_an_empty_dashboard_says_why_it_is_empty(app: FirmFinds):
 
 
 def test_the_dashboard_crosses_a_limit_that_is_stopping_people(app: FirmFinds):
-    # Just above the reserve of 100: below the guests' line on any day of any month.
-    dashboard = open_dashboard(app, credits_left=101)
+    # Fewer credits than one prep sheet can spend: research is paused for everyone.
+    dashboard = open_dashboard(app, credits_left=14)
 
-    guests = dashboard.get_by_role("listitem").filter(has_text="Guests' share of credits")
-    expect(guests).to_contain_text("✕")
-    expect(guests).to_contain_text("Stopping people: Guests' share of credits Paused")
     everyone = dashboard.get_by_role("listitem").filter(has_text="Research for everyone")
-    expect(everyone).to_contain_text("✓")
+    expect(everyone).to_contain_text("✕")
+    expect(everyone).to_contain_text("Stopping people: Research for everyone Paused")
 
 
 def test_the_dashboard_ticks_every_limit_while_none_stops_anyone(app: FirmFinds):
     dashboard = open_dashboard(app, credits_left=900)
 
     limits = dashboard.locator(".limit-checks li")
-    expect(limits).to_have_count(5)
-    expect(dashboard.locator(".limit-checks li.ok")).to_have_count(5)
+    expect(limits).to_have_count(4)
+    expect(dashboard.locator(".limit-checks li.ok")).to_have_count(4)
     expect(dashboard).not_to_contain_text("✕")
 
 

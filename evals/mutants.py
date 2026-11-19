@@ -589,21 +589,9 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/accounts/usage.py",
-        "        if pool.spends_credits and not person.signed_in:",
+        "        if pool.spends_credits and self.searching_paused():",
         "        if False:",
-        "guests spend the credits kept for accounts",
-    ),
-    (
-        "firmfinds/accounts/usage.py",
-        "[1] - now.day + 1\n",
-        "[1] - now.day\n",
-        "guests spend the credits kept for accounts today",
-    ),
-    (
-        "firmfinds/accounts/usage.py",
-        "* days_left + Budget().max_credits",
-        "* days_left",
-        "a guest's brief starting at the line spends into the kept credits",
+        "research starts with no credits left for a sheet",
     ),
     (
         "firmfinds/accounts/usage.py",
@@ -649,9 +637,9 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/accounts/usage.py",
-        "            if (wait := self.guests_wait(now)) is not None:",
-        "            if False and (wait := self.guests_wait(now)) is not None:",
-        "the dashboard doesn't say when guests are paused",
+        "            if left < reserve:",
+        "            if False:",
+        "the dashboard doesn't say when research is paused for everyone",
     ),
     (
         "firmfinds/web/app.py",
