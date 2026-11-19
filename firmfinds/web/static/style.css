@@ -80,7 +80,7 @@
   --bar-height: 60px;
   --stack: 20px;
   /* Chart bars (dashboard), checked with the dataviz validator against each surface. */
-  --chart-bar: #2d4a86;
+  --chart-bar: #36548f;
   --gold: #a8843f;
   --gold-text: #7a5a1c;
   /* One of each, used everywhere (consistency sweep, 2026-11-18): corners small for
@@ -115,7 +115,7 @@
     --accent: #d9bb6c;
     --accent-text: #1a1406;
     --link: #b4c8f2;
-    --chart-bar: #c9a95c;
+    --chart-bar: #a88a45;
     --ok-bg: #0f2a1c;
     --ok-text: #86d9a5;
     --warn-bg: #2f2408;
@@ -147,7 +147,7 @@
   --accent: #d9bb6c;
   --accent-text: #1a1406;
   --link: #b4c8f2;
-  --chart-bar: #c9a95c;
+  --chart-bar: #a88a45;
   --ok-bg: #0f2a1c;
   --ok-text: #86d9a5;
   --warn-bg: #2f2408;
@@ -1335,22 +1335,22 @@ button.copy:hover {
   }
 }
 
-/* Quality dashboard (dashboard.js, admins only): a full-screen dialog over the app, with
-   stat tiles, a bar chart, and a runs table. */
-.dashboard-dialog {
-  width: 100vw;
-  max-width: 100vw;
-  height: 100dvh;
-  max-height: 100dvh;
-  margin: 0;
-  border: 0;
-  padding: 24px max(16px, calc((100vw - 1100px) / 2)) 48px;
-  background: var(--bg);
-  color: var(--text);
-  overflow-y: auto; /* fixed to the window: the dashboard scrolls inside it */
+/* The admin dashboard (dashboard.js; redone for prep sheets, 2026-11-18): a view of the
+   page like Settings, under the top bar and menu, opening with the site's dotted band. The
+   page under it is hidden, not removed; it's wider than a text page (up to 1100px), since
+   it has no side lists and holds tables. */
+body.dashboard-open main > :not(#dashboard-page),
+body.dashboard-open .side-panel {
+  display: none !important;
 }
-.dashboard-dialog::backdrop {
-  background: var(--bg);
+body.dashboard-open main {
+  max-width: min(1100px, 100%);
+}
+.dashboard-page .page-band-inner {
+  max-width: 1100px;
+}
+.dashboard-page :is(p, li) {
+  max-width: none; /* the text page's line length doesn't suit tiles and bars */
 }
 .dashboard-top {
   display: flex;
@@ -1358,17 +1358,198 @@ button.copy:hover {
   justify-content: space-between;
   gap: 16px;
 }
-.dashboard-top h1 {
-  margin: 0;
+.dashboard-top h1:focus {
+  outline: none; /* focused only so screen readers start at the title */
 }
-.dashboard-dialog h2 {
-  margin-top: 32px;
+.dashboard-page .page-lead {
+  margin-bottom: 16px;
+}
+.dashboard-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dashboard-controls .segmented {
+  margin-right: auto;
+  background: var(--surface);
+}
+.dashboard-section {
+  margin-top: 36px;
+}
+.dashboard-page .dashboard-section h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.dashboard-page .dashboard-section h3 {
+  margin: 20px 0 8px;
+  font-size: 1rem;
+}
+/* The question a section answers (Janes et al.), under its title. */
+.dashboard-why {
+  margin: 4px 0 14px;
+  color: var(--muted);
+  font-size: 0.92rem;
 }
 .dashboard-status {
+  margin-top: 24px;
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+}
+.dashboard-empty {
+  margin: 0 0 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 400;
+}
+/* The four signals: big numbers, a note or two, and a small trend or meter. */
+.signals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+.signal {
+  padding: 16px 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.signal p {
+  margin: 0;
+}
+.signal-label {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.signal-value {
+  margin: 2px 0 6px !important;
+  font-size: 2.2rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.signal-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.sparkline {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin-top: 10px;
+}
+.sparkline polyline {
+  fill: none;
+  stroke: var(--chart-bar);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Credits left as a bar, with a tick where the reserve starts. */
+.credit-meter {
+  position: relative;
+  height: 8px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.credit-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: var(--chart-bar);
+}
+.credit-reserve {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--text);
+}
+/* Bar lists: label, bar, and the value written out. */
+.bar-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 18px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.bar-list li {
+  display: grid;
+  grid-template-columns: minmax(120px, 15rem) 1fr 4rem;
+  align-items: center;
+  gap: 12px;
+}
+.bar-track {
+  height: 12px;
+  border-radius: 0 4px 4px 0;
+  background: var(--bg);
+}
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 0 4px 4px 0;
+  background: var(--chart-bar);
+}
+.bar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .bar-list li {
+    grid-template-columns: 1fr 3.5rem;
+  }
+  .bar-label {
+    grid-column: 1 / -1;
+  }
+}
+/* Figures: a label above each number, in a grid. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 12px 0 0;
+}
+.figures > div {
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.figures dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.figures dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-details .figures {
+  margin: 4px 0 8px;
+}
+.sheet-details .figures > div {
+  background: var(--bg);
+}
+/* Details wrap: the table's own cells stay on one line, but a detail like "Greenhouse
+   (boards.greenhouse.io)" ran into the next box (2026-11-18). */
+.runs-table .sheet-details td {
+  white-space: normal;
+}
+.sheet-details dd {
+  overflow-wrap: anywhere;
+}
+.latest-sheets .link-button {
+  min-height: 44px;
+  min-width: 44px;
 }
 /* The dashboard's limits: a green tick when fine, a red cross when stopping people. */
 .limit-checks {
@@ -1404,33 +1585,6 @@ button.copy:hover {
 }
 .limit-checks .stopped {
   color: var(--error-text);
-}
-.stat-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 12px;
-}
-.stat-tile {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: 12px 14px;
-}
-.stat-tile p {
-  margin: 0;
-}
-.stat-label {
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-.stat-value {
-  font-size: 1.6rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.stat-note {
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 .chart {
   position: relative;
@@ -1481,6 +1635,7 @@ button.copy:hover {
   pointer-events: none;
 }
 .table-scroll {
+  position: relative; /* hidden labels inside scroll with the table, not past the page */
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--border);

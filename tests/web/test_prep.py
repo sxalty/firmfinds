@@ -552,3 +552,42 @@ def test_a_link_to_sign_in_opens_over_the_home_page(tmp_path, path):
 
     assert page.status_code == 200 and 'id="home-prep"' in page.text
     assert '<meta name="robots" content="noindex" />' in page.text
+
+
+# ----- The dashboard's summaries (2026-11-18) -----
+
+
+def test_each_sheet_and_each_refused_link_is_counted_for_the_dashboard(tmp_path):
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    stats = MemoryRunStats()
+    _, client = make_client(tmp_path, run_stats=stats, job_boards=discord_board())
+    token = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["token"]
+    build(client, token, company="Discord", website="discord.example", found_by="search")
+    client.post("/api/prep/posting", json={"link": "https://www.linkedin.com/jobs/view/1"})
+
+    sheet = next(r for r in stats.rows if r.get("kind") == "sheet")
+    refused = next(r for r in stats.rows if r.get("kind") == "refused")
+    assert (sheet["source"], sheet["site"]) == ("Greenhouse", "job-boards.greenhouse.io")
+    assert sheet["found_by"] == "search" and sheet["brief"] == "new"
+    assert "Pay" in sheet["fields"] and "tavily_credits" in sheet  # the fakes cost nothing
+    assert refused["site"] == "linkedin.com" and refused["reason"] == "unreadable"
+
+
+def test_the_server_decides_when_a_website_came_from_the_list(tmp_path):
+    """The page's word is taken only for what the server can't see itself."""
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    class Listed:
+        def listed(self, company: str, website: str):
+            return "Acme" if website.endswith("acme.example") else None
+
+        def find(self, name: str):
+            return None
+
+    stats = MemoryRunStats()
+    _, client = make_client(tmp_path, run_stats=stats, known_websites=Listed())
+    build(client, pasted(client)["token"], found_by="typed")
+
+    sheet = next(r for r in stats.rows if r.get("kind") == "sheet")
+    assert sheet["found_by"] == "list"

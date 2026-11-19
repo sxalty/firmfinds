@@ -2,12 +2,16 @@
 
 from datetime import UTC, datetime, timedelta
 
+from firmfinds.prep.pack import Line, OpenRole, OpenRoles, Pack, Talk, TalkLine
+from firmfinds.prep.posting import Posting
 from firmfinds.research.run_stats import (
     MemoryRunStats,
     backups_used,
     dashboard_data,
     new_briefs_left,
+    refused_summary,
     run_summary,
+    sheet_summary,
 )
 
 NOW = datetime(2026, 10, 30, 12, tzinfo=UTC)
@@ -84,17 +88,12 @@ def test_new_briefs_left_stops_at_the_credit_reserve():
     assert new_briefs_left(None, 100) is None  # Tavily couldn't be read
 
 
-def test_the_dashboard_shows_each_jobs_models_and_how_many_briefs_had_errors():
-    stats = MemoryRunStats()
-    stats.add(run_summary(log(NOW, error="Timeout"), BRIEF))
-    stats.add(run_summary(log(NOW - timedelta(hours=1)), BRIEF))
+def test_the_dashboard_shows_each_jobs_models():
+    data = dashboard_data(MemoryRunStats(), NOW, credits_left=476, credit_reserve=100)
 
-    data = dashboard_data(stats, NOW, credits_left=476, credit_reserve=100)
-
-    assert data["this_week"]["error_share"] == 0.5
-    assert data["new_briefs_left"] == 34 and data["credit_reserve"] == 100
     checker = next(row for row in data["models"] if row["job"] == "Fact-checker")
     assert checker["main"] == "beam-1.0" and "beam-1.0" not in checker["backups"]
+    assert data["credit_reserve"] == 100 and data["days"] == 7
 
 
 def test_the_mode_says_how_the_run_searched():
@@ -104,23 +103,6 @@ def test_the_mode_says_how_the_run_searched():
     assert (update["mode"], saved["mode"]) == ("update", "saved links")
 
 
-def test_the_dashboard_compares_this_week_with_last_and_counts_each_day():
-    stats = MemoryRunStats()
-    for days_ago, credits in ((0, 11), (0.01, 5), (2, 9), (9, 14)):
-        summary = run_summary(log(NOW - timedelta(days=days_ago)), BRIEF)
-        stats.add(summary | {"tavily_credits": credits})
-    stats.add(run_summary(log(NOW), BRIEF) | {"tavily_credits": 11})  # the same run again
-
-    data = dashboard_data(stats, NOW, credits_left=48)
-
-    assert data["credits_left"] == 48 and "questions_week" not in data
-    assert data["this_week"]["briefs"] == 3 and data["this_week"]["credits"] == 8.3
-    assert data["last_week"]["briefs"] == 1 and data["last_week"]["credits"] == 14
-    assert len(data["per_day"]) == 14
-    assert data["per_day"][-1] == {"day": "2026-10-30", "briefs": 2, "credits": 16}
-    assert data["recent"][0]["started_at"] >= data["recent"][-1]["started_at"]
-
-
 def test_the_dashboard_carries_the_limits_it_is_given():
     """The limits come from accounts/usage.py; with none given, it has an empty list."""
     stats = MemoryRunStats()
@@ -128,3 +110,117 @@ def test_the_dashboard_carries_the_limits_it_is_given():
 
     assert dashboard_data(stats, NOW, 500, 0)["limits"] == []
     assert dashboard_data(stats, NOW, 50, 0, limits=[row])["limits"] == [row]
+
+
+# ----- Prep sheets (2026-11-18) -----
+
+
+def pack(**changes) -> Pack:
+    """A sheet for a Greenhouse posting that states pay and skills but no team, location or
+    deadline, with one talking point, two questions, and one item left out."""
+    posting = Posting(
+        company="Acme",
+        role="Data Analyst Intern",
+        skills=("SQL",),
+        pay_min=30,
+        link="https://boards.greenhouse.io/acme/jobs/1",
+        read_from="Greenhouse",
+    )
+    fact = Line("Acme sells monitoring software.", (1,))
+    talk = Talk(
+        talking_points=[TalkLine("Monitoring matters to me.", (fact,))],
+        recruiter_questions=[TalkLine("What does the interview look like?")],
+        manager_questions=[TalkLine("What would a first month look like?")],
+        dropped=["Acme is the biggest (no cited fact)"],
+    )
+    roles = OpenRoles((OpenRole("Data Engineer", "Remote", "", "https://acme.example/1"),), "Acme")
+    fields = {
+        "company": "Acme",
+        "website": "https://acme.example",
+        "posting": posting,
+        "does": [fact],
+        "money": [],
+        "growth": [],
+        "analysis": "",
+        "news": [],
+        "people": [],
+        "people_fit_team": True,
+        "talk": talk,
+        "open_roles": roles,
+        "notes": [],
+        "sources": {1: "About — https://acme.example"},
+        "made": NOW,
+    }
+    return Pack(**(fields | changes))
+
+
+def sheet(days_ago: float = 0, **changes) -> dict:
+    return sheet_summary(log(NOW - timedelta(days=days_ago)), pack(), "list", "new") | changes
+
+
+def test_a_sheet_is_summed_up_with_where_its_posting_and_website_came_from():
+    summary = sheet_summary(log(NOW, error="Timeout"), pack(), "lookup", "update")
+
+    assert summary["kind"] == "sheet" and summary["company"] == "Acme"
+    assert (summary["source"], summary["site"]) == ("Greenhouse", "boards.greenhouse.io")
+    assert (summary["found_by"], summary["brief"]) == ("lookup", "update")
+    assert summary["fields"] == ["Skills", "Pay"]
+    assert (summary["points"], summary["questions"], summary["dropped"]) == (1, 2, 1)
+    assert summary["empty_sections"] == 4  # money, growth, news, people
+    assert summary["open_roles"] == 1 and summary["errors"] == 1
+    assert (summary["tavily_credits"], summary["seconds"]) == (11, 61.5)
+    assert "user" not in summary  # never who built it
+
+
+def test_unknown_values_from_the_page_are_not_kept_as_they_came():
+    """`found_by` comes from the page, so only the known answers are kept."""
+    odd = sheet_summary(log(NOW), pack(open_roles=OpenRoles()), "<script>", "weird")
+
+    assert (odd["found_by"], odd["brief"], odd["open_roles"]) == ("typed", "new", None)
+
+
+def test_a_refused_posting_keeps_only_its_site():
+    when = NOW
+    refused = refused_summary("https://www.linkedin.com/jobs/view/123?trk=abc", when)
+
+    assert refused == {
+        "kind": "refused",
+        "started_at": when.isoformat(),
+        "company": "linkedin.com",
+        "site": "linkedin.com",
+        "reason": "unreadable",
+    }
+    assert refused_summary("", when, failed=True)["site"] == "pasted text"
+
+
+def test_the_dashboard_compares_a_period_with_the_one_before():
+    stats = MemoryRunStats()
+    for days_ago, seconds in ((0, 40), (1, 60), (2, 80), (9, 50)):
+        stats.add(sheet(days_ago, seconds=seconds))
+    stats.add(sheet(0.5, errors=2))
+    stats.add(refused_summary("https://www.linkedin.com/jobs/view/1", NOW - timedelta(hours=2)))
+    stats.add(run_summary(log(NOW), BRIEF))  # a brief's own summary isn't a sheet
+
+    data = dashboard_data(stats, NOW, credits_left=476, credit_reserve=100)
+
+    assert data["days"] == 7 and len(data["per_day"]) == 7
+    assert data["now"]["sheets"] == 4 and data["before"]["sheets"] == 1
+    assert data["now"]["failures"] == 2  # one sheet with a failed step, one refused posting
+    assert data["now"]["median_seconds"] == 60.8 and data["now"]["slowest_seconds"] == 80
+    assert data["refused_sites"] == [{"site": "linkedin.com", "count": 1}]
+    assert data["sources"] == [{"name": "Greenhouse", "sheets": 4}]
+    assert data["found_by"][1] == {"how": "list", "sheets": 4}
+    assert data["credits_per_sheet"] == 11 and data["sheets_left"] == 34
+    assert data["quality"]["fields"][2] == {"field": "Pay", "share": 1.0}
+    assert data["cost"] == [{"brief": "new", "sheets": 4, "credits": 11, "seconds": 60.4}]
+    assert data["recent"][0]["started_at"] >= data["recent"][-1]["started_at"]
+
+
+def test_the_dashboard_offers_7_14_and_30_days_and_falls_back_to_7():
+    stats = MemoryRunStats()
+    stats.add(sheet(20))
+
+    assert dashboard_data(stats, NOW, 500, days=30)["now"]["sheets"] == 1
+    assert dashboard_data(stats, NOW, 500, days=14)["before"]["sheets"] == 1
+    assert dashboard_data(stats, NOW, 500, days=3)["days"] == 7
+    assert len(dashboard_data(stats, NOW, 500, days=30)["per_day"]) == 30

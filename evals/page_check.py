@@ -317,80 +317,64 @@ def show_backup_note(page) -> None:
 
 
 def fake_dashboard() -> dict:
-    """Dashboard data like /api/dashboard's: 14 days, a few runs."""
-    days = [f"2026-10-{day:02d}" for day in range(17, 31)]
+    """Dashboard data like /api/dashboard's, made by the real dashboard_data from stand-in
+    sheets over 14 days (the 7-day period's shape, with 14 days to chart)."""
+    from datetime import UTC, datetime, timedelta
+
+    from firmfinds.research.run_stats import MemoryRunStats, dashboard_data
+
+    now = datetime(2026, 10, 30, 18, tzinfo=UTC)
     credits = [0, 0, 13, 27, 0, 14, 0, 0, 40, 26, 66, 11, 0, 3]
-    run = {
-        "started_at": "2026-10-30T10:19:32-05:00",
-        "company": "Qualcomm",
-        "mode": "saved links",
-        "seconds": 49.7,
-        "tavily_credits": 3,
-        "free_reads": 9,
-        "tokens": 191_889,
-        "ai_calls": 21,
-        "removed_claims": 1,
-        "bullets": 31,
-        "backup_models": [],
-        "errors": 0,
-        "accuracy": 4,
-        "completeness": 3,
-    }
-    week = {
-        "briefs": 9,
-        "credits": 10.6,
-        "tokens": 182_000,
-        "seconds": 71.2,
-        "removed_claims": 2.1,
-        "bullets": 29.5,
-        "accuracy": 3.8,
-        "backup_share": 0.11,
-        "error_share": 0.0,
-    }
-    return {
-        "limits": [
-            {"name": "Tavily's credit counter", "ok": True, "detail": "210 search credits left."},
-            {
-                "name": "Research for everyone",
-                "ok": True,
-                "detail": "Open: above the reserve of 100.",
-            },
-            {
-                "name": "Guests' share of credits",
-                "ok": False,
-                "detail": "Paused: today guests stop below 215. Accounts can still research. "
-                "Guests can start again in about 9 hours.",
-            },
-            {"name": "Everyone's uses today", "ok": True, "detail": "12 of 40 used."},
-            {"name": "Guests' uses today", "ok": True, "detail": "8 of 20 used."},
-        ],
-        "credits_left": 476,
-        "new_briefs_left": 34,
-        "credits_per_new_brief": 11,
-        "credit_reserve": 100,
-        "models": [
-            {"job": "Fact-checker", "main": "beam-1.0", "backups": ["qwen3.6-35b-a3b"]},
-            {"job": "Writer, hidden reviewer", "main": "qwen3.6-35b-a3b", "backups": []},
-        ],
-        "per_day": [
-            {"day": d, "briefs": (c + 10) // 11, "credits": c}
-            for d, c in zip(days, credits, strict=True)
-        ],
-        "this_week": week,
-        "last_week": week
-        | {"briefs": 6, "credits": 13.3, "backup_share": 0.0, "error_share": 0.13},
-        "recent": [
-            run,
-            run
-            | {
-                "company": "Notion",
-                "mode": "full",
-                "tavily_credits": 11,
-                "backup_models": ["beam-1.0"],
-            },
-        ],
-        "today": "2026-10-30",
-    }
+    sources = ["Greenhouse", "Lever", "the pasted text", "Ashby", "Greenhouse", "the page"]
+    found = ["list", "lookup", "posting", "typed", "list", "search"]
+    stats = MemoryRunStats()
+    for day, spent in enumerate(credits):
+        for n in range((spent + 10) // 11):
+            stats.add(
+                {
+                    "kind": "sheet",
+                    "started_at": (now - timedelta(days=13 - day, hours=n)).isoformat(),
+                    "company": ["Qualcomm", "Notion", "Figma", "Ramp"][(day + n) % 4],
+                    "role": "Software Engineering Intern",
+                    "source": sources[(day + n) % len(sources)],
+                    "site": "boards.greenhouse.io",
+                    "found_by": found[(day + n) % len(found)],
+                    "fields": ["Skills", "Pay", "Location"][: 1 + (day + n) % 3],
+                    "points": 3,
+                    "questions": 7,
+                    "dropped": n % 2,
+                    "empty_sections": (day + n) % 3 == 0,
+                    "open_roles": 5 if n % 2 else None,
+                    "brief": ["new", "update", "reused"][(day + n) % 3],
+                    "seconds": 40 + 3 * day + n,
+                    "tavily_credits": round(spent / ((spent + 10) // 11), 1),
+                    "tokens": 190_000,
+                    "errors": int(day == 9 and n == 0),
+                    "backup_models": ["beam-1.0"] if day == 4 else [],
+                }
+            )
+    stats.add(
+        {
+            "kind": "refused",
+            "started_at": (now - timedelta(days=1)).isoformat(),
+            "company": "linkedin.com",
+            "site": "linkedin.com",
+            "reason": "unreadable",
+        }
+    )
+    limits = [
+        {"name": "Tavily's credit counter", "ok": True, "detail": "210 search credits left."},
+        {"name": "Research for everyone", "ok": True, "detail": "Open: above the reserve of 100."},
+        {
+            "name": "Guests' share of credits",
+            "ok": False,
+            "detail": "Paused: today guests stop below 215. Accounts can still research. "
+            "Guests can start again in about 9 hours.",
+        },
+        {"name": "Everyone's uses today", "ok": True, "detail": "12 of 40 used."},
+        {"name": "Guests' uses today", "ok": True, "detail": "8 of 20 used."},
+    ]
+    return dashboard_data(stats, now, 476, 100, limits=limits, days=14)
 
 
 def show_dashboard(page, base: str) -> None:
@@ -431,7 +415,7 @@ def show_dashboard(page, base: str) -> None:
 
     page.route("**/api/limits", answer_limits)
     page.route("**/api/prep-packs", lambda route: route.fulfill(json={"packs": []}))
-    page.route("**/api/dashboard", lambda route: route.fulfill(json=fake_dashboard()))
+    page.route("**/api/dashboard*", lambda route: route.fulfill(json=fake_dashboard()))
     page.clock.install()
     page.goto(base)
     page.wait_for_selector("#sign-out-button:not([hidden])")
@@ -474,10 +458,18 @@ def show_dashboard(page, base: str) -> None:
     page.keyboard.press("Escape")
     page.click("#menu-button")
     page.click("#dashboard-button")
-    page.wait_for_selector(".dashboard-dialog .chart-bar", timeout=10_000)
-    page.focus(".chart-hit >> nth=10")  # the tooltip for the busiest day
-    if "66 credits" not in page.inner_text(".dashboard-dialog .chart"):
+    page.wait_for_selector("#dashboard-page .chart-bar", timeout=10_000)
+    band = "#dashboard-page canvas.band-dots"
+    if not page.is_visible("#menu-button") or not page.is_visible(band):
+        raise AssertionError("the dashboard should keep the top bar's menu and the dotted band")
+    credits_chart = ".dashboard-section:has(h2:text-is('Tavily credits per day')) .chart"
+    page.focus(f"{credits_chart} .chart-hit >> nth=10")  # the tooltip for the busiest day
+    if "66 Tavily credits" not in page.inner_text(credits_chart):
         raise AssertionError("the chart's tooltip doesn't show the day's credits")
+    text = page.inner_text("#dashboard-page")
+    for part in ("At a glance", "Where postings come from", "linkedin.com", "Sheet quality"):
+        if part not in text:
+            raise AssertionError(f"the dashboard has no {part!r}")
 
 
 def back_to_screen(page) -> None:

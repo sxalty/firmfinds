@@ -450,6 +450,7 @@ def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
     assert response.json() == {
         "matches": [{"company": "Acme Corp", "website": "acme.example"}],
         "did_you_mean": [],
+        "searched": False,
     }
 
 
@@ -837,7 +838,9 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
     _, client = make_client(
         tmp_path, sign_in=OneAccount(), run_stats=stats, admin_user_ids={"user-1"}
     )
-    events(research(client))  # a guest's brief: its summary is saved, without who ran it
+    from tests.web.test_prep import build, pasted
+
+    build(client, pasted(client)["token"])  # a guest's sheet: its summary, without who built it
     admin = {"Authorization": "Bearer good-token"}
 
     assert client.get("/api/dashboard").status_code == 404  # a guest
@@ -845,9 +848,9 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
     assert other.get("/api/dashboard", headers=admin).status_code == 404  # not an admin
     data = client.get("/api/dashboard", headers=admin).json()
 
-    assert data["this_week"]["briefs"] == 1
+    assert data["now"]["sheets"] == 1
     run = data["recent"][0]
-    assert run["company"] == "Acme" and run["mode"] == "full"
+    assert run["company"] == "Acme" and run["source"] == "the pasted text"
     assert "user" not in json.dumps(run).lower() and "testclient" not in json.dumps(run)
     # No dashboard address: it answers exactly like one that never existed (2026-10-30).
     missing = client.get("/no-such-page")

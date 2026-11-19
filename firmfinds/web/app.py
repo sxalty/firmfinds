@@ -108,8 +108,10 @@ from firmfinds.research.render import UNCONFIRMED_MARK
 from firmfinds.research.run_stats import (
     RunStatsStore,
     dashboard_data,
+    refused_summary,
     run_stats_for,
     run_summary,
+    sheet_summary,
 )
 from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
 from firmfinds.research.update import UPDATE_AFTER, can_update, same_website
@@ -836,7 +838,7 @@ def save_shared_links(state: ResearchState, shared: LinkStore, services: Service
 
 
 def save_run_summary(state: ResearchState, services: Services, stats: RunStatsStore | None) -> None:
-    """One line for the quality dashboard (research/run_stats.py); never stops a brief."""
+    """One line for the admin dashboard (research/run_stats.py); never stops a brief."""
     if stats is None:
         return
     try:
@@ -925,9 +927,10 @@ def pack_for_page(
     job_boards: FetchJson,
     job_pages: GetText | None,
     notes: list[str],
-) -> dict:
-    """The pack for a posting from the company's brief as sent to the page (or saved): the
-    open roles are read while the talking points are written."""
+) -> tuple[dict, Pack]:
+    """The pack for a posting from the company's brief as sent to the page (or saved), and
+    the pack itself (for the dashboard's summary): the open roles are read while the
+    talking points are written."""
     company = brief["company"]
 
     def find_roles() -> OpenRoles:
@@ -946,13 +949,27 @@ def pack_for_page(
             pack.open_roles = looking.result()
         except Exception:  # the roles are an extra; the step's error is in the run log
             pack.open_roles = OpenRoles()
-    return {
+    view = {
         "company": pack.company,
         "role": pack.posting.role,
         "title": pack.title,
         "posting": posting_view(pack.posting),
         **pack_html(pack, brief),
     }
+    return view, pack
+
+
+def save_sheet_summary(
+    pack: Pack, kind: str, found_by: str, services: Services, stats: RunStatsStore | None
+) -> None:
+    """The sheet's summary for the dashboard (research/run_stats.py). Bookkeeping: the
+    sheet is already shown, so a failure is only logged."""
+    if stats is None:
+        return
+    try:
+        stats.add(sheet_summary(services.log.as_dict(services.budget), pack, found_by, kind))
+    except Exception as error:
+        services.log.echo(f"sheet summary not saved: {type(error).__name__}: {error}")
 
 
 def prep_work(
@@ -963,18 +980,21 @@ def prep_work(
     save: Callable[[dict], dict] | None,
     job_boards: FetchJson,
     job_pages: GetText | None,
+    stats: RunStatsStore | None = None,
+    found_by: str = "typed",
 ) -> Callable:
     """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
     `research` is a brief's own work (research_work), whose brief is turned into the pack
     instead of being shown; the hidden review still runs after it. Or `recent` is the
     account's brief on the company from the last day, and nothing is researched. `save`
     keeps the pack for a signed-in account and returns its id; a failed save is
-    logged and never stops the pack."""
+    logged and never stops the pack. `stats` keeps the sheet's summary for the dashboard,
+    with `found_by` saying how the company's website was found."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
-        def send_pack(brief: dict, notes: list[str]) -> None:
+        def send_pack(brief: dict, notes: list[str], kind: str) -> None:
             try:
-                pack = pack_for_page(
+                pack, made = pack_for_page(
                     posting, brief, website, services, job_boards, job_pages, notes
                 )
             except Exception as error:
@@ -989,6 +1009,7 @@ def prep_work(
                     except Exception as error:
                         step.error = f"{type(error).__name__}: {error}"
             emit("pack", pack)
+            save_sheet_summary(made, kind, found_by, services, stats)
 
         if recent:
             brief, saved_at = recent
@@ -999,6 +1020,7 @@ def prep_work(
                     f"The company facts are from your brief of {saved_at:%Y-%m-%d}, under a "
                     "day old. No new research was needed."
                 ],
+                "reused",
             )
             emit("finished", {})
             with contextlib.suppress(Exception):  # bookkeeping; the pack is already shown
@@ -1016,7 +1038,7 @@ def prep_work(
                         f"The company facts were updated from your research of "
                         f"{str(update.get('since', ''))[:10]}: new results, news and deals only."
                     )
-                send_pack(data, notes)
+                send_pack(data, notes, "update" if data.get("update") else "new")
             else:
                 emit(kind, data)
 
@@ -1063,7 +1085,8 @@ TOOL_PAGES = {
     ),
     "/settings": ToolPage(
         "Settings | FirmFinds",
-        "Change FirmFinds' theme and text size, or delete your prep sheets or account.",
+        "Change FirmFinds' look, motion, and how prep sheets behave, or download or delete your "
+        "prep sheets or account.",
         listed=False,
     ),
     # The sign-in pop-up's own addresses open it over the home page.
@@ -1116,6 +1139,9 @@ def tool_page_html(path: str) -> str:
         r'(?<=name="description"\n      content=")[^"]*': page.description,
         r'(?<=rel="canonical" href=")[^"]*': f"{SITE_ADDRESS}{path}",
         r'(?<=property="og:url" content=")[^"]*': f"{SITE_ADDRESS}{path}",
+        # A shared link's preview names the page it opens, not the home page.
+        r'(?<=property="og:title" content=")[^"]*': page.title,
+        r'(?<=property="og:description"\n      content=")[^"]*': page.description,
     }
     text = (STATIC_DIR / "index.html").read_text()
     for pattern, value in head_tags.items():
@@ -1355,6 +1381,10 @@ def create_app(  # noqa: C901
     def favicon() -> FileResponse:
         return FileResponse(STATIC_DIR / "favicon.ico")
 
+    @app.get("/apple-touch-icon.png")
+    def home_screen_icon() -> FileResponse:
+        return FileResponse(STATIC_DIR / "apple-touch-icon.png")
+
     @app.get("/health")
     def health() -> dict:
         """Render checks this to know the app is up."""
@@ -1417,7 +1447,7 @@ def create_app(  # noqa: C901
         return JSONResponse({"deleted": True})
 
     @app.get("/api/dashboard")
-    def dashboard(request: Request) -> Response:
+    def dashboard(request: Request, days: int = 7) -> Response:
         """Cost and quality of recent runs (research/run_stats.py), for the accounts in
         ADMIN_USER_IDS only; anyone else is told there is no such page. There is no
         /dashboard address (2026-10-30: even a page saying "Not found." told visitors
@@ -1433,6 +1463,7 @@ def create_app(  # noqa: C901
                 usage.credits_left(),
                 usage.credit_reserve,
                 usage.limits(),
+                days,
             )
         except Exception:
             return JSONResponse({"error": DASHBOARD_UNAVAILABLE}, status_code=503)
@@ -1472,6 +1503,11 @@ def create_app(  # noqa: C901
 
     # ----- Prep for a job (prep/): read the posting, then build the pack -----
 
+    def note_refused(link: str, failed: bool = False) -> None:
+        """A posting that couldn't be read, for the dashboard; never stops the answer."""
+        with contextlib.suppress(Exception):
+            run_stats.add(refused_summary(link, datetime.now(UTC), failed))
+
     @app.post("/api/prep/posting")
     def prep_posting(request: Request, sent: PostingToRead) -> Response:
         """A job posting's fixed fields, and a token to build its pack with. Quick, so it
@@ -1500,8 +1536,10 @@ def create_app(  # noqa: C901
         except InvalidInput as error:
             return JSONResponse({"error": str(error)}, status_code=400)
         except PostingUnreadable as error:
+            note_refused(sent.link)
             return JSONResponse({"error": str(error)}, status_code=422)
         except Exception:
+            note_refused(sent.link, failed=True)
             return JSONResponse({"error": POSTING_FAILED}, status_code=503)
         return JSONResponse(
             {
@@ -1518,6 +1556,7 @@ def create_app(  # noqa: C901
         company: str = "",
         website: str = "",
         full: bool = False,
+        found_by: str = "",
     ) -> Response:
         """A prep pack for a posting read a moment ago: one use, like a brief. The company
         is researched as a brief is (an update when that applies), unless the account's
@@ -1546,6 +1585,12 @@ def create_app(  # noqa: C901
             if recent
             else research_work(start, save_brief, shared_links, run_stats, known_websites)
         )
+        # How the website was found, for the dashboard: the server checks the posting and
+        # the list itself; the page says whether its lookup searched, or it was typed.
+        if read.website and host_of(read.website) == host_of(start["website"]):
+            found_by = "posting"
+        elif known_websites and known_websites.listed(start["company"], start["website"]):
+            found_by = "list"
         return stream_run(
             runs,
             visitor.key,
@@ -1560,6 +1605,8 @@ def create_app(  # noqa: C901
                 partial(save_pack, user_id) if user_id else None,
                 job_boards,
                 job_pages,
+                run_stats,
+                found_by,
             ),
             lambda: use(visitor, "research"),
         )
@@ -1631,7 +1678,9 @@ def create_app(  # noqa: C901
             return JSONResponse({"error": str(error)}, status_code=400)
         except Exception as error:
             return JSONResponse({"error": friendly_error(error)}, status_code=503)
-        return JSONResponse(lookup.model_dump(exclude={"unsure"}))
+        # Whether the paid search ran, so the sheet's summary can say so (the dashboard).
+        searched = services.budget.credits_used > 0
+        return JSONResponse(lookup.model_dump(exclude={"unsure"}) | {"searched": searched})
 
     return app
 

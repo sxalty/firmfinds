@@ -254,7 +254,7 @@ def test_a_posting_that_names_no_company_says_so(app: FirmFinds):
 def test_the_example_is_a_real_intern_posting_link(app: FirmFinds):
     app.open("/")
 
-    app.button("Try an example: Figma intern").click()
+    app.button("Try an example: Figma Intern").click()
 
     expect(app.page.get_by_label("The job")).to_have_value(
         re.compile(r"^https://boards\.greenhouse\.io/figma/jobs/\d+$")

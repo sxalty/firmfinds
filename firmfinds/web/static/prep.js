@@ -25,6 +25,7 @@ const LINK_ONLY = /^(?:https?:\/\/|www\.)\S+$/i;
 let prepRead = null; // { given, token, posting }: the posting read for what the box holds
 let prepCompany = ""; // the company the pack is for: the posting's, or the one chosen
 let prepWebsite = ""; // its website, found or typed
+let prepFoundBy = ""; // how: "lookup", "search" (its paid search ran) or "typed", for the dashboard
 
 const prepBox = (name) => $(`#prep-${name}`);
 const prepGiven = () => prepBox("posting").value.trim();
@@ -115,6 +116,7 @@ async function findPrepWebsite(company) {
   }
   const matches = body.matches || [];
   const suggestions = body.did_you_mean || [];
+  prepFoundBy = body.searched ? "search" : "lookup"; // the server knows a listed site itself
   const again = " Then press Build prep sheet again.";
   const choose = (match, shown) => {
     usePrepCompany(match);
@@ -156,6 +158,7 @@ async function readPrepPosting() {
     prepRead = { given, token: read.token, posting: read.posting };
     prepCompany = read.posting.company || "";
     prepWebsite = read.website ? read.website.replace(/^https:\/\//, "") : "";
+    prepFoundBy = ""; // the posting named it, or the lookup will say
     setPrepLookup("");
     showPrepWebsiteBox(false);
     showPrepJob(read.posting);
@@ -187,12 +190,16 @@ prepForm.addEventListener("submit", async (event) => {
     return;
   }
   const typed = prepBox("website").value.trim();
-  if (typed) prepWebsite = typed;
+  if (typed) {
+    prepWebsite = typed;
+    prepFoundBy = "typed";
+  }
   if (!prepWebsite && !(await findPrepWebsite(prepCompany))) return;
   const params = new URLSearchParams({
     posting: prepRead.token,
     company: prepCompany,
     website: prepWebsite,
+    found_by: prepFoundBy,
   });
   const role = prepRead.posting.role;
   const title = role ? `${role} at ${prepCompany}` : prepCompany;
@@ -224,6 +231,7 @@ function resetPrep() {
   prepRead = null;
   prepCompany = "";
   prepWebsite = "";
+  prepFoundBy = "";
   setPrepLookup("");
   showPrepWebsiteBox(false);
   prepBox("job").hidden = true;

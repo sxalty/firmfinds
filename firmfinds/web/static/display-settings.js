@@ -9,12 +9,22 @@ const DISPLAY_SETTINGS = {
   motion: ["data-motion", "system"],
 };
 
+// The top bar's color in each theme (--surface in style.css), which phone browsers use for
+// their address bar.
+const BAR_COLORS = { light: "#fffdf8", dark: "#161c2a" };
+
 function applyDisplaySettings(settings) {
   const root = document.documentElement;
   for (const [name, [attribute, standard]] of Object.entries(DISPLAY_SETTINGS)) {
     const value = settings[name];
     if (value && value !== standard) root.setAttribute(attribute, value);
     else root.removeAttribute(attribute);
+  }
+  // Each theme-color tag answers to the device's own light or dark; a theme chosen in
+  // Settings sets both to its color.
+  for (const tag of document.querySelectorAll('meta[name="theme-color"]')) {
+    const deviceTheme = tag.media.includes("dark") ? "dark" : "light";
+    tag.content = BAR_COLORS[settings.theme in BAR_COLORS ? settings.theme : deviceTheme];
   }
 }
 

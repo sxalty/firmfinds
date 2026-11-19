@@ -26,7 +26,7 @@ def test_new_sheets_pause_with_a_note_when_the_monthly_searches_run_out(app: Fir
 
     expect(app.panel.get_by_role("status").first).to_contain_text("New prep sheets are paused")
     expect(app.button("Build prep sheet")).to_be_disabled()
-    expect(app.button("Try an example: Figma intern")).to_be_disabled()
+    expect(app.button("Try an example: Figma Intern")).to_be_disabled()
 
 
 def ask_for_the_website(app: FirmFinds) -> None:

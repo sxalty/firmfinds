@@ -3,6 +3,7 @@ them, a real page for a mistyped address, and an icon and link preview (2026-11-
 
 import re
 import struct
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -104,7 +105,7 @@ def test_the_site_has_an_icon_and_a_link_preview(client):
 
     assert client.get("/favicon.ico").status_code == 200
     # The ?v= number goes up with a new icon: browsers keep tab icons long after a page changes.
-    for icon in ("/static/favicon.svg?v=5", "/static/icon-512.png"):
+    for icon in ("/static/favicon.svg?v=5", "/apple-touch-icon.png?v=6"):
         assert f'href="{icon}"' in page and client.get(icon).status_code == 200
     for tag in ('name="description"', 'property="og:title"', 'property="og:description"'):
         assert tag in page
@@ -147,6 +148,9 @@ def test_a_shared_link_shows_a_wide_preview_image(client):
     image_address = re.search(r'property="og:image" content="https://firmfinds\.com(/[^"]+)"', page)
 
     assert image_address, "the page names no preview image on the site"
+    # Chat apps keep a preview image by its address, so a new picture needs a new ?v= number
+    # (Discord kept showing the old one, 2026-11-19).
+    assert re.search(r"\?v=\d+$", image_address[1])
     image = client.get(image_address[1])
     assert image.status_code == 200
     assert image.headers["content-type"] == "image/png"
@@ -155,6 +159,28 @@ def test_a_shared_link_shows_a_wide_preview_image(client):
     assert 'property="og:image:width" content="1200"' in page
     assert 'property="og:image:height" content="630"' in page
     assert 'name="twitter:card" content="summary_large_image"' in page
+
+
+def test_the_home_screen_icon_is_the_size_phones_ask_for(client):
+    # Apple's home-screen size, square and without see-through corners (iOS rounds them).
+    for address in ("/apple-touch-icon.png", "/apple-touch-icon.png?v=6"):
+        icon = client.get(address)
+        assert icon.headers["content-type"] == "image/png"
+        assert struct.unpack(">II", icon.content[16:24]) == (180, 180)
+        assert icon.content[25] == 2  # PNG color type 2: red, green, blue, no transparency
+
+
+def test_the_phone_address_bar_takes_the_top_bars_color_in_each_theme(client):
+    page = client.get("/").text
+    css = client.get("/static/style.css").text
+    script = client.get("/static/display-settings.js").text
+    surfaces = re.findall(r"--surface: (#[0-9a-f]{6});", css)  # light, then dark (written twice)
+    light, dark = surfaces[0], surfaces[1]
+
+    assert f'name="theme-color" content="{light}" media="(prefers-color-scheme: light)"' in page
+    assert f'name="theme-color" content="{dark}" media="(prefers-color-scheme: dark)"' in page
+    # A theme chosen in Settings paints the bar from the same two colors.
+    assert f'light: "{light}", dark: "{dark}"' in script
 
 
 # ----- Addresses and what search engines read (2026-11-08) -----
@@ -177,6 +203,16 @@ def test_each_page_has_its_own_title_and_names_its_real_address(client, path, ti
     assert page.status_code == 200
     assert title_part in re.search(r"<title>([^<]+)</title>", page.text).group(1)
     assert CANONICAL.findall(page.text) == [f"https://firmfinds.com{path}"]
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
+def test_a_shared_link_previews_the_page_it_opens(client, path):
+    page = client.get(path).text
+    title = re.search(r"<title>([^<]+)</title>", page)[1]
+    description = re.search(r'name="description"\s+content="([^"]+)"', page)[1]
+
+    assert re.search(r'property="og:title" content="([^"]+)"', page)[1] == title
+    assert re.search(r'property="og:description"\s+content="([^"]+)"', page)[1] == description
 
 
 @pytest.mark.parametrize("path", ["/", "/about", "/legal"])
@@ -221,3 +257,16 @@ def test_the_home_page_has_no_tabs_and_the_other_pages_no_prep_box(client):
     assert 'id="home-prep"' in home and 'role="tablist"' not in home
     for path in ("/about", "/legal"):
         assert 'id="home-prep"' not in client.get(path).text
+
+
+@pytest.mark.parametrize("name", ["confirm-signup", "reset-password"])
+def test_the_account_emails_keep_supabases_link_and_show_the_logo(client, name):
+    """docs/emails/ is pasted into Supabase (2026-11-18): its placeholders must survive
+    formatting, and the logo it shows must be on the site."""
+    email = (Path("docs/emails") / f"{name}.html").read_text()
+
+    assert email.count('href="{{ .ConfirmationURL }}"') == 2  # the button and the plain link
+    assert "{{ .Email }}" in email and 'alt="FirmFinds"' in email
+    logo = "https://firmfinds.com/static/email-logo.png"
+    assert logo in email
+    assert client.get(logo.removeprefix("https://firmfinds.com")).status_code == 200

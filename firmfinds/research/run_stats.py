@@ -1,24 +1,46 @@
-"""A one-line summary of every research run, for the quality dashboard (2026-10-30).
+"""A one-line summary of every run, for the admin dashboard (2026-10-30; built around
+prep sheets since 2026-11-18).
 
 Run logs are written to runs/, which Render wipes when the server sleeps, so the live
 site's runs were lost. Each finished run now also saves a short summary in the run_stats
 table (db/schema.sql): what it cost (Tavily credits, tokens, time), how much was read for
 free, and how good it was (claims the fact check removed, bullets filled, backup models,
 step errors, the hidden reviewer's scores). It names the company but never who ran it.
+
+Since prep sheets (2026-11-18) each sheet also saves a summary of its own ("kind": "sheet":
+where the posting was read, how the company's website was found, the fields it stated,
+talking points and questions kept and dropped, open roles, and the whole run's cost and
+time), and a posting that couldn't be read saves its site ("kind": "refused"). The
+dashboard is built from those: see `dashboard_data`.
 """
 
 import json
+import statistics
 import threading
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
+from urllib.parse import urlparse
 
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.ai.lumen import job_of, model_lists
 from firmfinds.research.render import FACT_SECTIONS, section_bullets
 
-DAYS_SHOWN = 14
+if TYPE_CHECKING:
+    from firmfinds.prep.pack import Pack
+
+PERIODS = (7, 14, 30)  # the dashboard's choices of days, 7 first
 RECENT_RUNS = 20
+EXPORTED_SHEETS = 500  # the most a period's CSV holds
+# A sheet's job fields that a posting may leave out (company, role and link it always has).
+SHEET_FIELDS = ("Team", "Skills", "Pay", "Location", "Deadline")
+# How the company's website was found for a sheet: named in the posting's page, on the
+# list of well-known companies' sites, by the AI lookup, by its paid search, or typed in.
+WEBSITE_FOUND_BY = ("posting", "list", "lookup", "search", "typed")
+# Where a sheet's company facts came from: new research, an update of the account's brief,
+# or the account's brief from the last day, reused as it was.
+BRIEF_KINDS = ("new", "update", "reused")
 # A new company's brief, measured 2026-11-05: 8 planned searches, 1 for the latest results,
 # about 2 by the analysts. It's what decides how many briefs a month can hold.
 CREDITS_PER_NEW_BRIEF = 11
@@ -79,6 +101,69 @@ def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) 
         "errors": sum(1 for step in steps if step.get("error")),
         "accuracy": review.get("accuracy"),
         "completeness": review.get("completeness"),
+    }
+
+
+def site_of(link: str) -> str:
+    """The site a posting's link is on ("boards.greenhouse.io"); "" for a pasted posting."""
+    return (urlparse(link).hostname or "").removeprefix("www.") if link else ""
+
+
+def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
+    """The summary of one prep sheet, from the whole run's log (research included) and the
+    sheet itself. The role is the posting's title; who built it is never kept."""
+    steps, totals = log.get("steps", []), log.get("totals", {})
+    posting, talk = pack.posting, pack.talk
+    stated = {
+        "Team": posting.team,
+        "Skills": posting.skills,
+        "Pay": posting.pay_min or posting.pay_max,
+        "Location": posting.location,
+        "Deadline": posting.deadline,
+    }
+    sections = (
+        pack.does,
+        pack.money,
+        pack.growth,
+        pack.news,
+        pack.people,
+        talk.talking_points,
+        talk.recruiter_questions,
+        talk.manager_questions,
+    )
+    return {
+        "kind": "sheet",
+        "started_at": started({"started_at": log["started"]}).isoformat(),
+        "company": pack.company,
+        "role": posting.role,
+        "source": posting.read_from,
+        "site": site_of(posting.link),
+        "found_by": found_by if found_by in WEBSITE_FOUND_BY else "typed",
+        "fields": [name for name in SHEET_FIELDS if stated[name]],
+        "points": len(talk.talking_points),
+        "questions": len(talk.recruiter_questions) + len(talk.manager_questions),
+        "dropped": len(talk.dropped),
+        "empty_sections": sum(not lines for lines in sections),
+        "open_roles": len(pack.open_roles.roles) if pack.open_roles.source else None,
+        "brief": brief if brief in BRIEF_KINDS else "new",
+        "seconds": totals.get("seconds", 0),
+        "tavily_credits": totals.get("tavily_credits", 0),
+        "tokens": totals.get("ai_tokens", 0),
+        "errors": sum(1 for step in steps if step.get("error")),
+        "backup_models": backups_used(steps),
+    }
+
+
+def refused_summary(link: str, when: datetime, failed: bool = False) -> dict:
+    """A posting that couldn't be read: its site, so the dashboard shows which sites refuse
+    (LinkedIn asks robots to stay away); `failed` when it was our side, not the site."""
+    site = site_of(link) or "pasted text"
+    return {
+        "kind": "refused",
+        "started_at": when.isoformat(),
+        "company": site,
+        "site": site,
+        "reason": "failed" if failed else "unreadable",
     }
 
 
@@ -147,22 +232,16 @@ def average(rows: list[dict], key: str) -> float | None:
     return round(sum(values) / len(values), 1) if values else None
 
 
-def week_figures(rows: list[dict]) -> dict:
-    return {
-        "briefs": len(rows),
-        "credits": average(rows, "tavily_credits"),
-        "tokens": average(rows, "tokens"),
-        "seconds": average(rows, "seconds"),
-        "removed_claims": average(rows, "removed_claims"),
-        "bullets": average(rows, "bullets"),
-        "accuracy": average(rows, "accuracy"),
-        "backup_share": round(sum(bool(r["backup_models"]) for r in rows) / len(rows), 2)
-        if rows
-        else None,
-        "error_share": round(sum(bool(r.get("errors")) for r in rows) / len(rows), 2)
-        if rows
-        else None,
-    }
+def share(rows: list[dict], test) -> float | None:
+    """The part of `rows` that pass `test`, from 0 to 1; None with no rows."""
+    return round(sum(1 for r in rows if test(r)) / len(rows), 2) if rows else None
+
+
+def slowest(seconds: list[float]) -> float | None:
+    """The time 9 sheets in 10 beat; the slowest one when there are fewer than 10."""
+    if len(seconds) < 10:
+        return max(seconds, default=None)
+    return round(statistics.quantiles(seconds, n=10)[-1], 1)
 
 
 def new_briefs_left(credits_left: int | None, credit_reserve: int) -> int | None:
@@ -181,38 +260,113 @@ def models_in_use() -> list[dict]:
     ]
 
 
+def signals(sheets: list[dict], refused: list[dict]) -> dict:
+    """The four numbers at the top, for one period: Google's "golden signals" for watching
+    a service (traffic, errors, latency, saturation), with saturation added by the caller."""
+    seconds = [r["seconds"] for r in sheets if r.get("seconds")]
+    with_errors = sum(1 for r in sheets if r.get("errors"))
+    return {
+        "sheets": len(sheets),
+        "failures": with_errors + len(refused),
+        "sheets_with_errors": with_errors,
+        "refused": len(refused),
+        "median_seconds": round(statistics.median(seconds), 1) if seconds else None,
+        "slowest_seconds": slowest(seconds),
+        "credits": round(sum(r.get("tavily_credits", 0) for r in sheets), 1),
+    }
+
+
 def dashboard_data(
     store: RunStatsStore,
     now: datetime,
     credits_left: int | None,
     credit_reserve: int = 0,
     limits: list[dict] | None = None,
+    days: int = PERIODS[0],
 ) -> dict:
-    """What the dashboard shows: each limit and whether it's stopping people right now
-    (accounts/usage.py), credits and new briefs left, credits per day, this week against
-    last, the models in use, and the latest runs."""
-    rows = store.since(now - timedelta(days=DAYS_SHOWN))
+    """What the dashboard shows for the last `days` (7, 14 or 30), each figure beside the
+    same figure for the `days` before, from research on dashboards (Few: the most important
+    numbers on one screen; Shneiderman: overview first, then details on demand; Janes et
+    al.: each figure says the question it answers, which the page's labels do):
+    - the top row: sheets, failures (sheets with a failed step, and postings that couldn't
+      be read), time to a sheet, and credits left with how many new sheets they hold;
+    - where postings came from and which sites refused; how each website was found;
+    - sheet quality: fields stated, talking points and questions kept and dropped, sheets
+      with an empty section, open roles found;
+    - cost by where the company facts came from, and sheets and credits per day;
+    - the limits and models in use, and the latest sheets with every detail (all of the
+      period's sheets too, for the page's Download CSV)."""
+    days = days if days in PERIODS else PERIODS[0]
+    rows = store.since(now - timedelta(days=2 * days))
+    cutoff = now - timedelta(days=days)
+    now_rows = [r for r in rows if started(r) >= cutoff]
+    before_rows = [r for r in rows if started(r) < cutoff]
+
+    def kind(rows: list[dict], name: str) -> list[dict]:
+        return [r for r in rows if r.get("kind") == name]
+
+    sheets, before = kind(now_rows, "sheet"), kind(before_rows, "sheet")
+    refused, refused_before = kind(now_rows, "refused"), kind(before_rows, "refused")
     today = now.date()
-    days = [today - timedelta(days=n) for n in range(DAYS_SHOWN - 1, -1, -1)]
-    per_day = {day: [r for r in rows if started(r).date() == day] for day in days}
-    week_start = now - timedelta(days=7)
+    day_list = [today - timedelta(days=n) for n in range(days - 1, -1, -1)]
+    new_research = [r for r in sheets if r.get("brief") == "new"]
+    per_sheet = average(new_research, "tavily_credits") or CREDITS_PER_NEW_BRIEF
+    found = Counter(r.get("found_by") for r in sheets)
     return {
-        "limits": limits or [],
+        "days": days,
+        "periods": list(PERIODS),
+        "today": today.isoformat(),
+        "now": signals(sheets, refused),
+        "before": signals(before, refused_before),
         "credits_left": credits_left,
-        "new_briefs_left": new_briefs_left(credits_left, credit_reserve),
-        "credits_per_new_brief": CREDITS_PER_NEW_BRIEF,
         "credit_reserve": credit_reserve,
-        "models": models_in_use(),
+        "credits_per_sheet": per_sheet,
+        "sheets_left": None
+        if credits_left is None
+        else int(max(0, credits_left - credit_reserve) // max(per_sheet, 1)),
         "per_day": [
             {
                 "day": day.isoformat(),
-                "briefs": len(runs),
-                "credits": sum(r["tavily_credits"] for r in runs),
+                "sheets": sum(1 for r in sheets if started(r).date() == day),
+                "credits": round(
+                    sum(r.get("tavily_credits", 0) for r in sheets if started(r).date() == day), 1
+                ),
             }
-            for day, runs in per_day.items()
+            for day in day_list
         ],
-        "this_week": week_figures([r for r in rows if started(r) >= week_start]),
-        "last_week": week_figures([r for r in rows if started(r) < week_start]),
-        "recent": list(reversed(rows))[:RECENT_RUNS],
-        "today": today.isoformat(),
+        "sources": [
+            {"name": name, "sheets": count}
+            for name, count in Counter(r.get("source", "") for r in sheets).most_common()
+        ],
+        "refused_sites": [
+            {"site": site, "count": count}
+            for site, count in Counter(r.get("site", "") for r in refused).most_common()
+        ],
+        "found_by": [{"how": how, "sheets": found.get(how, 0)} for how in WEBSITE_FOUND_BY],
+        "quality": {
+            "fields": [
+                {"field": name, "share": share(sheets, lambda r, n=name: n in r.get("fields", []))}
+                for name in SHEET_FIELDS
+            ],
+            "points": average(sheets, "points"),
+            "questions": average(sheets, "questions"),
+            "dropped": average(sheets, "dropped"),
+            "empty_share": share(sheets, lambda r: r.get("empty_sections", 0) > 0),
+            "open_roles_share": share(sheets, lambda r: bool(r.get("open_roles"))),
+            "backup_share": share(sheets, lambda r: bool(r.get("backup_models"))),
+        },
+        "cost": [
+            {
+                "brief": brief,
+                "sheets": len(group),
+                "credits": average(group, "tavily_credits"),
+                "seconds": average(group, "seconds"),
+            }
+            for brief in BRIEF_KINDS
+            if (group := [r for r in sheets if r.get("brief") == brief])
+        ],
+        "limits": limits or [],
+        "models": models_in_use(),
+        "recent": list(reversed(sheets))[:RECENT_RUNS],
+        "sheets": list(reversed(sheets))[:EXPORTED_SHEETS],  # for Download CSV
     }

@@ -1,6 +1,7 @@
 """The rest of the site: the menu, settings, other pages, phones, and the admin dashboard."""
 
 import re
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
@@ -193,6 +194,10 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
     settings = app.open_settings()
     settings.get_by_role("radio", name="Dark").check()
     expect(root).to_have_attribute("data-theme", "dark")
+    # Phone browsers' address bar follows the chosen theme, whatever the device's own.
+    bar_colors = app.page.locator('meta[name="theme-color"]')
+    for index in range(2):
+        expect(bar_colors.nth(index)).to_have_attribute("content", "#161c2a")
 
     app.open()
     expect(root).to_have_attribute("data-theme", "dark")
@@ -406,17 +411,44 @@ def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
 # ----- The admin dashboard -----
 
 
-def test_an_admin_opens_the_quality_dashboard(app: FirmFinds):
+def test_an_admin_sees_a_greenhouse_sheet_counted_and_can_take_the_numbers_out(app: FirmFinds):
+    """The finish line the owner agreed (2026-11-18): the four signals, a period switch, where
+    postings come from, how the website was found, details on demand, and the CSV."""
+    from tests.e2e.test_prep import DISCORD_LINK, with_discord
+
     app.site.admins.add(FakeSupabase.user_id(ME))
-    app.open()
+    with_discord(app).open()
     app.sign_in()
-    app.build_sheet()
+    app.prep(DISCORD_LINK, website="discord.example")
+    app.expect_pack()
 
     app.open_menu().get_by_role("button", name="Dashboard").click()
+    dashboard = app.page.get_by_role("region", name="Dashboard")
+    expect(dashboard.get_by_role("heading", name="At a glance")).to_be_visible()
+    built = dashboard.locator(".signal").filter(has_text="Prep sheets built")
+    expect(built.locator(".signal-value")).to_have_text("1")
+    expect(built).to_contain_text("the 7 days before")
+    sources = dashboard.locator(".dashboard-section").filter(has_text="Where postings come from")
+    expect(sources.locator(".bar-list li").first).to_contain_text("Greenhouse")
+    expect(sources.locator(".bar-list li").first).to_contain_text("1")
+    found = dashboard.locator(".dashboard-section").filter(has_text="website was found")
+    expect(found.locator("li").filter(has_text="Typed in by the person")).to_contain_text("1")
 
-    dashboard = app.page.get_by_role("dialog", name="Quality dashboard")
-    expect(dashboard.get_by_role("heading", name="Latest runs")).to_be_visible()
-    expect(dashboard).to_contain_text("Acme")
+    dashboard.get_by_role("radio", name="30 days").check()
+    expect(built.locator(".signal-note").last).to_have_text("the 30 days before")
+
+    dashboard.get_by_role("button", name="Details").first.click()
+    expect(dashboard.locator(".sheet-details:not([hidden])")).to_contain_text("Greenhouse")
+
+    with app.page.expect_download() as download:
+        dashboard.get_by_role("button", name="Download CSV").click()
+    assert download.value.suggested_filename.endswith("_30_days.csv")
+    text = Path(download.value.path()).read_text(encoding="utf-8")
+    assert '"Posting read from"' in text and "Discord" in text and "Greenhouse" in text
+
+    app.page.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }")
+    dashboard.get_by_role("button", name="Copy summary").click()
+    assert "1 prep sheet" in app.page.evaluate("window.copied")
 
 
 def open_dashboard(app: FirmFinds, credits_left: int):
@@ -425,9 +457,54 @@ def open_dashboard(app: FirmFinds, credits_left: int):
     app.open()
     app.sign_in()
     app.open_menu().get_by_role("button", name="Dashboard").click()
-    dashboard = app.page.get_by_role("dialog", name="Quality dashboard")
+    dashboard = app.page.get_by_role("region", name="Dashboard")
     expect(dashboard.get_by_role("heading", name="Limits right now")).to_be_visible()
     return dashboard
+
+
+def test_the_dashboard_is_a_page_under_the_top_bar_and_menu(app: FirmFinds):
+    """2026-11-18: as a full-screen pop-up it hid the menu, didn't match the rest of
+    the site, and its dots had no lens. Close, Back and Home leave it."""
+    dashboard = open_dashboard(app, credits_left=900)
+
+    expect(app.page.locator("#menu-button")).to_be_visible()
+    expect(app.page.locator("dialog[open]")).to_have_count(0)
+    canvas = dashboard.locator(".page-band canvas.band-dots")
+    expect(canvas).to_have_count(1)
+    app.page.mouse.move(1, 1)
+    app.page.wait_for_timeout(300)
+    still = canvas.evaluate("c => c.toDataURL()")
+    box = dashboard.locator(".page-band").bounding_box()
+    assert box
+    for step in range(6):  # the cursor across the band, left of the title
+        app.page.mouse.move(box["x"] + 20 + step * 6, box["y"] + 40 + step * 4)
+    app.page.wait_for_timeout(600)
+    assert canvas.evaluate("c => c.toDataURL()") != still  # the lens moved the dots
+    expect(app.page).to_have_title("Dashboard · FirmFinds")
+    expect(app.page.locator(".home-hero")).to_be_hidden()
+
+    dashboard.get_by_role("button", name="Close").click()
+    expect(dashboard).to_have_count(0)
+    expect(app.page.locator(".home-hero")).to_be_visible()
+
+    app.open_menu().get_by_role("button", name="Dashboard").click()
+    expect(dashboard.get_by_role("heading", name="At a glance")).to_be_visible()
+    app.page.go_back()
+    expect(dashboard).to_have_count(0)
+    expect(app.page.locator(".home-hero")).to_be_visible()
+
+    app.open_menu().get_by_role("button", name="Dashboard").click()
+    expect(dashboard.get_by_role("heading", name="At a glance")).to_be_visible()
+    app.open_menu().get_by_role("link", name="Home").click()
+    expect(dashboard).to_have_count(0)
+    expect(app.page.locator(".home-hero")).to_be_visible()
+
+
+def test_an_empty_dashboard_says_why_it_is_empty(app: FirmFinds):
+    """The owner saw 0 sheets after building one before the dashboard began counting."""
+    dashboard = open_dashboard(app, credits_left=900)
+
+    expect(dashboard.locator(".dashboard-empty")).to_contain_text("No prep sheets counted yet")
 
 
 def test_the_dashboard_crosses_a_limit_that_is_stopping_people(app: FirmFinds):

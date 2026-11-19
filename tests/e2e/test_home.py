@@ -159,7 +159,7 @@ def test_the_bar_grows_for_a_posting_and_the_example_fills_it(app: FirmFinds):
     bar.fill("Acme\nProduct Design Intern\n" + "The work. " * 40)
     assert (bar.bounding_box() or {}).get("height", 0) > 200
 
-    app.button("Try an example: Figma intern").click()
+    app.button("Try an example: Figma Intern").click()
     expect(bar).to_have_value(re.compile(r"^https://boards\.greenhouse\.io/figma/"))
     assert (bar.bounding_box() or {}).get("height", 0) < 100
 
