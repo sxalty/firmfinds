@@ -1947,12 +1947,19 @@ button.danger-outline {
   .settings-card {
     padding: 4px 16px;
   }
+  /* One row of equal parts across the card; a long choice ("Match my device") wraps inside
+     its own part instead of pushing another choice onto a second row. */
   .segmented {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
     width: 100%;
   }
   .segment {
-    flex: 1 1 auto;
     justify-content: center;
+    padding: 6px 8px;
+    line-height: 1.2;
+    text-align: center;
   }
 }
 .danger-link {

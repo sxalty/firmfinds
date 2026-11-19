@@ -865,7 +865,7 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
 def test_the_dashboard_says_which_limits_are_stopping_people(tmp_path):
     """Nothing told the owner when a limit started refusing people (security cycle 1)."""
     admin = {"Authorization": "Bearer good-token"}
-    credits = [50]
+    credits = [10]
     _, client = make_client(
         tmp_path,
         usage=Usage(MemoryStore(), lambda: credits[0]),
@@ -875,14 +875,14 @@ def test_the_dashboard_says_which_limits_are_stopping_people(tmp_path):
 
     def crossed() -> list[str]:
         limits = client.get("/api/dashboard", headers=admin).json()["limits"]
-        assert len(limits) == 5
+        assert len(limits) == 4
         return [row["detail"] for row in limits if not row["ok"]]
 
     paused = crossed()
     credits[0] = 900
     fine = crossed()
 
-    assert paused[0].startswith("Paused: 50 credits left, under the reserve")
+    assert paused[0].startswith("Paused: 10 credits left, fewer than one prep sheet")
     assert fine == []
 
 
@@ -929,7 +929,7 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
 
 def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
     # 2026-10-30: visitors should see it before they try, not after.
-    usage = Usage(MemoryStore(), lambda: 50)  # 50 credits left, under the 100 reserve
+    usage = Usage(MemoryStore(), lambda: 10)  # 10 credits left: not enough for a sheet
     _, client = make_client(tmp_path, usage=usage)
 
     assert client.get("/api/limits").json()["searching_paused"] is True

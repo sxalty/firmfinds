@@ -113,3 +113,24 @@ def test_download_all_with_no_sheets_says_so(app: FirmFinds):
     settings.get_by_role("button", name="Download").click()
 
     expect(settings.get_by_role("status")).to_have_text("There are no prep sheets to download yet.")
+
+
+def test_on_a_small_phone_each_choice_row_stays_one_row(app: FirmFinds):
+    """On a 375-pixel phone, "Dark" fell onto a second row under "Match my device" and
+    "Light" (seen 2026-11-19); at the largest text size too."""
+    app.page.set_viewport_size({"width": 375, "height": 740})
+    app.open()
+    settings = app.open_settings()
+    settings.get_by_role("radio", name="Largest").check()
+
+    for group in settings.locator(".segmented").all():
+        tops = {
+            round(box["y"])
+            for box in (s.bounding_box() for s in group.locator(".segment").all())
+            if box
+        }
+        assert len(tops) == 1, f"{group.inner_text()!r} spans {len(tops)} rows"
+    overflow = app.page.evaluate(
+        "document.documentElement.scrollWidth - document.documentElement.clientWidth"
+    )
+    assert overflow == 0
