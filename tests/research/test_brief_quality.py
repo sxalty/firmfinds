@@ -1,16 +1,10 @@
 """A brief that reads finished: quiet marks on partly confirmed lines, developments in
 order, the right gap for a public company, and each phone number once (2026-11-08)."""
 
-import pytest
-
-from firmfinds.core.models import Bullet, CompanyChannel
-from firmfinds.research.checks import newest_first, phones_shown_once
+from firmfinds.core.models import Bullet
+from firmfinds.research.checks import newest_first
 from firmfinds.research.render import Citer, render_bullet, with_core_figures
 from firmfinds.web.app import brief_html
-
-
-def channel(kind: str, label: str, value: str) -> CompanyChannel:
-    return CompanyChannel(channel=kind, label=label, value=value, source_ids=[1])
 
 
 def test_a_partly_confirmed_line_is_marked_after_its_citations():
@@ -52,41 +46,6 @@ def shown_labels(*lines: str) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize(
-    "figure",
-    [
-        "Profitability: GAAP operating income was $75 million.",
-        "Profitability: Non-GAAP net income of $5 million.",
-    ],
-)
-def test_a_public_company_is_missing_its_market_cap_not_its_funding(figure):
-    assert shown_labels("Revenue: $1 billion.", figure) == [
-        "Market cap: not found in the sources checked"
-    ]
-
-
-def test_a_private_company_is_still_missing_funding_and_valuation():
-    assert shown_labels("Revenue: $1 million.", "Profitability: Net loss of $2 million.") == [
-        "Funding: not found in the sources checked",
-        "Valuation: not found in the sources checked",
-    ]
-
-
-def test_gaap_figures_with_a_funding_round_are_still_a_private_company():
-    lines = ("Revenue: $1 billion.", "Profitability: GAAP net loss.", "Funding: Series E in 2026.")
-
-    assert shown_labels(*lines) == ["Valuation: not found in the sources checked"]
-
-
-def test_fiscal_years_alone_do_not_make_a_company_public():
-    lines = ("Revenue: $9 million in fiscal year 2025.", "Profitability: Net income of $1 million.")
-
-    assert shown_labels(*lines) == [
-        "Funding: not found in the sources checked",
-        "Valuation: not found in the sources checked",
-    ]
-
-
 def test_saying_there_are_no_gaap_figures_does_not_make_a_company_public():
     lines = ("Revenue: $1 million.", "Profitability: profitable, but no GAAP figures published.")
 
@@ -109,27 +68,3 @@ def test_a_public_company_loses_a_funding_gap_the_writer_added():
     )
 
     assert not any(b.text.startswith("Funding") for b in lines)
-
-
-def test_a_number_under_two_teams_is_shown_once_with_its_extension():
-    kept = phones_shown_once(
-        [
-            channel("general", "Main phone", "+1 866 329 4466 (press 1 when it answers)"),
-            channel("sales", "Main phone line", "+1 866 329 4466"),
-        ]
-    )
-
-    assert [(c.channel, c.label, c.value) for c in kept] == [
-        ("sales", "Main phone line", "+1 866 329 4466 (press 1 when it answers)")
-    ]
-
-
-def test_two_extensions_and_two_emails_stay():
-    written = [
-        channel("sales", "Sales", "+1 866 329 4466 (press 1 when it answers)"),
-        channel("general", "Support", "+1 866 329 4466 (press 2 when it answers)"),
-        channel("sales", "Email", "sales@acme.example"),
-        channel("general", "Email", "sales@acme.example"),
-    ]
-
-    assert len(phones_shown_once(written)) == 4

@@ -25,10 +25,9 @@ firmfinds/
                 brief keeps (history), update mode (update), shared links, and the
                 dashboard's run summaries (run_stats)
   discovery/    finding a company's website: lookup, the well-known list, website checks
-  jobs/         careers boards (sources), finding a careers page (careers_site), shared
-                shapes (finder)
+  jobs/         a posting's careers-board JSON and its pay (sources, finder)
   prep/         Prep for a job: reading a posting (posting), the prep sheet (pack), the
-                company's other open roles (roles)
+                company's values and interview steps from its own pages (company_pages)
   ai/           asking the AI (language_model: shared helpers), Lumen (lumen),
                 the ReAct agent loop (react), and its tools
   accounts/     sign-in tokens (sign_in), uses left per person (usage), reading limits from
@@ -54,11 +53,11 @@ as it described them, are on the `archive/old-tools` branch and the `v2-old-tool
 | Role | Job | When |
 |---|---|---|
 | Analyst (ReAct) | Reads one section's sources, searches to fill gaps, returns structured facts | Prototype |
-| Writer | Turns facts into the brief; labels Growth potential as analysis; writes questions | Prototype |
+| Writer | Turns facts into the brief: two TL;DR lines, four financial lines, news, deals, people | Prototype |
 | Discovery Expert | Turned search results into a short list of matching companies | Prototype; removed 2026-11-17 with Find companies |
 | Posting reader | Points at the posting's fields code couldn't read (always the skills); code keeps only what the posting's words contain | Prep for a job (2026-11-16) |
 | Prep writer and checker | Writes talking points and questions from the sheet's numbered facts and the posting's lines; a second call checks them against those facts | Prep for a job (2026-11-16) |
-| Expert reviewer (ReAct) | Critiques the finished brief as a small startup owner would, after checking sources; log only | Prototype |
+| Expert reviewer (ReAct) | Critiqued the finished brief as a small startup owner would; log only | Prototype; removed 2026-11-19 (unused, a quarter of each run's tokens) |
 | Fact-checker | Checks each financial and deal claim against its source | Milestone 2 |
 
 ## Research graph
@@ -72,7 +71,7 @@ as it described them, are on the `archive/old-tools` branch and the `v2-old-tool
  [2] plan_queries ──── code (query templates per section; no overview search
         │               when a Wikipedia article was found)
         │
-        ├──► [3] search × 8–9      parallel, Tavily Search (basic)
+        ├──► [3] search × 5–6      parallel, Tavily Search (basic)
         │
  [4] select_sources ── code (dedupe, rank, cap at 10)
         │
@@ -85,52 +84,46 @@ as it described them, are on the `archive/old-tools` branch and the `v2-old-tool
  [8] check_brief ───── code checks (prototype); + LLM Fact-checker and gap-fill loop (milestone 2)
         │
  [10] finalize ─────── code (source list, dates, outdated flags)
-        │
- [11] expert_review ── ReAct agent (Expert reviewer), result goes to the run log only
 ```
 
-The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** node: each analyst fills its own gaps. Milestone 2 may still add a loop that acts on the expert review's recommendations.
+The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** node: each analyst fills its own gaps. Step 11, a hidden expert review, was removed on 2026-11-19: nothing showed its scores.
 
 ### Nodes
 
 | # | Node | LLM? | Input → Output | Tools |
 |---|---|---|---|---|
-| 1 | fetch_profile | No | company, website → homepage, about, partners, contact, and contact-us pages; partners and contact pages go to the People analyst only | Read by the app (Trafilatura), free |
-| 2 | plan_queries | No | company → 9 queries, or 8 when a Wikipedia article replaces the overview search (two find partnership and sales contacts: emails, phone numbers, the partner program); news limited to the past year | — |
+| 1 | fetch_profile | No | company, website → homepage and about page | Read by the app (Trafilatura), free |
+| 2 | plan_queries | No | company → 6 queries, or 5 when a Wikipedia article replaces the overview search; news limited to the past year | — |
 | 3 | search | No | one query → results (url, title, snippet, score, date) | Tavily Search |
 | 4 | select_sources | No | all results → ≤10 URLs, preferring official, recent, and varied sources | — |
 | 5 | extract_sources | No | URLs → numbered sources with full text; failures skipped | Read by the app (Trafilatura), never by Tavily |
 | 6 | analyst | Yes (ReAct) | one section's sources → facts: claim, source ids, date, reported/estimate; plus conflicts and unavailable items. May search and read pages to fill gaps (see ReAct agents). | AI tool calls, Tavily Search/Extract |
-| 7 | write_brief | Yes | facts → 7-section brief with [n] citations | AI (careful) |
-| 8 | check_brief | No | brief + facts + contacts → moves source numbers the writer typed into the text ("[10]") into citations; removes uncited claims, financial numbers not found in facts, and any email or phone in the writer's text (noted under Reliability notes); quietly leaves out people without a title, and developments or deals without a date or whose year their source doesn't state (or isn't the article's own date); writes numeric dates in words; checks contact details (dropped ones are only logged) and adds team emails and phone lines the analyst missed | — |
+| 7 | write_brief | Yes | facts → 5-section brief with [n] citations | AI (careful) |
+| 8 | check_brief | No | brief + facts → moves source numbers the writer typed into the text ("[10]") into citations; removes uncited claims, financial numbers not found in facts, and any email or phone in the writer's text (noted under Reliability notes); quietly leaves out people without a title, and developments or deals without a date or whose year their source doesn't state (or isn't the article's own date); writes numeric dates in words | — |
 | 9 | fact_check | Yes | brief + the passages its claims cite → supported / partly / not supported / contradicted per claim (see Fact-checker) | AI (check) |
-| 10 | finalize | No | brief + sources → final brief with source list, dates, ⚠ on sources older than 12 months; marks market caps over 3 months old or undated; shows money as a number and a word ("$1.972 billion", `amounts.py`, display only) | — |
-| 11 | expert_review | Yes | final brief + sources → scores (1–5) for accuracy, source support, completeness, relevance, clarity, decision usefulness; missing information; specific recommendations or "no changes needed". Runs after finalize so it cannot change the brief; recorded only in the run log, never shown to users. The verdict is set in code from whether there are recommendations. | AI (careful) |
+| 10 | finalize | No | brief + sources → final brief with source list, dates, ⚠ on sources older than 12 months; shows money as a number and a word ("$1.972 billion", `amounts.py`, display only) | — |
 
 ### Brief sections
 
-TL;DR · Financial transparency · Recent developments · Past business deals · Growth potential (analysis) · People to know · How to reach them · Questions to ask.
+TL;DR · Financial transparency · Recent developments · Past business deals · People to know. Growth potential, How to reach them and Questions to ask were removed on 2026-11-19: no prep sheet showed them. Financial transparency keeps revenue, growth trend, profitability and free cash flow; cash, market cap or funding, outlook and key metric went with them.
 
-**People to know** shows one line per leader with the title exactly as a source states it; people without a stated title, or with a vague one like "leadership", are left out (show it or remove it). Titles written all in capitals or all in lowercase are shown in normal case; acronyms such as EMEA are kept. An `Email:` is added only when a source prints the person's own work email. **How to reach them** lists emails and phone numbers for partnerships, sales, and the main contact; several for one team form a sublist, and teams with none are left out (one line says so if nothing was found). Page links are not shown (the owner wanted contact details, not websites). Emails and phone numbers copy themselves when clicked ("Copied ✓"; the owner preferred this to Gmail and phone-app links). Phone numbers are shown as `+1 866 329 4466 (press 1 when it answers)`, without parentheses; local numbers are read in the country of the website's ending (.vn, .co.uk, .de; .com, .io, and .ai mean the US). Before any credits are spent, research opens the website and stops if it doesn't mention the company.
+**People to know** shows one line per leader with the title exactly as a source states it; people without a stated title, or with a vague one like "leadership", are left out (show it or remove it). Titles written all in capitals or all in lowercase are shown in normal case; acronyms such as EMEA are kept. Before any credits are spent, research opens the website and stops if it doesn't mention the company.
 
-Contact details never come from the writer. The People analyst records them as structured `contacts` and `channels`; code also adds team emails (partners@, sales@, info@…) printed on the company's own pages, and phone lines printed on its homepage or contact pages (not other pages, which can list resellers' numbers), that the analyst missed. A country named just before a number says how to read it ("United Arab Emirates 8003663427" is a UAE number, not a US toll-free one), except names that are usually US states or first names (Georgia, New Jersey, Jordan); on a .com-style site, a number with no country code and no country named is left out when the page shows other countries' codes. A contact cites at most two sources. A phone line's team comes from the words next to it ("Sales", "Partner"); fax, press, investor, careers, and support lines are left out; other lines are named by country ("Phone (Sweden)", "Toll-free line"). A contact the analyst filed under the wrong team ("Partner WhatsApp" under Main contact) is moved by its label. `check_contacts` keeps a person's email only if a cited source prints it within 300 characters of their surname and it isn't a team mailbox; a channel email only if it uses the company's domain, appears on any page we read, and isn't for another team (press@, ir@, careers@, support@, and longer names such as hr-support@); a phone number only if it is valid and printed on the company's own site, never a person's own phone. Nothing is guessed or built from name patterns (option B, showing a company's email format from sites like LeadIQ, was declined). Any email or phone number in the writer's text is removed. Page cleanup keeps short lines with phone numbers and the label above them ("Sales"), and lines with emails or phone numbers from past the reading limit.
+Contact details aren't collected (removed 2026-11-19): any email or phone number in the writer's text is removed, and page cleanup drops short lines that hold them.
 
 ## ReAct agents (Yao et al., 2022)
 
 Added 2026-10-13. Each agent alternates reasoning, acting (a tool call), and observing the result, in a bounded loop (`ai/react.py`). Every turn the model must call a tool: an action, whose `reason` argument is its recorded reasoning step, or the finish tool, whose arguments are its final structured answer.
 
-| | Analysts | Expert reviewer |
-|---|---|---|
-| Tools | `SearchWeb`, `ReadPage` (1 credit each) | `ReadSource`, `FindInSources` (free), `SearchWeb` |
-| Max tool calls | 3 | 4 |
-| Min checks before finish is offered | 0 | 2 |
-| Credit pool per brief | 3: 1 for the People analyst, then 2 shared by all four | 1 |
+| | Analysts |
+|---|---|
+| Tools | `SearchWeb`, `ReadPage` (1 credit each) |
+| Max tool calls | 3 |
+| Credit pool per brief | 3: 1 for the People analyst, then 2 shared by all four |
 
 Stopping conditions: the model calls finish; or the tool-call limit is reached, or less than 25 seconds remain, after which only finish is offered for one last turn; or that forced turn fails, after which a one-shot call runs as a fallback. Exact repeat actions and replies with no tool call are refused and still count. A tool that runs out of credits returns that as its observation. Credits are reserved atomically before each call and refunded for cache hits and failures, so parallel agents cannot overspend. `FindInSources` shows at most 2 matches per source (10 total) so later sources are not hidden. New pages get unique source numbers from a shared registry, because the analysts run in parallel.
 
 The run log records each agent's turns (reason, action, arguments, observation preview) and its stop reason.
-
-The reviewer judges from a small startup owner's point of view (buying signals, decision makers beyond the CEO/CFO, fit, how the company buys). It classifies each gap as `missed_in_sources`, `not_searched`, or `likely_not_public`; the last becomes a question to ask, not a fault. If the model gives no recommendations, code builds them from its own findings (scores of 3 or below, and fixable gaps), then sets the verdict from the recommendations.
 
 ## Shared state
 
@@ -146,7 +139,6 @@ facts            (append)   step 6
 extra_sources    (append)   step 6 (pages the analysts found)
 brief                       steps 7–8, 10
 removed_claims              step 8
-review                      step 11 (log only)
 credits_used, errors        every step
 ```
 
@@ -158,7 +150,7 @@ credits_used, errors        every step
 
 ## Logging (instead of LangSmith)
 
-Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it, and the expert review is also saved as readable `_review.md` (scores, gaps, recommendations, what it checked). After each run the terminal prints one line pointing to it. The review is internal: never in the brief or the web page. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
+Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it. After each run the terminal prints one line pointing to it. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
 
 ## Discovery graph (removed 2026-11-17)
 
@@ -173,7 +165,7 @@ lookup and website checks stayed: prep sheets use them (`discovery/`).
 `firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `prep.js`, `style.css`; no build step). The home page (`home.html`) leads with Prep for a job's one big bar; About, Privacy and Terms, Settings and the sign-in pop-up are views of the same page, each at its own address. A sheet's run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `pack`, `error`, and `done`. The stream ends as soon as the sheet is sent; the internal review finishes and the run is saved to `runs/` in the background.
 
 - **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second search gets "Another search is still running", so free credits can't be spent twice.
-- **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. Copyable emails and phone numbers are made only from text matching an email or the app's phone format. The posting's fields are shown with text-only DOM calls, and a sheet's HTML is cleaned again in the browser before it's shown.
+- **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. The posting's fields are shown with text-only DOM calls, and a sheet's HTML is cleaned again in the browser before it's shown.
 - **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab (Settings can turn previews off, and open sources in the same tab). Labels (Reported, Estimate, Analysis…) and progress steps explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
 - **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the company named in the posting is looked up with `/api/website`; a website box shows only when none is found. A well-known company is answered from the `known_websites` table (`discovery/known_websites.py`, 535 checked names, 2026-11-04): the same site every time, with no AI call and no use counted, and the research skips its check that the page mentions the name for that exact company and site, since some big sites show bots a nearly empty page. Otherwise the model suggests up to 3 homepages (1 AI call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. Lookups don't take a run slot. A fixed sequence, not an agent: the steps never change.
 - **One citation per shared source:** when every item in a section cites the same source, the brief says "All from [n]" once under the heading instead of repeating it on each line.
@@ -209,7 +201,7 @@ Passages reach the model marked as quoted page text, and the instructions say th
 
 ## AI provider (2026-10-21)
 
-The app's AI is UIUC Lumen. It offers two calls (a structured answer, and a ReAct agent loop), described by the `LanguageModel` interface in `ai/language_model.py`, so tests swap in a fake. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai/lumen.py` gives each step a job: **check** for the fact-checker, **careful** for the writer and reviewer, whose mistakes reach the reader, **answer** for Ask your briefs, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
+The app's AI is UIUC Lumen. It offers two calls (a structured answer, and a ReAct agent loop), described by the `LanguageModel` interface in `ai/language_model.py`, so tests swap in a fake. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai/lumen.py` gives each step a job: **check** for the fact-checker, **careful** for the writer and the talking points, whose mistakes reach the reader, **answer** for Ask your briefs, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step.
 
 Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs; the current lists are in `DEFAULT_MODELS`): check `beam-1.0` (see Fact-checker), careful `qwen3.6-35b-a3b`, fast `qwen3.8-flash`, answer `beam-1.0`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
 

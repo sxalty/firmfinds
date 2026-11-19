@@ -15,7 +15,8 @@ pages that state it. An AI writer turns the facts into a one-page brief, and cod
 an AI fact-checker remove anything the sources don't support. The brief is never shown on
 its own: code cuts the prep sheet ("pack" in the code) from it, a company snapshot, people
 to know, and talking points and questions that code and an AI check keep to the sheet's own
-facts, plus the company's other open roles. The page shows the sheet with numbered
+facts, plus the company's values and interview steps from its own pages. The interview
+parts come first (2026-11-19). The page shows the sheet with numbered
 citations. The old site's four tools (Research a company, Find companies, Find jobs, Ask
 your briefs) were removed on 2026-11-17; they're on the `archive/old-tools` branch.
 
@@ -44,12 +45,11 @@ firmfinds/
                 (wikipedia.py), and the dashboard's run summaries (run_stats.py)
   discovery/    finding a company's website: lookup (lookup.py), well-known companies'
                 websites (known_websites.py), website visits (websites.py)
-  jobs/         careers boards: Greenhouse, Lever, Ashby, SmartRecruiters and Workday
-                (sources.py), finding a company's careers page (careers_site.py), and the
-                shapes they share (finder.py)
+  jobs/         a posting's JSON from Greenhouse, Lever, Ashby and SmartRecruiters, and its
+                pay (sources.py, finder.py)
   prep/         Prep for a job: reading a posting into fixed fields (posting.py), cutting the
                 pack from a brief and keeping its talking points to its facts (pack.py), the
-                company's other open roles (roles.py)
+                company's values and interview steps from its own pages (company_pages.py)
   ai/           asking the AI (language_model.py: shared helpers), Lumen and its models
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
   core/         shared pieces: data shapes (models.py), Tavily (search.py) and its shared
@@ -62,7 +62,7 @@ firmfinds/
 tests/          the same folders as firmfinds/, plus fakes.py (offline Tavily and AI) and e2e/
                 (a real browser on the real page)
 evals/          checks against real services: fact-checker set, prep talking points
-                (prep_talk.py), contacts, replays, models, fake bugs, the page in a real
+                (prep_talk.py), replays, models, fake bugs, the page in a real
                 browser, Lumen under pressure (lumen_pressure.py), the website list
                 (known_websites.py), shared links (shared_links.py), how many people the site
                 holds (load_test.py), several accounts at once (parallel.py); saved briefs for
@@ -89,7 +89,7 @@ This runs inside step 5 of the next table, when the company has no recent brief.
 | 1 | `research/graph.py` → `research_input` | The company's name and website are checked (`clean_company_name`, `clean_website`); bad input gets a plain 400 message |
 | 2 | `web/app.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.try_start` records the use or says why not (uses left, everyone's hourly cap, Tavily credits) |
 | 3 | `web/app.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company |
-| 4 | `research/graph.py` (LangGraph) | Steps 1–11: read the company's pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render, internal review |
+| 4 | `research/graph.py` (LangGraph) | Steps 1–10: read the company's home and about pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render |
 | 5 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"); the brief is saved for an account and handed to the prep sheet |
 
 The run log (every step's input, output, time and cost) is saved to `runs/` by
@@ -104,9 +104,9 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | 3 | `web/app.py` → `ReadPostings` | The fields are kept under a random token for an hour, tied to the person who read them, and shown on the page |
 | 4 | `web/static/prep.js` | The company's website is found (`GET /api/website`), then `GET /api/prep?posting=<token>…` starts the run |
 | 5 | `web/app.py` → `prep`, `prep_work` | One use. An account's brief on the company under a day old is reused; otherwise `research_work` runs as for a brief (update mode included) and its brief is turned into the pack instead of being shown |
-| 6 | `prep/pack.py` → `build_pack` | Snapshot, news and people cut from the brief's lines; talking points and questions written (P2) from those and the posting's own lines (`job_lines`) at the title's level (`level_of`), filtered by `why_dropped` and `why_trimmed`, checked by `checked_talk` (P3) |
-| 7 | `prep/roles.py` → `open_roles` | Up to 5 other openings from the company's careers board (P4), read while step 6 runs |
-| 8 | `web/app.py` → `pack_html` | The pack as HTML: the fields the posting states with click-to-copy and one line naming the rest, the cited sections rendered like a brief with its hover quotes, the open roles when any were read |
+| 6 | `prep/company_pages.py` → `company_pages` | Two searches limited to the company's domain (P5a), its own pages read for free, and one AI call that picks values and interview steps, kept only when their quote is on the page (P5b) |
+| 7 | `prep/pack.py` → `build_pack` | Snapshot, news and people (the leader closest to the team, and the CEO) cut from the brief's lines; the pages' lines cite them as new sources; talking points, questions they may ask, and questions to ask written (P2) from those and the posting's own lines (`job_lines`) at the title's level (`level_of`), filtered by `why_dropped` and `why_trimmed`, checked by `checked_talk` (P3) |
+| 8 | `web/app.py` → `pack_html` | The pack as HTML: the fields the posting states with click-to-copy and one line naming the rest, the cited sections rendered like a brief with hover quotes (the page's own words for values and steps) |
 | 9 | `accounts/prep_packs.py` | Saved for an account (one per job, newest first); a guest's stays in the browser (`prep.js`) |
 
 ## Where to change what
@@ -156,7 +156,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 - **Services:** the bundle of outside connections (search, AI, budget, log) that every
   step receives (`services.py`), so tests can swap in fakes (`tests/fakes.py`).
 - **Fast / careful / check models:** Lumen models for many reading calls, for the writer
-  and reviewer, and for the fact-checker (`ai/lumen.py`).
+  and the talking points, and for the fact-checker (`ai/lumen.py`).
 
 ## Testing in one minute
 

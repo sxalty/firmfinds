@@ -1,47 +1,9 @@
 import pytest
 
-from firmfinds.ai.tools import FindInSources, ReadPage, source_tools, web_tools
+from firmfinds.ai.tools import ReadPage, web_tools
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.core.models import Source
 from firmfinds.core.run_log import StepRecord
 from tests.fakes import fake_services
-
-
-def find(sources: list[Source], text: str) -> str:
-    find_tool = source_tools(sources)[1]
-    step = StepRecord(name="review", started_at="", input="")
-    return find_tool.run(FindInSources(text=text, reason="check"), step)
-
-
-def test_find_in_sources_shows_matches_from_every_source():
-    # Regression: "May" matched 6 times in early sources, so the reviewer never saw
-    # "May 5, 2025" in source [16] and wrongly called the date unsupported.
-    noisy = Source(
-        id=1,
-        url="https://a.example",
-        title="A",
-        groups=["overview"],
-        content="May we email you? " * 20,
-    )
-    dated = Source(
-        id=16,
-        url="https://b.example",
-        title="B",
-        groups=["news_deals"],
-        content="Eppo News May 5, 2025",
-    )
-
-    result = find([noisy, dated], "may")
-
-    assert "[16] …Eppo News May 5, 2025…" in result
-    assert result.count("[1] …") == 2
-    assert "Use ReadSource for the full text of [1]" in result
-
-
-def test_find_in_sources_reports_no_match():
-    source = Source(id=1, url="https://a.example", title="A", groups=["overview"], content="x")
-
-    assert find([source], "market cap") == "“market cap” does not appear in any source."
 
 
 def test_two_agents_cannot_both_take_the_last_pool_credit():
@@ -136,17 +98,3 @@ def test_search_web_with_no_results_says_so(tmp_path):
     step = StepRecord(name="t", started_at="", input="")
 
     assert tool.run(tool.args_schema(query="acme cto", reason="r"), step) == "No results."
-
-
-def test_reading_a_source_that_does_not_exist_lists_the_valid_ids():
-    source = Source(id=3, url="https://a.example", title="A", groups=["overview"], content="x")
-    read_source = source_tools([source])[0]
-    step = StepRecord(name="t", started_at="", input="")
-
-    answer = read_source.run(read_source.args_schema(source_id=9, reason="r"), step)
-
-    assert answer == "No source [9]. Valid ids: [3]."
-
-
-def test_finding_a_single_character_is_refused():
-    assert find([], "a") == "Refused: search for at least 2 characters."

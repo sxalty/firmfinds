@@ -28,7 +28,6 @@ class LanguageModel(Protocol):
         finish: type[T],
         step: StepRecord,
         max_tool_calls: int,
-        min_tool_calls: int = 0,
     ) -> T: ...
 
     def backup_note(self) -> str | None: ...

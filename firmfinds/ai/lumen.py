@@ -3,7 +3,7 @@
 Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of two kinds:
 
     fast     many calls that read and extract: the analysts, discovery, website lookup
-    careful  calls whose mistakes reach the reader: the writer, reviewer
+    careful  calls whose mistakes reach the reader: the writer
     check    the fact-checker, which must follow its sources over page text and memory
     answer   Ask your briefs' answer and its check, which must trust the briefs over the
              model's own memory
@@ -67,7 +67,7 @@ DEFAULT_MODELS = {
 # Steps whose name starts with one of these are careful; every other step is fast.
 # A prep pack's steps (prep/pack.py): its talking points are written like a brief and
 # checked like one; reading the posting (P1) is a fast step.
-CAREFUL_STEPS = ("7 write_brief", "11 expert_review", "P2 talking_points")
+CAREFUL_STEPS = ("7 write_brief", "P2 talking_points")
 CHECK_STEPS = ("9 fact_check", "P3 check_talk")
 ANSWER_STEPS = ("A2 answer", "A3 fact_check")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
@@ -193,7 +193,6 @@ class LumenLLM:
         finish: type[T],
         step: StepRecord,
         max_tool_calls: int,
-        min_tool_calls: int = 0,
     ) -> T:
         from firmfinds.ai.react import react_loop
 
@@ -208,7 +207,6 @@ class LumenLLM:
                 step,
                 self.budget,
                 max_tool_calls,
-                min_tool_calls,
             ),
         )
 

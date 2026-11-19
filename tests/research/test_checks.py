@@ -2,19 +2,14 @@ from datetime import date
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet, CompanyChannel, Fact, PersonContact, Source
-from firmfinds.core.pages import readable_text
+from firmfinds.core.models import Brief, Bullet, Fact, Source
 from firmfinds.research.checks import (
     check_brief,
-    check_contacts,
     check_financial_summary,
-    country_regions,
     facts_with_strong_sources,
     lead_with_newest_revenue,
     missing_headlines,
-    phone_region,
-    published_phones,
-    published_team_emails,
+    move_typed_citations,
     readable_date,
 )
 
@@ -31,10 +26,7 @@ FACT = Fact(section="financials", claim="Revenue was $10 million in 2025.", sour
 
 
 def brief_with(**sections) -> Brief:
-    empty = {
-        name: []
-        for name in ("tldr", "financials", "developments", "deals", "growth", "people", "questions")
-    }
+    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
     return Brief(**(empty | sections))
 
 
@@ -82,117 +74,6 @@ PROFILE = Source(
 )
 
 
-def contacts_after_check(contacts=(), channels=()):
-    return check_contacts(list(contacts), list(channels), [CONTACT_PAGE, PROFILE], "acme.example")
-
-
-def test_email_printed_next_to_the_persons_name_is_kept():
-    kept, _, removed = contacts_after_check(
-        [PersonContact(name="Jane Doe", email="jane.doe@acme.example", source_ids=[5])]
-    )
-
-    assert kept[0].email == "jane.doe@acme.example"
-    assert removed == []
-
-
-def test_guessed_email_is_removed_without_repeating_it():
-    kept, _, removed = contacts_after_check(
-        [PersonContact(name="Sam Roe", email="sam.roe@acme.example", source_ids=[5])]
-    )
-
-    assert kept == []
-    assert removed == ["contacts: an email for Sam Roe not shown in its sources"]
-
-
-def test_someone_elses_email_is_not_attributed_to_a_person():
-    # Jane Doe's email is in the source, but nowhere near "Roe", so it isn't Sam Roe's.
-    # (A team mailbox like media@ would be refused earlier and not test this; a fake-bug
-    # run showed that.)
-    kept, _, removed = contacts_after_check(
-        [PersonContact(name="Sam Roe", email="jane.doe@acme.example", source_ids=[5])]
-    )
-
-    assert kept == []
-    assert removed == ["contacts: an email for Sam Roe not shown in its sources"]
-
-
-def test_channel_emails_must_be_published_on_the_company_domain():
-    _, kept, removed = contacts_after_check(
-        channels=[
-            CompanyChannel(
-                channel="partnerships", label="Email", value="partners@acme.example", source_ids=[5]
-            ),
-            CompanyChannel(
-                channel="sales", label="Fake", value="sales@evil.example", source_ids=[5]
-            ),
-        ]
-    )
-
-    assert [c.value for c in kept] == ["partners@acme.example"]
-    assert removed == ["channels: the sales contact, not shown on the company's site"]
-
-
-def test_press_emails_and_page_links_are_left_out_quietly():
-    # Emails and phone numbers, not websites; press@ reaches journalists, not buyers.
-    _, kept, removed = contacts_after_check(
-        channels=[
-            CompanyChannel(
-                channel="sales", label="Press", value="media@acme.example", source_ids=[5]
-            ),
-            CompanyChannel(
-                channel="sales", label="Page", value="https://acme.example/contact", source_ids=[5]
-            ),
-        ]
-    )
-
-    assert kept == []
-    assert removed == []
-
-
-def test_phone_numbers_on_the_company_site_are_kept_in_one_format():
-    official = Source(
-        id=6,
-        url="https://acme.example/contact-us",
-        title="Contact us",
-        groups=["people"],
-        content="Sales: +1 612.517.2100. Headquarters: (202) 776-2070. Partners\n"
-        "866 329-4466 ext. 2",
-    )
-    directory = Source(
-        id=7,
-        url="https://directory.example/acme",
-        title="Acme phone",
-        groups=["people"],
-        content="Acme: +1 312 555 0199",
-    )
-    _, kept, removed = check_contacts(
-        [],
-        [
-            CompanyChannel(channel="sales", label="Sales", value="612-517-2100", source_ids=[6]),
-            CompanyChannel(channel="general", label="Main", value="(202) 776-2070", source_ids=[6]),
-            CompanyChannel(
-                channel="general", label="Other", value="+1 312 555 0199", source_ids=[7]
-            ),
-            CompanyChannel(channel="sales", label="Typo", value="123-45", source_ids=[6]),
-            CompanyChannel(
-                channel="partnerships",
-                label="Partners",
-                value="866 329-4466 ext. 2",
-                source_ids=[6],
-            ),
-        ],
-        [official, directory],
-        "acme.example",
-    )
-
-    assert [c.value for c in kept] == [
-        "+1 612 517 2100",
-        "+1 202 776 2070",
-        "+1 866 329 4466 (press 2 when it answers)",
-    ]
-    assert removed == ["channels: the general contact, not shown on the company's site"]
-
-
 def test_writer_text_with_an_email_or_phone_is_removed_but_figures_and_dates_are_not():
     brief = brief_with(
         people=[
@@ -211,17 +92,6 @@ def test_writer_text_with_an_email_or_phone_is_removed_but_figures_and_dates_are
     assert cleaned.people == []
     assert len(cleaned.developments) == 1
     assert removed == ["people: a bullet containing an email or phone number"] * 2
-
-
-def test_contact_without_a_name_is_removed():
-    # Regression: an empty name gave an empty surname, which matched any text, so the
-    # email was kept and then shown on the first People line.
-    kept, _, removed = contacts_after_check(
-        [PersonContact(name=" ", email="jane.doe@acme.example", source_ids=[5])]
-    )
-
-    assert kept == []
-    assert removed == ["contacts: an email with no person's name"]
 
 
 def test_the_same_person_is_listed_once_with_all_titles_and_sources():
@@ -280,43 +150,6 @@ def test_developments_and_deals_without_a_year_are_left_out():
     assert removed == []
 
 
-def test_a_team_mailbox_is_never_a_persons_email():
-    # Regression (Datadog brief): press@ was attached to the CEO as his email.
-    kept, _, removed = contacts_after_check(
-        [PersonContact(name="Jane Doe", email="media@acme.example", source_ids=[5])]
-    )
-
-    assert kept == []
-    assert removed == []
-
-
-def test_team_emails_on_the_company_site_are_found_by_code():
-    # Regression (Datadog brief): the contact page printed info@datadoghq.com, but the
-    # analyst didn't record it.
-    contact = Source(
-        id=5,
-        url="https://acme.example/contact",
-        title="Contact",
-        groups=["people"],
-        content="Inquiries: info@acme.example. Partners: partners@acme.example. "
-        "Press: press@acme.example. Jane: jane.doe@acme.example.",
-    )
-    elsewhere = Source(
-        id=6,
-        url="https://directory.example/acme",
-        title="Directory",
-        groups=["people"],
-        content="sales@acme.example",
-    )
-    already = CompanyChannel(
-        channel="partnerships", label="Partner team", value="partners@acme.example", source_ids=[5]
-    )
-
-    found = published_team_emails([contact, elsewhere], "acme.example", [already])
-
-    assert [(c.channel, c.value) for c in found] == [("general", "info@acme.example")]
-
-
 def test_titles_in_capitals_are_shown_in_normal_case():
     brief = brief_with(
         people=[
@@ -332,98 +165,6 @@ def test_titles_in_capitals_are_shown_in_normal_case():
         "David Obstler, Chief Financial Officer",
         "Olivier Pomel, CEO & Co-Founder",
         "Jane Doe, EVP, Operations",
-    ]
-
-
-@pytest.mark.parametrize(
-    "domain, printed, shown",
-    [
-        ("acme.com.vn", "+84 28 3962 3888", "+84 28 3962 3888"),
-        ("acme.com.vn", "(028) 3962 3888", "+84 28 3962 3888"),
-        ("acme.vn", "0912 345 678", "+84 912 345 678"),
-        ("vng.com.vn", "(8428) - 3962 3888", "+84 28 3962 3888"),  # VNG's own homepage
-        ("acme.ca", "+1 416-555-0199", "+1 416 555 0199"),
-        ("acme.ca", "(604) 555-0142", "+1 604 555 0142"),
-        ("acme.co.uk", "+44 20 7946 0958", "+44 20 7946 0958"),
-        ("acme.co.uk", "+44 (0)20 7946 0958", "+44 20 7946 0958"),
-        ("acme.co.uk", "020 7946 0958", "+44 20 7946 0958"),
-        ("acme.co.uk", "07911 123456", "+44 7911 123456"),
-        ("acme.de", "+49 30 12345678", "+49 30 12345678"),
-        ("acme.de", "+49 (0)30 1234567", "+49 30 1234567"),
-        ("acme.de", "030 1234567", "+49 30 1234567"),
-        ("acme.fr", "01 42 68 53 00", "+33 1 42 68 53 00"),
-        ("acme.nl", "+31 20 123 4567", "+31 20 123 4567"),
-        ("acme.es", "+34 912 345 678", "+34 912 34 56 78"),
-        ("acme.it", "+39 06 1234 5678", "+39 06 1234 5678"),
-        ("acme.ie", "+353 1 234 5678", "+353 1 234 5678"),
-        ("acme.dk", "+45 32 12 34 56", "+45 32 12 34 56"),
-        ("acme.com", "+44 20 7946 0958", "+44 20 7946 0958"),
-    ],
-)
-def test_phone_numbers_from_other_countries_survive_every_step(domain, printed, shown):
-    # Regression (the owner asked to test Vietnam, Canada, England, and EU countries): local
-    # numbers were read as US numbers and dropped; "+44 (0)20 7946 0958" became the US
-    # number +1 (207) 946 0958; "+49 30 12345678" was cut short; the page cleaner
-    # dropped French, German, and Irish lines.
-    page = readable_text(f"* [Home](/)\nCall us\n{printed}\n", limit=6000)
-    contact = Source(
-        id=1, url=f"https://{domain}/contact", title="Contact", groups=["people"], content=page
-    )
-    channel = CompanyChannel(channel="general", label="Main", value=printed, source_ids=[1])
-
-    _, kept, removed = check_contacts([], [channel], [contact], domain)
-
-    assert [c.value for c in kept] == [shown]
-    assert removed == []
-
-
-@pytest.mark.parametrize(
-    "domain, region",
-    [
-        ("vng.com.vn", "VN"),
-        ("acme.co.uk", "GB"),
-        ("acme.de", "DE"),
-        ("acme.com", "US"),
-        ("acme.eu", "US"),
-        ("acme.io", "US"),
-        ("acme.ai", "US"),
-    ],
-)
-def test_local_numbers_are_read_in_the_websites_country(domain, region):
-    assert phone_region(domain) == region
-
-
-def test_phone_lines_on_the_company_site_are_found_and_sorted_by_their_label():
-    # Phone numbers matter as much as emails. Regression (Datadog brief): the main
-    # line appeared in some runs and not others, depending on the model.
-    contact = Source(
-        id=4,
-        url="https://acme.co.uk/contact",
-        title="Contact",
-        groups=["people"],
-        content="Call us\n020 7946 0958\nSales\n020 7946 0959 ext. 2\n"
-        "Partner enquiries: +44 20 7946 0960\nFax: 020 7946 0961\nSupport\n020 7946 0962\n"
-        "## Sydney\n+61 2 9262 1443\n## Toll-free\n0800 123 4567",
-    )
-    directory = Source(
-        id=5,
-        url="https://directory.example/acme",
-        title="Directory",
-        groups=["people"],
-        content="Acme: 020 7946 0963",
-    )
-    already = CompanyChannel(
-        channel="general", label="Main", value="+44 20 7946 0958", source_ids=[4]
-    )
-
-    found = published_phones([contact, directory], "acme.co.uk", [already])
-
-    assert [(c.channel, c.label, c.value) for c in found] == [
-        ("sales", "Sales line", "+44 20 7946 0959 (press 2 when it answers)"),
-        ("partnerships", "Partner line", "+44 20 7946 0960"),
-        # Offices are named by country, as companies often list one per country.
-        ("general", "Phone (Australia)", "+61 2 9262 1443"),
-        ("general", "Toll-free line", "+44 800 123 4567"),
     ]
 
 
@@ -472,130 +213,6 @@ def test_titles_are_tidied_without_breaking_acronyms_and_vague_ones_are_left_out
     ]
 
 
-def test_channels_are_checked_against_every_page_and_filed_by_their_label():
-    contact = Source(
-        id=4,
-        url="https://acme.co.id/contact",
-        title="Contact",
-        groups=["people"],
-        content="Partners: partners@acme.co.id. HR: hr-support@acme.co.id. "
-        "Partner WhatsApp: +62 821 1407 0007",
-    )
-    channels = [
-        # Regression (Lightspeed): a real email dropped because the analyst cited a page
-        # that doesn't print it.
-        CompanyChannel(
-            channel="partnerships", label="Partners", value="partners@acme.co.id", source_ids=[1]
-        ),
-        # Regression (Sinch): an HR mailbox shown as a contact.
-        CompanyChannel(
-            channel="general", label="HR", value="hr-support@acme.co.id", source_ids=[4]
-        ),
-        # Regression (Telkom Indonesia): a partner line filed under Main contact.
-        CompanyChannel(
-            channel="general", label="Partner WhatsApp", value="+62 821 1407 0007", source_ids=[4]
-        ),
-    ]
-
-    _, kept, removed = check_contacts([], channels, [SOURCE, contact], "acme.co.id")
-
-    assert [(c.channel, c.value, c.source_ids) for c in kept] == [
-        ("partnerships", "partners@acme.co.id", [4]),
-        ("partnerships", "+62 821 1407 0007", [4]),
-    ]
-    assert removed == []
-
-
-def test_short_hotlines_are_found_next_to_the_word_hotline():
-    # Known limit from the 2026-10-16 tests: Fawry prints its 5-digit hotline "19021",
-    # which the phone scanner skipped. A hotline only rings inside its country, so it is
-    # shown as printed, named by country, and only when "hotline" is written next to it.
-    home = Source(
-        id=2,
-        url="https://fawry.com",
-        title="Fawry",
-        groups=["overview"],
-        content="Fawry, Egypt's leading payments company, founded 2008.\n"
-        "Call our hotline: 19021\nOffices in Cairo since 2024.",
-    )
-
-    found = published_phones([home], "fawry.com", [])
-
-    assert [(c.channel, c.label, c.value) for c in found] == [
-        ("general", "Hotline (Egypt)", "19021")
-    ]
-
-
-def test_a_hotline_in_a_country_without_a_sample_number_is_named_by_its_code(monkeypatch):
-    # Found by the type checker (2026-11-01): the country's name comes from the phone
-    # library's sample number, which a few regions lack; the hotline used to crash then.
-    # Country names are built once from sample numbers (country_regions); build them
-    # first, or every later test would lose them (random test order found this).
-    country_regions()
-    monkeypatch.setattr("phonenumbers.example_number", lambda region: None)
-    home = Source(
-        id=2,
-        url="https://fawry.com",
-        title="Fawry",
-        groups=["overview"],
-        content="Fawry, Egypt's leading payments company.\nCall our hotline: 19021",
-    )
-
-    found = published_phones([home], "fawry.com", [])
-
-    assert [(c.label, c.value) for c in found] == [("Hotline (EG)", "19021")]
-
-
-def test_a_call_center_number_is_a_hotline_too():
-    # The owner, checking fawry.com: it prints "Call Center: 16421", which only "hotline" missed.
-    home = Source(
-        id=2,
-        url="https://fawry.com",
-        title="Fawry",
-        groups=["overview"],
-        content="Fawry, Egypt's leading payments company.\nCall Center: 16421",
-    )
-
-    found = published_phones([home], "fawry.com", [])
-
-    assert [(c.label, c.value) for c in found] == [("Call center (Egypt)", "16421")]
-
-
-def test_years_and_unknown_short_numbers_are_not_hotlines():
-    # Without "hotline" next to it, or a country to dial it in, a short number is left out.
-    home = Source(
-        id=2,
-        url="https://acme.com",
-        title="Acme",
-        groups=["overview"],
-        content="Founded 2024. Hotline: 19021. Serving 2,000 customers.",
-    )
-
-    assert published_phones([home], "acme.com", []) == []
-
-
-def test_phone_numbers_are_only_taken_from_contact_pages_and_the_homepage():
-    # Regression (Lightspeed): its "Find a Lightspeed Expert" page lists resellers' numbers.
-    experts = Source(
-        id=8,
-        url="https://acme.com/experts",
-        title="Experts",
-        groups=["people"],
-        content="Partner reseller BV\n+31 85 048 0200",
-    )
-    home = Source(
-        id=1,
-        url="https://acme.com",
-        title="Home",
-        groups=["people"],
-        content="Call us\n+1 514 907 1801",
-    )
-
-    found = published_phones([experts, home], "acme.com", [])
-
-    assert [c.value for c in found] == ["+1 514 907 1801"]
-
-
 def test_a_dated_item_whose_year_is_not_in_its_source_is_left_out():
     # Regression (VNG brief): the source said "reported by Nikkei Asia on May 15" with no
     # year; the brief said "May 15, 2026" in one run and 2025 in another.
@@ -639,59 +256,6 @@ def test_numeric_dates_become_words_unless_they_read_both_ways(written, shown):
     assert readable_date(written) == shown
 
 
-def test_a_country_named_before_a_number_says_how_to_read_it():
-    # Regression (Foodics, Saudi Arabia, on foodics.com): "United Arab Emirates
-    # 8003663427" was shown as the US toll-free number +1 800 366 3427.
-    home = Source(
-        id=1,
-        url="https://foodics.com",
-        title="Foodics",
-        groups=["people"],
-        content="Saudi Arabia\u00a0 8001000119 | United Arab Emirates\u00a0 8003663427 | "
-        "Egypt 15796\nCall +965 2220 4000 in Kuwait",
-    )
-
-    found = published_phones([home], "foodics.com", [])
-
-    assert [(c.label, c.value) for c in found] == [
-        ("Phone (Saudi Arabia)", "+966 800 100 0119"),
-        ("Phone (United Arab Emirates)", "+971 800 3663427"),
-        ("Phone (Kuwait)", "+965 2220 4000"),
-    ]
-
-
-def test_a_number_of_unknown_country_on_a_com_site_is_left_out_not_guessed():
-    # The page shows other countries' codes, so a bare number could be from any of them.
-    home = Source(
-        id=1,
-        url="https://acme.com",
-        title="Acme",
-        groups=["people"],
-        content="Dubai office +971 4 361 6637\nCall us\n800 366 3427",
-    )
-
-    found = published_phones([home], "acme.com", [])
-
-    assert [c.value for c in found] == ["+971 4 361 6637"]
-
-
-def test_an_analyst_number_is_read_in_the_country_its_label_names():
-    home = Source(
-        id=1,
-        url="https://foodics.com",
-        title="Foodics",
-        groups=["people"],
-        content="United Arab Emirates 8003663427",
-    )
-    channel = CompanyChannel(
-        channel="general", label="UAE line", value="8003663427", source_ids=[1]
-    )
-
-    _, kept, _ = check_contacts([], [channel], [home], "foodics.com")
-
-    assert [c.value for c in kept] == ["+971 800 3663427"]
-
-
 def test_the_same_person_in_different_capitals_is_listed_once():
     # Found by a fake-bug run: "JANE DOE" and "Jane Doe" weren't tested together.
     brief = brief_with(
@@ -704,24 +268,6 @@ def test_the_same_person_in_different_capitals_is_listed_once():
     cleaned, _ = check_brief(brief, [FACT], [SOURCE])
 
     assert [b.text for b in cleaned.people] == ["JANE DOE, CEO; Co-founder"]
-
-
-@pytest.mark.parametrize(
-    "text, region",
-    [
-        ("United Arab Emirates", "AE"),
-        ("our UAE office", "AE"),
-        ("Mexico City", "MX"),
-        ("Atlanta, Georgia", None),  # a US state, not the country
-        ("Santa Fe, New Mexico", None),
-        ("Newark, New Jersey", None),
-        ("ask Jordan Lee", None),
-    ],
-)
-def test_country_names_that_are_us_states_or_first_names_dont_count(text, region):
-    from firmfinds.research.checks import country_named_in
-
-    assert country_named_in(text) == region
 
 
 def test_a_date_written_with_leading_zeros_supports_the_same_date_in_words():
@@ -801,33 +347,6 @@ def test_a_one_word_title_in_capitals_is_an_acronym_and_kept():
     assert cleaned.people[0].text == "Greg Sheppard, CPCO"
 
 
-def test_a_contact_labeled_as_support_is_left_out_and_citations_are_capped():
-    # Regressions (Booksy, Foodics briefs): "Support Team: info.us@…" was shown, and a
-    # number in every page's footer was cited 11 times.
-    pages = [
-        Source(
-            id=n,
-            url=f"https://acme.example/{n}",
-            title="Page",
-            groups=["people"],
-            content="Support Team: info.us@acme.example. Call +1 866 329 4466",
-        )
-        for n in range(1, 6)
-    ]
-    channels = [
-        CompanyChannel(
-            channel="general", label="Support Team", value="info.us@acme.example", source_ids=[3]
-        ),
-        CompanyChannel(
-            channel="general", label="Main line", value="+1 866 329 4466", source_ids=[4]
-        ),
-    ]
-
-    _, kept, _ = check_contacts([], channels, pages, "acme.example")
-
-    assert [(c.value, c.source_ids) for c in kept] == [("+1 866 329 4466", [1, 4])]
-
-
 # ----- Aimed at mutants that survived mutation testing -----
 
 
@@ -842,13 +361,12 @@ def test_checking_never_changes_the_writers_original_brief():
     assert original == before
 
 
-def test_growth_lines_keep_only_real_sources_and_caveats_lose_typed_numbers():
-    brief = brief_with(growth=[Bullet(text="Room to grow.", source_ids=[1, 99])])
+def test_caveats_lose_typed_numbers():
+    brief = brief_with()
     brief.caveats = ["Sources disagree on revenue [3]."]
 
     cleaned, _ = check_brief(brief, [], [SOURCE])
 
-    assert cleaned.growth[0].source_ids == [1]
     assert cleaned.caveats == ["Sources disagree on revenue."]
 
 
@@ -859,6 +377,46 @@ def test_a_typed_citation_is_added_to_the_sources_already_cited():
     cleaned, _ = check_brief(brief, [], [SOURCE, second])
 
     assert cleaned.tldr[0].source_ids == [1, 2]
+
+
+def test_a_lines_own_sources_typed_in_round_brackets_are_removed():
+    """A Figma sheet, 2026-11-19: "…from idea to ship (5, 9)." beside its links [1][2]."""
+    brief = brief_with(
+        tldr=[
+            Bullet(
+                text="Figma runs a design platform from idea to ship (5, 9).", source_ids=[5, 9]
+            ),
+            Bullet(text="Customers pick from four seat types (16) on each plan.", source_ids=[16]),
+        ]
+    )
+    sources = [
+        SOURCE.model_copy(update={"id": n, "url": f"https://a.example/{n}"}) for n in (5, 9, 16)
+    ]
+
+    cleaned, _ = check_brief(brief, [], sources)
+
+    assert [b.text for b in cleaned.tldr] == [
+        "Figma runs a design platform from idea to ship.",
+        "Customers pick from four seat types on each plan.",
+    ]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Acme has 603 customers above $1M ARR (603).",  # a count, not its sources
+        "Acme employs about 8,100 people (8,100).",
+        "Acme's Data Engineer Intern (2027) role opened in May.",
+        "Acme reported an operating loss of $(44) million.",
+        "Acme cites sources 1 and 7 (1, 7).",  # 7 is not one of this line's sources
+    ],
+)
+def test_numbers_in_brackets_that_are_not_the_lines_sources_stay(text):
+    bullet = Bullet(text=text, source_ids=[1])
+
+    move_typed_citations(bullet)
+
+    assert bullet.text == text
 
 
 def test_a_missing_source_does_not_stop_the_date_check_on_the_next_one():
@@ -904,34 +462,6 @@ def test_two_word_titles_in_capitals_are_put_in_normal_case():
     assert tidy_title("CHIEF OFFICER") == "Chief Officer"
 
 
-def test_an_email_named_near_the_person_only_on_a_middle_mention_is_kept():
-    far = " filler" * 80
-    content = (
-        f"Write to jo@acme.example.{far} Contact Jo Lee at jo@acme.example.{far} "
-        "Or jo@acme.example."
-    )
-    source = SOURCE.model_copy(update={"content": content})
-    contact = PersonContact(name="Jo Lee", email="jo@acme.example", source_ids=[1])
-
-    kept, _, _ = check_contacts([contact], [], [source], "acme.example")
-
-    assert [c.email for c in kept] == ["jo@acme.example"]
-
-
-def test_a_team_mailbox_given_for_one_person_does_not_stop_the_next_persons_check():
-    source = SOURCE.model_copy(
-        update={"content": "Jo Lee: jo@acme.example. Press: press@acme.example."}
-    )
-    contacts = [
-        PersonContact(name="Ann Press", email="press@acme.example", source_ids=[1]),
-        PersonContact(name="Jo Lee", email="jo@acme.example", source_ids=[1]),
-    ]
-
-    kept, _, _ = check_contacts(contacts, [], [source], "acme.example")
-
-    assert [c.name for c in kept] == ["Jo Lee"]
-
-
 def test_the_date_check_skips_an_unknown_source_and_reads_the_next():
     from firmfinds.research.checks import year_in_sources
 
@@ -966,6 +496,29 @@ def test_a_financial_summary_with_a_figure_not_shown_is_removed_and_explained():
 
     assert kept.financial_summary == ""
     assert note and "35" in note
+
+
+@pytest.mark.parametrize(
+    "summary, kept",
+    [
+        ("Growing over 40% a year: likely still hiring.", True),  # 43% shown (Figma)
+        ("Growing nearly 45% a year: likely still hiring.", True),
+        ("Growing over 30% a year: likely still hiring.", False),  # too far below 43%
+        ("Growing over 50% a year: likely still hiring.", False),  # above every figure
+        ("Growing about 42% a year: likely still hiring.", False),  # not a round number
+    ],
+)
+def test_a_hedged_round_percentage_near_a_shown_one_keeps_the_summary(summary, kept):
+    """Three of four sheets lost "What this means" to "over 40%" for 43% (2026-11-19)."""
+    figures = [
+        Bullet(text="Revenue: $391.4 million in Q3 2026, up 43%.", source_ids=[1]),
+        Bullet(text="Free cash flow: $41.5 million in Q3 2026.", source_ids=[1]),
+    ]
+    brief = brief_with(financials=figures, financial_summary=summary)
+
+    checked, _ = check_financial_summary(brief)
+
+    assert (checked.financial_summary == summary) == kept
 
 
 def test_no_financial_summary_from_a_single_figure():

@@ -88,6 +88,12 @@ class PostingUnreadable(Exception):
     """The link couldn't be read; the message says what to do instead."""
 
 
+# "5112 General University", "R-102 Data Platform"; a year ("2027 Interns") stays.
+DEPARTMENT_CODE = re.compile(
+    r"^\s*(?:(?!(?:19|20)\d\d\b)\d{3,}|[A-Z]{1,3}-?\d{2,})\s*[-–:·]?\s+(?=\S)"
+)
+
+
 @dataclass(frozen=True)
 class Posting:
     """One job posting's fixed fields. Empty means the posting doesn't state it."""
@@ -106,6 +112,12 @@ class Posting:
     website: str = ""  # the employer's own site, when the page's job block names it
     read_from: str = ""  # "Greenhouse", "the page", "the pasted text"
     text: str = ""  # the posting's own words, for the AI; never shown or saved
+
+    def __post_init__(self) -> None:
+        # A department's internal number, as Stripe files interns under "5112 General
+        # University": questions asked about "the 5112 General University team"
+        # (2026-11-19).
+        object.__setattr__(self, "team", DEPARTMENT_CODE.sub("", self.team))
 
 
 class PostingFields(BaseModel):

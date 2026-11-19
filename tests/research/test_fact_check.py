@@ -17,10 +17,7 @@ RESULTS = Source(
 
 
 def brief_with(**sections) -> Brief:
-    empty = {
-        name: []
-        for name in ("tldr", "financials", "developments", "deals", "growth", "people", "questions")
-    }
+    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
     return Brief(**(empty | sections))
 
 
@@ -182,9 +179,7 @@ def test_a_claim_without_a_verdict_does_not_stop_the_checks_after_it():
         financials=[],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
     claims = claims_to_check(brief)
     only_second = [ClaimCheck(claim_id=1, reason="Not in the source.", verdict="contradicted")]
@@ -216,9 +211,7 @@ def test_uncited_and_not_found_lines_are_not_sent_to_the_fact_checker():
         financials=[Bullet(text="Funding: not found.", tag="unavailable")],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
 
     assert claims_to_check(brief) == []

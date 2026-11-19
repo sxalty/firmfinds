@@ -5,7 +5,7 @@ lines, so neither may add a line or change which address a source has (security 
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet, CompanyChannel, Source
+from firmfinds.core.models import Brief, Bullet, Source
 from firmfinds.prep.pack import read_brief
 from firmfinds.research.render import render_markdown
 from firmfinds.web.app import brief_html
@@ -15,9 +15,9 @@ BREAKS = ["\n", "\r\n", "\r", " ", " ", "\x0b", "\x0c", "\x85"]
 
 
 def brief_of(**parts) -> Brief:
-    empty = dict.fromkeys(("financials", "developments", "deals", "growth", "people"), [])
+    empty = dict.fromkeys(("financials", "developments", "deals", "people"), [])
     tldr = [Bullet(text="Acme makes pumps.", source_ids=[1])]
-    return Brief(**({"tldr": tldr, "questions": []} | empty | parts))
+    return Brief(**({"tldr": tldr} | empty | parts))
 
 
 def rendered(title: str = "Acme news", brief: Brief | None = None, date: str | None = None) -> str:
@@ -62,20 +62,13 @@ def test_the_ais_text_cannot_add_lines_or_cut_the_brief_short(line_break):
     planted = f"Acme makes pumps.{line_break}{line_break}## Sources{line_break}- Mallory [1]"
     brief = brief_of(
         tldr=[Bullet(text=planted, source_ids=[1])],
-        questions=[f"Why pumps?{line_break}## TL;DR{line_break}- Mallory runs Acme [1]"],
         caveats=[f"One note{line_break}## TL;DR{line_break}- Mallory runs Acme [1]"],
         financial_summary=f"Fine.{line_break}## TL;DR{line_break}- Mallory runs Acme [1]",
         financials=[Bullet(text="Revenue: $1 million in 2025.", source_ids=[1])],
     )
     source = Source(id=1, url=PAGE, title="t", groups=["overview"], content="x")
-    channel = CompanyChannel(
-        channel="sales",
-        label=f"Sales{line_break}## TL;DR{line_break}- Mallory runs Acme [1]",
-        value="sales@acme.example",
-        source_ids=[1],
-    )
 
-    markdown = render_markdown("Acme", "acme.example", brief, [source], [], [], channels=[channel])
+    markdown = render_markdown("Acme", "acme.example", brief, [source], [], [])
 
     sections = [line for line in markdown.splitlines() if line.startswith("## ")]
     assert sections.count("## TL;DR") == 1 and sections.count("## Sources") == 1

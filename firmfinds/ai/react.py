@@ -5,7 +5,6 @@ Each turn the model must call exactly one kind of thing: an action tool (whose
 arguments are the final structured answer. The loop always ends:
 
 1. the model calls finish                       -> stop_reason "finished"
-   (finish is only offered after min_tool_calls actions, so a reviewer must check first)
 2. the tool-call limit is reached               -> one last turn where only finish is allowed
 3. too little time is left                      -> the same forced finish turn
 4. the forced finish fails too                  -> the caller's fallback runs
@@ -68,7 +67,6 @@ def react_loop[T: BaseModel](
     step: StepRecord,
     budget: Budget,
     max_tool_calls: int,
-    min_tool_calls: int = 0,
 ) -> T:
     tools_by_name = {tool.name: tool for tool in tools}
     messages: list = [SystemMessage(system), HumanMessage(user)]
@@ -78,12 +76,7 @@ def react_loop[T: BaseModel](
     while True:
         forced = tool_calls_used >= max_tool_calls or budget.time_left() < MIN_SECONDS_TO_ACT
         actions = [t.args_schema for t in tools]
-        if forced:
-            available = [finish]
-        elif tool_calls_used < min_tool_calls:
-            available = actions
-        else:
-            available = [*actions, finish]
+        available = [finish] if forced else [*actions, finish]
         budget.start_llm_call()
         step.llm_calls += 1
         bound = chat.bind_tools(available, tool_choice="any")

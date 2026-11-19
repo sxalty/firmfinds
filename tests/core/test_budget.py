@@ -31,7 +31,7 @@ def test_an_unknown_pool_has_no_credits():
     budget = Budget(pool_credits={"analysts": 1})
 
     with pytest.raises(BudgetExceeded):
-        budget.reserve_pool(("reviewer",), 1)
+        budget.reserve_pool(("people",), 1)
 
 
 def test_time_left_shrinks_as_time_passes(monkeypatch):

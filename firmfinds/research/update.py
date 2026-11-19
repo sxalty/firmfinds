@@ -4,10 +4,9 @@
 When an account's last brief on the company is 1 day to 2 weeks past its last full
 research, a run reuses that brief's research record (research/history.py) for what
 changes slowly and searches only for what changes fast:
-    reused     overview and people facts, contacts, and their sources' cited passages
+    reused     overview and people facts, and their sources' cited passages
     searched   new financial results, news, and deals, limited to the past week or month
-    skipped    reading the company's own site, the overview and people analysts, and the
-               hidden reviewer
+    skipped    reading the company's own site, and the overview and people analysts
 The writer, code checks, and fact-checker run as usual over old and new facts together.
 """
 
@@ -15,9 +14,7 @@ from datetime import UTC, datetime, timedelta
 
 from firmfinds.core.models import (
     AnalystFindings,
-    CompanyChannel,
     Fact,
-    PersonContact,
     ResearchGroup,
     SearchQuery,
     Source,
@@ -95,21 +92,14 @@ def new_ids(record: dict) -> dict[int, int]:
 
 
 def reused_sources(record: dict) -> list[Source]:
-    """The record's sources with only the passages it cited, plus the contact details it
-    showed, so reused facts keep their quotes and contacts pass the usual checks."""
+    """The record's sources with only the passages it cited, so reused facts keep their
+    quotes."""
     ids = new_ids(record)
     texts: dict[int, list[str]] = {n: [] for n in ids.values()}
     for fact in record.get("facts", []):
         for evidence in fact.get("evidence", []):
             if evidence.get("text") and evidence["source_id"] in ids:
                 texts[ids[evidence["source_id"]]].append(evidence["text"])
-    for contact in record.get("contacts", []) + record.get("channels", []):
-        value = contact.get("email") or contact.get("value", "")
-        for source_id in contact.get("source_ids", []):
-            if source_id in ids:
-                texts[ids[source_id]].append(
-                    f"{contact.get('name') or contact.get('label', '')}: {value}"
-                )
     return [
         Source(
             id=ids[source["id"]],
@@ -130,7 +120,7 @@ def renumbered(source_ids: list[int], ids: dict[int, int]) -> list[int]:
 
 
 def reused_findings(record: dict) -> AnalystFindings:
-    """The record's facts and contacts, citing the renumbered reused sources. Facts the
+    """The record's facts, citing the renumbered reused sources. Facts the
     updated analysts cover are kept too, so a brief still has them if nothing new is
     found; the writer prefers the newest figures."""
     ids = new_ids(record)
@@ -140,12 +130,4 @@ def reused_findings(record: dict) -> AnalystFindings:
         fields["source_ids"] = renumbered(fact["source_ids"], ids)
         if fields["source_ids"]:
             facts.append(Fact(**fields))
-    contacts = [
-        PersonContact(**(c | {"source_ids": renumbered(c["source_ids"], ids)}))
-        for c in record.get("contacts", [])
-    ]
-    channels = [
-        CompanyChannel(**(c | {"source_ids": renumbered(c["source_ids"], ids)}))
-        for c in record.get("channels", [])
-    ]
-    return AnalystFindings(facts=facts, contacts=contacts, channels=channels)
+    return AnalystFindings(facts=facts)

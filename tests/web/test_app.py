@@ -239,7 +239,7 @@ def test_brief_html_cannot_carry_scripts_bad_links_or_images():
     [
         ("3 search (people)", "Searching the web"),
         ("6 analyst (financials)", "Checking the finances"),
-        ("P4 open_roles", "Looking for the company's open roles"),
+        ("P5a find_company_pages", "Reading the company's own pages"),
         ("11 expert_review", None),
     ],
 )
@@ -502,53 +502,6 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
     kinds = [kind for kind, _ in received]
     assert "pack" not in kinds
     assert ("error", {"message": NOTHING_WRITTEN}) in received
-
-
-def test_emails_and_phone_numbers_copy_themselves_when_clicked():
-    # "click to copy" on the email or number itself, not a separate button.
-    markdown = (
-        "## How to reach them\n\n"
-        "- **Partnerships:** Partner team: partners@acme.example [1]\n"
-        "- **Main contact:**\n"
-        "    - Main phone: +84 28 3962 3888 [1]\n"
-        "    - Sales line: +1 866 329 4466 (press 1 when it answers) [1]\n\n"
-        "## Sources\n\n"
-        "[1] Contact — https://acme.example/contact · official company site  \n"
-    )
-
-    html = brief_html(markdown)["html"]
-
-    copy = (
-        '<button type="button" class="copy" data-copy="{0}" data-tip="Click to copy">{0}</button>'
-    )
-    assert copy.format("partners@acme.example") in html
-    assert copy.format("+84 28 3962 3888") in html
-    # Only the number is copied; the extension stays as an instruction after it.
-    assert (
-        copy.format("+1 866 329 4466")
-        + '<span class="phone-extension"> (press 1 when it answers)</span>'
-    ) in html
-    # Several contacts for one team are a sublist.
-    assert "<li><strong>Main contact:</strong><ul>" in html
-
-
-def test_a_hotline_copies_itself_when_clicked():
-    markdown = (
-        "## How to reach them\n\n"
-        "- **Main contact:**\n"
-        "    - Hotline (Egypt): 19021 [1]\n"
-        "    - Call center (Egypt): 16421 [1]\n\n"
-        "## Sources\n\n"
-        "[1] Fawry — https://fawry.com · official company site  \n"
-    )
-
-    html = brief_html(markdown)["html"]
-
-    assert (
-        '<button type="button" class="copy" data-copy="19021" data-tip="Click to copy">'
-        "19021</button>"
-    ) in html
-    assert 'data-copy="16421"' in html
 
 
 def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):

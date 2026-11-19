@@ -139,7 +139,6 @@ DAMAGED_RECORDS = {
     "a fact of another shape": {"facts": [{"bad": "shape"}]},
     "facts that aren't a list": {"facts": "none"},
     "a source without its address": {"sources": [{"id": 1}]},
-    "a contact of another shape": {"contacts": [{"bad": "shape"}]},
     "a fact citing nothing readable": {"facts": [{"source_ids": "1"}]},
 }
 

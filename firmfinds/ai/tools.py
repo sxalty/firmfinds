@@ -1,7 +1,7 @@
 """Tools the ReAct agents can call. Each schema's docstring is what the model reads.
 
 Every tool takes a `reason`: the agent's reasoning step, recorded in the run log.
-Web tools spend credits from a named pool in the Budget; source tools are free.
+Web tools spend credits from a named pool in the Budget.
 """
 
 import re
@@ -20,8 +20,6 @@ from firmfinds.core.urls import is_weak_financial_source
 if TYPE_CHECKING:  # only for type hints: services.py imports this folder
     from firmfinds.services import Services
 
-MAX_MATCHES = 10
-MAX_MATCHES_PER_SOURCE = 2
 REASON = Field(description="Your reasoning: what is missing and why this action should help.")
 
 
@@ -38,24 +36,6 @@ class ReadPage(BaseModel):
     snippet is not enough. Costs 1 shared credit."""
 
     url: str = Field(description="The page's full https:// URL.")
-    reason: str = REASON
-
-
-class ReadSource(BaseModel):
-    """Read one numbered source. Free. A long source shows its opening and the parts that
-    best match `looking_for`."""
-
-    source_id: int
-    looking_for: str = Field(
-        default="", description="What you want to check in it, e.g. 'Q2 2026 revenue'."
-    )
-    reason: str = REASON
-
-
-class FindInSources(BaseModel):
-    """Find every place a word, name, or number appears in the sources. Free."""
-
-    text: str = Field(description="Text to look for, e.g. 'market cap' or 'Lê-Quôc'.")
     reason: str = REASON
 
 
@@ -112,42 +92,3 @@ def web_tools(
         return describe(source, focus(text, [args.reason, *reading_questions(group)]))
 
     return [AgentTool(SearchWeb, search_web), AgentTool(ReadPage, read_page)]
-
-
-def source_tools(sources: list[Source]) -> list[AgentTool]:
-    """ReadSource and FindInSources over sources already collected. Free."""
-    by_id = {source.id: source for source in sources}
-
-    def read_source(args: ReadSource, step: StepRecord) -> str:
-        source = by_id.get(args.source_id)
-        if source is None:
-            return f"No source [{args.source_id}]. Valid ids: {sorted(by_id)}."
-        about = args.looking_for or args.reason
-        return describe(source, focus(source.content, about))
-
-    def find_in_sources(args: FindInSources, step: StepRecord) -> str:
-        needle = args.text.strip().lower()
-        if len(needle) < 2:
-            return "Refused: search for at least 2 characters."
-        # At most 2 matches per source, so a common word can't fill the list from the
-        # first sources and hide later ones (a real review missed a date in source [16]).
-        pattern = re.compile(re.escape(needle), re.IGNORECASE)
-        matches: list[str] = []
-        not_shown: list[int] = []
-        for source in sources:
-            found = list(pattern.finditer(source.content))
-            for match in found[:MAX_MATCHES_PER_SOURCE]:
-                if len(matches) == MAX_MATCHES:
-                    break
-                text = source.content[max(0, match.start() - 150) : match.end() + 150]
-                matches.append(f"[{source.id}] …{' '.join(text.split())}…")
-            if len(found) > MAX_MATCHES_PER_SOURCE or (found and len(matches) == MAX_MATCHES):
-                not_shown.append(source.id)
-        if not matches:
-            return f"“{args.text}” does not appear in any source."
-        if not_shown:
-            ids = ", ".join(f"[{i}]" for i in not_shown)
-            matches.append(f"(Not all matches shown. Use ReadSource for the full text of {ids}.)")
-        return "\n".join(matches)
-
-    return [AgentTool(ReadSource, read_source), AgentTool(FindInSources, find_in_sources)]

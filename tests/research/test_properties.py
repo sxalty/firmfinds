@@ -116,9 +116,7 @@ briefs = st.builds(
     financials=st.lists(bullets, max_size=4),
     developments=st.lists(bullets, max_size=4),
     deals=st.lists(bullets, max_size=4),
-    growth=st.lists(bullets, max_size=3),
     people=st.lists(bullets, max_size=3),
-    questions=st.lists(st.text(max_size=40), max_size=3),
 )
 facts = [Fact(section="financials", claim="Revenue was $2,684 million.", source_ids=[1])]
 CITED = ("tldr", "financials", "developments", "deals", "people")
@@ -133,8 +131,7 @@ def test_checking_only_removes_and_never_invents(brief):
         assert len(getattr(cleaned, section)) <= len(getattr(brief, section))
         for bullet in getattr(cleaned, section):
             assert set(bullet.source_ids) <= {s.id for s in sources}  # only real sources
-            assert not contact_detail_in(bullet.text)  # contacts live in their own section
-    assert all(bullet.tag == "analysis" for bullet in cleaned.growth)
+            assert not contact_detail_in(bullet.text)  # never an email or phone number
 
 
 @settings(max_examples=150)

@@ -7,16 +7,14 @@
 - Every development and deal has a year; one without is left out (dates make them
   informative; undated ones read as generated). A month or day its source doesn't state
   is cut back to what the source does state.
-- Growth bullets are always labeled as analysis.
 - "Reported" and "Estimate" labels appear only on financial bullets.
 - A financial bullet cites no video or social post, and one citing only those is removed.
 - The Revenue line includes the newest whole-company figure the facts clearly state.
 - Each person appears once in People to know, with every title, and only if a source
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
-- No email address or phone number appears in the writer's text; contact details
-  come only from check_contacts, which keeps an email or phone number only if a
-  cited source prints it.
+- No email address or phone number appears in the writer's text. Prep sheets show no
+  contact details (2026-11-19), so none are collected.
 """
 
 import re
@@ -24,23 +22,15 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-import phonenumbers
-from phonenumbers import geocoder, shortnumberinfo
-
 from firmfinds.core.models import (
     CITED_SECTIONS,
-    CONTACT_CHANNELS,
     Brief,
     Bullet,
-    CompanyChannel,
-    ContactChannel,
     Fact,
-    PersonContact,
     Source,
 )
-from firmfinds.core.pages import HOTLINE
 from firmfinds.core.text import EMAIL_PATTERN
-from firmfinds.core.urls import is_official, is_weak_financial_source, path_of, same_page
+from firmfinds.core.urls import is_weak_financial_source
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
@@ -121,6 +111,10 @@ YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 # 2026-10-23): a typed citation lists at most 20 numbers of up to 3 digits, and an email
 # has at most 64 characters before the @ and 63 per domain label (RFC 5321).
 TYPED_CITATION = re.compile(r"\s{0,3}\[(\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\]")
+# The same numbers typed in round brackets, "…from idea to ship (5, 9)." (Figma, 2026-11-19).
+# Removed only when every number is one of the bullet's own sources, so a count such as
+# "(603)" or "(8,100)" stays.
+TYPED_SOURCE_IDS = re.compile(r"\s{0,3}\((\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\)")
 NUMERIC_DATE = re.compile(r"^(\d{1,4})[-/.](\d{1,2})[-/.](\d{2,4})\b")
 # How long before an article's publication date the event it reports may be. The VNG
 # Nvidia item was 24 days before its article: a "related articles" link to old news.
@@ -131,68 +125,7 @@ DATED_SECTIONS = ("developments", "deals")
 FINANCIAL_ONLY_TAGS = ("reported", "estimate")
 PHONE_PATTERN = re.compile(r"\+?\(?\d{1,4}\)?(?:[\s.-]\(?\d{2,4}\)?){2,4}")
 MIN_PHONE_DIGITS = 9
-# How close a person's surname must be to an email for it to count as theirs.
-NAME_WINDOW = 300
-# "866 329-4466 ext. 1" -> "+1 866 329 4466 (press 1 when it answers)" ("ext."
-# looked odd, and the extension reads better as an instruction after the number).
-PRESS = " (press {} when it answers)"
-# Country endings that companies anywhere use like .com (.io is officially the British
-# Indian Ocean Territory, .ai Anguilla), so they say nothing about the phone country.
-GENERIC_ENDINGS = {"io", "ai", "co", "me", "tv", "ly", "gg", "so", "to", "fm", "cc", "sh"}
-# Team mailboxes found on the company's own pages, by the channel they belong to.
-TEAM_MAILBOXES: dict[ContactChannel, set[str]] = {
-    "partnerships": {"partners", "partner", "partnerships", "alliances", "channels", "bd"},
-    "sales": {"sales"},
-    "general": {"info", "contact", "hello", "inquiries", "enquiries"},
-}
 SMALL_WORDS = {"and", "of", "the", "at", "for", "in", "&"}
-# A phone number as printed, with an optional extension ("866 329-4466 ext. 1").
-PHONE_CANDIDATE = re.compile(
-    r"\+?\(?\d[\d \u00a0()./-]{5,}\d(?:\s*(?:ext\.?|x|extension)\s*\d{1,5})?", re.IGNORECASE
-)
-COUNTRY_CODE = re.compile(r"\+(\d{1,3})[\s\u00a0-]")
-COUNTRY_REGIONS: dict[str, str] = {}
-COUNTRY_ALIASES = {"uae": "AE", "ksa": "SA", "uk": "GB", "england": "GB", "usa": "US"}
-# Country names that are more often a US state or a first name ("Atlanta, Georgia",
-# "Jordan Lee"); numbers next to them are read as usual, never in that country.
-NOT_COUNTRY_NAMES = {"georgia", "jordan", "chad", "jersey"}
-# Words next to a phone number that mean it reaches the wrong team, or isn't a phone.
-OTHER_PHONE_LINES = (
-    "fax",
-    "press",
-    "media",
-    "investor",
-    "career",
-    "job",
-    "recruit",
-    "support",
-    "help desk",
-)
-# Real company mailboxes that reach the wrong team for a sales or partnership pitch.
-OTHER_TEAMS = {
-    "press",
-    "media",
-    "pr",
-    "news",
-    "ir",
-    "investor",
-    "investors",
-    "investorrelations",
-    "careers",
-    "jobs",
-    "recruiting",
-    "hr",
-    "talent",
-    "support",
-    "help",
-    "privacy",
-    "legal",
-    "security",
-    "abuse",
-    "noreply",
-    "no-reply",
-    "unsubscribe",
-}
 
 
 def numbers_in(text: str) -> set[str]:
@@ -418,26 +351,6 @@ def add_figure_sources(bullet: Bullet, facts: list[Fact], by_id: dict[int, Sourc
             cited |= digit_runs(by_id[found].content)
 
 
-def checked_growth(
-    growth: list[Bullet], valid_ids: set[int], fact_numbers: set[str], sources: list[Source]
-) -> tuple[list[Bullet], list[str]]:
-    """The analysis lines that stay, and why others went. An analysis may use any page of
-    the run, cited or not."""
-    kept: list[Bullet] = []
-    removed: list[str] = []
-    for bullet in growth:
-        bullet.tag = "analysis"
-        bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
-        if invented := invented_numbers(bullet.text, fact_numbers, sources):
-            removed.append(
-                f"growth: {', '.join(sorted(invented))} not found in any fact or source, "
-                f"in “{bullet.text}”"
-            )
-        else:
-            kept.append(bullet)
-    return kept, removed
-
-
 def fact_amounts(facts: list[Fact]) -> list[tuple[Decimal, str, str | None]]:
     """Each amount the facts state plainly, as (its value, as written, its currency).
     "1,972mm" is shown as "1,972 million" (Nubank, 2026-11-05)."""
@@ -538,10 +451,9 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
 
     removed: list[str] = []
     cleaned = brief.model_copy(deep=True)
-    for section in (*CITED_SECTIONS, "growth"):
+    for section in CITED_SECTIONS:
         for bullet in getattr(cleaned, section):
             move_typed_citations(bullet)
-    cleaned.questions = [TYPED_CITATION.sub("", q).strip() for q in cleaned.questions]
     cleaned.caveats = [TYPED_CITATION.sub("", c).strip() for c in cleaned.caveats]
 
     for section in CITED_SECTIONS:
@@ -567,11 +479,6 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
         # Newest first, whatever order the writer used (Foodics: June 2026 before August).
         setattr(cleaned, section, sorted(getattr(cleaned, section), key=newest_first))
 
-    cleaned.growth, removed_growth = checked_growth(
-        cleaned.growth, valid_ids, fact_numbers, sources
-    )
-    removed += removed_growth
-
     cleaned.people = merge_people(cleaned.people)
     cleaned.financial_summary = TYPED_CITATION.sub("", cleaned.financial_summary).strip()
     cleaned, note = check_financial_summary(cleaned)
@@ -580,15 +487,13 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     return cleaned, removed
 
 
-# The figures someone preparing for a call needs first (the owner, as analyst and startup CEO,
-# 2026-10-28). Free cash flow was found in all 9 test briefs and shown in only 5.
+# The figures a brief's financials keep (2026-11-19: cash, market cap or funding, outlook
+# and key metric went, as no prep sheet showed them). Free cash flow was found in all 9
+# test briefs and shown in only 5 (2026-10-28).
 HEADLINE_FIGURES = {
     "revenue": re.compile(r"\brevenues?\b", re.IGNORECASE),
     "profitability": re.compile(r"operating (?:income|loss|margin)|net (?:income|loss)", re.I),
     "free cash flow": re.compile(r"free cash flow", re.IGNORECASE),
-    # "cash and cash equivalents" or "Cash, cash equivalents, and …" (Datadog).
-    "cash": re.compile(r"cash(?:,| and) (?:cash )?equivalents|cash on hand", re.IGNORECASE),
-    "outlook": re.compile(r"\b(?:guidance|outlook)\b", re.IGNORECASE),
 }
 
 
@@ -644,6 +549,36 @@ def rounded_percents(summary: str, shown: list[str]) -> set[str]:
     return {value for value in PERCENT.findall(summary) if value in wholes}
 
 
+# "over 30%" for a growth of 33%: the writer rounds a shown percentage down to a round
+# number and says so. Removing the whole line for it cost 3 of 4 sheets their "What this
+# means" on 2026-11-19 (Stripe "over 30%" for 33%, Figma "over 40%" for 43%).
+HEDGED_PERCENT = re.compile(
+    r"\b(over|more than|above|at least|nearly|almost|about|around|roughly|approximately)\s+"
+    r"(\d+)\s?%",
+    re.IGNORECASE,
+)
+ROUND_STEP = 5
+
+
+def hedged_percents(summary: str, shown: list[str]) -> set[str]:
+    """The summary's round percentages, hedged, that a percentage shown above backs up:
+    "over 30%" when 33% is shown (at most one round step above it), "nearly 50%" when 48%
+    is (within one step below). Never a figure far from any shown."""
+    values = [Decimal(value) for text in shown for value in PERCENT.findall(text)]
+    backed = set()
+    for word, number in HEDGED_PERCENT.findall(summary):
+        said = Decimal(number)
+        if said % ROUND_STEP:
+            continue
+        if word.lower() in ("over", "more than", "above", "at least"):
+            close = any(said <= value < said + 2 * ROUND_STEP for value in values)
+        else:
+            close = any(abs(value - said) < ROUND_STEP for value in values)
+        if close:
+            backed.add(number)
+    return backed
+
+
 def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
     """Keep the "What this means" line only if it uses figures shown in the financials
     and there are at least two of them; it is the AI's reading, so it may not add any.
@@ -652,8 +587,11 @@ def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
         return brief, None
     figures = [b for b in brief.financials if b.tag != "unavailable"]
     shown = set().union(*(figures_in(b.text) for b in figures)) if figures else set()
-    extra = unsupported_numbers(brief.financial_summary, shown) - rounded_percents(
-        brief.financial_summary, [b.text for b in figures]
+    shown_texts = [b.text for b in figures]
+    extra = (
+        unsupported_numbers(brief.financial_summary, shown)
+        - rounded_percents(brief.financial_summary, shown_texts)
+        - hedged_percents(brief.financial_summary, shown_texts)
     )
     cleaned = brief.model_copy(update={"financial_summary": ""})
     if extra:
@@ -1003,10 +941,18 @@ def numeric_date_options(first: int, second: int, third: int) -> set[date]:
 def move_typed_citations(bullet: Bullet) -> None:
     """Move source numbers the writer typed into the text ("…Rp149,967 billion [10]",
     "[2, 5]") into the bullet's citations. Left in the text, "10" looked like a figure
-    no fact supports, and four true results were removed (Telkom Indonesia brief)."""
+    no fact supports, and four true results were removed (Telkom Indonesia brief). Its own
+    sources typed in round brackets ("(5, 9)") are already cited, so they just go."""
     for match in TYPED_CITATION.finditer(bullet.text):
         bullet.source_ids += [int(number) for number in re.findall(r"\d+", match.group(1))]
     bullet.text = TYPED_CITATION.sub("", bullet.text).strip()
+    own = set(bullet.source_ids)
+
+    def unless_its_own_sources(match: re.Match[str]) -> str:
+        numbers = {int(number) for number in re.findall(r"\d+", match.group(1))}
+        return "" if numbers <= own else match.group(0)
+
+    bullet.text = TYPED_SOURCE_IDS.sub(unless_its_own_sources, bullet.text).strip()
 
 
 NO_TITLE = "title not found in sources"
@@ -1082,372 +1028,6 @@ def contact_detail_in(text: str) -> str | None:
         if sum(char.isdigit() for char in match.group()) >= MIN_PHONE_DIGITS:
             return match.group()
     return None
-
-
-def shown_in(value: str, source: Source) -> bool:
-    """The source is this page, or prints this exact URL or email."""
-    return same_page(value, source.url) or value.lower() in source.content.lower()
-
-
-def near_name(email: str, surname: str, sources: list[Source]) -> bool:
-    for source in sources:
-        text = source.content.lower()
-        start = text.find(email.lower())
-        while start >= 0:
-            if surname in text[max(0, start - NAME_WINDOW) : start + len(email) + NAME_WINDOW]:
-                return True
-            start = text.find(email.lower(), start + 1)
-    return False
-
-
-def check_contacts(
-    contacts: list[PersonContact],
-    channels: list[CompanyChannel],
-    sources: list[Source],
-    official_domain: str,
-) -> tuple[list[PersonContact], list[CompanyChannel], list[str]]:
-    """Keep only emails and phone numbers a cited source prints; nothing is guessed.
-
-    - A person's email must appear in a cited source near the person's surname.
-    - A channel email must use the company's domain and not reach the wrong team
-      (press@, ir@, careers@…).
-    - A channel phone number must be printed on the company's own site, and is shown
-      as +1 866 329 4466 (the owner's format).
-    """
-    by_id = {source.id: source for source in sources}
-    region = phone_region(official_domain)
-    removed: list[str] = []
-    kept_contacts: list[PersonContact] = []
-    for contact in contacts:
-        if not contact.name.split():
-            # Without a name, nothing ties the email to a person (and an empty surname
-            # would match every text).
-            removed.append("contacts: an email with no person's name")
-            continue
-        cited = [by_id[i] for i in contact.source_ids if i in by_id]
-        surname = contact.name.split()[-1].lower()
-        email = contact.email.strip()
-        if is_team_mailbox(email):
-            continue  # press@ or info@ belongs to a team, not to this person
-        if (
-            EMAIL_PATTERN.fullmatch(email)
-            and any(shown_in(email, s) for s in cited)
-            and near_name(email, surname, cited)
-        ):
-            kept_contacts.append(
-                contact.model_copy(
-                    update={"email": email, "source_ids": sorted({s.id for s in cited})}
-                )
-            )
-        else:
-            removed.append(f"contacts: an email for {contact.name} not shown in its sources")
-
-    official = [s for s in sources if is_official(s.url, official_domain)]
-    kept_channels: list[CompanyChannel] = []
-    for channel in channels:
-        value = channel.value.strip()
-        if EMAIL_PATTERN.fullmatch(value):
-            if is_other_team(value) or any(
-                word in channel.label.lower() for word in OTHER_PHONE_LINES
-            ):
-                continue  # a real address, but for journalists, investors, HR, support…
-            on_domain = is_official("https://" + value.partition("@")[2], official_domain)
-            # Any page printing it counts, not only the cited ones: the analyst sometimes
-            # cites the wrong page (Lightspeed's partners@ was dropped that way).
-            showing = [s for s in sources if shown_in(value, s)] if on_domain else []
-        elif phone := formatted_phone(value, here := country_named_in(channel.label) or region):
-            number = phone.split(" (press")[0]  # the extension is often printed apart
-            showing = [s for s in official if number in phones_in(s.content, here)]
-            value = phone
-        else:
-            continue  # a web page link: the owner wants emails and phone numbers instead
-        if showing:
-            kept_channels.append(
-                channel.model_copy(
-                    update={
-                        "channel": channel_for_label(channel.label, channel.channel),
-                        "value": value,
-                        "source_ids": cite_at_most(showing, channel.source_ids),
-                    }
-                )
-            )
-        else:
-            removed.append(
-                f"channels: the {channel.channel} contact, not shown on the company's site"
-            )
-    return kept_contacts, phones_shown_once(kept_channels), removed
-
-
-def phones_shown_once(channels: list[CompanyChannel]) -> list[CompanyChannel]:
-    """One line per phone number, on the first team shown: five of 60 briefs listed a number
-    twice under different labels. A copy with an extension replaces one without, and two
-    different extensions are two lines."""
-    in_display_order = sorted(
-        enumerate(channels), key=lambda item: CONTACT_CHANNELS.index(item[1].channel)
-    )
-    shown: dict[int, CompanyChannel] = {}
-    for place, channel in in_display_order:
-        number, _, extension = channel.value.partition(" (press")
-        twins = (i for i, kept in shown.items() if kept.value.split(" (press")[0] == number)
-        twin = next(twins, None) if "@" not in number else None
-        if twin is None:
-            shown[place] = channel
-        elif extension and " (press" not in shown[twin].value:
-            shown[twin] = shown[twin].model_copy(update={"value": channel.value})
-        elif extension and shown[twin].value != channel.value:
-            shown[place] = channel
-    return [shown[place] for place in sorted(shown)]
-
-
-def phone_region(official_domain: str) -> str:
-    """The country to read local numbers (no +country code) in, from the website's
-    ending: vng.com.vn -> VN, example.co.uk -> GB. US for .com and other endings."""
-    ending = official_domain.lower().rsplit(".", 1)[-1]
-    if ending in GENERIC_ENDINGS:
-        return "US"
-    region = "GB" if ending == "uk" else ending.upper()
-    return region if region in phonenumbers.SUPPORTED_REGIONS else "US"
-
-
-def display_phone(number: phonenumbers.PhoneNumber) -> str:
-    """The owner's format: the country code, then the number's usual groups, separated by
-    spaces and without parentheses: '+1 866 329 4466', '+84 28 3962 3888'."""
-    plain = phonenumbers.PhoneNumber(country_code=number.country_code)
-    plain.national_number = number.national_number
-    plain.italian_leading_zero = number.italian_leading_zero
-    plain.number_of_leading_zeros = number.number_of_leading_zeros
-    international = phonenumbers.format_number(plain, phonenumbers.PhoneNumberFormat.INTERNATIONAL)
-    formatted = " ".join(international.replace("-", " ").split())
-    return formatted + PRESS.format(number.extension) if number.extension else formatted
-
-
-def formatted_phone(text: str, region: str = "US") -> str | None:
-    """'+1 612.517.2100' -> '+1 612 517 2100' and '866 329-4466 ext. 1' ->
-    '+1 866 329 4466 (press 1 when it answers)'. None if it isn't a valid phone
-    number. Numbers without a country code are read as numbers in `region`."""
-    try:
-        number = phonenumbers.parse(text, region)
-    except phonenumbers.NumberParseException:
-        return None
-    return display_phone(number) if phonenumbers.is_valid_number(number) else None
-
-
-def phone_matches(text: str, region: str = "US") -> list[phonenumbers.PhoneNumberMatch]:
-    """Every valid phone number printed in a text, found by the phone library's own
-    scanner: matching by hand read "+44 (0)20 7946 0958" as a US number and cut
-    "+49 30 12345678" short."""
-    return [
-        match
-        for match in phonenumbers.PhoneNumberMatcher(text, region)
-        if phonenumbers.is_valid_number(match.number)
-    ]
-
-
-def phones_in(text: str, region: str = "US") -> set[str]:
-    """Every phone number printed in a text, without extensions, formatted like
-    formatted_phone."""
-    found = set()
-    for match in phone_matches(text, region):
-        match.number.extension = None
-        found.add(display_phone(match.number))
-    return found
-
-
-def is_other_team(email: str) -> bool:
-    """press@, ir@, but also hr-support@ or media.relations@ (Sinch brief)."""
-    mailbox = email.lower().partition("@")[0]
-    return mailbox in OTHER_TEAMS or any(
-        part in OTHER_TEAMS for part in re.split(r"[.\-_+]", mailbox)
-    )
-
-
-def is_team_mailbox(email: str) -> bool:
-    mailbox = email.lower().partition("@")[0]
-    return is_other_team(email) or any(mailbox in names for names in TEAM_MAILBOXES.values())
-
-
-def published_team_emails(
-    sources: list[Source], official_domain: str, channels: list[CompanyChannel]
-) -> list[CompanyChannel]:
-    """Team emails such as partners@ or info@ printed on the company's own pages that
-    the analyst missed. Code finds them, so they don't depend on the model noticing."""
-    known = {channel.value.lower() for channel in channels}
-    found: list[CompanyChannel] = []
-    for source in sources:
-        if not is_official(source.url, official_domain):
-            continue
-        for email in dict.fromkeys(EMAIL_PATTERN.findall(source.content)):
-            mailbox, _, domain = email.lower().partition("@")
-            if email.lower() in known or not is_official("https://" + domain, official_domain):
-                continue
-            for channel, names in TEAM_MAILBOXES.items():
-                if mailbox in names:
-                    found.append(
-                        CompanyChannel(
-                            channel=channel, label="Email", value=email, source_ids=[source.id]
-                        )
-                    )
-                    known.add(email.lower())
-    return found
-
-
-def published_phones(
-    sources: list[Source], official_domain: str, channels: list[CompanyChannel]
-) -> list[CompanyChannel]:
-    """Phone lines printed on the company's own pages that the analyst missed, sorted by
-    the words just before them: "Sales" -> sales, "Partners" -> partnerships; fax, press,
-    investor, careers, and support lines are left out; anything else is the main line.
-    Phone numbers matter as much as emails, so they don't depend on the model.
-
-    A country named before a number says how to read it ("United Arab Emirates
-    8003663427" is a UAE number, not a US one: Foodics). On a .com-style site, a number
-    with no country code and no country named is left out when the page shows other
-    countries' codes, rather than guessed to be American."""
-    region = phone_region(official_domain)
-    known = {channel.value for channel in channels}
-    found: list[CompanyChannel] = []
-    for source in sources:
-        if not (is_official(source.url, official_domain) and is_contact_page(source.url)):
-            continue
-        foreign_codes = {code for code in COUNTRY_CODE.findall(source.content) if code != "1"}
-        previous = ""
-        for line in source.content.splitlines():
-            start = 0
-            for candidate in PHONE_CANDIDATE.finditer(line):
-                before = line[start : candidate.start()]
-                # The words before this number; the line above counts for the first one.
-                context = f"{previous} {before}" if start == 0 else before
-                start = candidate.end()
-                named = country_named_in(context)
-                written = candidate.group().strip()
-                unsure = (
-                    not named and not written.startswith("+") and region_is_guess(official_domain)
-                )
-                if unsure and foreign_codes:
-                    continue  # can't tell which country this number is in
-                for match in phone_matches(written, named or region):
-                    phone = display_phone(match.number)
-                    label = context.lower()
-                    if phone in known or any(word in label for word in OTHER_PHONE_LINES):
-                        continue
-                    channel, name = phone_channel(label, match.number)
-                    found.append(
-                        CompanyChannel(
-                            channel=channel, label=name, value=phone, source_ids=[source.id]
-                        )
-                    )
-                    known.add(phone)
-            previous = line
-        found += hotlines_in(source, official_domain, known)
-    return found
-
-
-def hotlines_in(source: Source, official_domain: str, known: set[str]) -> list[CompanyChannel]:
-    """Short hotlines ("Hotline: 19021", "Call Center: 16421", Fawry) that the phone
-    library doesn't count as phone numbers. They only ring inside one country, so they are
-    shown as printed and named by that country: the website's, or else the last one the
-    page names. Kept only if "hotline" or "call center" is written next to the number and
-    it is a real short number there."""
-    found = []
-    for match in HOTLINE.finditer(source.content):
-        name, number = match.groups()
-        region = (
-            country_named_in(source.content[: match.start()])
-            if region_is_guess(official_domain)
-            else phone_region(official_domain)
-        )
-        if not region or number in known:
-            continue
-        parsed = phonenumbers.parse(number, region)
-        if shortnumberinfo.is_valid_short_number_for_region(parsed, region):
-            # The country's name comes from a sample number; the library has none for a
-            # few regions, which are then named by their code (e.g. "EG").
-            sample = phonenumbers.example_number(region)
-            country = geocoder.country_name_for_number(sample, "en") if sample else region
-            found.append(
-                CompanyChannel(
-                    channel="general",
-                    label=f"{name.capitalize()} ({country})",
-                    value=number,
-                    source_ids=[source.id],
-                )
-            )
-            known.add(number)
-    return found
-
-
-def region_is_guess(official_domain: str) -> bool:
-    """True when the website's ending doesn't say which country it is in (.com, .io…),
-    so phone_region fell back to the US."""
-    ending = official_domain.lower().rsplit(".", 1)[-1]
-    region = "GB" if ending == "uk" else ending.upper()
-    return ending in GENERIC_ENDINGS or region not in phonenumbers.SUPPORTED_REGIONS
-
-
-def country_regions() -> dict[str, str]:
-    """English country names (and common short forms) -> phone regions, from the phone
-    library's own data: "united arab emirates" -> "AE"."""
-    if not COUNTRY_REGIONS:
-        for region in phonenumbers.SUPPORTED_REGIONS:
-            example = phonenumbers.example_number(region)
-            if example and (name := geocoder.country_name_for_number(example, "en")):
-                COUNTRY_REGIONS.setdefault(name.lower(), region)
-        COUNTRY_REGIONS.update(COUNTRY_ALIASES)
-    return COUNTRY_REGIONS
-
-
-def country_named_in(text: str) -> str | None:
-    """The phone region of the last country named in a text, if any."""
-    lowered = text.lower()
-    best, best_at = None, -1
-    for name, region in country_regions().items():
-        if name in NOT_COUNTRY_NAMES:
-            continue
-        # "New Mexico" and "New Jersey" are US states.
-        for found in re.finditer(rf"(?<![a-z])(?<!new ){re.escape(name)}(?![a-z])", lowered):
-            if found.start() > best_at:
-                best, best_at = region, found.start()
-    return best
-
-
-def cite_at_most(showing: list[Source], cited: list[int], limit: int = 2) -> list[int]:
-    """The sources to cite for a contact: the analyst's own first, at most two. A number in
-    every page's footer was cited 11 times (Foodics brief)."""
-    ids = [s.id for s in showing]
-    ordered = [i for i in cited if i in ids] + [i for i in ids if i not in cited]
-    return sorted(dict.fromkeys(ordered[:limit]))
-
-
-def channel_for_label(label: str, channel: ContactChannel) -> ContactChannel:
-    """A contact named "Partner WhatsApp" belongs under Partnerships, whatever the
-    analyst filed it under (Telkom Indonesia brief)."""
-    words = label.lower()
-    if any(word in words for word in ("partner", "alliance")):
-        return "partnerships"
-    if "sales" in words:
-        return "sales"
-    return channel
-
-
-def is_contact_page(url: str) -> bool:
-    """The homepage or a contact page. Other pages on the company's site can list other
-    companies' numbers: Lightspeed's "Find a Lightspeed Expert" page lists resellers'."""
-    path = path_of(url).strip("/").lower()
-    return path == "" or "contact" in path
-
-
-def phone_channel(label: str, number: phonenumbers.PhoneNumber) -> tuple[ContactChannel, str]:
-    """The team a phone line reaches, from the words next to it, and a name saying where
-    it rings: companies often list one office per country (Lightspeed listed 11)."""
-    if any(word in label for word in ("partner", "alliance")):
-        return "partnerships", "Partner line"
-    if any(word in label for word in ("sales", "demo", "buy")):
-        return "sales", "Sales line"
-    if country := geocoder.country_name_for_number(number, "en"):
-        return "general", f"Phone ({country})"
-    if phonenumbers.number_type(number) == phonenumbers.PhoneNumberType.TOLL_FREE:
-        return "general", "Toll-free line"
-    return "general", "Main phone"
 
 
 # ----- The newest revenue figure -----
@@ -1563,39 +1143,3 @@ def lead_with_newest_revenue(
             bullet.tag = tag or bullet.tag
             break
     return updated
-
-
-# ----- How fresh a market cap is -----
-
-MARKET_CAP_LINE = re.compile(r"^market cap", re.IGNORECASE)
-MARKET_CAP_FRESH_MONTHS = 3
-MAY_BE_OUTDATED = " (may be outdated)"
-DATE_NOT_STATED = " (date not stated; may be outdated)"
-
-
-def months_between(earlier: tuple[int, int], later: tuple[int, int]) -> int:
-    return (later[0] - earlier[0]) * 12 + later[1] - earlier[1]
-
-
-def mark_stale_market_cap(brief: Brief, today: date | None = None) -> Brief:
-    """Mark a market cap that may no longer hold: one dated more than three months ago, or
-    one naming no date. A share price moves daily, yet briefs showed Datadog's $78.61 billion
-    from an undated FY2024 profile and VNG's from September 2024 as if current (2026-11-07).
-    A mark rather than a removal, like a former CEO's: it's often the only figure found.
-    Run after the fact check, so it doesn't judge the words."""
-    now = today or date.today()
-    marked = brief.model_copy(deep=True)
-    for bullet in marked.financials:
-        if bullet.tag in ("unavailable", "outdated") or not MARKET_CAP_LINE.match(bullet.text):
-            continue
-        if bullet.text.endswith((MAY_BE_OUTDATED, DATE_NOT_STATED)):
-            continue  # already marked, as when an update keeps a line
-        stated = latest_month_named(bullet.text)
-        if stated is None:
-            mark = DATE_NOT_STATED
-        elif months_between(stated, (now.year, now.month)) > MARKET_CAP_FRESH_MONTHS:
-            mark = MAY_BE_OUTDATED
-        else:
-            continue
-        bullet.text = bullet.text.rstrip(" .") + mark
-    return marked

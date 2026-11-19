@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from firmfinds.prep.pack import Line, OpenRole, OpenRoles, Pack, Talk, TalkLine
+from firmfinds.prep.pack import Line, Pack, Talk, TalkLine
 from firmfinds.prep.posting import Posting
 from firmfinds.research.run_stats import (
     MemoryRunStats,
@@ -51,7 +51,7 @@ def log(started: datetime, **steps_output) -> dict:
 
 
 def test_a_run_is_summed_up_with_its_cost_and_quality():
-    summary = run_summary(log(NOW, writer="beam-1.0", error="Timeout"), BRIEF, {"accuracy": 4})
+    summary = run_summary(log(NOW, writer="beam-1.0", error="Timeout"), BRIEF)
 
     assert summary["company"] == "Acme" and summary["mode"] == "full"
     assert (summary["tavily_credits"], summary["free_reads"], summary["tokens"]) == (11, 8, 150_000)
@@ -59,7 +59,6 @@ def test_a_run_is_summed_up_with_its_cost_and_quality():
     assert summary["bullets"] == 2  # facts only: not "not found" lines or analysis
     assert summary["backup_models"] == ["beam-1.0"]
     assert summary["errors"] == 1
-    assert summary["accuracy"] == 4 and summary["completeness"] is None
 
 
 def test_a_jobs_first_model_is_not_a_backup_even_if_another_job_backs_up_with_it():
@@ -68,7 +67,6 @@ def test_a_jobs_first_model_is_not_a_backup_even_if_another_job_backs_up_with_it
         {"name": "A2 answer", "model": "beam-1.0"},  # Ask's main model
         {"name": "6 analyst (people)", "model": "qwen3.8-flash"},
         {"name": "7 write_brief", "model": "qwen3.6-35b-a3b"},
-        {"name": "11 expert_review", "model": "qwen3.6-35b-a3b"},
         {"name": "5 extract_sources"},  # no AI in this step
     ]
 
@@ -133,7 +131,6 @@ def pack(**changes) -> Pack:
         manager_questions=[TalkLine("What would a first month look like?")],
         dropped=["Acme is the biggest (no cited fact)"],
     )
-    roles = OpenRoles((OpenRole("Data Engineer", "Remote", "", "https://acme.example/1"),), "Acme")
     fields = {
         "company": "Acme",
         "website": "https://acme.example",
@@ -146,7 +143,10 @@ def pack(**changes) -> Pack:
         "people": [],
         "people_fit_team": True,
         "talk": talk,
-        "open_roles": roles,
+        "values": [Line("Ownership: act like an owner", (2,))],
+        "interview": [],
+        "page_quotes": {},
+        "pages_checked": True,
         "notes": [],
         "sources": {1: "About — https://acme.example"},
         "made": NOW,
@@ -166,17 +166,31 @@ def test_a_sheet_is_summed_up_with_where_its_posting_and_website_came_from():
     assert (summary["found_by"], summary["brief"]) == ("lookup", "update")
     assert summary["fields"] == ["Skills", "Pay"]
     assert (summary["points"], summary["questions"], summary["dropped"]) == (1, 2, 1)
-    assert summary["empty_sections"] == 4  # money, growth, news, people
-    assert summary["open_roles"] == 1 and summary["errors"] == 1
+    assert summary["empty_sections"] == 5  # money, growth, news, people, likely questions
+    assert (summary["values"], summary["interview_steps"]) == (1, 0)
+    assert summary["errors"] == 1
     assert (summary["tavily_credits"], summary["seconds"]) == (11, 61.5)
     assert "user" not in summary  # never who built it
 
 
+def test_sheets_from_before_values_were_looked_for_do_not_lower_their_share():
+    old = sheet(days_ago=1) | {"values": None, "interview_steps": None}
+    for key in ("values", "interview_steps"):
+        old.pop(key)
+    store = MemoryRunStats()
+    for row in (old, sheet()):
+        store.add(row)
+
+    quality = dashboard_data(store, NOW, credits_left=476, credit_reserve=15)["quality"]
+
+    assert quality["values_share"] == 1.0  # the one sheet that looked found values
+
+
 def test_unknown_values_from_the_page_are_not_kept_as_they_came():
     """`found_by` comes from the page, so only the known answers are kept."""
-    odd = sheet_summary(log(NOW), pack(open_roles=OpenRoles()), "<script>", "weird")
+    odd = sheet_summary(log(NOW), pack(), "<script>", "weird")
 
-    assert (odd["found_by"], odd["brief"], odd["open_roles"]) == ("typed", "new", None)
+    assert (odd["found_by"], odd["brief"]) == ("typed", "new")
 
 
 def test_a_refused_posting_keeps_only_its_site():

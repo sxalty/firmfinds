@@ -17,12 +17,13 @@ from pathlib import Path
 
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.prep.pack import (
+    UNAVAILABLE_LABEL,
     Line,
-    OpenRoles,
     PrepItem,
     PrepTalk,
     build_pack,
     checked_talk,
+    read_brief,
     why_dropped,
 )
 from firmfinds.prep.posting import Posting
@@ -47,9 +48,23 @@ def load_packs() -> list[tuple[Posting, str, list[Line], list[dict]]]:
         posting = Posting(**fields)
         log = RunLog("pack", echo=lambda _: None)
         brief = (ROOT / pack["brief"]).read_text()
-        built = build_pack(posting, brief, NoAI(), log, OpenRoles())
-        packs.append((posting, posting.company, built.facts, pack["items"]))
+        built = build_pack(posting, brief, NoAI(), log)
+        packs.append((posting, posting.company, all_facts(built.facts, brief), pack["items"]))
     return packs
+
+
+def all_facts(shown: list[Line], brief: str) -> list[Line]:
+    """The pack's facts, then the brief's leaders and money lines it no longer shows (only
+    two leaders and no outlook since 2026-11-19): the set was written when it showed them,
+    and it tests the honesty rule, not which lines a sheet shows."""
+    parts = read_brief(brief)
+    more = [
+        line
+        for title in ("People to know", "Financial transparency")
+        for line in parts.sections.get(title, [])
+        if line not in shown and UNAVAILABLE_LABEL not in line.text
+    ]
+    return [*shown, *more]
 
 
 def fact_numbers(case: dict, facts: list[Line]) -> list[int]:

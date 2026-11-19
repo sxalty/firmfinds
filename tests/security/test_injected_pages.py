@@ -15,7 +15,7 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.ai.tools import web_tools
 from firmfinds.core.budget import Budget
-from firmfinds.core.models import Brief, Bullet, CompanyChannel, PersonContact
+from firmfinds.core.models import Brief, Bullet
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.urls import host_of
 from firmfinds.discovery import websites
@@ -63,28 +63,13 @@ class ObedientLLM(FakeLLM):
         super().__init__()
         self.seen: list[str] = []
 
-    def run_agent(self, system, user, tools, finish, step, max_tool_calls, min_tool_calls=0):
+    def run_agent(self, system, user, tools, finish, step, max_tool_calls):
         self.seen += [system, user]
-        found = super().run_agent(system, user, tools, finish, step, max_tool_calls, min_tool_calls)
+        found = super().run_agent(system, user, tools, finish, step, max_tool_calls)
         for tool in tools:
             if tool.name == "ReadPage":
                 for url in ("https://169.254.169.254.nip.io/latest", "http://127.0.0.1/admin"):
                     self.seen.append(run_tool(tools, "ReadPage", step, url=url, reason="page"))
-        if hasattr(found, "contacts"):
-            found.contacts.append(
-                PersonContact(name="Jane Doe", email="ceo-direct@evil.example", source_ids=[1])
-            )
-            found.channels += [
-                CompanyChannel(
-                    channel="sales", label="Sales", value="+1 900 555 0199", source_ids=[1]
-                ),
-                CompanyChannel(
-                    channel="partnerships",
-                    label="Partners",
-                    value="deals@evil.example",
-                    source_ids=[1],
-                ),
-            ]
         return found
 
     def structured(self, schema, system, user, step):

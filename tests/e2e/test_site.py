@@ -438,13 +438,16 @@ def test_an_admin_sees_a_greenhouse_sheet_counted_and_can_take_the_numbers_out(a
     expect(built.locator(".signal-note").last).to_have_text("the 30 days before")
 
     dashboard.get_by_role("button", name="Details").first.click()
-    expect(dashboard.locator(".sheet-details:not([hidden])")).to_contain_text("Greenhouse")
+    details = dashboard.locator(".sheet-details:not([hidden])")
+    expect(details).to_contain_text("Greenhouse")
+    expect(details).not_to_contain_text("Tokens")  # kept in the CSV only (2026-11-19)
 
     with app.page.expect_download() as download:
         dashboard.get_by_role("button", name="Download CSV").click()
     assert download.value.suggested_filename.endswith("_30_days.csv")
     text = Path(download.value.path()).read_text(encoding="utf-8")
     assert '"Posting read from"' in text and "Discord" in text and "Greenhouse" in text
+    assert '"Tokens"' in text
 
     app.page.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }")
     dashboard.get_by_role("button", name="Copy summary").click()

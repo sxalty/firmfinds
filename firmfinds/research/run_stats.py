@@ -5,13 +5,13 @@ Run logs are written to runs/, which Render wipes when the server sleeps, so the
 site's runs were lost. Each finished run now also saves a short summary in the run_stats
 table (db/schema.sql): what it cost (Tavily credits, tokens, time), how much was read for
 free, and how good it was (claims the fact check removed, bullets filled, backup models,
-step errors, the hidden reviewer's scores). It names the company but never who ran it.
+step errors). It names the company but never who ran it.
 
 Since prep sheets (2026-11-18) each sheet also saves a summary of its own ("kind": "sheet":
 where the posting was read, how the company's website was found, the fields it stated,
-talking points and questions kept and dropped, open roles, and the whole run's cost and
-time), and a posting that couldn't be read saves its site ("kind": "refused"). The
-dashboard is built from those: see `dashboard_data`.
+talking points and questions kept and dropped, values and interview steps found, and the
+whole run's cost and time), and a posting that couldn't be read saves its site ("kind":
+"refused"). The dashboard is built from those: see `dashboard_data`.
 """
 
 import json
@@ -46,7 +46,7 @@ BRIEF_KINDS = ("new", "update", "reused")
 CREDITS_PER_NEW_BRIEF = 11
 MODEL_JOBS = {
     "fast": "Analysts, Find companies, website lookups, Ask's search words",
-    "careful": "Writer, hidden reviewer",
+    "careful": "Writer",
     "check": "Fact-checker",
     "answer": "Ask your briefs: answer and its check",
 }
@@ -82,10 +82,9 @@ def backups_used(steps: list[dict]) -> list[str]:
     )
 
 
-def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) -> dict:
+def run_summary(log: dict, markdown: str) -> dict:
     """The summary of one run from its log (RunLog.as_dict)."""
     steps, totals = log.get("steps", []), log.get("totals", {})
-    review = review or {}
     return {
         "started_at": started({"started_at": log["started"]}).isoformat(),
         "company": log.get("label", ""),
@@ -99,8 +98,6 @@ def run_summary(log: dict, markdown: str, review: dict[str, int] | None = None) 
         "bullets": bullets_filled(markdown),
         "backup_models": backups_used(steps),
         "errors": sum(1 for step in steps if step.get("error")),
-        "accuracy": review.get("accuracy"),
-        "completeness": review.get("completeness"),
     }
 
 
@@ -128,6 +125,7 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
         pack.news,
         pack.people,
         talk.talking_points,
+        talk.likely_questions,
         talk.recruiter_questions,
         talk.manager_questions,
     )
@@ -144,7 +142,10 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
         "questions": len(talk.recruiter_questions) + len(talk.manager_questions),
         "dropped": len(talk.dropped),
         "empty_sections": sum(not lines for lines in sections),
-        "open_roles": len(pack.open_roles.roles) if pack.open_roles.source else None,
+        "likely_questions": len(talk.likely_questions),
+        # From the company's own pages (prep/company_pages.py); often not stated there.
+        "values": len(pack.values),
+        "interview_steps": len(pack.interview),
         "brief": brief if brief in BRIEF_KINDS else "new",
         "seconds": totals.get("seconds", 0),
         "tavily_credits": totals.get("tavily_credits", 0),
@@ -292,7 +293,7 @@ def dashboard_data(
       be read), time to a sheet, and credits left with how many new sheets they hold;
     - where postings came from and which sites refused; how each website was found;
     - sheet quality: fields stated, talking points and questions kept and dropped, sheets
-      with an empty section, open roles found;
+      with an empty section, with the company's values and with its interview steps;
     - cost by where the company facts came from, and sheets and credits per day;
     - the limits and models in use, and the latest sheets with every detail (all of the
       period's sheets too, for the page's Download CSV)."""
@@ -312,6 +313,7 @@ def dashboard_data(
     new_research = [r for r in sheets if r.get("brief") == "new"]
     per_sheet = average(new_research, "tavily_credits") or CREDITS_PER_NEW_BRIEF
     found = Counter(r.get("found_by") for r in sheets)
+    looked = [r for r in sheets if "values" in r]  # sheets that read the company's pages
     return {
         "days": days,
         "periods": list(PERIODS),
@@ -352,7 +354,10 @@ def dashboard_data(
             "questions": average(sheets, "questions"),
             "dropped": average(sheets, "dropped"),
             "empty_share": share(sheets, lambda r: r.get("empty_sections", 0) > 0),
-            "open_roles_share": share(sheets, lambda r: bool(r.get("open_roles"))),
+            # Only sheets that looked: those from before 2026-11-19 didn't, and counting
+            # them as none would read low for weeks.
+            "values_share": share(looked, lambda r: bool(r.get("values"))),
+            "interview_share": share(looked, lambda r: bool(r.get("interview_steps"))),
             "backup_share": share(sheets, lambda r: bool(r.get("backup_models"))),
         },
         "cost": [

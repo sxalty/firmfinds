@@ -22,8 +22,7 @@ from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
-# Factual sections whose claims are checked. Growth potential is labeled analysis, and
-# its claims rest on the facts checked here.
+# The sections whose claims are checked: every one the brief has.
 CHECKED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
 REMOVE = ("not_supported", "contradicted")
 CLAIM_PASSAGES = 3

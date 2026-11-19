@@ -22,9 +22,7 @@ class Budget:
     # Extra credits the ReAct agents may spend on their own searches and page reads. The
     # People analyst has one of its own, because the others once used up the shared pool
     # before it could look up leaders' titles.
-    pool_credits: dict[str, float] = field(
-        default_factory=lambda: {"people": 1, "analysts": 2, "reviewer": 1}
-    )
+    pool_credits: dict[str, float] = field(default_factory=lambda: {"people": 1, "analysts": 2})
     credits_used: float = 0
     llm_calls: int = 0
     tokens: int = 0

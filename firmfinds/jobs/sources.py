@@ -1,20 +1,11 @@
-"""Where a company's job openings come from, none needing a signup or a key (checked
-2026-10-26). Prep sheets read a posting (prep/posting.py) and the company's other open
-roles (prep/roles.py) from here:
+"""Reading a job posting from a company's own careers page (prep/posting.py): the JSON
+that Greenhouse, Lever, Ashby and SmartRecruiters publish for each job, read with no
+signup or key (checked 2026-10-26), and its pay. Answers are kept for 30 minutes, so a
+sheet built again soon after asks nothing twice. The company's other open roles, listed
+on prep sheets until 2026-11-19, and the old site's Find jobs (archive/old-tools branch)
+were read from here too.
 
-- A company's own careers page on Greenhouse, Lever, Ashby, or SmartRecruiters: public,
-  read-only JSON that each company publishes for its own job listings, straight from
-  the employer. Workday careers sites answer the same JSON their own pages ask for; they
-  can't be guessed from a name, so careers_site.py finds them linked from the company's
-  own website. Answers are kept for 30 minutes, so a sheet built again soon after asks
-  nothing twice.
-
-Remote jobs at any company from Himalayas, the old site's Find jobs tool, are on the
-archive/old-tools branch since 2026-11-17.
-
-Only these fixed https addresses are opened. A careers page's address is built from a
-"slug" (e.g. "ramp") made of lowercase letters, digits, and hyphens only, so nothing the
-user typed can change which host is visited.
+Only fixed https addresses are opened, built from parts of the posting's own link.
 """
 
 import json
@@ -25,22 +16,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from firmfinds.core.urls import host_of
 from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
 from firmfinds.jobs.finder import (
-    Found,
-    Job,
-    JobCriteria,
-    Level,
     PayPeriod,
 )
 
-WORKDAY_PAGES = 3  # 20 jobs a page, the most Workday gives at once
-SMARTRECRUITERS_JOBS = 100  # the most SmartRecruiters gives at once
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 20_000_000  # a large company's careers page with descriptions is ~6 MB
 CACHE_SECONDS = 30 * 60
@@ -71,10 +53,6 @@ PAY_PERIODS: dict[str, PayPeriod] = {
     "annual": "year",
     "annually": "year",
 }
-SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,62}")
-COMPANY_SUFFIXES = re.compile(
-    r"\b(inc|llc|ltd|limited|corp|corporation|co|company|gmbh|plc|technologies|labs)\b\.?"
-)
 UNREACHABLE = "Couldn't reach the job listings right now. Please try again in a minute."
 
 FetchJson = Callable[..., Any]  # (url) for a GET, (url, body) for a POST of JSON
@@ -141,141 +119,6 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
 # ----- A company's own careers page -----
 
 
-def board_slugs(company: str, website: str = "") -> list[str]:
-    """Names a careers page may be under: "Palantir Technologies" with palantir.com gives
-    palantir, palantirtechnologies, palantir-technologies."""
-    candidates = []
-    if site := site_name(website):
-        candidates.append(site.split(".")[0])
-    plain = COMPANY_SUFFIXES.sub(" ", company.lower())
-    words = re.findall(r"[a-z0-9]+", plain) or re.findall(r"[a-z0-9]+", company.lower())
-    if words:
-        candidates += [words[0], "".join(words), "-".join(words)]
-    slugs: list[str] = []
-    for slug in candidates:
-        if SLUG.fullmatch(slug) and slug not in slugs:
-            slugs.append(slug)
-    return slugs[:4]
-
-
-def careers_pages(slug: str) -> list[tuple[str, str, str, Callable[[Any], list[Job]]]]:
-    """(name, address to ask, page for people, reader) for each careers-page service."""
-    return [
-        (
-            "Greenhouse",
-            f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?pay_transparency=true",
-            f"https://job-boards.greenhouse.io/{slug}",
-            jobs_from_greenhouse,
-        ),
-        (
-            "Lever",
-            f"https://api.lever.co/v0/postings/{slug}?mode=json",
-            f"https://jobs.lever.co/{slug}",
-            jobs_from_lever,
-        ),
-        (
-            "Ashby",
-            f"https://api.ashbyhq.com/posting-api/job-board/{slug}?includeCompensation=true",
-            f"https://jobs.ashbyhq.com/{slug}",
-            jobs_from_ashby,
-        ),
-        (
-            "SmartRecruiters",
-            f"https://api.smartrecruiters.com/v1/companies/{slug}/postings?limit={SMARTRECRUITERS_JOBS}",
-            f"https://jobs.smartrecruiters.com/{slug}",
-            jobs_from_smartrecruiters,
-        ),
-    ]
-
-
-def careers_page_jobs(criteria: JobCriteria, fetch: FetchJson) -> Found:
-    """The company's jobs from its careers page, trying every likely name on every service
-    at once. Two companies can share a name ("ramp" on Greenhouse is a 1-job firm in
-    Dublin; Ramp the fintech is on Ashby), so a page whose links are on the company's own
-    website wins, then the page with the most jobs. If none answers at all, that's said;
-    if none exists, the result says no careers page was found."""
-    tries = [
-        page
-        for slug in board_slugs(criteria.company, criteria.website)
-        for page in careers_pages(slug)
-    ]
-
-    def ask(page) -> list[Job] | Exception:
-        try:
-            return page[3](fetch(page[1]))
-        except (NotFound, JobSearchUnavailable) as error:
-            return error
-
-    with ThreadPoolExecutor(min(len(tries), 6) or 1) as pool:
-        answers = list(pool.map(ask, tries))
-    found = [
-        (service, board_url, answer)
-        for (service, _, board_url, _), answer in zip(tries, answers, strict=True)
-        if isinstance(answer, list) and answer
-    ]
-    if found:
-        site = site_name(criteria.website)
-        service, board_url, jobs = max(
-            found,
-            key=lambda page: (bool(site) and on_site(page[2], site), len(page[2])),
-        )
-        for_company = [job_for(job, criteria.company) for job in jobs]
-        return Found(for_company, f"{criteria.company}'s careers page on {service}", board_url)
-    if tries and all(isinstance(answer, JobSearchUnavailable) for answer in answers):
-        raise JobSearchUnavailable(UNREACHABLE)
-    return Found([], "", "", found_company=False)
-
-
-def site_name(website: str) -> str:
-    """ "https://www.airbnb.com/about" -> "airbnb.com"; "" without a website."""
-    if not website:
-        return ""
-    host = host_of(website if "://" in website else f"https://{website}")
-    return host.removeprefix("www.")
-
-
-def on_site(jobs: list[Job], site: str) -> bool:
-    """Whether the jobs link to the company's own website (careers.airbnb.com)."""
-    return any(
-        host == site or host.endswith(f".{site}") for host in (host_of(j.apply_url) for j in jobs)
-    )
-
-
-def job_for(job: Job, company: str) -> Job:
-    """Lever and Ashby don't name the company in each job; the user's name is used."""
-    if job.company:
-        return job
-    return Job(**{**job.__dict__, "company": company})
-
-
-def jobs_from_greenhouse(data: Any) -> list[Job]:
-    jobs = []
-    for result in data.get("jobs", []) if isinstance(data, dict) else []:
-        title, url = text(result.get("title")), str(result.get("absolute_url") or "")
-        if not title or not url.startswith("https://"):
-            continue
-        pay = next(iter(result.get("pay_input_ranges") or []), {})
-        period = greenhouse_pay_period(pay)
-        jobs.append(
-            Job(
-                title=title,
-                company=text(result.get("company_name")),
-                location=text((result.get("location") or {}).get("name")),
-                salary_min=cents(pay.get("min_cents")) if period else None,
-                salary_max=cents(pay.get("max_cents")) if period else None,
-                currency=text(pay.get("currency_type")) if period else "",
-                pay_period=period or "year",
-                seniority=None,
-                posted=text(result.get("first_published") or result.get("updated_at")),
-                contract="",
-                category="",
-                description="",
-                apply_url=url,
-            )
-        )
-    return jobs
-
-
 def pay_period(words: Any) -> PayPeriod | None:
     """The period words name, "1 HOUR" and "per-hour-wage" included; None when they name
     none, or a multiple of one ("bi-week-salary", "2 WEEK") that a card can't say simply."""
@@ -307,159 +150,6 @@ def greenhouse_pay_period(pay: dict) -> PayPeriod | None:
     return "hour" if says_hourly and MIN_HOURLY_PAY <= highest <= MAX_HOURLY_PAY else None
 
 
-def jobs_from_lever(data: Any) -> list[Job]:
-    jobs = []
-    for result in data if isinstance(data, list) else []:
-        title, url = text(result.get("text")), str(result.get("hostedUrl") or "")
-        if not title or not url.startswith("https://"):
-            continue
-        categories = result.get("categories") or {}
-        pay = result.get("salaryRange") or {}
-        period = pay_period(pay.get("interval", ""))
-        jobs.append(
-            Job(
-                title=title,
-                company="",
-                location=text(categories.get("location")),
-                salary_min=number(pay.get("min")) if period else None,
-                salary_max=number(pay.get("max")) if period else None,
-                currency=text(pay.get("currency")) if period else "",
-                pay_period=period or "year",
-                seniority=None,
-                posted=from_unix(number(result.get("createdAt")), milliseconds=True),
-                contract=text(categories.get("commitment")),
-                category=text(categories.get("team")),
-                description=text(result.get("descriptionPlain"))[:400],
-                apply_url=url,
-            )
-        )
-    return jobs
-
-
-def jobs_from_ashby(data: Any) -> list[Job]:
-    jobs = []
-    for result in data.get("jobs", []) if isinstance(data, dict) else []:
-        title, url = text(result.get("title")), str(result.get("jobUrl") or "")
-        if not title or not url.startswith("https://") or result.get("isListed") is False:
-            continue
-        pay = ashby_salary(result.get("compensation") or {})
-        location = text(result.get("location"))
-        if result.get("isRemote") and "remote" not in location.lower():
-            location = f"{location} · Remote" if location else "Remote"
-        jobs.append(
-            Job(
-                title=title,
-                company="",
-                location=location,
-                salary_min=number(pay.get("minValue")),
-                salary_max=number(pay.get("maxValue")),
-                currency=text(pay.get("currencyCode")),
-                pay_period=pay_period(pay.get("interval", "")) or "year",
-                seniority=None,
-                posted=text(result.get("publishedAt")),
-                contract=re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text(result.get("employmentType"))),
-                category=text(result.get("department")),
-                description=text(result.get("descriptionPlain"))[:400],
-                apply_url=url,
-            )
-        )
-    return jobs
-
-
-def jobs_from_smartrecruiters(data: Any) -> list[Job]:
-    jobs = []
-    for result in data.get("content", []) if isinstance(data, dict) else []:
-        title, posting = text(result.get("name")), str(result.get("id") or "")
-        company = result.get("company") or {}
-        identifier = str(company.get("identifier") or "")
-        if not title or not SLUG.fullmatch(posting) or not SLUG.fullmatch(identifier.lower()):
-            continue
-        place = result.get("location") or {}
-        location = text(place.get("fullLocation"))
-        if place.get("remote") and "remote" not in location.lower():
-            location = f"{location} · Remote" if location else "Remote"
-        level = text((result.get("experienceLevel") or {}).get("label"))
-        jobs.append(
-            Job(
-                title=title,
-                company=text(company.get("name")),
-                location=location,
-                salary_min=None,
-                salary_max=None,
-                currency="",
-                seniority=SMARTRECRUITERS_LEVELS.get(level),
-                posted=text(result.get("releasedDate")),
-                contract=text((result.get("typeOfEmployment") or {}).get("label")),
-                category=text((result.get("department") or {}).get("label")),
-                description="",
-                apply_url=f"https://jobs.smartrecruiters.com/{identifier}/{posting}",
-            )
-        )
-    return jobs
-
-
-SMARTRECRUITERS_LEVELS: dict[str, Level] = {
-    "Internship": "entry",
-    "Entry Level": "entry",
-    "Associate": "junior",
-    "Director": "senior",
-    "Executive": "senior",
-}
-
-
-def workday_jobs(tenant: str, server: str, site: str, field: str, fetch: FetchJson) -> list[Job]:
-    """Jobs from a Workday careers site (e.g. target.wd5.myworkdayjobs.com/targetcareers),
-    searched for the field, the first WORKDAY_PAGES pages at once. The address is built
-    only from letters, digits, hyphens, and underscores matched on the company's page."""
-    base = f"https://{tenant}.{server}.myworkdayjobs.com"
-    url = f"{base}/wday/cxs/{tenant}/{site}/jobs"
-    bodies = [
-        {"appliedFacets": {}, "limit": 20, "offset": 20 * page, "searchText": field}
-        for page in range(WORKDAY_PAGES)
-    ]
-    with ThreadPoolExecutor(len(bodies)) as pool:
-        pages = list(pool.map(lambda body: fetch(url, body), bodies))
-    jobs, seen = [], set()
-    for page in pages:
-        for result in page.get("jobPostings", []) if isinstance(page, dict) else []:
-            title, path = text(result.get("title")), str(result.get("externalPath") or "")
-            if not title or not path.startswith("/job/") or path in seen:
-                continue
-            seen.add(path)
-            jobs.append(
-                Job(
-                    title=title,
-                    company="",
-                    location=text(result.get("locationsText")),
-                    salary_min=None,
-                    salary_max=None,
-                    currency="",
-                    seniority=None,
-                    posted=workday_posted(text(result.get("postedOn"))),
-                    contract="",
-                    category="",
-                    description="",
-                    apply_url=f"{base}/{site}{path}",
-                )
-            )
-    return jobs
-
-
-def workday_posted(posted: str, today: datetime | None = None) -> str:
-    """ "Posted Today", "Posted Yesterday", "Posted 3 Days Ago" -> an ISO date; "Posted
-    30+ Days Ago" is too vague to date, so it stays unstated."""
-    today = today or datetime.now(UTC)
-    if "today" in posted.lower():
-        days = 0
-    elif "yesterday" in posted.lower():
-        days = 1
-    elif match := re.fullmatch(r"Posted (\d+) Days? Ago", posted, re.IGNORECASE):
-        days = int(match.group(1))
-    else:
-        return ""
-    return (today - timedelta(days=days)).isoformat()
-
-
 def ashby_salary(compensation: dict) -> dict:
     """The first salary whose period a card can state."""
     for tier in compensation.get("compensationTiers") or []:
@@ -486,15 +176,3 @@ def number(value: Any) -> float | None:
 def cents(value: Any) -> float | None:
     amount = number(value)
     return amount / 100 if amount is not None else None
-
-
-def from_unix(value: Any, milliseconds: bool = False) -> str:
-    seconds = number(value)
-    if seconds is None:
-        return ""
-    if milliseconds:
-        seconds /= 1000
-    try:
-        return datetime.fromtimestamp(seconds, UTC).isoformat()
-    except (OverflowError, OSError, ValueError):
-        return ""

@@ -525,3 +525,16 @@ def test_a_skill_must_be_a_whole_word_on_the_page():
     ai = FakeAI(PostingFields(skills=["R", "Go", "Java"]))
     posting = read(text="Requirements: strong JavaScript; good communication. " * 4, ai=ai)
     assert posting.skills == ()
+
+
+@pytest.mark.parametrize(
+    "team, shown",
+    [
+        ("5112 General University", "General University"),  # Stripe, 2026-11-19
+        ("R-102 Data Platform", "Data Platform"),
+        ("2027 Interns", "2027 Interns"),  # a year is part of the name
+        ("Early Career", "Early Career"),
+    ],
+)
+def test_a_departments_internal_number_is_left_off_the_team(team, shown):
+    assert Posting(team=team).team == shown

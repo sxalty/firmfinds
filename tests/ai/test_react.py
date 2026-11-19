@@ -47,7 +47,6 @@ def run(
     tool_run=None,
     max_tool_calls: int = 3,
     budget: Budget | None = None,
-    min_tool_calls: int = 0,
 ):
     step = StepRecord(name="agent", started_at="", input="")
     tools = [AgentTool(Lookup, tool_run or (lambda args, step: f"result for {args.query}"))]
@@ -60,7 +59,6 @@ def run(
         step,
         budget or Budget(),
         max_tool_calls,
-        min_tool_calls,
     )
     return answer, step
 
@@ -165,20 +163,6 @@ def test_the_ai_call_limit_stops_the_loop():
 
     with pytest.raises(BudgetExceeded):
         run(chat, budget=budget)
-
-
-def test_finish_is_not_offered_until_the_minimum_checks_are_done():
-    # Regression: the real reviewer finished on its first turn without checking anything.
-    chat = ScriptedChat(
-        call("Lookup", query="a", reason="verify a figure"),
-        call("Lookup", "c2", query="b", reason="verify a name"),
-        call("Answer", "c3", text="checked"),
-    )
-
-    _, step = run(chat, min_tool_calls=2)
-
-    assert chat.offered == [["Lookup"], ["Lookup"], ["Lookup", "Answer"]]
-    assert step.stop_reason == "finished"
 
 
 def test_plain_text_replies_count_toward_the_limit():

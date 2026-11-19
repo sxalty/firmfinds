@@ -22,7 +22,7 @@ from firmfinds.research import checks as current_checks
 
 CHECKS_PATH = "firmfinds/research/checks.py"
 RUNS = Path("runs")
-SECTIONS = ("tldr", "financials", "developments", "deals", "growth", "people")
+SECTIONS = ("tldr", "financials", "developments", "deals", "people")
 
 
 def checks_at(reference: str) -> ModuleType:

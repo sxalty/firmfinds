@@ -1,17 +1,19 @@
-"""A prep pack for one job: the posting's fields, a short company snapshot, the leaders
-to know, talking points and questions, and the company's other open roles (on
-2026-11-16).
+"""A prep pack for one job (2026-11-16; rearranged for interviews 2026-11-19): the
+posting's fields, talking points, the company's values and interview steps, questions
+they may ask and questions to ask, a short company snapshot, and the leaders to know.
 
 The company facts are not researched here. A pack is cut by code from a finished,
 fact-checked brief (research/graph.py), line for line with the brief's own citations:
 
     Company snapshot   what they do and how they make money (the brief's TL;DR), growing
-                       or shrinking (its financial checklist, shortened), 3-5 dated news
-                       items (its developments and deals, newest first)
-    People to know     the brief's leaders, those whose title fits the role's team first
+                       or shrinking (its revenue and growth trend), 3-5 dated news items
+                       (its developments and deals, newest first)
+    People to know     the leader closest to the role's team, and the CEO
 
-One AI call then writes "why this company" talking points and questions for a recruiter
-and for a hiring manager. It sees only the pack's numbered facts, with the posting's own
+The values and interview steps come from the company's own pages (prep/company_pages.py),
+each citing its page. One AI call then writes "why this company" talking points, questions
+they may ask, and questions for a recruiter and for a hiring manager. It sees only the
+pack's numbered facts, with the posting's own
 lines among them, and the level the title names (intern, early career, experienced), and
 must say which facts each item rests on. Code decides what stays (`why_dropped`): an item
 that names a fact the pack doesn't have, or a number, date or name its facts don't state,
@@ -36,20 +38,32 @@ from firmfinds.ai.language_model import LanguageModel
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.text import stem
+from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.posting import Posting, pay_text
 from firmfinds.research.dates import item_date
 from firmfinds.research.evidence import meaningful
-from firmfinds.research.render import SECTION_TITLES, UNCONFIRMED_MARK, one_line
+from firmfinds.research.render import SECTION_TITLES, UNCONFIRMED_MARK, one_line, source_title
 
 MAX_NEWS = 5
-MAX_PEOPLE = 6
 MAX_ITEMS = 4  # talking points, and questions of each kind
 MAX_ITEM_CHARS = 300
 MAX_JOB_LINES = 15  # of the posting's own lines given to the AI
 MIN_JOB_LINE_CHARS, MAX_JOB_LINE_CHARS = 30, 300
 MAX_COMPANY_QUESTIONS = 1  # of each kind, drawing on company facts
+MAX_LIKELY = 6  # questions they may ask you
 ANALYSIS_START = "**What this means (analysis):**"
+# The brief was first written for people selling to a company ("likely has budget for new
+# tools"); a prep sheet is for someone applying there, so a line about the company buying
+# is left out, also in research saved before the writer was told so (2026-11-19).
+SELLER_WORDS = re.compile(
+    r"\b(?:budgets?|afford\w*|pitch\w*|vendors?|partner\w*|buy(?:s|ing)?|purchas\w*|procure\w*)\b",
+    re.IGNORECASE,
+)
 NOT_FOUND = "Not found in the sources checked."
+ON_OWN_SITE = "Not found on the company's own website."
+NOT_CHECKED = "The company's website couldn't be checked this time."
+# The usual advice for behavioral questions (the STAR method), in plain words.
+STAR_TIP = "Answer each with a real example: the situation, what you did, and how it turned out."
 
 CITATIONS = re.compile(r"(?:\s*\[\d+\])+")
 # Fact numbers the AI typed despite being told not to: "[5, 7, 17]", "(fact 15)".
@@ -57,8 +71,11 @@ TYPED_NUMBERS = re.compile(
     r"\[\d+(?:\s*,\s*\d+)+\]|\((?:see\s)?facts?\s\d+(?:\s*(?:,|and)\s*\d+)*\)"
 )
 CITATION = re.compile(r"\[(\d+)\]")
+# A source line's own address: "Title — https://… · details".
+SOURCE_ADDRESS = re.compile(r" — (https://\S+?)(?: · |\s*$)")
 SHARED_CITATION = re.compile(r"_All from ((?:\[\d+\])+)_")
 LABEL = re.compile(r"^\*\*([^*]+):\*\*\s*")
+OLD_EMAIL = re.compile(r"\s*·\s*Email:.*$")
 UNAVAILABLE_LABEL = "Not found in sources"
 
 
@@ -126,11 +143,13 @@ def read_brief(markdown: str) -> BriefParts:
         elif found := SHARED_CITATION.fullmatch(line):
             shared = tuple(int(n) for n in CITATION.findall(found[1]))
         elif line.startswith(ANALYSIS_START):
-            parts.analysis = line[len(ANALYSIS_START) :].strip()
+            analysis = line[len(ANALYSIS_START) :].strip()
+            parts.analysis = "" if SELLER_WORDS.search(analysis) else analysis
         elif line.startswith("- ") and section == "Reliability notes":
             parts.notes.append(line[2:].strip())
         elif line.startswith("- ") and section:
-            parts.sections[section].append(brief_line(line[2:], shared))
+            # Briefs saved before 2026-11-19 add "· Email: …" to a leader's line.
+            parts.sections[section].append(brief_line(OLD_EMAIL.sub("", line[2:]), shared))
     return parts
 
 
@@ -141,7 +160,9 @@ MONEY_WORDS = re.compile(
     r"fees?|commissions?|advertis\w+|pricing|charges?|sells?|sales of)\b",
     re.IGNORECASE,
 )
-GROWTH_LABELS = ("Revenue", "Growth trend", "Outlook")
+# The latest revenue and its trend; the outlook and other figures stay in the full brief,
+# since a candidate needs whether the company is growing, not its guidance (2026-11-19).
+GROWTH_LABELS = ("Revenue", "Growth trend")
 
 
 def does_and_money(tldr: list[Line]) -> tuple[list[Line], list[Line]]:
@@ -153,7 +174,7 @@ def does_and_money(tldr: list[Line]) -> tuple[list[Line], list[Line]]:
 
 
 def growth_lines(financials: list[Line]) -> list[Line]:
-    """Revenue, growth trend and outlook, when the brief found them."""
+    """Revenue and its growth trend, when the brief found them."""
     return [
         line
         for line in financials
@@ -271,6 +292,8 @@ TEAM_AREAS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "support": (("support", "customer service", "helpdesk"), ("support", "customer", "service")),
 }
 CEO = re.compile(r"\b(?:CEO|chief executive)\b", re.IGNORECASE)
+FOUNDER = re.compile(r"\bfounder\b", re.IGNORECASE)
+OTHER_UNIT = re.compile(r"\b(?:CEO|chief executive(?: officer)?) of\b", re.IGNORECASE)
 
 
 def has_word(text: str, word: str) -> bool:
@@ -289,17 +312,24 @@ def team_title_words(posting: Posting) -> set[str]:
 
 
 def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bool]:
-    """(the leaders to show, whether any fits the role's team): those whose title fits
-    the team first, then the CEO, then the others in the brief's order."""
+    """(the leaders to show, whether one fits the role's team): the leader whose title is
+    closest to the job's team, and the CEO (or else a founder). A candidate rarely meets
+    the rest of the executives (2026-11-19); the full brief lists them."""
     words = team_title_words(posting)
 
     def title(line: Line) -> str:
         return line.text.partition(",")[2]
 
     fits = [line for line in people if any(has_word(title(line), word) for word in words)]
-    chief = [line for line in people if CEO.search(title(line)) and line not in fits]
-    others = [line for line in people if line not in fits and line not in chief]
-    return [*fits, *chief, *others][:MAX_PEOPLE], bool(fits)
+    heads = [line for line in people if CEO.search(title(line))] or [
+        line for line in people if FOUNDER.search(title(line))
+    ]
+    # A former CEO ("… (may be outdated)") or another unit's ("CEO of AWS") comes last.
+    heads.sort(
+        key=lambda line: ("may be outdated" in line.text, bool(OTHER_UNIT.search(title(line))))
+    )
+    shown = list(dict.fromkeys([*fits[:1], *heads[:1]]))
+    return shown or people[:1], bool(fits)
 
 
 # ----- The job's level and the posting's own lines -----
@@ -374,6 +404,7 @@ class PrepItem(BaseModel):
 
 class PrepTalk(BaseModel):
     talking_points: list[PrepItem] = Field(default_factory=list)
+    likely_questions: list[PrepItem] = Field(default_factory=list)
     recruiter_questions: list[PrepItem] = Field(default_factory=list)
     manager_questions: list[PrepItem] = Field(default_factory=list)
 
@@ -393,10 +424,16 @@ what a good result looks like; they don't ask about company strategy, sales or f
 
 Write:
 - talking_points: 3-4 reasons this person could give for "why this company". Start each
-  from one of the company facts (what the company does, its news, its leaders) and say in
-  plain first person why it matters to someone doing this job. A reason taken from the
+  from one of the company facts (what the company does, its news, its leaders, its values)
+  and say in plain first person why it matters to someone doing this job. Make each one
+  specific enough that it couldn't be said about another company. A reason taken from the
   posting alone ("the mentorship", "the hybrid office") is about the job, not the company:
   leave it for the questions. No flattery.
+- likely_questions: 4-6 questions an interviewer may ask this person, in the
+  interviewer's voice ("Tell me about a time you…", "How would you…"). Base most on what
+  the posting asks for (its duties and requirements) and some on the company's stated
+  values, if the facts give any. Behavioral or situational questions about the person, at
+  this level; never about the company's finances.
 - recruiter_questions: 3-4 questions for a recruiter: the process and its timeline, the
   team they would join, what the role involves day to day.
 - manager_questions: 3-4 questions for the hiring manager about the work in the posting:
@@ -532,13 +569,25 @@ def draws_on_company(item: PrepItem, facts: list[Line]) -> bool:
     return any(not facts[n - 1].from_posting for n in item.facts)
 
 
-def why_trimmed(item: PrepItem, facts: list[Line], company_questions: int) -> str | None:
+def why_trimmed(
+    item: PrepItem,
+    facts: list[Line],
+    company_questions: int,
+    allowed: int = MAX_COMPANY_QUESTIONS,
+    asked_of_you: str = "",
+) -> str | None:
     """Why a question that passed `why_dropped` still doesn't fit a job conversation, or
     None. `company_questions` counts the questions of its kind already kept that draw on
-    company facts. Not about truth, so these aren't counted as dropped claims."""
-    if MONEY.search(item.text):
+    company facts. Not about truth, so these aren't counted as dropped claims.
+    `asked_of_you` is the company's name for questions an interviewer may ask: those may
+    be about money ("how would you analyze an earnings report?" for a finance role), just
+    not about the company's own finances."""
+    about_company = draws_on_company(item, facts) or (
+        asked_of_you and has_word(item.text, asked_of_you.lower())
+    )
+    if MONEY.search(item.text) and (not asked_of_you or about_company):
         return "a question about money or the company's finances"
-    if draws_on_company(item, facts) and company_questions >= MAX_COMPANY_QUESTIONS:
+    if draws_on_company(item, facts) and company_questions >= allowed:
         return "one question of each kind on company news is enough"
     return None
 
@@ -559,6 +608,7 @@ class TalkLine:
 @dataclass
 class Talk:
     talking_points: list[TalkLine] = field(default_factory=list)
+    likely_questions: list[TalkLine] = field(default_factory=list)
     recruiter_questions: list[TalkLine] = field(default_factory=list)
     manager_questions: list[TalkLine] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)  # "text (why)", for the run log
@@ -574,6 +624,9 @@ def kept_items(
     company: str,
     question: bool,
     talk: Talk,
+    most: int = MAX_ITEMS,
+    company_questions_allowed: int = MAX_COMPANY_QUESTIONS,
+    asked_of_you: bool = False,
 ) -> list[TalkLine]:
     kept: list[TalkLine] = []
     company_questions = 0
@@ -587,9 +640,17 @@ def kept_items(
         item = PrepItem(text=text, facts=list(dict.fromkeys(item.facts)))
         if why := why_dropped(item, facts, posting, company, question):
             talk.dropped.append(f"{text} ({why})")
-        elif question and (why := why_trimmed(item, facts, company_questions)):
+        elif question and (
+            why := why_trimmed(
+                item,
+                facts,
+                company_questions,
+                company_questions_allowed,
+                company if asked_of_you else "",
+            )
+        ):
             talk.trimmed.append(f"{text} ({why})")
-        elif len(kept) < MAX_ITEMS:
+        elif len(kept) < most:
             company_questions += question and draws_on_company(item, facts)
             kept.append(TalkLine(text, tuple(facts[n - 1] for n in item.facts)))
     return kept
@@ -599,6 +660,18 @@ def grounded_talk(answer: PrepTalk, facts: list[Line], posting: Posting, company
     """The AI's talking points and questions that code lets stay."""
     talk = Talk()
     talk.talking_points = kept_items(answer.talking_points, facts, posting, company, False, talk)
+    # Questions they may ask: most from the posting, up to half from the company's values.
+    talk.likely_questions = kept_items(
+        answer.likely_questions,
+        facts,
+        posting,
+        company,
+        True,
+        talk,
+        MAX_LIKELY,
+        MAX_LIKELY // 2,
+        asked_of_you=True,
+    )
     talk.recruiter_questions = kept_items(
         answer.recruiter_questions, facts, posting, company, True, talk
     )
@@ -723,11 +796,17 @@ def write_talk(
             return Talk(failed=True)
         talk = grounded_talk(answer, facts, posting, company)
         step.output = (
-            f"kept {len(talk.talking_points)} talking points, {len(talk.recruiter_questions)}"
+            f"kept {len(talk.talking_points)} talking points, {len(talk.likely_questions)} "
+            f"likely questions, {len(talk.recruiter_questions)}"
             f" + {len(talk.manager_questions)} questions; dropped {len(talk.dropped)}: "
             f"{talk.dropped}; trimmed {len(talk.trimmed)}: {talk.trimmed}"
         )
-    groups = (talk.talking_points, talk.recruiter_questions, talk.manager_questions)
+    groups = (
+        talk.talking_points,
+        talk.likely_questions,
+        talk.recruiter_questions,
+        talk.manager_questions,
+    )
     kept = [line for group in groups for line in group]
     items = [
         PrepItem(text=line.text, facts=[facts.index(fact) + 1 for fact in line.rests_on])
@@ -748,21 +827,6 @@ def write_talk(
 # ----- The pack -----
 
 
-@dataclass(frozen=True)
-class OpenRole:
-    title: str
-    location: str
-    pay: str
-    url: str
-
-
-@dataclass(frozen=True)
-class OpenRoles:
-    roles: tuple[OpenRole, ...] = ()
-    source: str = ""  # "Ramp's careers page on Ashby"
-    source_url: str = ""
-
-
 @dataclass
 class Pack:
     """Everything a prep pack shows. `markdown` is the whole pack as text; the page's HTML
@@ -779,7 +843,10 @@ class Pack:
     people: list[Line]
     people_fit_team: bool
     talk: Talk
-    open_roles: OpenRoles
+    values: list[Line]  # from the company's own pages (prep/company_pages.py)
+    interview: list[Line]
+    page_quotes: dict[tuple[str, str], str]  # (line, page address) -> the page's words
+    pages_checked: bool  # False: the company's site couldn't be read this time
     notes: list[str]
     sources: dict[int, str]  # the brief's numbers -> "Title — url · details"
     made: datetime
@@ -787,7 +854,15 @@ class Pack:
     @property
     def facts(self) -> list[Line]:
         """The lines the talking points may rest on: every sourced line the pack shows."""
-        return [*self.does, *self.money, *self.growth, *self.news, *self.people]
+        return [
+            *self.does,
+            *self.money,
+            *self.growth,
+            *self.news,
+            *self.people,
+            *self.values,
+            *self.interview,
+        ]
 
     @property
     def title(self) -> str:
@@ -826,6 +901,11 @@ def job_footnote(posting: Posting) -> str:
 # Notes about the run itself, kept whatever they mention: a backup AI model, a step that
 # failed, a fact check that couldn't finish.
 RUN_NOTES = ("The main AI model", "Step problem:", "The fact check")
+COMMON_TITLE_WORDS = {
+    "chief", "officer", "president", "vice", "head", "senior", "director", "manager",
+    "executive", "technology", "technical", "product", "financial", "operating", "marketing",
+    "revenue", "people", "general", "counsel", "chair", "board", "founder", "co-founder",
+}  # fmt: skip
 REMOVED_NOTE = "Removed by fact check:"
 
 
@@ -836,16 +916,52 @@ def notes_about(notes: list[str], facts: list[Line], company: str) -> list[str]:
     number, and at least two words, with the lines shown. Claims the brief's fact check
     removed aren't in the pack, so those notes stay in the full brief."""
     shown = " ".join(fact.plain for fact in facts)
-    specifics = names_in(shown) | number_keys(shown)
+    # The company's name is in nearly every note, and title words and small numbers in
+    # most, so none of them says which line a note is about: Datadog's sheet kept
+    # "Market capitalization is not provided…", Stripe's a note on a leader it didn't
+    # show, through "Technology". Names are read line by line: joined, one line's first
+    # word followed another's last.
+    company_names = {word_key(word) for word in company.split()}
+    names = {name for fact in facts for name in names_in(fact.plain)}
+    numbers = {n for n in number_keys(shown) if len(n.split(".")[0]) > 1}
+    specifics = (names | numbers) - company_names - COMMON_TITLE_WORDS
     words = stems(shown) - stems(company)
     kept = []
     for note in notes:
         if note.startswith(REMOVED_NOTE):
             continue
-        about = (names_in(note) | number_keys(note)) & specifics
+        # Any capitalized word of the note, even one opening it ("Taalas acquisition value
+        # is…"), may name what a shown line names.
+        capitalized = {word_key(w[0]) for w in WORD.finditer(note) if w[0][:1].isupper()}
+        about = (capitalized | number_keys(note)) & specifics
         if note.startswith(RUN_NOTES) or (about and len(stems(note) & words) >= 2):
             kept.append(note)
     return kept
+
+
+def page_lines(
+    pages: CompanyPages, sources: dict[int, str]
+) -> tuple[list[Line], list[Line], dict[tuple[str, str], str]]:
+    """(values, interview steps, their quotes) as sheet lines, each citing its page. A
+    page the brief already cites keeps its number; others get numbers after the brief's,
+    added to `sources`. A title goes through `source_title`, so one holding " — https://…"
+    can't point the citation elsewhere (security cycle, 2026-11-15)."""
+    numbers: dict[str, int] = {
+        found[1]: number
+        for number, line in sources.items()
+        if (found := SOURCE_ADDRESS.search(line))
+    }
+    quotes: dict[tuple[str, str], str] = {}
+
+    def as_line(found: PageLine) -> Line:
+        if found.url not in numbers:
+            numbers[found.url] = max([*sources, *numbers.values()], default=0) + 1
+            title = source_title(pages.titles.get(found.url) or found.url)
+            sources[numbers[found.url]] = f"{title} — {found.url} · official company site"
+        quotes[(found.text, found.url)] = found.quote
+        return Line(found.text, (numbers[found.url],))
+
+    return [as_line(v) for v in pages.values], [as_line(s) for s in pages.interview], quotes
 
 
 def build_pack(
@@ -853,13 +969,14 @@ def build_pack(
     brief_markdown: str,
     llm: LanguageModel,
     log: RunLog,
-    open_roles: OpenRoles,
     extra_notes: list[str] | None = None,
     now: datetime | None = None,
+    pages: CompanyPages | None = None,
 ) -> Pack:
-    """The pack for a posting, cut from the company's finished brief, with one AI call
-    for the talking points and questions."""
+    """The pack for a posting, cut from the company's finished brief and the company's own
+    pages, with one AI call for the talking points and questions."""
     brief = read_brief(brief_markdown)
+    values, interview, page_quotes = page_lines(pages or CompanyPages(), brief.sources)
     sections = {key: brief.sections.get(title, []) for key, title in SECTION_TITLES.items()}
     does, money = does_and_money(sections["tldr"])
     people, fit = ordered_people(sections["people"], posting)
@@ -877,7 +994,10 @@ def build_pack(
         people=people,
         people_fit_team=fit,
         talk=Talk(),
-        open_roles=open_roles,
+        values=values,
+        interview=interview,
+        page_quotes=page_quotes,
+        pages_checked=(pages or CompanyPages()).checked,
         # A claim the brief's fact check removed isn't in the pack either; the full brief
         # lists them.
         notes=[],
@@ -910,8 +1030,8 @@ def build_pack(
 # ----- The pack as text -----
 
 
-def lines_or_none(lines: list[Line]) -> list[str]:
-    return [f"- {line.shown()}" for line in lines] or [f"_{NOT_FOUND}_"]
+def lines_or_none(lines: list[Line], none: str = NOT_FOUND) -> list[str]:
+    return [f"- {line.shown()}" for line in lines] or [f"_{none}_"]
 
 
 def numbered(lines: list[TalkLine], none: str) -> list[str]:
@@ -929,9 +1049,22 @@ def people_note(pack: Pack) -> str:
 
 
 def cited_markdown(pack: Pack) -> str:
-    """The pack's sections that cite sources, with the brief's own source numbers."""
+    """The pack's sections that cite sources, with the brief's own source numbers. What a
+    candidate is asked comes first (why this company, values, the interview, the questions
+    both ways), then the company snapshot and its leaders (2026-11-19)."""
     no_talk = "None could be written from this prep sheet's facts."
-    lines = ["## Company snapshot", "", "### What they do", "", *lines_or_none(pack.does), ""]
+    talk = pack.talk
+    lines = ["## Why this company", "", *numbered(talk.talking_points, no_talk), ""]
+    site = ON_OWN_SITE if pack.pages_checked else NOT_CHECKED
+    lines += ["## What they value", "", *lines_or_none(pack.values, site), ""]
+    lines += ["## How they interview", "", *lines_or_none(pack.interview, site), ""]
+    lines += ["## Questions they may ask you", ""]
+    lines += [f"_{STAR_TIP}_", ""] if talk.likely_questions else []
+    lines += [*numbered(talk.likely_questions, no_talk), ""]
+    lines += ["## Questions for a recruiter", "", *numbered(talk.recruiter_questions, no_talk), ""]
+    lines += ["## Questions for a hiring manager", ""]
+    lines += [*numbered(talk.manager_questions, no_talk), ""]
+    lines += ["## Company snapshot", "", "### What they do", "", *lines_or_none(pack.does), ""]
     lines += ["### How they make money", "", *lines_or_none(pack.money), ""]
     lines += ["### Growing or shrinking", ""]
     if pack.analysis and pack.growth:
@@ -942,27 +1075,7 @@ def cited_markdown(pack: Pack) -> str:
     if note := people_note(pack):
         lines += [note, ""]
     lines += [*lines_or_none(pack.people), ""]
-    lines += ["## Why this company", "", *numbered(pack.talk.talking_points, no_talk), ""]
-    lines += ["## Questions for a recruiter", ""]
-    lines += [*numbered(pack.talk.recruiter_questions, no_talk), ""]
-    lines += ["## Questions for a hiring manager", ""]
-    lines += [*numbered(pack.talk.manager_questions, no_talk), ""]
     return "\n".join(lines)
-
-
-def roles_markdown(pack: Pack) -> str:
-    """The company's other openings; "" when none could be read, so the pack has no empty
-    section (2026-11-17)."""
-    found = pack.open_roles
-    if not found.roles:
-        return ""
-    lines = [f"## Open roles at {one_line(pack.company)}", ""]
-    for role in found.roles:
-        details = " · ".join(part for part in (role.title, role.location, role.pay) if part)
-        lines.append(f"- {one_line(details)} — {role.url}")
-    if found.source:
-        lines += ["", f"_From {one_line(found.source)}: {found.source_url}_"]
-    return "\n".join(lines) + "\n"
 
 
 def job_markdown(pack: Pack) -> str:
@@ -995,7 +1108,7 @@ def renumbered(body: str, sources: dict[int, str]) -> tuple[str, str]:
 
 def pack_parts(pack: Pack) -> dict[str, str]:
     """The pack's Markdown in the parts the page builds its HTML from: `head`, `job`,
-    `cited` (with `sources`), `roles` and `notes`; `markdown` is all of them in order."""
+    `cited` (with `sources`) and `notes`; `markdown` is all of them in order."""
     cited, sources = renumbered(cited_markdown(pack), pack.sources)
     head = (
         f"# {one_line(pack.title)}\n\n"
@@ -1006,14 +1119,13 @@ def pack_parts(pack: Pack) -> dict[str, str]:
         notes = (
             "## Reliability notes\n\n" + "\n".join(f"- {one_line(n)}" for n in pack.notes) + "\n"
         )
-    job, roles = job_markdown(pack), roles_markdown(pack)
+    job = job_markdown(pack)
     sources_text = f"## Sources\n\n{sources}\n" if sources else ""
-    whole = "\n".join(part for part in (head, job, cited, roles, notes, sources_text) if part)
+    whole = "\n".join(part for part in (head, job, cited, notes, sources_text) if part)
     return {
         "head": head,
         "job": job,
         "cited": cited,
-        "roles": roles,
         "notes": notes,
         "sources": sources_text,
         "markdown": whole.rstrip() + "\n",

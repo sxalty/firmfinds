@@ -18,17 +18,14 @@ from pydantic import BaseModel
 
 from firmfinds.ai.language_model import plain_error
 from firmfinds.ai.react import AgentTool
-from firmfinds.ai.tools import source_tools, web_tools
+from firmfinds.ai.tools import web_tools
 from firmfinds.core.chunks import focus
 from firmfinds.core.models import (
     RESEARCH_GROUPS,
-    REVIEW_CRITERIA,
     AnalystFindings,
     Brief,
     Bullet,
     ClaimChecks,
-    ExpertReview,
-    Recommendation,
     ResearchGroup,
     ResearchState,
     SearchQuery,
@@ -50,14 +47,10 @@ from firmfinds.discovery.websites import homepage
 from firmfinds.research.amounts import with_standard_amounts
 from firmfinds.research.checks import (
     check_brief,
-    check_contacts,
     check_financial_summary,
     facts_with_strong_sources,
     lead_with_newest_revenue,
-    mark_stale_market_cap,
     missing_headlines,
-    published_phones,
-    published_team_emails,
 )
 from firmfinds.research.fact_check import (
     after_second_look,
@@ -71,11 +64,10 @@ from firmfinds.research.leaders import review_ceos
 from firmfinds.research.naming import name_as_written
 from firmfinds.research.prompts import (
     FACT_CHECK_SYSTEM,
-    REVIEWER_SYSTEM,
     WRITER_SYSTEM,
     analyst_system,
 )
-from firmfinds.research.render import Citer, render_markdown, render_review
+from firmfinds.research.render import Citer, render_markdown
 from firmfinds.research.update import (
     UPDATE_SOURCES_PER_GROUP,
     UPDATE_TOOL_CALLS,
@@ -98,20 +90,15 @@ MIN_SOURCES_PER_GROUP = 2
 OFFICIAL_BONUS = 0.3
 MIN_SECONDS_FOR_LLM = 20
 MAX_ANALYST_TOOL_CALLS = 3
-MAX_REVIEWER_TOOL_CALLS = 4
-MIN_REVIEWER_CHECKS = 2
-# Pages read from the company's own site in step 1 (up to 5 cost 1 credit). Contact
-# pages only go to the People analyst; the rest go to every analyst. "contact-us"
-# replaced "company", which only ever repeated the About page, because it is where
-# companies print their emails and phone numbers.
-PROFILE_PATHS = ("", "about", "partners", "contact", "contact-us")
-PEOPLE_ONLY_PATHS = ("/partners", "/contact", "/contact-us")
+# Pages read from the company's own site in step 1, for every analyst. Its partners and
+# contact pages went with contact details (2026-11-19: no prep sheet showed them).
+PROFILE_PATHS = ("", "about")
 # A page found for one group also goes to another group's analyst when its text mentions
 # that group's topics: Datadog's market cap was on a page found by the overview search,
 # so the financials analyst never saw it.
 GROUP_KEYWORDS: dict[ResearchGroup, re.Pattern] = {
     "financials": re.compile(
-        r"market cap|valuation|annual revenue|net income|funding round|series [a-f]\b",
+        r"annual revenue|net income|operating income|free cash flow",
         re.IGNORECASE,
     ),
     "news_deals": re.compile(r"\bacquir|acquisition|partnership with", re.IGNORECASE),
@@ -151,14 +138,13 @@ def clean_website(raw: str) -> str:
 
 
 def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[1] Read the company's own pages (home, about, company, partners, contact), so we
-    research the right company and can find its official contact channels. Meanwhile,
-    look up its Wikipedia article for the overview (research/wikipedia.py)."""
+    """[1] Read the company's own pages (home, about), so we research the right company.
+    Meanwhile, look up its Wikipedia article for the overview (research/wikipedia.py)."""
     services = runtime.context
     urls = [f"{state['website']}/{path}".rstrip("/") for path in PROFILE_PATHS]
     with services.log.step("1 fetch_profile", urls) as step:
         if state.get("previous"):
-            step.output = "skipped: updating the last brief, its contacts are reused"
+            step.output = "skipped: updating the last brief"
             return {"profile_pages": {}, "company": name_as_written(state["company"], [])}
         with ThreadPoolExecutor(max_workers=1) as pool:
             article = pool.submit(wikipedia_source, state, services)
@@ -223,7 +209,9 @@ def latest_results_query(name: str, this_year: int | None = None) -> SearchQuery
 
 
 def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[2] Build search queries from templates. No LLM needed."""
+    """[2] Build search queries from templates. No LLM needed. Searches for funding,
+    valuation and market cap, and for partnership and sales contacts, went with those
+    parts of the brief (2026-11-19: no prep sheet showed them)."""
     name = state["company"]
     latest_results = latest_results_query(name)
     queries = [
@@ -231,14 +219,10 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         SearchQuery(
             group="financials", query=f"{name} annual revenue net income fiscal year results"
         ),
-        SearchQuery(group="financials", query=f"{name} funding round valuation market cap"),
         latest_results,
         SearchQuery(group="news_deals", query=f"{name} news", topic="news", time_range="year"),
         SearchQuery(group="news_deals", query=f"{name} acquisition partnership deal"),
         SearchQuery(group="people", query=f"{name} leadership team CEO CFO executives"),
-        SearchQuery(group="people", query=f"{name} partnerships sales contact email phone"),
-        # Partner emails are often on a partner portal rather than the contact page.
-        SearchQuery(group="people", query=f"{name} partners email partner program contact"),
     ]
     shared = state.get("shared_links", [])
     # Groups with links from a brief in the last month aren't searched again, except for
@@ -348,7 +332,7 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
             id=len(sources) + n,
             url=url,
             title="Company website",
-            groups=["people"] if url.endswith(PEOPLE_ONLY_PATHS) else list(RESEARCH_GROUPS),
+            groups=list(RESEARCH_GROUPS),
             official=True,
             content=text,
         )
@@ -485,24 +469,17 @@ def run_expert[T: BaseModel](
     tools: list[AgentTool],
     finish: type[T],
     max_tool_calls: int,
-    min_tool_calls: int = 0,
-    fallback_user: str | None = None,
 ) -> T:
-    """Run a ReAct expert; if its loop fails, fall back to one structured call.
-
-    Raises only if the fallback fails too. `fallback_user` lets the fallback see more
-    context than the agent, which could fetch it with tools.
-    """
+    """Run a ReAct expert; if its loop fails, fall back to one structured call. Raises
+    only if the fallback fails too."""
     try:
-        return services.llm.run_agent(
-            system, user, tools, finish, step, max_tool_calls, min_tool_calls
-        )
+        return services.llm.run_agent(system, user, tools, finish, step, max_tool_calls)
     except Exception as error:
         step.stop_reason = f"agent failed ({type(error).__name__}), used one-shot fallback"
         step.trace.append(
             {"turn": len(step.trace) + 1, "action": "fallback", "observation": preview(str(error))}
         )
-        return services.llm.structured(finish, system, fallback_user or user, step)
+        return services.llm.structured(finish, system, user, step)
 
 
 def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
@@ -560,9 +537,7 @@ NOTHING_WRITTEN = (
 
 
 def empty_brief() -> Brief:
-    return Brief(
-        tldr=[], financials=[], developments=[], deals=[], growth=[], people=[], questions=[]
-    )
+    return Brief(tldr=[], financials=[], developments=[], deals=[], people=[])
 
 
 def brief_problem(state: ResearchState) -> str | None:
@@ -608,8 +583,7 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
 
 
 def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[8] Code checks: drop uncited claims, financial numbers not found in facts, and
-    contact details that their sources don't show exactly."""
+    """[8] Code checks: drop uncited claims and financial numbers not found in facts."""
     findings = state.get("findings", [])
     facts = [fact for f in findings for fact in f.facts]
     sources = all_sources(state)
@@ -618,23 +592,11 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         brief = lead_with_newest_revenue(
             brief, facts_with_strong_sources(facts, sources), state["company"]
         )
-        contacts, channels, removed_contacts = check_contacts(
-            [c for f in findings for c in f.contacts],
-            [c for f in findings for c in f.channels],
-            sources,
-            domain_of(state["website"]),
-        )
-        official_domain = domain_of(state["website"])
-        channels += published_team_emails(sources, official_domain, channels)
-        channels += published_phones(sources, official_domain, channels)
-        # Contact details that fail are only logged: a note about a missing email is
-        # clutter to readers, unlike a removed claim (no blank or noisy lines).
         step.output = (
-            f"removed {len(removed)}: {removed}; contacts not shown: {removed_contacts}; "
-            f"kept {len(contacts)} people's contacts, {len(channels)} channels; "
+            f"removed {len(removed)}: {removed}; "
             f"headline figures found but not shown: {missing_headlines(facts, brief)}"
         )
-    return {"brief": brief, "removed_claims": removed, "contacts": contacts, "channels": channels}
+    return {"brief": brief, "removed_claims": removed}
 
 
 def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
@@ -702,7 +664,6 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
         backup_note = runtime.context.llm.backup_note()
         # After the fact check, so it doesn't judge the words "may be outdated".
         brief = review_ceos(state["brief"], state["company"], all_sources(state))
-        brief = mark_stale_market_cap(brief)
         markdown = render_markdown(
             state["company"],
             state["website"],
@@ -710,8 +671,6 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
             all_sources(state),
             state.get("removed_claims", []),
             state.get("errors", []),
-            contacts=state.get("contacts", []),
-            channels=state.get("channels", []),
             cite=cite,
             model_notes=[backup_note] if backup_note else [],
         )
@@ -719,113 +678,6 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
         numbers = {number: source_id for source_id, number in cite.numbers.items()}
         step.output = f"{len(markdown)} characters; display number -> source id: {numbers}"
     return {"brief": brief, "markdown": markdown, "display_numbers": cite.numbers}
-
-
-def numbered_as_shown(sources: list[Source], display_numbers: dict[int, int]) -> list[Source]:
-    """Copies of the sources renumbered as the brief shows them; sources the brief doesn't
-    cite are numbered after those it does. The reviewer reads the rendered brief, so it
-    must see the same numbers (with internal ids, its "[10]" was a different page)."""
-    next_number = max(display_numbers.values(), default=0) + 1
-    shown = []
-    for source in sources:
-        number = display_numbers.get(source.id)
-        if number is None:
-            number, next_number = next_number, next_number + 1
-        shown.append(source.model_copy(update={"id": number}))
-    return sorted(shown, key=lambda source: source.id)
-
-
-def source_index(sources: list[Source]) -> str:
-    lines = []
-    for source in sources:
-        details = [source.url]
-        if source.published_date:
-            details.append(f"published {source.published_date}")
-        if source.official:
-            details.append("official")
-        lines.append(f"[{source.id}] {source.title} ({', '.join(details)})")
-    return "\n".join(lines)
-
-
-LOW_SCORE = 3
-
-
-def settle_verdict(review: ExpertReview) -> None:
-    """Make the verdict agree with the findings, whatever the model said.
-
-    If the model listed no recommendations, they are built from its own findings:
-    scores of 3 or below, and gaps we could fix (missed in sources, or never
-    searched). Information that is likely not public becomes a question, not a fix.
-    """
-    if not review.recommendations:
-        for criterion in REVIEW_CRITERIA:
-            score = getattr(review, criterion)
-            if score.score <= LOW_SCORE:
-                review.recommendations.append(
-                    Recommendation(
-                        section=criterion,
-                        issue=f"Scored {score.score}/5: {score.reason}",
-                        suggestion=f"Fix what the {criterion} reason describes.",
-                        priority="high" if score.score <= 2 else "medium",
-                    )
-                )
-        for gap in review.missing_information:
-            if gap.kind != "likely_not_public":
-                review.recommendations.append(
-                    Recommendation(
-                        section="Missing information",
-                        issue=gap.item,
-                        suggestion=gap.suggestion,
-                        priority="high" if gap.kind == "missed_in_sources" else "medium",
-                    )
-                )
-    review.verdict = "improvements_recommended" if review.recommendations else "no_changes_needed"
-
-
-def expert_review(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[11] Expert reviewer (ReAct): a small startup owner's critique of the finished brief.
-
-    Runs after finalize, so it can never change what users see. Its scores and
-    recommendations are recorded only in the run log. It reads sources with free tools
-    and may run one web search from the reviewer's credit pool.
-    """
-    services = runtime.context
-    sources = numbered_as_shown(all_sources(state), state.get("display_numbers", {}))
-    with services.log.step("11 expert_review", f"{len(state['markdown'])} characters") as step:
-        if brief_problem(state):
-            step.output = "skipped: no brief to review"
-            return {"review": None}
-        if state.get("previous"):
-            step.output = "skipped: an update reuses the last brief, which was reviewed"
-            return {"review": None}
-        if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
-            step.error = "skipped: time limit"
-            return {"review": None}
-        system = REVIEWER_SYSTEM.format(
-            today=date.today().isoformat(), max_tool_calls=MAX_REVIEWER_TOOL_CALLS
-        )
-        user = f"Brief:\n\n{state['markdown']}\n\nSources:\n{source_index(sources)}"
-        search_only = web_tools(services, ("reviewer",), group="overview", touched=[])[:1]
-        try:
-            review = run_expert(
-                services,
-                step,
-                system,
-                user,
-                source_tools(sources) + search_only,
-                ExpertReview,
-                MAX_REVIEWER_TOOL_CALLS,
-                min_tool_calls=MIN_REVIEWER_CHECKS,
-                fallback_user=(
-                    f"{user}\n\nSource texts:\n\n{format_sources(sources, state['markdown'])}"
-                ),
-            )
-        except Exception as error:
-            step.error = f"{type(error).__name__}: {error}"
-            return {"review": None}
-        settle_verdict(review)
-        step.output = review.model_dump_json()
-    return {"review": review}
 
 
 # ----- Graph -----
@@ -845,7 +697,6 @@ def build_research_graph():
     graph.add_node("check_brief", check)
     graph.add_node("fact_check", fact_check)
     graph.add_node("finalize", finalize)
-    graph.add_node("expert_review", expert_review)
 
     graph.add_edge(START, "fetch_profile")
     graph.add_edge("fetch_profile", "plan_queries")
@@ -857,8 +708,7 @@ def build_research_graph():
     graph.add_edge("write_brief", "check_brief")
     graph.add_edge("check_brief", "fact_check")
     graph.add_edge("fact_check", "finalize")
-    graph.add_edge("finalize", "expert_review")
-    graph.add_edge("expert_review", END)
+    graph.add_edge("finalize", END)
     return graph.compile()
 
 
@@ -891,11 +741,7 @@ def run_research(company: str, website: str, services: Services) -> ResearchStat
 
 
 def save_research_run(state: ResearchState, services: Services) -> Path:
-    """Save the run log, brief, sources, and internal review to runs/; returns the log path."""
+    """Save the run log, brief, and sources to runs/; returns the log path."""
     sources = [source.model_dump() for source in all_sources(state)]
     files = {"brief.md": state["markdown"], "sources.json": json.dumps(sources, indent=2)}
-    if review := state.get("review"):
-        review_step = next(s for s in services.log.steps if s.name == "11 expert_review")
-        checks = [turn for turn in review_step.trace if "observation" in turn]
-        files["review.md"] = render_review(state["company"], review, checks)
     return services.log.save(services.budget, files)

@@ -29,9 +29,7 @@ def brief_with(**sections) -> Brief:
         "financials": [],
         "developments": [],
         "deals": [],
-        "growth": [],
         "people": [],
-        "questions": [],
     }
     return Brief(**(empty | sections))
 
@@ -96,18 +94,6 @@ def test_a_number_only_on_a_page_the_line_does_not_cite_is_removed():
     cleaned, removed = check_brief(brief_with(tldr=[line]), [], pages)
 
     assert cleaned.tldr == [] and "4,400" in removed[0]
-
-
-def test_an_analysis_may_use_any_page_but_not_an_invented_number():
-    kept = Bullet(text="Growth slowed from 77% to 17%.", source_ids=[])
-    invented = Bullet(text="It holds nearly 80 million users.", source_ids=[])
-    pages = [page(1, "Growth of 77% then 17%."), page(2, "Acme sells software.")]
-
-    cleaned, removed = check_brief(brief_with(growth=[kept, invented]), [], pages)
-
-    assert [b.text for b in cleaned.growth] == [kept.text]
-    assert all(b.tag == "analysis" for b in cleaned.growth)
-    assert removed[0].startswith("growth:") and "80" in removed[0]
 
 
 def test_a_financial_figure_also_cites_the_page_that_prints_it():

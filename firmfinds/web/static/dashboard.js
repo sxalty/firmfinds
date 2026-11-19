@@ -317,6 +317,7 @@ function modelsTable(models) {
 }
 
 // Each sheet's details, shown under its row on demand (Shneiderman's details on demand).
+// Tokens are only in the CSV: Lumen is free, so they rarely matter here (2026-11-19).
 function sheetDetails(sheet) {
   return figures([
     ["Posting read from", `${sourceLabel(sheet.source)}${sheet.site ? ` (${sheet.site})` : ""}`],
@@ -326,8 +327,13 @@ function sheetDetails(sheet) {
     ["Talking points, questions", `${sheet.points}, ${sheet.questions}`],
     ["Left out (no cited fact)", number(sheet.dropped)],
     ["Empty sections", number(sheet.empty_sections)],
-    ["Open roles", sheet.open_roles === null ? "careers page not read" : number(sheet.open_roles)],
-    ["Tokens", number(sheet.tokens)],
+    // Sheets from before 2026-11-19 didn't look for values or interview steps.
+    [
+      "Values, interview steps found",
+      sheet.values === undefined
+        ? "not looked for"
+        : `${number(sheet.values)}, ${number(sheet.interview_steps)}`,
+    ],
     ["Backup models", sheet.backup_models.join(", ") || "none"],
     ["Steps that failed", number(sheet.errors)],
   ]);
@@ -434,7 +440,9 @@ const CSV_COLUMNS = [
   ["questions", "Questions"],
   ["dropped", "Left out"],
   ["empty_sections", "Empty sections"],
-  ["open_roles", "Open roles"],
+  ["likely_questions", "Questions they may ask"],
+  ["values", "Values found"],
+  ["interview_steps", "Interview steps found"],
   ["seconds", "Seconds"],
   ["tavily_credits", "Tavily credits"],
   ["tokens", "Tokens"],
@@ -537,7 +545,8 @@ function render(data) {
         ["Questions per sheet", number(quality.questions, 1)],
         ["Left out per sheet (no cited fact)", number(quality.dropped, 1)],
         ["Sheets with an empty section", percent(quality.empty_share)],
-        ["Sheets with open roles", percent(quality.open_roles_share)],
+        ["Sheets with the company's values", percent(quality.values_share)],
+        ["Sheets with interview steps", percent(quality.interview_share)],
         ["Sheets using a backup AI model", percent(quality.backup_share)],
       ]),
     ),
