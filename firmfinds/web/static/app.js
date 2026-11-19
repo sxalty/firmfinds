@@ -47,6 +47,7 @@ function currentPageAddress() {
 
 // Shows whatever the address names.
 function followAddress() {
+  closeDashboardView(false); // Back, or another page, leaves the dashboard
   if (atSignInAddress()) return showSignInPopup();
   // Back from the sign-in pop-up: the page behind it never changed.
   const backFromPopup = signInOver === location.pathname;
@@ -107,6 +108,7 @@ for (const homeLink of [$("#home-link"), $("#menu-home-button")]) {
   homeLink.addEventListener("click", (event) => {
     event.preventDefault();
     if (menuDrawer.open) menuDrawer.close();
+    if (closeDashboardView() && currentPageAddress() === "/") return;
     if (currentPageAddress() !== "/") goTo("/");
     else window.scrollTo({ top: 0, behavior: scrollMotion() });
   });
@@ -651,6 +653,7 @@ function showSettingsAccount() {
 $("#menu-settings-button").addEventListener("click", (event) => {
   event.preventDefault();
   if (menuDrawer.open) menuDrawer.close();
+  if (closeDashboardView() && onSettingsPage) return;
   if (onSettingsPage) window.scrollTo({ top: 0 });
   else goTo("/settings");
 });
@@ -1446,7 +1449,40 @@ function showSearchingPaused(paused) {
   panel.prepend(note);
 }
 
-// The quality dashboard has no page of its own: admins get a Dashboard entry in the menu
+// The admin dashboard shows as a view of this page (2026-11-18; it was a full-screen pop-up
+// that hid the top bar and menu): under the top bar, opening with the site's dotted band,
+// and in the same styles as every page. It has no address of its own, so none gives it
+// away (2026-10-30): Back, Close, the logo, Home or any page in the menu leave it.
+let dashboardReturn = null; // the page's title and scroll position under the dashboard
+
+function showDashboardView(view) {
+  closeDashboardView(false);
+  dashboardReturn = { title: document.title, scroll: window.scrollY };
+  document.body.classList.add("dashboard-open");
+  document.body.dataset.side = ""; // no side lists beside it
+  $("#main").append(view);
+  history.pushState({ dashboard: true }, "", location.href); // so Back leaves it
+  document.title = "Dashboard · FirmFinds";
+  window.scrollTo({ top: 0 });
+}
+
+// Leaves the dashboard; `goBack` also takes its history entry away (Close, the logo, Home).
+function closeDashboardView(goBack = true) {
+  const view = $("#dashboard-page");
+  if (!view) return false;
+  view.remove();
+  document.body.classList.remove("dashboard-open");
+  if (dashboardReturn) {
+    document.title = dashboardReturn.title;
+    window.scrollTo({ top: dashboardReturn.scroll });
+  }
+  dashboardReturn = null;
+  showOutline();
+  if (goBack && history.state?.dashboard) history.back();
+  return true;
+}
+
+// The admin dashboard has no page of its own: admins get a Dashboard entry in the menu
 // (2026-10-30), which the server's "admin" field turns on for them only, and
 // dashboard.js loads when it's clicked. A refused or failed check (such as "too many
 // requests" from several open tabs) leaves the entry as it was; signing out hides it.

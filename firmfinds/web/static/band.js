@@ -21,8 +21,11 @@
     !deviceStill.matches && root.dataset.motion !== "reduce" && finePointer.matches;
 
   for (const band of document.querySelectorAll(".page-band")) dotBand(band);
+  // For a band added after the page loaded, such as the dashboard's.
+  window.dotBand = dotBand;
 
   function dotBand(band) {
+    if (band.classList.contains("dots-drawn")) return;
     const canvas = document.createElement("canvas");
     canvas.className = "band-dots";
     canvas.setAttribute("aria-hidden", "true");
@@ -38,6 +41,7 @@
     let frame = 0;
 
     function readColor() {
+      if (!band.isConnected) return; // a band that was taken away, such as a closed dashboard
       const style = getComputedStyle(band);
       color = style.getPropertyValue("--landing-dot").trim();
       glow = style.getPropertyValue("--gold").trim();
