@@ -276,7 +276,8 @@ def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
 
     assert pools["lookups"].all_guests_per_day == 150
     assert pools["lookup searches"].all_guests_per_day == 20
-    assert set(pools) == {"uses", "lookups", "lookup searches"}  # the old tools' pools are gone
+    assert set(pools) == {"uses", "lookups", "lookup searches", "practice"}
+    assert pools["practice"].all_guests_per_day == 500
 
 
 # No credits are kept from guests any more (2026-11-19): near the month's end they were

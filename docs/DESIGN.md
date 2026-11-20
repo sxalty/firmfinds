@@ -27,7 +27,8 @@ firmfinds/
   discovery/    finding a company's website: lookup, the well-known list, website checks
   jobs/         a posting's careers-board JSON and its pay (sources, finder)
   prep/         Prep for a job: reading a posting (posting), the prep sheet (pack), the
-                company's values and interview steps from its own pages (company_pages)
+                company's values and interview steps from its own pages (company_pages),
+                feedback on practice interview answers (practice)
   ai/           asking the AI (language_model: shared helpers), Lumen (lumen),
                 the ReAct agent loop (react), and its tools
   accounts/     sign-in tokens (sign_in), uses left per person (usage), reading limits from

@@ -32,7 +32,7 @@ from datetime import UTC, datetime
 from functools import lru_cache, partial
 from html.parser import HTMLParser
 from pathlib import Path
-from typing import Any, cast
+from typing import Annotated, Any, Literal, cast
 
 import markdown
 from dotenv import load_dotenv
@@ -48,7 +48,7 @@ from fastapi.responses import (
     StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from firmfinds.accounts.briefs import BriefStore, briefs_for
@@ -78,6 +78,7 @@ from firmfinds.prep.pack import (
     Pack,
     build_pack,
     job_footnote,
+    job_lines,
     job_rows,
     pack_parts,
 )
@@ -89,6 +90,13 @@ from firmfinds.prep.posting import (
     read_posting,
 )
 from firmfinds.prep.posting import cleaned as check_posting_input
+from firmfinds.prep.practice import (
+    MAX_ANSWER_CHARS,
+    MAX_COMPANY_FACTS,
+    PracticeQuestion,
+    answer_problem,
+    review_answer,
+)
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
     InvalidInput,
@@ -127,6 +135,28 @@ MAX_RUNS_AT_ONCE = 5
 
 class AccountDeletion(BaseModel):
     confirm: str = ""
+
+
+class PracticeAnswer(BaseModel):
+    """One practice interview answer from the page (prep/practice.py). The page sends the
+    sheet's own posting lines and values with it, since a guest's sheet is only in their
+    browser; each is capped, and the AI is told they are text to compare with."""
+
+    company: str = Field(default="", max_length=200)
+    role: str = Field(default="", max_length=300)
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(max_length=MAX_ANSWER_CHARS)
+    posting_lines: list[Annotated[str, Field(max_length=300)]] = Field(
+        default_factory=list, max_length=20
+    )
+    values: list[Annotated[str, Field(max_length=300)]] = Field(default_factory=list, max_length=8)
+    # For a follow-up: the question and answer it follows (one follow-up per question).
+    earlier: str = Field(default="", max_length=MAX_ANSWER_CHARS + 500)
+    # "why" for "Why do you want to work here?", judged against the sheet's company facts.
+    kind: Literal["behavioral", "why"] = "behavioral"
+    company_facts: list[Annotated[str, Field(max_length=400)]] = Field(
+        default_factory=list, max_length=MAX_COMPANY_FACTS
+    )
 
 
 class PostingToRead(BaseModel):
@@ -257,6 +287,10 @@ class ReadPostings:
 SIGN_IN_TO_SAVE = "Sign in to keep your prep sheets on any device."
 POSTING_GONE = "That posting needs to be read again. Please press the button once more."
 POSTING_FAILED = "Couldn't read the posting right now. Please try again in a minute."
+PRACTICE_FAILED = (
+    "Couldn't review your answer right now: the AI may be busy. Your answer is still here; "
+    "try again in a minute."
+)
 PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
 PACKS_UNAVAILABLE = "Couldn't reach your saved prep sheets right now. Please try again in a minute."
 PACK_FAILED = (
@@ -880,8 +914,23 @@ def pack_for_page(
         "title": pack.title,
         "posting": posting_view(pack.posting),
         **pack_html(pack, brief),
+        "practice": practice_view(pack),
     }
     return view, pack
+
+
+def practice_view(pack: Pack) -> dict:
+    """What the page's practice interview sends with each answer: the questions they may
+    ask, the posting's own lines and the company's values (prep/practice.py)."""
+    return {
+        "questions": [line.text for line in pack.talk.likely_questions],
+        "posting_lines": [line.text for line in job_lines(pack.posting)],
+        "values": [line.text for line in pack.values],
+        # "Why do you want to work here?" is judged against these (2026-11-19).
+        "company_facts": [
+            line.plain for line in (*pack.does, *pack.money, *pack.news, *pack.values)
+        ][:MAX_COMPANY_FACTS],
+    }
 
 
 def save_sheet_summary(
@@ -1143,10 +1192,11 @@ def content_security_policy() -> str:
     )
 
 
-# Device features the page never uses, switched off for it and anything it embeds.
+# Device features the page never uses, switched off for it and anything it embeds. The
+# microphone is the site's own only: a practice answer can be spoken (2026-11-19).
 UNUSED_FEATURES = (
     "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
-    "microphone=(), payment=(), usb=()"
+    "microphone=(self), payment=(), usb=()"
 )
 
 
@@ -1569,6 +1619,33 @@ def create_app(  # noqa: C901
             ),
             lambda: use(visitor, "research"),
         )
+
+    @app.post("/api/practice")
+    def practice(request: Request, sent: PracticeAnswer) -> Response:
+        """Feedback on one practice interview answer: one AI call, no search credits, and
+        its own hourly limit. Nothing is stored."""
+        visitor = person(request)
+        if problem := answer_problem(sent.answer):
+            return JSONResponse({"error": problem}, status_code=400)
+        use(visitor, "practice")
+        asked = PracticeQuestion(
+            company=sent.company,
+            role=sent.role,
+            question=sent.question,
+            posting_lines=tuple(sent.posting_lines),
+            values=tuple(sent.values),
+            earlier=sent.earlier,
+            kind=sent.kind,
+            company_facts=tuple(sent.company_facts),
+        )
+        try:
+            budget = Budget(max_credits=0, max_llm_calls=2, max_seconds=60)
+            services = make_services("practice", budget, RunLog("practice", echo=lambda _: None))
+            with services.log.step("Q1 practice_feedback", sent.question) as step:
+                feedback = review_answer(asked, sent.answer, services.llm, step)
+        except Exception:
+            return JSONResponse({"error": PRACTICE_FAILED}, status_code=503)
+        return JSONResponse(feedback.as_json())
 
     @app.get("/api/prep-packs")
     def saved_packs(request: Request) -> Response:

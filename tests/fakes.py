@@ -24,6 +24,7 @@ from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.prep.company_pages import PageItem, PagePicks
 from firmfinds.prep.pack import PrepItem, PrepTalk
 from firmfinds.prep.posting import PostingFields
+from firmfinds.prep.practice import AnswerReview, PartCheck, WhyReview
 from firmfinds.services import Services
 
 
@@ -303,6 +304,10 @@ class FakeLLM:
             return self.prep_answer(schema, user)
         if schema is PagePicks:
             return fake_page_picks(user)
+        if schema is AnswerReview:
+            return fake_answer_review(user)
+        if schema is WhyReview:
+            return fake_why_review(user)
         if schema is ClaimChecks:
             # The brief's fact check lists "Claim 3: …"; a prep pack's, "Item 3 (rests on …): …".
             claims = re.findall(
@@ -350,6 +355,58 @@ def fake_page_picks(request: str) -> PagePicks:
         ]
         if hiring
         else [],
+    )
+
+
+def fake_answer_review(request: str) -> AnswerReview:
+    """A coach that credits what the answer has: a situation ("at", "in", "when"), the
+    person's own action ("I "), a result (a number, or "so"), and a word of the posting.
+    It quotes the answer's own words, except that it claims a result in any answer that
+    says "trust me", quoting words that aren't there: the code must not credit it."""
+    answer = re.search(r"<answer>\n(.*?)\n</answer>", request, re.DOTALL)[1]
+    posting = re.search(r"<posting>\n(.*?)\n</posting>", request, re.DOTALL)[1]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", answer) if s.strip()]
+
+    def part(test, note: str) -> PartCheck:
+        found = next((s for s in sentences if test(s)), "")
+        return PartCheck(shown=bool(found), note=note, quote=found.rstrip("."))
+
+    posting_words = {w.lower() for w in re.findall(r"[A-Za-z]{3,}", posting)} - {"the", "and"}
+    result = part(lambda s: bool(re.search(r"\d|\bso\b", s)), "A clear result.")
+    if "trust me" in answer.lower():
+        result = PartCheck(shown=True, note="Great result.", quote="sales rose 300%")
+    return AnswerReview(
+        situation=part(lambda s: bool(re.search(r"\b(at|in|when|during)\b", s)), "Clear."),
+        action=part(lambda s: bool(re.search(r"\bI\b", s)), "You say what you did."),
+        result=result,
+        fit=part(
+            lambda s: bool(posting_words & {w.lower() for w in re.findall(r"[A-Za-z]{3,}", s)}),
+            "It matches the posting.",
+        ),
+        add="I would add what changed for the team afterwards.",
+        follow_up="How did you know it worked?",
+    )
+
+
+def fake_why_review(request: str) -> WhyReview:
+    """A coach that calls any sentence naming the company "specific", even "Acme is a great
+    company": the code must credit only one that shares words with a sheet fact."""
+    answer = re.search(r"<answer>\n(.*?)\n</answer>", request, re.DOTALL)[1]
+    company = re.search(r"^Job: .* at (.+)$", request, re.MULTILINE)[1]
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", answer) if s.strip()]
+
+    def part(test) -> PartCheck:
+        found = next((s for s in sentences if test(s)), "")
+        return PartCheck(shown=bool(found), note="Good.", quote=found.rstrip("."))
+
+    return WhyReview(
+        specific=part(lambda s: company.lower() in s.lower()),
+        personal=part(lambda s: bool(re.search(r"\bI\b", s))),
+        role=part(lambda s: bool(re.search(r"\b(data|analyst|dashboards?|SQL)\b", s, re.I))),
+        contribution=part(lambda s: bool(re.search(r"\b(learn|bring|help)\b", s, re.I))),
+        fact_to_use=1,
+        add="I would name the product I use most.",
+        follow_up="Which of our products have you used?",
     )
 
 

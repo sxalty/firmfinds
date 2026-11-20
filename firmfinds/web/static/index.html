@@ -44,6 +44,7 @@
     ></script>
     <script src="/static/app.js" defer></script>
     <script src="/static/prep.js" defer></script>
+    <script src="/static/practice.js" defer></script>
     <script src="/static/home.js" defer></script>
     <script src="/static/band.js" defer></script>
   </head>
@@ -118,6 +119,18 @@
         <button type="button" class="icon-button" id="find-close" aria-label="Close find">✕</button>
       </form>
     </header>
+
+    <!-- Practice interview (2026-11-19): the sheet's questions one at a time, with
+       feedback after each answer (practice.js). -->
+    <dialog class="practice-dialog" id="practice-dialog" aria-labelledby="practice-title">
+      <div class="dialog-close-row">
+        <h2 id="practice-title">Practice interview</h2>
+        <button type="button" class="icon-button" id="practice-close" aria-label="Close practice">
+          ✕
+        </button>
+      </div>
+      <div id="practice-body"></div>
+    </dialog>
 
     <!-- A confirm screen before anything is deleted (2026-10-30). -->
     <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">

@@ -49,7 +49,8 @@ firmfinds/
                 pay (sources.py, finder.py)
   prep/         Prep for a job: reading a posting into fixed fields (posting.py), cutting the
                 pack from a brief and keeping its talking points to its facts (pack.py), the
-                company's values and interview steps from its own pages (company_pages.py)
+                company's values and interview steps from its own pages (company_pages.py),
+                feedback on practice interview answers (practice.py)
   ai/           asking the AI (language_model.py: shared helpers), Lumen and its models
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
   core/         shared pieces: data shapes (models.py), Tavily (search.py) and its shared
