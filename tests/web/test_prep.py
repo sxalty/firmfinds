@@ -589,3 +589,112 @@ def test_the_server_decides_when_a_website_came_from_the_list(tmp_path):
 
     sheet = next(r for r in stats.rows if r.get("kind") == "sheet")
     assert sheet["found_by"] == "list"
+
+
+# ----- Practice interview (2026-11-19) -----
+
+PRACTICE = {
+    "company": "Acme",
+    "role": "Data Analyst Intern",
+    "question": "Tell me about a time you built a dashboard to help someone decide.",
+    "posting_lines": ["You'll build dashboards and reports with SQL and Python."],
+    "values": [],
+}
+FULL_ANSWER = (
+    "At the campus club last spring, sign-ups were dropping. "
+    "I built a SQL dashboard of weekly sign-ups for the board. "
+    "The board moved the event night, so sign-ups rose 20% in a month."
+)
+
+
+def test_a_sheet_carries_what_its_practice_interview_needs(tmp_path):
+    _, client = make_client(tmp_path)
+
+    practice = pack_of(build(client, pasted(client)["token"]))["practice"]
+
+    assert practice["questions"] == ["Tell me about a time you explained data to someone."]
+    assert any("SQL and Python" in line for line in practice["posting_lines"])
+    assert practice["values"] == ["Ownership: act like an owner of the whole product"]
+    # "Why do you want to work here?" is judged against the sheet's company facts.
+    assert "Acme sells monitoring software." in practice["company_facts"]
+
+
+def test_an_answer_gets_a_score_feedback_and_one_follow_up(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    answer = client.post("/api/practice", json=PRACTICE | {"answer": FULL_ANSWER})
+
+    assert answer.status_code == 200, answer.text
+    feedback = answer.json()
+    assert feedback["score"] == 5
+    assert {part["name"] for part in feedback["parts"]} == {
+        "situation",
+        "action",
+        "result",
+        "fit",
+    }
+    assert all(part["quote"] in FULL_ANSWER for part in feedback["parts"])
+    assert feedback["follow_up"].endswith("?")
+    assert uses(usage, "practice") == 1 and uses(usage, "research") == 0
+
+
+def test_a_too_short_answer_is_refused_before_a_use_or_an_ai_call(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    answer = client.post("/api/practice", json=PRACTICE | {"answer": "I did it."})
+
+    assert answer.status_code == 400 and "a little more" in answer.json()["error"]
+    assert uses(usage, "practice") == 0
+
+
+def test_practice_has_its_own_hourly_limit(tmp_path, monkeypatch):
+    monkeypatch.setenv("PRACTICE_PER_HOUR_GUEST", "2")
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+
+    codes = [
+        client.post("/api/practice", json=PRACTICE | {"answer": FULL_ANSWER}).status_code
+        for _ in range(3)
+    ]
+
+    assert codes == [200, 200, 429]
+
+
+def test_an_overlong_answer_or_context_is_refused(tmp_path):
+    _, client = make_client(tmp_path)
+
+    too_long = client.post("/api/practice", json=PRACTICE | {"answer": "word " * 1000})
+    too_many = client.post(
+        "/api/practice",
+        json=PRACTICE | {"answer": FULL_ANSWER, "posting_lines": ["line"] * 50},
+    )
+
+    assert too_long.status_code == 422 and too_many.status_code == 422
+
+
+def test_why_this_company_is_judged_against_the_sheets_facts(tmp_path):
+    _, client = make_client(tmp_path)
+    why = PRACTICE | {
+        "question": "Why do you want to work at Acme?",
+        "kind": "why",
+        "company_facts": ["Acme sells monitoring software for cloud teams."],
+    }
+
+    generic = client.post(
+        "/api/practice",
+        json=why
+        | {"answer": "Acme is a great company and I really want to work there for my career."},
+    ).json()
+    specific = client.post(
+        "/api/practice",
+        json=why
+        | {
+            "answer": "Acme sells monitoring "
+            "software for cloud teams. I use those dashboards in class, so I care about it."
+        },
+    ).json()
+
+    assert specific["score"] > generic["score"]
+    assert generic["fact_to_use"] == "Acme sells monitoring software for cloud teams."

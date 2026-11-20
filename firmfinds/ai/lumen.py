@@ -67,7 +67,7 @@ DEFAULT_MODELS = {
 # Steps whose name starts with one of these are careful; every other step is fast.
 # A prep pack's steps (prep/pack.py): its talking points are written like a brief and
 # checked like one; reading the posting (P1) is a fast step.
-CAREFUL_STEPS = ("7 write_brief", "P2 talking_points")
+CAREFUL_STEPS = ("7 write_brief", "P2 talking_points", "Q1 practice_feedback")
 CHECK_STEPS = ("9 fact_check", "P3 check_talk")
 ANSWER_STEPS = ("A2 answer", "A3 fact_check")
 # Errors that mean "this model can't be used right now", so the next one is tried. An

@@ -2404,3 +2404,125 @@ dialog.confirm-dialog::backdrop {
     --home-gap: 44px;
   }
 }
+
+/* Practice interview (2026-11-19): one question at a time, feedback after each answer. */
+dialog.practice-dialog {
+  width: min(640px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+}
+dialog.practice-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+.practice-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.practice-count {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.practice-question {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.practice-field label {
+  display: block;
+  margin: 12px 0 6px;
+  font-weight: 600;
+}
+.practice-field textarea {
+  width: 100%;
+  min-height: 9rem;
+  resize: vertical;
+}
+.practice-score {
+  font-size: 1.1rem;
+}
+.practice-parts {
+  padding: 0;
+  list-style: none;
+}
+.practice-parts li {
+  margin: 0 0 10px;
+}
+.practice-mark {
+  display: inline-block;
+  width: 1.5em;
+  font-weight: 700;
+}
+.practice-parts .shown .practice-mark {
+  color: var(--ok-text);
+}
+.practice-parts .missing .practice-mark {
+  color: var(--warn-text);
+}
+.practice-quote {
+  display: block;
+  margin: 4px 0 0 1.5em;
+  color: var(--muted);
+  font-style: italic;
+}
+.practice-add {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+.practice-follow-up {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+/* Speak an answer (2026-11-19): a plain button with the menu's icon style; filled with the
+   accent while it listens. */
+.speak-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 8px;
+}
+.speak-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.button-icon {
+  width: 1.2em;
+  height: 1.2em;
+  flex: none;
+  fill: currentColor;
+}
+.speak-button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+/* How long an answer takes to say (2026-11-19), in the site's own status colors. */
+.length-guide {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.length-guide [role="status"] {
+  font-weight: 600;
+}
+.length-guide[data-tone="good"] [role="status"] {
+  color: var(--ok-text);
+}
+.length-guide[data-tone="short"] [role="status"],
+.length-guide[data-tone="long"] [role="status"] {
+  color: var(--warn-text);
+}
+.length-guide[data-tone="too-long"] [role="status"] {
+  color: var(--error-text);
+}

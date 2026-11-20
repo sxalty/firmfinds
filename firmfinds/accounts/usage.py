@@ -45,7 +45,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from firmfinds.accounts.limits import in_words, int_setting
 from firmfinds.core.budget import Budget
 
-UseKind = Literal["research", "lookup", "lookup_search"]
+UseKind = Literal["research", "lookup", "lookup_search", "practice"]
 WINDOW = timedelta(hours=1)
 DAY = timedelta(days=1)
 TAVILY_USAGE_URL = "https://api.tavily.com/usage"
@@ -125,6 +125,19 @@ def pools_from_env() -> dict[str, Pool]:
             everyone=int_setting("LOOKUPS_PER_HOUR_ALL", 60),
             all_guests_per_day=int_setting("LOOKUPS_PER_DAY_ALL_GUESTS", 150),
             everyone_per_day=int_setting("LOOKUPS_PER_DAY_ALL", 300),
+            spends_credits=False,
+        ),
+        # Practice interview answers (2026-11-19): one AI call each and no search credits,
+        # so generous, but bounded so one person can't tie up the shared AI.
+        "practice": Pool(
+            "practice answers",
+            ("practice",),
+            per_account=int_setting("PRACTICE_PER_HOUR_SIGNED_IN", 30),
+            per_guest=int_setting("PRACTICE_PER_HOUR_GUEST", 20),
+            all_guests=int_setting("PRACTICE_PER_HOUR_ALL_GUESTS", 100),
+            everyone=int_setting("PRACTICE_PER_HOUR_ALL", 200),
+            all_guests_per_day=int_setting("PRACTICE_PER_DAY_ALL_GUESTS", 500),
+            everyone_per_day=int_setting("PRACTICE_PER_DAY_ALL", 1000),
             spends_credits=False,
         ),
         "lookup searches": Pool(

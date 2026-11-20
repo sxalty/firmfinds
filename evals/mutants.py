@@ -734,6 +734,55 @@ FAKE_BUGS += [
         "if False:",
         "every question is about company news instead of the job",
     ),
+    # Practice interview (2026-11-19)
+    (
+        "firmfinds/web/static/practice.js",
+        "const TIME_STEP_SECONDS = 10;",
+        "const TIME_STEP_SECONDS = 1;",
+        "the speaking time flickers to the second as each word is typed",
+    ),
+    (
+        "firmfinds/web/static/practice.js",
+        '  { upTo: 120, tone: "good", say: "a good length" },',
+        '  { upTo: 1200, tone: "good", say: "a good length" },',
+        "a ten-minute answer is called a good length",
+    ),
+    (
+        "firmfinds/prep/practice.py",
+        '        if name == "specific" and part.shown and not names_a_fact(part.quote, facts):',
+        "        if False:",
+        '"a great company" counts as naming something specific to it',
+    ),
+    (
+        "firmfinds/prep/practice.py",
+        "    if not parts[0].shown and facts:",
+        "    if False:",
+        "an answer with nothing specific gets no fact to use",
+    ),
+    (
+        "firmfinds/prep/practice.py",
+        "    if check.shown and in_answer(quote, answer):",
+        "    if check.shown:",
+        "the feedback credits words the person never wrote",
+    ),
+    (
+        "firmfinds/prep/practice.py",
+        '    follow_up = tidy(review.follow_up) if allowed else ""',
+        "    follow_up = tidy(review.follow_up)",
+        "a follow-up's answer gets another follow-up, without end",
+    ),
+    (
+        "firmfinds/prep/practice.py",
+        "        score=1 + sum(part.shown for part in parts),\n        parts=parts,",
+        "        score=5,\n        parts=parts,",
+        "every answer gets a perfect score",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "        if problem := answer_problem(sent.answer):",
+        "        if False:",
+        "a one-word answer uses up a practice answer and an AI call",
+    ),
     # The interview parts (2026-11-19)
     (
         "firmfinds/prep/pack.py",

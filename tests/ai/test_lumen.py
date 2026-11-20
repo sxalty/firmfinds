@@ -201,8 +201,9 @@ def test_the_app_asks_lumen(monkeypatch):
     assert isinstance(language_model(Budget()), LumenLLM)
 
 
-def test_ask_your_briefs_is_steady_and_briefs_keep_each_models_default(monkeypatch):
-    # 2026-11-13: at the default, "raised money in 2026" found Notion in 9 of 10 runs.
+def test_practice_feedback_is_steady_and_briefs_keep_each_models_default(monkeypatch):
+    # The same answer gets the same feedback (Ask your briefs, until 2026-11-17: at the
+    # default, "raised money in 2026" found Notion in 9 of 10 runs).
     monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
     monkeypatch.setenv("LUMEN_API_KEY", "sk-test")
     monkeypatch.setenv("TAVILY_API_KEY", "tvly-test")
@@ -212,7 +213,7 @@ def test_ask_your_briefs_is_steady_and_briefs_keep_each_models_default(monkeypat
         assert isinstance(llm, LumenLLM)
         return llm.chat("beam-1.0").temperature
 
-    assert temperature("ask") == 0.0
+    assert temperature("practice") == 0.0
     assert temperature("research") is None
 
 

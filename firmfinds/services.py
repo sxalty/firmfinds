@@ -70,7 +70,7 @@ def real_services(
     return Services(
         # Tavily searches; pages are read by the app itself, never by Tavily.
         search=OwnPageReader(tavily),
-        llm=language_model(budget, steady=label == "ask"),
+        llm=language_model(budget, steady=label == "practice"),
         budget=budget,
         log=log,
         find_article=find_article,
@@ -82,7 +82,8 @@ def real_services(
 
 def language_model(budget: Budget, steady: bool = False) -> LanguageModel:
     """The AI the app uses: UIUC Lumen's models (DEFAULT_MODELS in ai/lumen.py). Steady
-    (temperature 0) for Ask your briefs, so the same question gets the same answer: at
-    each model's default, "raised money in 2026" found Notion's tender offer in 9 of 10
-    runs (2026-11-13). Briefs keep the default their models were measured with."""
+    (temperature 0) for practice interview feedback, so the same answer gets the same
+    feedback (as Ask your briefs did until 2026-11-17: at each model's default, one
+    question found its line in 9 of 10 runs). Briefs keep the default their models were
+    measured with."""
     return LumenLLM(read_api_key("LUMEN_API_KEY"), budget, temperature=0.0 if steady else None)

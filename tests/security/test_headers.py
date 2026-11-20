@@ -64,6 +64,8 @@ def test_every_response_carries_the_security_headers(client, path):
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert response.headers["strict-transport-security"].startswith("max-age=31536000")
     assert "camera=()" in response.headers["permissions-policy"]
+    # The microphone only for the site itself, to speak a practice answer (2026-11-19).
+    assert "microphone=(self)" in response.headers["permissions-policy"]
     csp = policy(response)
     assert csp["default-src"] == "'self'"
     assert csp["frame-ancestors"] == "'none'"

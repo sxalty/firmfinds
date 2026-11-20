@@ -498,6 +498,31 @@ def wait_until_free(page) -> None:
     page.wait_for_timeout(500)  # the run's slot comes back just after the sheet is shown
 
 
+def practice_screens(page):
+    """Practice interview (2026-11-19): the question screen, then feedback with a follow-up."""
+
+    def practice_question():
+        page.click("#prep-result .practice-start button")
+        page.wait_for_selector("#practice-dialog[open] #practice-answer")
+
+    def practice_feedback():
+        page.fill(
+            "#practice-answer",
+            "At the campus club last spring, sign-ups were dropping. I built a SQL dashboard "
+            "of weekly sign-ups. The board moved the event night, so sign-ups rose 20%.",
+        )
+        page.click("#practice-dialog button[type=submit]")
+        page.wait_for_selector("#practice-dialog .practice-score")
+
+    def practice_closed():
+        page.click("#practice-close")
+        page.wait_for_selector("#practice-dialog:not([open])", state="attached")
+
+    yield "practice question", practice_question
+    yield "practice feedback", practice_feedback
+    yield "practice closed", practice_closed
+
+
 def prep_screens(page, base: str):
     """Prep for a job (2026-11-16; the home page since 2026-11-17): the form, the box
     grown for a pasted posting, the posting as read, the prep sheet below the bar."""
@@ -545,6 +570,8 @@ def prep_screens(page, base: str):
         wait_until_free(page)
 
     yield "prep sheet", prep_pack
+
+    yield from practice_screens(page)
 
     # "Download PDF" (2026-10-30): printing shows the sheet alone.
     yield "prep sheet as pdf", lambda: show_as_pdf(page)

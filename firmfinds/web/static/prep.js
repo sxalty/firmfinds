@@ -266,6 +266,7 @@ function showPack(pack, saved = null) {
   body.append(cleanBrief(pack.html));
   applySourceLinks(body);
   showBackupNote(body);
+  addPracticeButton(body, pack); // practice.js
   result.append(toolbar, body);
   packOutlineSections = [...body.querySelectorAll(":scope > h2")];
   showOutline();
