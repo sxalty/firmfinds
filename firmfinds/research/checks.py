@@ -979,10 +979,15 @@ VAGUE_TITLES = {
 
 def merge_people(people: list[Bullet]) -> list[Bullet]:
     """One line per person with a title: 'Name, Title' lines with the same name become one
-    line with every title and every source; people with no title are left out."""
+    line with every title and every source; people with no title are left out, and so are
+    lines with no name."""
     merged: dict[str, tuple[str, list[str], set[int]]] = {}
     for bullet in people:
         name, _, title = (part.strip() for part in bullet.text.partition(","))
+        if not any(character.isalpha() for character in name):
+            # ", CEO" is a title without a person, and made the CEO review fail the whole
+            # run after its credits were spent (audit, 2026-11-20).
+            continue
         # "key person at VNG Corporation" -> "key person", which is not a title.
         if re.split(r"\s+(?:at|of|in)\s+", title.lower())[0].strip(" .") in VAGUE_TITLES:
             title = NO_TITLE

@@ -34,7 +34,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
-from firmfinds.ai.language_model import LanguageModel
+from firmfinds.ai.language_model import BACKUP_NOTE_START, LanguageModel
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.text import stem
@@ -964,6 +964,24 @@ def page_lines(
     return [as_line(v) for v in pages.values], [as_line(s) for s in pages.interview], quotes
 
 
+def is_sheet_step(step_name: str) -> bool:
+    """One of a prep sheet's own AI steps ("P2 talking_points"), not the brief's."""
+    return step_name.startswith("P")
+
+
+def with_backup_note(notes: list[str], note: str | None) -> list[str]:
+    """The notes with the sheet's own backup-model note joined to the brief's, one line in
+    all. The brief's note is written when the brief is, before the talking points and
+    their check run, so a backup model writing those went unsaid (audit, 2026-11-20)."""
+    if not note:
+        return notes
+    for n, earlier in enumerate(notes):
+        if earlier.startswith(BACKUP_NOTE_START):
+            joined = f"{earlier.rstrip('.')}, {note.removeprefix(BACKUP_NOTE_START)}"
+            return [*notes[:n], joined, *notes[n + 1 :]]
+    return [note, *notes]
+
+
 def build_pack(
     posting: Posting,
     brief_markdown: str,
@@ -1007,6 +1025,7 @@ def build_pack(
     pack.notes = notes_about(brief.notes, pack.facts, pack.company)
     talk_facts = [*pack.facts, *job_lines(posting)]
     pack.talk = write_talk(posting, pack.company, talk_facts, llm, log)
+    pack.notes = with_backup_note(pack.notes, llm.backup_note(is_sheet_step))
     pack.notes += extra_notes or []
     if pack.talk.failed:
         pack.notes.append(

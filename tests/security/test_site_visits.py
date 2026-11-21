@@ -1,6 +1,7 @@
 """More ways to point the server's own page visits somewhere they shouldn't go, or hold
-them open (pentest, 2026-10-31). The website box, the lookup, careers links, and the
-analysts' ReadPage tool all end in websites.open_public_page."""
+them open (pentest, 2026-10-31). The website box, the lookup, careers links, the
+analysts' ReadPage tool, and the careers boards' and Wikipedia's JSON all end in
+websites.open_public_page."""
 
 import datetime
 import socket
@@ -24,6 +25,9 @@ from firmfinds.discovery.websites import (
     open_public_page,
     verify_website,
 )
+from firmfinds.jobs import sources
+from firmfinds.jobs.sources import JobSearchUnavailable
+from firmfinds.research import wikipedia
 from tests.security.conftest import connections_made
 
 
@@ -45,6 +49,28 @@ from tests.security.conftest import connections_made
 def test_loopback_and_metadata_written_oddly_are_never_connected_to(local_listener, written):
     with pytest.raises(OSError):
         connect_to_public((written, local_listener.getsockname()[1]), timeout=1)
+    assert connections_made(local_listener) == 0
+
+
+def test_job_boards_and_wikipedia_are_read_only_on_the_public_internet(monkeypatch, local_listener):
+    # Audit, 2026-11-20: their JSON was read with plain urllib, which follows a redirect
+    # anywhere, plain http and this network included. Their names point at a listener on
+    # this laptop here, and nothing may connect to it.
+    looked_up = []
+    port = local_listener.getsockname()[1]
+
+    def inside(host, *args, **kwargs):
+        looked_up.append(host)
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr(websites.socket, "getaddrinfo", inside)
+    monkeypatch.setattr(sources, "cache", {})
+
+    with pytest.raises(JobSearchUnavailable):
+        sources.fetch_json("https://boards-api.greenhouse.io/v1/boards/acme/jobs/1")
+    with pytest.raises(OSError, match="does not point to a public address"):
+        wikipedia.fetch_json("https://www.wikidata.org/w/api.php?action=wbsearchentities")
+    assert looked_up == ["boards-api.greenhouse.io", "www.wikidata.org"]
     assert connections_made(local_listener) == 0
 
 

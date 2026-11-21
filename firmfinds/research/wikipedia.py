@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from firmfinds.core.urls import domain_of
-from firmfinds.discovery.websites import ROBOT_USER_AGENT
+from firmfinds.discovery.websites import ROBOT_USER_AGENT, open_public_page
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
@@ -29,6 +29,7 @@ TIMEOUT_SECONDS = 8
 CANDIDATES = 5
 MIN_ARTICLE_CHARS = 300
 MAX_ARTICLE_CHARS = 60_000
+MAX_ANSWER_BYTES = 5_000_000  # an answer about five companies is a few hundred KB
 TITLE_PREFIX = "Wikipedia: "
 
 FetchJson = Callable[[str], Any]
@@ -42,11 +43,11 @@ class Article:
 
 
 def fetch_json(url: str) -> Any:
-    """A fixed public API's answer (Wikidata or Wikipedia), asked for as FirmFinds."""
+    """A fixed public API's answer (Wikidata or Wikipedia), asked for as FirmFinds, only
+    on the public internet, as every page FirmFinds reads (audit, 2026-11-20)."""
     request = urllib.request.Request(url, headers={"User-Agent": ROBOT_USER_AGENT})
-    # Safe to open: only the two https APIs above, with the company name URL-encoded.
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
-        return json.loads(response.read())
+    with open_public_page(request, TIMEOUT_SECONDS) as response:
+        return json.loads(response.read(MAX_ANSWER_BYTES))
 
 
 def api(base: str, **params: str) -> str:

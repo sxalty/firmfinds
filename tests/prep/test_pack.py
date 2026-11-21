@@ -8,6 +8,8 @@ from pathlib import Path
 
 import pytest
 
+from firmfinds.ai.language_model import BACKUP_NOTE_START
+from firmfinds.ai.lumen import step_title
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import RunLog
 from firmfinds.prep.company_pages import CompanyPages, PageLine
@@ -57,6 +59,11 @@ class FakeAI:
         self.unsupported, self.no_verdict, self.check_answer = unsupported, no_verdict, check_answer
         self.checks = 0
         self.doubted_once: tuple[str, ...] = ()  # not supported on the first look only
+        self.backups: dict[str, str] = {}  # step name -> the backup model that answered
+
+    def backup_note(self, steps=None) -> str | None:
+        used = [f"{model} ({step_title(n)})" for n, model in self.backups.items() if steps(n)]
+        return f"{BACKUP_NOTE_START}{', '.join(used)}." if used else None
 
     def structured(self, schema, system, user, step):
         if schema is ClaimChecks:
@@ -114,6 +121,37 @@ def fact_number(built, words: str) -> int:
 
 
 # ----- Reading the brief back -----
+
+
+def test_a_backup_model_for_the_sheets_own_steps_is_named_on_the_sheet():
+    # Audit, 2026-11-20: the brief names its backup models when it is written, before the
+    # talking points and their check run, so a backup model writing those went unsaid.
+    ai = FakeAI()
+    ai.backups = {"P2 talking_points": "qwen3.8-27b", "9 fact_check": "deepseek-v4-flash"}
+
+    built = pack(ai)
+
+    assert built.notes[0] == f"{BACKUP_NOTE_START}qwen3.8-27b (talking points)."
+
+
+def test_the_sheets_backup_models_join_the_briefs_note_in_one_line():
+    ai = FakeAI()
+    ai.backups = {"P3 check_talk": "qwen3.6-35b-a3b"}
+    brief = AMD_BRIEF.replace(
+        "## Reliability notes\n\n",
+        f"## Reliability notes\n\n- {BACKUP_NOTE_START}beam-1.0 (fact check).\n",
+    )
+
+    built = pack(ai, brief=brief)
+
+    backup = [note for note in built.notes if note.startswith(BACKUP_NOTE_START)]
+    assert backup == [
+        f"{BACKUP_NOTE_START}beam-1.0 (fact check), qwen3.6-35b-a3b (talking-points check)."
+    ]
+
+
+def test_no_backup_model_means_no_note():
+    assert not any(note.startswith(BACKUP_NOTE_START) for note in pack().notes)
 
 
 def test_a_brief_line_keeps_its_words_sources_and_partly_mark():

@@ -22,9 +22,7 @@ def brief_with(people: list[tuple[str, list[int]]], caveats=()) -> Brief:
         financials=[],
         developments=[],
         deals=[],
-        growth=[],
         people=bullets,
-        questions=[],
         caveats=list(caveats),
     )
 
@@ -55,6 +53,15 @@ def test_the_ceo_with_far_fewer_sources_may_be_outdated():
         "Shishir Mehrotra, CEO of Grammarly",
         "Rahul Roy-Chowdhury, CEO of Grammarly (may be outdated)",
     ]
+
+
+def test_a_line_with_no_name_is_no_one_to_compare():
+    # Audit, 2026-11-20: a nameless CEO line beside another raised IndexError, and the
+    # brief's last step failed the whole run.
+    assert people_after(
+        [(", CEO", [1]), ("Jane Roe, CEO of Acme", [2])],
+        [source(1, "A page."), source(2, "said Jane Roe, CEO of Acme.")],
+    ) == [", CEO", "Jane Roe, CEO of Acme"]
 
 
 def test_an_interim_ceo_is_newer_than_a_plain_one():

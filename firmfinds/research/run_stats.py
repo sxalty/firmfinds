@@ -1,17 +1,14 @@
-"""A one-line summary of every run, for the admin dashboard (2026-10-30; built around
-prep sheets since 2026-11-18).
+"""A one-line summary of every prep sheet, for the admin dashboard (2026-10-30; built
+around prep sheets since 2026-11-18).
 
-Run logs are written to runs/, which Render wipes when the server sleeps, so the live
-site's runs were lost. Each finished run now also saves a short summary in the run_stats
-table (db/schema.sql): what it cost (Tavily credits, tokens, time), how much was read for
-free, and how good it was (claims the fact check removed, bullets filled, backup models,
-step errors). It names the company but never who ran it.
-
-Since prep sheets (2026-11-18) each sheet also saves a summary of its own ("kind": "sheet":
-where the posting was read, how the company's website was found, the fields it stated,
-talking points and questions kept and dropped, values and interview steps found, and the
-whole run's cost and time), and a posting that couldn't be read saves its site ("kind":
-"refused"). The dashboard is built from those: see `dashboard_data`.
+Run logs are written to runs/, which Render wipes when the server sleeps, so each sheet
+also saves a short summary in the run_stats table (db/schema.sql, "kind": "sheet"): where
+the posting was read, how the company's website was found, the fields it stated, talking
+points and questions kept and dropped, values and interview steps found, and the whole
+run's cost and time. A posting that couldn't be read saves its site ("kind": "refused").
+They name the company but never who ran it. The dashboard is built from those: see
+`dashboard_data`. Until 2026-11-20 each research run also saved a summary of its brief,
+which the prep-sheet dashboard never read; older rows of it are skipped.
 """
 
 import json
@@ -25,7 +22,6 @@ from urllib.parse import urlparse
 
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.ai.lumen import job_of, model_lists
-from firmfinds.research.render import FACT_SECTIONS, section_bullets
 
 if TYPE_CHECKING:
     from firmfinds.prep.pack import Pack
@@ -41,32 +37,16 @@ WEBSITE_FOUND_BY = ("posting", "list", "lookup", "search", "typed")
 # Where a sheet's company facts came from: new research, an update of the account's brief,
 # or the account's brief from the last day, reused as it was.
 BRIEF_KINDS = ("new", "update", "reused")
-# A new company's brief, measured 2026-11-05: 8 planned searches, 1 for the latest results,
-# about 2 by the analysts. It's what decides how many briefs a month can hold.
-CREDITS_PER_NEW_BRIEF = 11
+# A sheet for a company with no saved research or shared links: about 5 planned searches,
+# 1 to 3 by the analysts, and 2 for the company's own pages (Airbnb and Stripe, 11 and 13
+# on 2026-11-19, before the lean brief dropped three searches). Used when a period has no
+# such sheet to measure: it decides how many new sheets the month's credits hold.
+CREDITS_PER_NEW_SHEET = 11
 MODEL_JOBS = {
-    "fast": "Analysts, Find companies, website lookups, Ask's search words",
-    "careful": "Writer",
-    "check": "Fact-checker",
-    "answer": "Ask your briefs: answer and its check",
+    "fast": "Analysts, reading postings, website lookups, values and interview steps",
+    "careful": "Writer, talking points, practice feedback",
+    "check": "Fact-checker, talking-points check",
 }
-
-
-def bullets_filled(markdown: str) -> int:
-    """How full a brief is: its fact bullets that aren't "not found"."""
-    sections = section_bullets(markdown)
-    return sum("not found" not in b for title in FACT_SECTIONS for b in sections.get(title, []))
-
-
-def mode_of(steps: list[dict]) -> str:
-    """How the run searched: in full, as an update of the account's last brief, or
-    reusing everyone's saved links (research/shared_links.py)."""
-    outputs = {step["name"]: step.get("output", "") for step in steps}
-    if "skipped: updating" in outputs.get("1 fetch_profile", ""):
-        return "update"
-    if "reused" in outputs.get("2 plan_queries", ""):
-        return "saved links"
-    return "full"
 
 
 def backups_used(steps: list[dict]) -> list[str]:
@@ -80,25 +60,6 @@ def backups_used(steps: list[dict]) -> list[str]:
             if step.get("model") and step["model"] != lists[job_of(step["name"])][0]
         }
     )
-
-
-def run_summary(log: dict, markdown: str) -> dict:
-    """The summary of one run from its log (RunLog.as_dict)."""
-    steps, totals = log.get("steps", []), log.get("totals", {})
-    return {
-        "started_at": started({"started_at": log["started"]}).isoformat(),
-        "company": log.get("label", ""),
-        "mode": mode_of(steps),
-        "seconds": totals.get("seconds", 0),
-        "tavily_credits": totals.get("tavily_credits", 0),
-        "free_reads": sum(step.get("free_reads", 0) for step in steps),
-        "tokens": totals.get("ai_tokens", 0),
-        "ai_calls": totals.get("ai_calls", 0),
-        "removed_claims": markdown.count("Removed by fact check"),
-        "bullets": bullets_filled(markdown),
-        "backup_models": backups_used(steps),
-        "errors": sum(1 for step in steps if step.get("error")),
-    }
 
 
 def site_of(link: str) -> str:
@@ -245,13 +206,6 @@ def slowest(seconds: list[float]) -> float | None:
     return round(statistics.quantiles(seconds, n=10)[-1], 1)
 
 
-def new_briefs_left(credits_left: int | None, credit_reserve: int) -> int | None:
-    """About how many new-company briefs fit before the app stops at its credit reserve."""
-    if credits_left is None:
-        return None
-    return max(0, credits_left - credit_reserve) // CREDITS_PER_NEW_BRIEF
-
-
 def models_in_use() -> list[dict]:
     """Each job's main model and backups, as this server is really set up."""
     lists = model_lists()
@@ -311,7 +265,7 @@ def dashboard_data(
     today = now.date()
     day_list = [today - timedelta(days=n) for n in range(days - 1, -1, -1)]
     new_research = [r for r in sheets if r.get("brief") == "new"]
-    per_sheet = average(new_research, "tavily_credits") or CREDITS_PER_NEW_BRIEF
+    per_sheet = average(new_research, "tavily_credits") or CREDITS_PER_NEW_SHEET
     found = Counter(r.get("found_by") for r in sheets)
     looked = [r for r in sheets if "values" in r]  # sheets that read the company's pages
     return {

@@ -31,6 +31,7 @@ from firmfinds.accounts.settings import MemorySettings
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
+from firmfinds.core.urls import host_of
 from firmfinds.jobs.sources import NotFound
 from firmfinds.research.run_stats import MemoryRunStats
 from firmfinds.services import Services
@@ -87,6 +88,8 @@ class Site:
     llm: Any = field(default_factory=FakeLLM)
     search: Any = field(default_factory=FakeSearch)
     website_check: str | Callable[[str | None], str] = "confirmed"  # or by company name
+    # Websites that open without the company's name on them, by host ("wrong.example").
+    wrong_websites: set[str] = field(default_factory=set)
     fail_with: Exception | None = None
     credits_left: Callable[[], int | None] = lambda: None
     admins: set[str] = field(default_factory=set)
@@ -102,7 +105,9 @@ class Site:
     usage: Usage | None = None
     url: str = ""
 
-    def website_status(self, name: str | None) -> str:
+    def website_status(self, name: str | None, url: str | None = None) -> str:
+        if url and host_of(url) in self.wrong_websites:
+            return "name_not_on_page"
         return self.website_check(name) if callable(self.website_check) else self.website_check
 
     def uses(self, kind: str = "research") -> int:
@@ -129,7 +134,7 @@ def _serve(site: Site, runs_dir: Path) -> uvicorn.Server:
             llm=site.llm,
             budget=budget or Budget(),
             log=log,
-            check_site=lambda url, name: site_result(url, site.website_status(name)),
+            check_site=lambda url, name: site_result(url, site.website_status(name, url)),
         )
 
     site.usage = Usage(MemoryStore(), lambda: site.credits_left())

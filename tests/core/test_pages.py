@@ -40,16 +40,6 @@ def test_contact_details_on_short_lines_are_dropped_like_menus():
         assert gone not in text
 
 
-def test_company_lists_keep_links_to_other_websites_but_not_menus():
-    page = "* [Jobs](https://builtin.com/jobs)\n[Calabrio](https://www.calabrio.com)\n"
-
-    text = readable_text(page, limit=6000, page_url="https://builtin.com/minneapolis/saas")
-
-    assert "Jobs" not in text
-    assert "Calabrio ↗ (https://www.calabrio.com)" in text
-    assert "calabrio.com" not in readable_text(page, limit=6000)  # off unless asked
-
-
 def test_links_with_parentheses_in_the_url_leave_no_stray_bracket():
     # Found in a stress test: Wikipedia-style URLs left "Mercury)" behind.
     url = "https://en.wikipedia.org/wiki/Mercury_(planet)"

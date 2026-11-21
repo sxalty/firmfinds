@@ -11,7 +11,6 @@ from pydantic import BaseModel, Field, model_validator
 ResearchGroup = Literal["overview", "financials", "news_deals", "people"]
 RESEARCH_GROUPS: tuple[ResearchGroup, ...] = ("overview", "financials", "news_deals", "people")
 
-# What each analyst looks for, to pick the parts of long pages it reads (core/chunks.py).
 # What each analyst looks for in long pages, as separate questions so each gets its best
 # chunk (core/chunks.py): one question with every topic let one kind of chunk (cash flow
 # tables) win every place. Measured on a test set since removed (2026-10-27).
@@ -115,7 +114,7 @@ class AnalystFindings(BaseModel):
 # ----- What the Writer returns (structured LLM output) -----
 
 BulletTag = Literal[
-    "", "reported", "estimate", "unavailable", "conflicting", "outdated", "analysis", "unconfirmed"
+    "", "reported", "estimate", "unavailable", "conflicting", "outdated", "unconfirmed"
 ]
 
 

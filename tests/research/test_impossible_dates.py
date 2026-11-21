@@ -33,9 +33,7 @@ def checked_developments(text: str) -> list[str]:
             Bullet(text="June 30, 2026: Acme opened an office", source_ids=[1]),
         ],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
     source = Source(
         id=1,

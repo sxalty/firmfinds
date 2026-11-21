@@ -17,9 +17,6 @@ SECTION_TITLES = {
     "deals": "Past business deals",
     "people": "People to know",
 }
-# The sections whose bullets are sourced facts: all of them since the brief's analysis
-# section, Growth potential, went (2026-11-19: no prep sheet showed it).
-FACT_SECTIONS = tuple(SECTION_TITLES.values())
 
 
 def section_bullets(markdown: str) -> dict[str, list[str]]:
@@ -40,7 +37,6 @@ TAG_LABELS = {
     "unavailable": "Not found in sources",
     "conflicting": "⚠ Sources conflict",
     "outdated": "⚠ May be outdated",
-    "analysis": "Analysis",
 }
 # After a line's citations, not before it: a bold label opening a line that is nearly all
 # confirmed read as an alarm (2026-11-08; three of Datadog's five TL;DR lines).

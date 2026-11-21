@@ -34,7 +34,7 @@ uv run python -m firmfinds serve
 
 To test on a laptop whose `.env` has the live `DATABASE_URL`, use `uv run python -m evals.local_server` instead: the same app and data, but uses are counted in memory, so testing can't use up the live site's limits.
 
-Then open http://127.0.0.1:8000. The home page is the one tool, **Prep for a job** (described below), with your saved prep sheets beside it. If the employer's name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?". Before any credits are spent, the website is opened to check it mentions the company. Each person builds one sheet at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, and password reset; the line under the bar shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
+Then open http://127.0.0.1:8000. The home page is the one tool, **Prep for a job** (described below), with your saved prep sheets beside it. If the employer's name looks misspelled ("Datadg"), the page asks "Did you mean Datadog?". Before a use or any credits are spent, the website is opened to check it mentions the company; a website that doesn't costs a website lookup instead, and the website box opens to correct it. Each person builds one sheet at a time, so the free credits can't be spent twice by accident. With Supabase set up, **Sign in** (top right) offers email and password, and password reset; the line under the bar shows the uses left this hour and when the next one comes back. Use `--port` to pick another port.
 
 ### Prep for a job
 
@@ -56,7 +56,7 @@ The company research behind a sheet costs up to 15 Tavily credits (about 6 for t
 
 ## Settings
 
-Menu → Settings: theme and text size (the font is Atkinson Hyperlegible Next; files and licence in `firmfinds/web/static/fonts/`). Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Signed in, Settings can also delete all prep sheets (with the company research kept behind them) or the whole account, each after a confirm screen.
+Menu → Settings: theme and text size (the font is Atkinson Hyperlegible Next; files and licence in `firmfinds/web/static/fonts/`). Signed in, they're kept in the `user_settings` table (`db/schema.sql`) so every device matches; guests' stay in the browser. Settings' **Download** gives every saved prep sheet as one Markdown file (an account's come in one request, `GET /api/prep-packs/download`). Signed in, Settings can also delete all prep sheets (with the company research kept behind them) or the whole account, each after a confirm screen.
 
 ## Site pages
 
@@ -138,7 +138,7 @@ To measure the fact-checker on real sources with 22 planted hallucinations and 1
 uv run python -m evals.fact_check 3
 ```
 
-To plant 135 realistic fake bugs one at a time and check the tests catch each one (no API calls; about an hour and a half):
+To plant 157 realistic fake bugs one at a time and check the tests catch each one (no API calls; about an hour and three quarters):
 
 ```
 uv run python -m evals.mutants

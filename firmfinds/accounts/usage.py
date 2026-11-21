@@ -1,8 +1,8 @@
 """What each person may start, kept in the database so restarts don't reset it.
 
 Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
-- A brief or a company search is one use, from one pool: 6 an hour for an account and 3
-  for a guest; each comes back 60 minutes after it started.
+- A prep sheet (the research behind it) is one use, from one pool: 6 an hour for an
+  account and 3 for a guest; each comes back 60 minutes after it started.
 - All guests together share 6 an hour. A guest is known only by their network address,
   which a visitor can fake, so per-guest limits are only for fairness; the shared guest
   pool is what holds (X-Forwarded-For spoofing CVEs 2025-2026; Kelly et al. 2021,
@@ -10,10 +10,9 @@ Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
 - Everyone together: at most 20 an hour and 40 a day (OWASP LLM10:2025, unbounded
   consumption). Nothing that searches starts when Tavily has fewer free credits left this
   month than one brief can spend (15): the month's credits are out.
-- Website lookups (one small AI call) and their paid fallback search are counted the same
-  way, with their own, smaller pools.
-- Job searches (2026-10-25) spend no Tavily credits or AI calls, only the free job
-  sources' shared allowance (jobs/sources.py), so they have their own, generous pool.
+- Website lookups (one small AI call; reading a posting counts as one) and their paid
+  fallback search are counted the same way, with their own, smaller pools, and so are
+  practice interview answers (2026-11-19), with a generous pool of their own.
 - Guests can't take the day from accounts (security cycle, 2026-11-09: one guest script
   could use all 40 of a day's uses in 13 hours): all guests together get half of each
   pool's uses a day. No credits are held back from guests or kept in reserve any more
@@ -300,22 +299,28 @@ class TavilyCreditsLeft:
     after a minute (Tavily refuses reads that come too often): making the count unknown
     switched the credit limits off for the whole 5 minutes (seen 2026-11-12). None only
     while no read has worked yet: then this check doesn't block, and the per-person and
-    hourly limits still apply."""
+    hourly limits still apply. One read at a time: anyone asking during a read gets the
+    last count rather than a second read (Tavily refuses reads that come too often)."""
 
     def __init__(self, api_key: str | None, clock: Callable[[], float] = time.monotonic):
         self.api_key = api_key
         self.clock = clock
         self.ask_again_at: float | None = None
         self.left: int | None = None
+        self.asking = threading.Lock()
 
     def __call__(self) -> int | None:
         if not self.api_key:
             return None
-        if self.ask_again_at is None or self.clock() > self.ask_again_at:
-            answer = self.ask_tavily()
-            if answer is not None:
-                self.left = answer
-            self.ask_again_at = self.clock() + (300 if answer is not None else 60)
+        due = self.ask_again_at is None or self.clock() > self.ask_again_at
+        if due and self.asking.acquire(blocking=False):
+            try:
+                answer = self.ask_tavily()
+                if answer is not None:
+                    self.left = answer
+                self.ask_again_at = self.clock() + (300 if answer is not None else 60)
+            finally:
+                self.asking.release()
         return self.left
 
     def ask_tavily(self) -> int | None:
@@ -356,8 +361,8 @@ class Allowance:
     used: int
     next_back_at: datetime | None  # when the oldest use this hour comes back
     signed_in_allowed: int  # shown to guests: "sign in for 6"
-    # The month's search credits are down to the reserve: research and company searches
-    # wait for the reset, so the page says so before anyone tries (2026-10-30).
+    # The month's search credits are out: new prep sheets wait for the reset, so the page
+    # says so before anyone tries (2026-10-30).
     searching_paused: bool = False
 
     @property
@@ -377,8 +382,8 @@ class Allowance:
 
 
 class Usage:
-    """Decides whether a prep sheet (its brief), a website lookup, or a website search may
-    start, and records it."""
+    """Decides whether a prep sheet (its brief), a website lookup, a website search, or a
+    practice answer may start, and records it."""
 
     def __init__(
         self,
@@ -404,7 +409,7 @@ class Usage:
         return next(pool for pool in self.pools.values() if kind in pool.kinds)
 
     def allowance(self, person: Person) -> Allowance:
-        """Briefs and company searches left for this person this hour."""
+        """Prep sheets left for this person this hour."""
         pool = self.pools["uses"]
         now = self.clock()
         starts = self.store.starts_since(person, now - WINDOW, pool.kinds)
@@ -460,7 +465,7 @@ class Usage:
             else limit(
                 "Everyone's uses today",
                 False,
-                f"All {cap} used, so new briefs and company searches are refused. {back}",
+                f"All {cap} used, so new prep sheets are refused. {back}",
             )
         )
         used = self.store.count_since(now - DAY, pool.kinds, guests_only=True)
@@ -471,20 +476,25 @@ class Usage:
             else limit(
                 "Guests' uses today",
                 False,
-                f"All {cap} used, so guests are refused. {back} Accounts can still research.",
+                f"All {cap} used, so guests are refused. {back} Accounts can still build sheets.",
             )
         )
         return [counter, everyone, everyones_uses, guests_uses]
 
     def try_start(self, person: Person, kind: UseKind) -> str | None:
-        """Record one use, or return why it can't start now (and record nothing)."""
+        """Record one use, or return why it can't start now (and record nothing). Tavily's
+        credit count is read before taking the lock: the read can take seconds, and every
+        other lookup, practice answer and sheet waited behind it (audit, 2026-11-20)."""
+        paused = self.pool_for(kind).spends_credits and self.searching_paused()
         with self.lock:
-            if refusal := self.refusal(person, kind):
+            if refusal := self.refusal(person, kind, paused):
                 return refusal
             self.store.record_start(person, kind, self.clock())
         return None
 
-    def refusal(self, person: Person, kind: UseKind) -> str | None:
+    def refusal(self, person: Person, kind: UseKind, paused: bool | None = None) -> str | None:
+        """Why this person can't start a use of this kind now, or None. `paused` is
+        whether the month's search credits are out, when the caller has already asked."""
         pool = self.pool_for(kind)
         now = self.clock()
         what = pool.name
@@ -526,7 +536,7 @@ class Usage:
                 f"The app allows {pool.everyone_per_day} {what} a day for everyone together, "
                 "and they're used up. Please try again tomorrow."
             )
-        if pool.spends_credits and self.searching_paused():
+        if pool.spends_credits and (self.searching_paused() if paused is None else paused):
             return SEARCHING_PAUSED
         return None
 

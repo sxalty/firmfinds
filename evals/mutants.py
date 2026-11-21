@@ -279,12 +279,6 @@ FAKE_BUGS += [
         "sources over a year old aren't flagged",
     ),
     (
-        "firmfinds/core/pages.py",
-        '        return f"{text}{EXTERNAL_LINK_MARK}({url})"',
-        "        return text",
-        "discovery loses links to company websites",
-    ),
-    (
         "firmfinds/research/checks.py",
         "merged.setdefault(name.lower(), (name, [], set()))",
         "merged.setdefault(name, (name, [], set()))",
@@ -523,7 +517,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/accounts/usage.py",
-        "        if pool.spends_credits and self.searching_paused():",
+        "        if pool.spends_credits and "
+        "(self.searching_paused() if paused is None else paused):",
         "        if False:",
         "research starts with no credits left for a sheet",
     ),
@@ -869,6 +864,150 @@ FAKE_BUGS += [
         "!onHomePage() && !outlineSections().length;",
         "!onHomePage();",
         "on a phone, About and Privacy lose their sections in the menu",
+    ),
+]
+
+# What the audit of 2026-11-20 fixed.
+FAKE_BUGS += [
+    (
+        "firmfinds/web/app.py",
+        "    try:\n        check_unless_listed(start, services, known)\n",
+        "    record_use()\n    try:\n        check_unless_listed(start, services, known)\n",
+        "a website that isn't the company's costs one of the hour's uses again",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '            if usage.try_start(visitor, "lookup"):\n'
+        '                usage.try_start(visitor, "research")\n',
+        "            pass\n",
+        "trying wrong websites is free and has no limit",
+    ),
+    (
+        "firmfinds/web/static/prep.js",
+        'error: (problem) => problem.field === "website" && askForWebsite(problem),',
+        "error: () => {},",
+        "a wrong website named by the posting leaves no box to correct it",
+    ),
+    (
+        "firmfinds/accounts/prep_packs.py",
+        '        mine.sort(key=lambda r: r["saved_at"], reverse=True)\n'
+        "        return [text for r in mine",
+        "        return [text for r in mine",
+        "Download all puts the sheets in no order",
+    ),
+    (
+        "firmfinds/web/static/practice.js",
+        'box.value = [before, words.trim()].filter(Boolean).join(" ").slice(0, MAX_ANSWER_CHARS);',
+        'box.value = [before, words.trim()].filter(Boolean).join(" ");',
+        "a long spoken practice answer goes past the limit the server allows",
+    ),
+    (
+        "firmfinds/web/app.py",
+        '        return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)',
+        '        return JSONResponse({"detail": "Unprocessable"}, status_code=422)',
+        "a request in the wrong form says FirmFinds may be waking up",
+    ),
+    (
+        "firmfinds/research/checks.py",
+        "        if not any(character.isalpha() for character in name):\n",
+        "        if False:\n",
+        "a People line with no name stays in the brief",
+    ),
+    (
+        "firmfinds/research/leaders.py",
+        "        if not name.split():\n",
+        "        if False:\n",
+        "a People line with no name fails the whole run",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "    pack.notes = with_backup_note(pack.notes, llm.backup_note(is_sheet_step))\n",
+        "",
+        "a backup model writing the talking points goes unsaid",
+    ),
+    (
+        "firmfinds/research/graph.py",
+        "backup_note = runtime.context.llm.backup_note(is_research_step)",
+        "backup_note = runtime.context.llm.backup_note()",
+        "the brief's note also claims the sheet's own steps",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        "        paused = self.pool_for(kind).spends_credits and self.searching_paused()\n"
+        "        with self.lock:\n"
+        "            if refusal := self.refusal(person, kind, paused):",
+        "        with self.lock:\n            if refusal := self.refusal(person, kind):",
+        "every lookup and practice answer waits while Tavily's count is read",
+    ),
+    (
+        "firmfinds/accounts/usage.py",
+        "        if due and self.asking.acquire(blocking=False):\n"
+        "            try:\n"
+        "                answer = self.ask_tavily()\n"
+        "                if answer is not None:\n"
+        "                    self.left = answer\n"
+        "                self.ask_again_at = self.clock() + (300 if answer is not None else 60)\n"
+        "            finally:\n"
+        "                self.asking.release()\n",
+        "        if due:\n"
+        "            answer = self.ask_tavily()\n"
+        "            if answer is not None:\n"
+        "                self.left = answer\n"
+        "            self.ask_again_at = self.clock() + (300 if answer is not None else 60)\n",
+        "requests arriving together all read Tavily's count, which refuses frequent reads",
+    ),
+    (
+        "firmfinds/jobs/sources.py",
+        "        with open_public_page(request, TIMEOUT_SECONDS) as response:\n",
+        "        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:\n",
+        "a careers board's answer can lead the server into its own network",
+    ),
+    (
+        "firmfinds/research/wikipedia.py",
+        "    with open_public_page(request, TIMEOUT_SECONDS) as response:\n",
+        "    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:\n",
+        "Wikipedia's answer can lead the server into its own network",
+    ),
+    (
+        "firmfinds/web/app.py",
+        "        threading.Thread(target=shared_searches.forget_old, daemon=True).start()\n",
+        "        pass\n",
+        "after a quiet spell, search results stay well past a day",
+    ),
+    (
+        "firmfinds/core/shared_searches.py",
+        "            return\n        self.forget_old()\n",
+        "            return\n",
+        "search results over a day old are never deleted while the server runs",
+    ),
+    (
+        "firmfinds/web/static/band.js",
+        "    new MutationObserver(readColor).observe(root, {\n"
+        "      attributes: true,\n"
+        '      attributeFilter: ["data-theme", "data-contrast"],\n'
+        "    });\n",
+        "    new MutationObserver(readColor).observe(root, { attributes: true });\n",
+        "the dotted band redraws every dot as the page scrolls",
+    ),
+    (
+        "firmfinds/web/static/prep.js",
+        '  setPrepLookup(problem.message, "warn");\n',
+        '  setPrepLookup("");\n',
+        "a wrong website's message shows only below the landing, out of sight",
+    ),
+    (
+        "firmfinds/web/static/prep.js",
+        '  if (!onScreen(box) || !onScreen(prepBox("lookup"))) {\n'
+        '    prepBox("lookup").scrollIntoView({ block: "center", behavior: scrollMotion() });\n'
+        "  }\n",
+        "",
+        "after a long pasted posting, a wrong website's message stays below the screen",
+    ),
+    (
+        "firmfinds/web/static/practice.js",
+        '  row.append(button, element("span", "hint", practiceLength(pack, items)));\n',
+        '  row.append(button, element("span", "hint", `${items.length} questions`));\n',
+        "the practice hint counts a question the list doesn't show",
     ),
 ]
 

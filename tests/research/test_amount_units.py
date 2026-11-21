@@ -118,9 +118,7 @@ def checked_financials(line: str, fact: str) -> list[str]:
         financials=[Bullet(text=line, source_ids=[1], tag="reported")],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
     source = Source(
         id=1, url="https://a.example", title="Report", content=fact, groups=["overview"]

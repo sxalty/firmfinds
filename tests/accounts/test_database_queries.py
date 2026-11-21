@@ -64,6 +64,7 @@ READS_AND_DELETES = {
     "open a prep pack": lambda db: PostgresPacks(db).get(ME, 7),
     "delete a prep pack": lambda db: PostgresPacks(db).delete(ME, 7),
     "delete all prep packs": lambda db: PostgresPacks(db).delete_all(ME),
+    "download every prep pack": lambda db: PostgresPacks(db).texts(ME),
 }
 
 

@@ -390,15 +390,18 @@ async function run(output, form, url, title, doneTitle, handlers) {
   output.start(title);
   let finished = false;
   let failed = false;
+  // `handlers.error`, if given, runs after the error is shown, with all the server sent.
+  const { error: onError, ...more } = handlers;
   try {
     await streamRun(url, {
       plan: ({ steps }) => output.setTotal(steps),
       step: (event) => output.onStep(event),
-      error: ({ message }) => {
+      error: (problem) => {
         failed = true;
-        output.showError(message);
+        output.showError(problem.message);
+        onError?.(problem);
       },
-      ...handlers,
+      ...more,
       done: () => (finished = true),
     });
     if (!finished && !failed) output.showError(CUT_OFF);
@@ -1200,8 +1203,9 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") hideTip();
 });
 window.addEventListener("scroll", hideTip, { passive: true });
-// Emails and phone numbers in a brief copy themselves when clicked. Runs before the
-// preview handler below (capture), so the preview then shows "Copied ✓".
+// A sheet's job details (company, role, pay, deadline, link) copy themselves when clicked
+//. Runs before the preview handler below (capture), so the preview then shows
+// "Copied ✓".
 const COPY_TIP = "Click to copy";
 document.addEventListener(
   "click",

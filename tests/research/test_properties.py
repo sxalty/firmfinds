@@ -108,7 +108,7 @@ bullets = st.builds(
     Bullet,
     text=bullet_texts,
     source_ids=st.lists(st.integers(0, 8), max_size=3),
-    tag=st.sampled_from(["", "reported", "estimate", "unavailable", "analysis"]),
+    tag=st.sampled_from(["", "reported", "estimate", "unavailable", "outdated"]),
 )
 briefs = st.builds(
     Brief,

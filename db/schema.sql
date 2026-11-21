@@ -2,8 +2,9 @@
 -- Run once in Supabase: SQL Editor → New query → paste this file → Run.
 -- Safe to run again: it only creates what doesn't exist yet.
 
--- One row for each brief or company search someone starts. The server counts a person's
--- rows from the last hour to know how many uses they have left (see firmfinds/usage.py).
+-- One row for each use someone starts: a prep sheet, a website lookup or its paid search,
+-- or a practice answer. The server counts a person's rows from the last hour to know how
+-- many uses they have left (see firmfinds/accounts/usage.py).
 create table if not exists usage_events (
   id bigint generated always as identity primary key,
   -- A signed-in account (deleting the account deletes its rows) ...
@@ -109,7 +110,8 @@ revoke all on table usage_events, saved_briefs, shared_links, run_stats, user_se
 -- was a folder on the server's disk, which Render wipes when the free server sleeps, so a
 -- company researched twice in a day paid for every search twice. One row per search (a
 -- hash of the query and its settings) holding Tavily's answer: public web results only,
--- never who searched. Rows older than a day are deleted when a new one is saved.
+-- never who searched. Rows older than a day are deleted when a new one is saved and when
+-- the server starts.
 create table if not exists search_cache (
   key text primary key,
   response jsonb not null,

@@ -1,11 +1,13 @@
 """Practice interview in a real browser (2026-11-19): the sheet's questions one at a
 time, a practice score and feedback after each answer, one follow-up, a summary."""
 
+import math
 import re
 
+import pytest
 from playwright.sync_api import expect
 
-from firmfinds.prep.pack import PrepTalk
+from firmfinds.prep.pack import PrepItem, PrepTalk
 from tests.e2e.firmfinds_page import FirmFinds
 
 VAGUE = "I like dashboards and I think they are useful for many teams and people."
@@ -38,6 +40,79 @@ def answer(dialog, text: str) -> int:
     score = dialog.locator(".practice-score")
     expect(score).to_contain_text("Practice score")
     return int(re.search(r"(\d) / 5", score.inner_text())[1])
+
+
+# Speech-to-text as the browser gives it, heard all at once: Firefox has none of its own.
+SPEECH = """
+window.SpeechRecognition = class {
+  start() {
+    const transcript = "At the campus club I measured weekly sign-ups for the board. ".repeat(70);
+    setTimeout(() => this.onresult?.({ results: [[{ transcript }]] }), 50);
+  }
+  stop() {
+    this.onend?.();
+  }
+};
+"""
+
+
+def test_a_long_spoken_answer_is_kept_to_the_limit_and_still_reviewed(app: FirmFinds):
+    # Audit, 2026-11-20: typing stops at 3,000 characters, but speech filled the box by
+    # script past it; the server refused the answer and the page said FirmFinds "may be
+    # waking up".
+    app.page.add_init_script(SPEECH)
+    dialog = open_practice(app)
+
+    dialog.get_by_role("button", name="Speak").click()
+    box = dialog.get_by_label("Your answer")
+    expect(box).not_to_have_value("")
+    assert len(box.input_value()) == 3000
+
+    dialog.get_by_role("button", name="Submit answer").click()
+    expect(dialog.locator(".practice-score")).to_contain_text("Practice score")
+
+
+# How many questions "Questions they may ask you" lists on the open sheet.
+LISTED_QUESTIONS = """() => {
+  const heading = [...document.querySelectorAll("#prep-result h2")].find(
+    (h2) => h2.textContent.trim() === "Questions they may ask you",
+  );
+  let node = heading.nextElementSibling;
+  while (node && !["OL", "H2"].includes(node.tagName)) node = node.nextElementSibling;
+  return node && node.tagName === "OL" ? node.children.length : 0;
+}"""
+
+
+THREE_QUESTIONS = PrepTalk(
+    likely_questions=[
+        PrepItem(text="Tell me about a time you explained data to someone."),
+        PrepItem(text="How would you find out why a dashboard shows a sudden drop?"),
+        PrepItem(text="Describe a time you had to learn a new tool quickly."),
+    ]
+)
+
+
+@pytest.mark.parametrize("talk, these", [(None, "this question"), (THREE_QUESTIONS, "these 3")])
+def test_the_practice_hint_counts_the_listed_questions_and_names_why_this_company(
+    app: FirmFinds, talk, these
+):
+    # 2026-11-20: "4 questions" over a list of 3 read as one missing. The fourth was
+    # "Why do you want to work at …?", which the practice asks first.
+    if talk:
+        app.site.llm.prep_talk = talk
+    app.open()
+    app.build_sheet()
+
+    listed = app.page.evaluate(LISTED_QUESTIONS)
+    asked = listed + 1  # "Why Acme?" first
+    minutes = max(5, math.floor(asked * 2.5 / 5 + 0.5) * 5)  # 2½ a question, to the nearest 5
+    words = these if listed == 1 else f"{these} questions"
+    expect(app.pack.locator(".practice-start .hint")).to_have_text(
+        f"“Why Acme?” and {words}, about {minutes} minutes"
+    )
+    app.pack.get_by_role("button", name="Practice interview").click()
+    dialog = app.page.get_by_role("dialog", name="Practice interview")
+    expect(dialog.locator(".practice-count")).to_have_text(f"Question 1 of {asked}")
 
 
 def test_a_full_example_scores_higher_than_a_vague_answer_and_is_quoted(app: FirmFinds):

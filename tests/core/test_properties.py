@@ -63,7 +63,7 @@ def test_a_higher_limit_only_adds_text_at_the_end(lines, limit):
 
 @given(st.text())
 def test_page_text_never_crashes_on_any_markdown(markdown):
-    readable_text(markdown, 1000, page_url="https://example.com")
+    readable_text(markdown, 1000)
 
 
 def test_unreadable_addresses_give_an_empty_domain_instead_of_crashing():

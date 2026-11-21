@@ -6,7 +6,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect
 
-from tests.e2e.firmfinds_page import FirmFinds
+from tests.e2e.firmfinds_page import ME, FirmFinds
 
 
 def switch(settings, name: str):
@@ -104,6 +104,24 @@ def test_download_all_gives_one_markdown_file_of_every_sheet(app: FirmFinds):
     text = Path(download.value.path()).read_text(encoding="utf-8")
     assert text.startswith("# Data Analyst Intern at Acme")
     expect(settings.get_by_role("status")).to_have_text("Downloaded 1 prep sheet.")
+
+
+def test_an_account_with_many_sheets_downloads_every_one(app: FirmFinds):
+    # Audit, 2026-11-20: each sheet was its own request, and the 30th was refused.
+    account = app.site.auth.user_id(ME)
+    for n in range(35):
+        sheet = {"company": f"Company {n}", "role": "Intern", "markdown": f"# Sheet {n}\n"}
+        app.site.packs.save(account, f"https://jobs.example/{n}", sheet)
+    app.open()
+    app.sign_in()
+    settings = app.open_settings()
+
+    with app.page.expect_download() as download:
+        settings.get_by_role("button", name="Download").click()
+
+    text = Path(download.value.path()).read_text(encoding="utf-8")
+    assert text.count("# Sheet ") == 35
+    expect(settings.get_by_role("status")).to_have_text("Downloaded 35 prep sheets.")
 
 
 def test_download_all_with_no_sheets_says_so(app: FirmFinds):

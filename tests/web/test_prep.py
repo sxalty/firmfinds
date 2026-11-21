@@ -13,7 +13,7 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import PostingFields
-from firmfinds.web.app import BRIEF_STEPS, PACK_STEPS, POSTING_GONE
+from firmfinds.web.app import BRIEF_STEPS, PACK_STEPS, POSTING_GONE, UNREADABLE_REQUEST
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
 from tests.web.test_app import OneAccount, events, make_client
 from tests.web.test_journeys import ME, OTHER, TwoAccounts, uses
@@ -317,6 +317,43 @@ def test_a_bad_website_is_refused_before_a_use_is_spent(tmp_path):
     assert answer.status_code == 400 and uses(usage, "research") == 0
 
 
+def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use(tmp_path):
+    # Audit, 2026-11-20: the use was spent before the website was checked, so each try
+    # with a wrong website cost one of the hour's uses.
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage, site="name_not_on_page")
+    token = pasted(client)["token"]
+
+    received = dict(build(client, token))
+
+    assert "doesn't mention" in received["error"]["message"]
+    assert received["error"]["field"] == "website"  # the page opens the website box
+    assert "pack" not in received
+    assert uses(usage, "research") == 0
+    assert uses(usage, "lookup") == 2  # reading the posting, then the website refused
+
+
+def test_with_no_lookup_left_a_wrong_website_costs_the_use(tmp_path, monkeypatch):
+    # Trying websites is never free: once the hour's lookups are gone, a refusal costs a use.
+    monkeypatch.setenv("LOOKUPS_PER_HOUR_GUEST", "1")  # reading the posting takes it
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage, site="name_not_on_page")
+    token = pasted(client)["token"]
+
+    build(client, token)
+
+    assert uses(usage, "lookup") == 1 and uses(usage, "research") == 1
+
+
+def test_a_confirmed_website_records_exactly_one_use(tmp_path):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(tmp_path, usage=usage)
+    token = pasted(client)["token"]
+
+    assert "pack" in dict(build(client, token))
+    assert uses(usage, "research") == 1 and uses(usage, "lookup") == 1
+
+
 def test_a_pack_is_refused_when_no_use_is_left_and_the_posting_stays_read(tmp_path):
     _, client = make_client(tmp_path)
     token = pasted(client)["token"]
@@ -353,6 +390,25 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
     assert uses(usage, "research") == 1
     # The company's brief is kept too, so the next sheet on Acme reuses it.
     assert briefs.latest("user-1", "Acme") is not None
+
+
+def test_download_all_gets_every_saved_sheet_in_one_request(tmp_path):
+    # Audit, 2026-11-20: Download all opened each sheet with its own request, and the
+    # 30th of an account's up to 50 sheets was refused as too many requests.
+    packs = MemoryPacks()
+    saved_at = datetime(2026, 11, 20, tzinfo=UTC)
+    for n in range(35):
+        sheet = {"company": f"Company {n}", "role": "Intern", "markdown": f"# Sheet {n}"}
+        packs.save("user-1", f"https://jobs.example/{n}", sheet, saved_at + timedelta(minutes=n))
+    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+
+    answer = client.get("/api/prep-packs/download", headers=SIGNED_IN)
+
+    assert answer.status_code == 200
+    texts = answer.json()["texts"]
+    assert len(texts) == 35 and texts[0] == "# Sheet 34" and texts[-1] == "# Sheet 0"
+    assert client.get("/api/prep-packs/download").status_code == 401  # guests' stay in the browser
+    assert client.get("/api/limits", headers=SIGNED_IN).status_code == 200
 
 
 def test_saved_packs_are_listed_newest_first_and_there_is_no_star(tmp_path):
@@ -672,6 +728,21 @@ def test_an_overlong_answer_or_context_is_refused(tmp_path):
     )
 
     assert too_long.status_code == 422 and too_many.status_code == 422
+    # In words the page shows, like every refusal: FastAPI's own answer has no "error", so
+    # the page said FirmFinds "may be waking up" (audit, 2026-11-20).
+    assert too_long.json() == {"error": UNREADABLE_REQUEST}
+
+
+def test_a_request_in_the_wrong_form_gets_a_plain_error_that_names_no_field(tmp_path):
+    _, client = make_client(tmp_path)
+
+    no_question = client.post("/api/practice", json={"answer": FULL_ANSWER})
+    not_json = client.post(
+        "/api/practice", content=b"{", headers={"Content-Type": "application/json"}
+    )
+
+    for answer in (no_question, not_json):
+        assert answer.status_code == 422 and answer.json() == {"error": UNREADABLE_REQUEST}
 
 
 def test_why_this_company_is_judged_against_the_sheets_facts(tmp_path):

@@ -6,6 +6,7 @@ import re
 from collections.abc import Callable
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import expect
 
 from firmfinds.prep.posting import PostingFields
@@ -235,6 +236,77 @@ def test_a_link_that_cannot_be_read_says_so_and_pasted_text_works(app: FirmFinds
     expect(app.pack).to_contain_text("Read from the pasted text.")
 
 
+JOB_PAGE = "https://careers.acme.example/jobs/42"
+
+
+def job_page_naming(website: str) -> str:
+    """A careers page whose job block names the employer's own website, as many do."""
+    block = {
+        "@context": "https://schema.org",
+        "@type": "JobPosting",
+        "title": "Data Analyst Intern",
+        "hiringOrganization": {"@type": "Organization", "name": "Acme", "sameAs": website},
+        "description": f"<p>{posting_text()}</p>",
+    }
+    return (
+        '<html><head><script type="application/ld+json">'
+        f"{json.dumps(block)}</script></head><body><h1>Data Analyst Intern</h1></body></html>"
+    )
+
+
+def expect_website_refused(app: FirmFinds, box) -> None:
+    """The refusal right under the website box, holding the refused site, in view where the
+    reader typed it (2026-11-20: below the landing, it could go unseen), and nothing
+    shown as a run that didn't start."""
+    message = app.page.locator("#prep-lookup")
+    expect(message).to_contain_text("doesn't mention")
+    expect(message).to_be_in_viewport()
+    expect(box).to_have_value("wrong.example")
+    expect(box).to_have_attribute("aria-invalid", "true")
+    expect(box).to_be_focused()
+    expect(app.page.locator(".home-page .status")).to_be_hidden()
+    expect(app.page.locator(".home-page .error-box")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width, height", [(1280, 720), (390, 844)])  # a laptop, a phone
+def test_a_typed_website_that_is_not_the_companys_costs_no_use(app: FirmFinds, width, height):
+    # Audit, 2026-11-20: each try with a wrong website cost one of the hour's uses.
+    app.page.set_viewport_size({"width": width, "height": height})
+    app.site.wrong_websites.add("wrong.example")
+    app.open("/")
+
+    # Nothing finds Zenith's website by itself, so the page asks for it.
+    app.prep(posting_text("Zenith"), website="wrong.example")
+
+    box = app.page.get_by_label("Employer's website")
+    expect_website_refused(app, box)
+    assert app.site.uses() == 0
+
+    box.fill("zenith.example")
+    app.button("Build prep sheet").click()
+    app.expect_pack()
+    assert app.site.uses() == 1
+
+
+def test_a_website_named_by_the_posting_can_be_cleared_when_it_is_not_the_companys(
+    app: FirmFinds,
+):
+    # Audit, 2026-11-20: a website from the posting's own page left no box to correct it,
+    # so pressing the button again repeated the refusal.
+    app.site.wrong_websites.add("wrong.example")
+    app.site.job_pages[JOB_PAGE] = job_page_naming("https://wrong.example")
+    acme_is_known(app).open("/")
+
+    app.prep(JOB_PAGE)
+
+    box = app.page.get_by_label("Employer's website")
+    expect_website_refused(app, box)
+    box.fill("")  # cleared: the company's website is looked up instead
+    app.button("Build prep sheet").click()
+    app.expect_pack()
+    assert app.site.uses() == 1
+
+
 def test_an_empty_box_or_a_company_name_alone_is_asked_for_again(app: FirmFinds):
     """2026-11-17: typing just a company and a role gave a pack with no job in it."""
     app.open("/")
@@ -333,8 +405,11 @@ def test_download_pdf_prints_the_sheet_under_its_company_and_role(app: FirmFinds
 
 def test_a_note_appears_when_a_backup_model_wrote_part_of_the_sheet(app: FirmFinds):
     class BackupLLM(FakeLLM):
-        def backup_note(self) -> str:
-            return "The main AI model was down, so a backup model wrote part of this brief."
+        def backup_note(self, steps=None) -> str | None:
+            # The brief's fact check fell back to a backup model; the sheet's steps didn't.
+            if steps is None or steps("9 fact_check"):
+                return "The main AI model was down, so we downgraded to a backup model: x."
+            return None
 
     app.site.llm = BackupLLM()
     app.open()

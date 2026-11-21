@@ -237,3 +237,36 @@ def test_the_dots_stay_still_for_someone_who_asks_for_less_motion(app: FirmFinds
     hover_the_band(app)
 
     assert band_pixels(app) == still
+
+
+# Counts how often the dots are drawn: each drawing starts by clearing the band's canvas.
+COUNT_DRAWINGS = """
+window.bandDrawings = 0;
+const clear = CanvasRenderingContext2D.prototype.clearRect;
+CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+  window.bandDrawings += 1;
+  return clear.apply(this, args);
+};
+"""
+
+
+def test_the_dotted_band_is_not_redrawn_as_the_page_scrolls_but_is_for_a_new_theme(
+    app: FirmFinds,
+):
+    # Audit, 2026-11-20: any change to the page's root element redrew every dot, and
+    # scrolling changes a style value there with each step.
+    app.page.add_init_script(COUNT_DRAWINGS)
+    app.open("/")
+    app.page.evaluate("document.fonts.ready.then(() => true)")
+    app.page.wait_for_function("window.bandDrawings > 0")
+    app.page.wait_for_timeout(300)  # nothing left to settle: fonts, the box moving in
+    before = app.page.evaluate("window.bandDrawings")
+
+    for y in range(50, 650, 50):
+        app.page.evaluate(f"window.scrollTo(0, {y})")
+        app.page.wait_for_timeout(25)
+    app.page.wait_for_timeout(200)
+    assert app.page.evaluate("window.bandDrawings") == before
+
+    app.page.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
+    app.page.wait_for_function(f"window.bandDrawings > {before}")

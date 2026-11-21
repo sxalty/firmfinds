@@ -1,10 +1,10 @@
 """Who is signed in: checks the token the page sends after a Supabase sign-in.
 
-The page signs people in with Supabase directly (Google, GitHub, email and password, or an
-email login link), so this server never sees a password. After sign-in, the page sends a
-token signed by Supabase with every request. The server checks the signature with
-Supabase's public keys, so a token can't be made up or edited. A missing, expired, or
-unreadable token simply means a guest, never an error.
+The page signs people in with Supabase directly (email and password; Google or GitHub only
+if they're switched on in Supabase), so this server never sees a password. After sign-in,
+the page sends a token signed by Supabase with every request. The server checks the
+signature with Supabase's public keys, so a token can't be made up or edited. A missing,
+expired, or unreadable token simply means a guest, never an error.
 """
 
 import os

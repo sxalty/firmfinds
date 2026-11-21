@@ -1,1 +1,1 @@
-"""Finding job offers by field, place, salary, and level."""
+"""Reading one job posting from its careers board's own JSON, and its pay."""

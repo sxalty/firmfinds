@@ -145,8 +145,13 @@
       frame ||= requestAnimationFrame(step);
     });
     new ResizeObserver(resize).observe(band);
-    // The dots' color follows the theme, chosen or the device's.
-    new MutationObserver(readColor).observe(root, { attributes: true });
+    // The dots' color follows the theme, chosen or the device's. Only the attributes that
+    // set colors: app.js rewrites a style value on the root as the page scrolls, and each
+    // change redrew every dot (audit, 2026-11-20).
+    new MutationObserver(readColor).observe(root, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-contrast"],
+    });
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", readColor);
     readColor();
     resize();

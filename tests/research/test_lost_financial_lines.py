@@ -22,9 +22,7 @@ def brief_with(financials: list[Bullet], summary: str = "") -> Brief:
         financials=financials,
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
         financial_summary=summary,
     )
 

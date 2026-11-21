@@ -4,7 +4,7 @@ period, location, deadline, link (2026-11-16: "Paste a job, get a cited prep pac
 Where the fields come from, most exact first:
 
 1. A link to Greenhouse, Lever, Ashby, SmartRecruiters or Workday: the board's own public
-   JSON for that one posting (the boards Find jobs reads, jobs/sources.py).
+   JSON for that one posting (jobs/sources.py).
 2. Any other link: the page is read as FirmFinds, only where its robots.txt allows, and
    its schema.org JobPosting block is used when it has one (many careers sites print it
    for search engines).
@@ -39,11 +39,11 @@ from firmfinds.core.run_log import StepRecord
 from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import domain_of, host_of, is_public_host
 from firmfinds.discovery.websites import GetText, SiteReader, is_plain_https
-from firmfinds.jobs.finder import PayPeriod
 from firmfinds.jobs.sources import (
     FetchJson,
     JobSearchUnavailable,
     NotFound,
+    PayPeriod,
     ashby_salary,
     cents,
     fetch_json,
