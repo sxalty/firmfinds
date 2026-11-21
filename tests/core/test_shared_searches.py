@@ -2,16 +2,20 @@
 sleeping (its disk is wiped), and a database problem never stops a search."""
 
 import json
+import threading
 import time
 from functools import partial
 
 import pytest
 
+from firmfinds.accounts.sign_in import SignIn
+from firmfinds.accounts.usage import PostgresStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.search import TavilyService
 from firmfinds.core.shared_searches import SharedSearches
+from firmfinds.web.app import create_app
 from tests.core.test_services import FakeClient
 
 
@@ -139,11 +143,11 @@ def test_different_settings_are_different_searches():
 def test_only_the_live_site_keeps_searches_in_the_database():
     from firmfinds.accounts.usage import MemoryStore, PostgresStore
     from firmfinds.services import real_services
-    from firmfinds.web.app import with_shared_searches
+    from firmfinds.web.app import shared_searches_for, with_shared_searches
 
     database = PostgresStore("postgresql://user:password@127.0.0.1:1/none")
-    live = with_shared_searches(real_services, database)
-    local = with_shared_searches(real_services, MemoryStore())
+    live = with_shared_searches(real_services, shared_searches_for(database))
+    local = with_shared_searches(real_services, shared_searches_for(MemoryStore()))
 
     def fake(label, budget=None, log=None):
         raise AssertionError("not called")
@@ -151,4 +155,46 @@ def test_only_the_live_site_keeps_searches_in_the_database():
     assert isinstance(live, partial)
     assert isinstance(live.keywords["shared_searches"], SharedSearches)
     assert local is real_services
-    assert with_shared_searches(fake, database) is fake  # tests' fakes are left alone
+    assert with_shared_searches(fake, shared_searches_for(database)) is fake  # fakes stay
+
+
+class RecordingTable(FakeTable):
+    def __init__(self, fail: bool = False):
+        super().__init__(fail)
+        self.queries: list[str] = []
+
+    def run(self, query, values: tuple) -> list[tuple]:
+        self.queries.append(query)
+        return super().run(query, values)
+
+
+OLD_ROWS = "DELETE FROM search_cache WHERE saved_at < now() - interval '1 day'"
+
+
+def test_results_over_a_day_old_are_deleted_after_each_save():
+    table = RecordingTable()
+
+    SharedSearches(table).save("key", {"results": []})
+
+    assert table.queries[0].startswith("INSERT") and table.queries[-1] == OLD_ROWS
+
+
+def test_a_failed_cleanup_is_only_logged(caplog):
+    SharedSearches(FakeTable(fail=True)).forget_old()
+
+    assert "Couldn't delete old shared searches" in caplog.text
+
+
+def test_the_server_deletes_old_results_when_it_starts(monkeypatch):
+    # Audit, 2026-11-20: only a new search deleted them, so with no searches for a while
+    # they stayed well past the day Privacy and Terms promises.
+    started = threading.Event()
+    monkeypatch.setattr(SharedSearches, "forget_old", lambda self: started.set())
+
+    create_app(
+        usage=Usage(PostgresStore("postgresql://localhost/nothing"), lambda: None),
+        sign_in=SignIn(None),
+        salt="s",
+    )
+
+    assert started.wait(timeout=5)

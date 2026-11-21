@@ -5,7 +5,8 @@ sheet built again soon after asks nothing twice. The company's other open roles,
 on prep sheets until 2026-11-19, and the old site's Find jobs (archive/old-tools branch)
 were read from here too.
 
-Only fixed https addresses are opened, built from parts of the posting's own link.
+Only fixed https addresses are opened, built from parts of the posting's own link, and only
+on the public internet, redirects included (discovery/websites.py, open_public_page).
 """
 
 import json
@@ -16,13 +17,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
-from firmfinds.jobs.finder import (
-    PayPeriod,
-)
+from firmfinds.discovery.websites import open_public_page
 
+# What a posting's pay is stated per (prep/posting.py).
+PayPeriod = Literal["year", "month", "week", "day", "hour"]
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 20_000_000  # a large company's careers page with descriptions is ~6 MB
 CACHE_SECONDS = 30 * 60
@@ -98,8 +99,9 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
         url, data=None if body is None else json.dumps(body).encode(), headers=headers
     )
     try:
-        # Safe to open: only the fixed https job-source addresses in this file.
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # nosec B310
+        # As every page FirmFinds reads: plain urllib followed a redirect anywhere, plain
+        # http and this network included (audit, 2026-11-20).
+        with open_public_page(request, TIMEOUT_SECONDS) as response:
             answer = response.read(MAX_RESPONSE_BYTES)
         data = json.loads(answer)
     except urllib.error.HTTPError as error:

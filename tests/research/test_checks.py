@@ -130,6 +130,21 @@ def test_people_without_a_real_title_are_left_out():
     assert [b.text for b in cleaned.people] == ["Jane Doe, Head of Leadership Development"]
 
 
+def test_a_people_line_with_no_name_is_left_out():
+    # Audit, 2026-11-20: ", CEO" beside another CEO line made the CEO review fail the whole
+    # run, after its search credits were spent.
+    brief = brief_with(
+        people=[
+            Bullet(text=", CEO", source_ids=[1]),
+            Bullet(text="Jane Doe, CEO", source_ids=[1]),
+        ]
+    )
+
+    cleaned, _ = check_brief(brief, [FACT], [SOURCE])
+
+    assert [b.text for b in cleaned.people] == ["Jane Doe, CEO"]
+
+
 def test_developments_and_deals_without_a_year_are_left_out():
     # Undated deals read as generated rather than informative.
     brief = brief_with(

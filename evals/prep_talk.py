@@ -39,6 +39,9 @@ class NoAI:
     def structured(self, schema, system, user, step):
         return schema() if schema is PrepTalk else schema(checks=[])
 
+    def backup_note(self, steps=None) -> None:
+        return None
+
 
 def load_packs() -> list[tuple[Posting, str, list[Line], list[dict]]]:
     """(posting, company, the pack's numbered facts, its cases) for each brief."""

@@ -29,9 +29,7 @@ def evidence_for(content: str, title: str = "Acme news") -> str:
         financials=[],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
     source = Source(
         id=1, url="https://a.example", title=title, content=content, groups=["overview"]

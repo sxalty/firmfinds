@@ -7,6 +7,10 @@
 const practiceDialog = $("#practice-dialog");
 const practiceBody = $("#practice-body");
 const MIN_PRACTICE_WORDS = 8;
+// The most an answer holds, as the server allows (prep/practice.py). A follow-up also
+// carries its question and the first answer (web/app.py, PracticeAnswer.earlier).
+const MAX_ANSWER_CHARS = 3000;
+const MAX_EARLIER_CHARS = MAX_ANSWER_CHARS + 500;
 // How long an answer takes to say, at a typical speaking pace, and what's a good length:
 // most interview answers run 1 to 2 minutes (2026-11-19).
 const WORDS_PER_MINUTE = 140;
@@ -67,8 +71,22 @@ function addPracticeButton(body, pack) {
   const button = element("button", "primary", "Practice interview");
   button.type = "button";
   button.addEventListener("click", () => startPractice(pack));
-  row.append(button, element("span", "hint", `${items.length} questions, about 10 minutes`));
+  row.append(button, element("span", "hint", practiceLength(pack, items)));
   heading.after(row);
+}
+
+// What the practice covers, and about how long it takes: "“Why Acme?” and these 3
+// questions, about 10 minutes". It asks why this company first, which the list doesn't
+// show, so "4 questions" over a list of 3 read as one missing (2026-11-20). About 2½
+// minutes a question, the answer and its feedback together.
+const MINUTES_PER_QUESTION = 2.5;
+
+function practiceLength(pack, items) {
+  const listed = pack.practice.questions.length;
+  const minutes = Math.max(5, Math.round((items.length * MINUTES_PER_QUESTION) / 5) * 5);
+  const these = listed === 1 ? "this question" : `these ${listed} questions`;
+  const asked = items.length > listed ? `“Why ${pack.company}?” and ${these}` : these;
+  return `${asked[0].toUpperCase()}${asked.slice(1)}, about ${minutes} minutes`;
 }
 
 function startPractice(pack) {
@@ -129,7 +147,9 @@ function speakButton(box, problem) {
     const before = box.value.trim();
     heard.onresult = (event) => {
       const words = [...event.results].map((result) => result[0].transcript).join(" ");
-      box.value = [before, words.trim()].filter(Boolean).join(" ");
+      // Typing stops at the box's limit, but text set by script doesn't: a long spoken
+      // answer went over it, and the server refused it (audit, 2026-11-20).
+      box.value = [before, words.trim()].filter(Boolean).join(" ").slice(0, MAX_ANSWER_CHARS);
       box.dispatchEvent(new Event("input")); // the length guide follows spoken words too
     };
     heard.onerror = (event) => {
@@ -158,7 +178,7 @@ function answerBox(id, label, problem, draft = "") {
   const box = element("textarea");
   box.id = id;
   box.rows = 7;
-  box.maxLength = 3000;
+  box.maxLength = MAX_ANSWER_CHARS;
   box.value = draft;
   field.append(labelNode, box, lengthGuide(box));
   if (Recognition) {
@@ -257,12 +277,12 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
         company: pack.company || "",
         role: pack.role || "",
         question: item.text,
-        answer,
+        answer: answer.slice(0, MAX_ANSWER_CHARS),
         posting_lines: pack.practice.posting_lines || [],
         values: pack.practice.values || [],
         company_facts: pack.practice.company_facts || [],
         kind: item.kind,
-        earlier,
+        earlier: earlier.slice(0, MAX_EARLIER_CHARS),
       }),
     });
     if (!earlier) practice.results[practice.index] = { question: item.text, ...feedback };

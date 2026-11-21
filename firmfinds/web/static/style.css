@@ -612,9 +612,7 @@ button,
   text-decoration: none;
   cursor: pointer;
 }
-:is(button, .button):not(
-    :where(.link-button, .icon-button, .copy, .danger-link, .top-bar-menu, .menu-toggle)
-  ) {
+:is(button, .button):not(:where(.link-button, .icon-button, .copy, .top-bar-menu, .menu-toggle)) {
   border-color: color-mix(in srgb, var(--border) 70%, var(--text));
   box-shadow: var(--shadow-button);
   transition:
@@ -624,21 +622,12 @@ button,
     transform 0.05s;
 }
 :is(button, .button):not(
-    :where(
-        .link-button,
-        .icon-button,
-        .copy,
-        .danger-link,
-        .top-bar-menu,
-        .menu-toggle,
-        .primary,
-        .danger
-      )
+    :where(.link-button, .icon-button, .copy, .top-bar-menu, .menu-toggle, .primary, .danger)
   ):hover:not(:disabled) {
   background: color-mix(in srgb, var(--surface) 92%, var(--text));
 }
 :is(button, .button):not(
-    :where(.link-button, .icon-button, .copy, .danger-link, .top-bar-menu, .menu-toggle)
+    :where(.link-button, .icon-button, .copy, .top-bar-menu, .menu-toggle)
   ):active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: none;
@@ -1958,16 +1947,6 @@ button.danger-outline {
     line-height: 1.2;
     text-align: center;
   }
-}
-.danger-link {
-  min-height: 44px;
-  border: 0;
-  background: none;
-  padding: 0 4px;
-  font: inherit;
-  color: var(--error-text);
-  text-decoration: underline;
-  cursor: pointer;
 }
 button.danger {
   background: var(--error-text);

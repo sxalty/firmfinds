@@ -39,6 +39,18 @@ def test_a_saved_pack_is_listed_and_opens():
     assert listed.as_json()["saved_at"].startswith("20")
 
 
+def test_every_packs_text_comes_at_once_newest_first_and_only_the_accounts():
+    packs = MemoryPacks()
+    now = datetime(2026, 11, 20, tzinfo=UTC)
+    packs.save(ANA, "https://jobs.example/1", pack("First"), now)
+    packs.save(ANA, "https://jobs.example/2", pack("Second"), now + timedelta(minutes=1))
+    packs.save(ANA, "https://jobs.example/3", {"company": "Acme", "role": "Textless"}, now)
+    packs.save(BEN, "https://jobs.example/1", pack("Ben's"), now)
+
+    assert packs.texts(ANA) == ["# Second at Acme", "# First at Acme"]
+    assert packs.texts("nobody") == []
+
+
 def test_the_same_job_again_replaces_its_pack():
     packs = MemoryPacks()
     first = packs.save(ANA, "https://jobs.example/1", pack())

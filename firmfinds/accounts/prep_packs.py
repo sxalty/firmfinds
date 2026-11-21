@@ -61,6 +61,7 @@ class PackStore(Protocol):
         self, user_id: str, key: str, pack: dict, now: datetime | None = None
     ) -> int | None: ...
     def recent(self, user_id: str) -> list[SavedPack]: ...
+    def texts(self, user_id: str) -> list[str]: ...
     def get(self, user_id: str, pack_id: int) -> dict | None: ...
     def delete(self, user_id: str, pack_id: int) -> bool: ...
     def delete_all(self, user_id: str) -> int: ...
@@ -111,6 +112,13 @@ class MemoryPacks:
             mine = [r for r in self.rows if r["user_id"] == user_id]
         mine.sort(key=lambda r: r["saved_at"], reverse=True)
         return [SavedPack(r["id"], r["company"], r["role"], r["saved_at"]) for r in mine]
+
+    def texts(self, user_id: str) -> list[str]:
+        """Every saved pack's text, newest first: Settings' Download all, in one request."""
+        with self.lock:
+            mine = [r for r in self.rows if r["user_id"] == user_id]
+        mine.sort(key=lambda r: r["saved_at"], reverse=True)
+        return [text for r in mine if (text := r["pack"].get("markdown"))]
 
     def mine(self, user_id: str, pack_id: int) -> dict | None:
         return next((r for r in self.rows if r["user_id"] == user_id and r["id"] == pack_id), None)
@@ -174,6 +182,15 @@ class PostgresPacks:
             (user_id,),
         )
         return [SavedPack(*row) for row in rows]
+
+    def texts(self, user_id: str) -> list[str]:
+        """Every saved pack's text, newest first. One query: Download all opened each pack
+        with its own request and hit the 30-a-minute limit at 30 packs (audit, 2026-11-20)."""
+        rows = self.store.run(
+            "SELECT pack->>'markdown' FROM prep_packs WHERE user_id = %s ORDER BY saved_at DESC",
+            (user_id,),
+        )
+        return [text for (text,) in rows if text]
 
     def get(self, user_id: str, pack_id: int) -> dict | None:
         rows = self.store.run(

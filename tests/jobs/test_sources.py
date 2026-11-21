@@ -27,7 +27,7 @@ def test_answers_are_kept_for_a_while_so_a_sheet_built_again_asks_nothing_twice(
         calls.append(request.full_url)
         return Answer(json.dumps({"jobs": []}).encode())
 
-    monkeypatch.setattr(sources.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sources, "open_public_page", urlopen)
     monkeypatch.setattr(sources, "cache", {})
 
     fetch_json("https://api.greenhouse.io/v1/boards/kept/jobs")
@@ -48,7 +48,7 @@ def test_source_failures_are_explained_in_plain_words(monkeypatch, code, raised,
     def fail(*_, **__):
         raise urllib.error.HTTPError("https://api.greenhouse.io", code, "no", None, None)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(sources.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(sources, "open_public_page", fail)
     monkeypatch.setattr(sources, "cache", {})
 
     with pytest.raises(raised, match=message):

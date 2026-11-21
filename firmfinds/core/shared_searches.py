@@ -6,7 +6,9 @@ a company twice in a day paid for every search twice. Kept in the search_cache t
 (db/schema.sql), the results survive the server sleeping and restarting.
 
 Rows hold only what Tavily returned for a query (public web results), never who searched.
-Rows older than a day are deleted when a new one is saved, so the table stays small.
+Rows older than a day are deleted when a new one is saved, and when the server starts:
+with no searches for a while, they used to stay well past the day Privacy and Terms
+promises (audit, 2026-11-20).
 """
 
 import json
@@ -46,6 +48,14 @@ class SharedSearches:
                 " ON CONFLICT (key) DO UPDATE SET response = excluded.response, saved_at = now()",
                 (key, json.dumps(response)),
             )
-            self.store.run("DELETE FROM search_cache WHERE saved_at < now() - interval '1 day'", ())
         except Exception as error:
             logger.warning("Couldn't save to the shared search cache: %s", type(error).__name__)
+            return
+        self.forget_old()
+
+    def forget_old(self) -> None:
+        """Delete results over a day old."""
+        try:
+            self.store.run("DELETE FROM search_cache WHERE saved_at < now() - interval '1 day'", ())
+        except Exception as error:
+            logger.warning("Couldn't delete old shared searches: %s", type(error).__name__)

@@ -45,8 +45,8 @@ firmfinds/
                 (wikipedia.py), and the dashboard's run summaries (run_stats.py)
   discovery/    finding a company's website: lookup (lookup.py), well-known companies'
                 websites (known_websites.py), website visits (websites.py)
-  jobs/         a posting's JSON from Greenhouse, Lever, Ashby and SmartRecruiters, and its
-                pay (sources.py, finder.py)
+  jobs/         a posting's JSON from Greenhouse, Lever, Ashby, SmartRecruiters and Workday,
+                and its pay (sources.py)
   prep/         Prep for a job: reading a posting into fixed fields (posting.py), cutting the
                 pack from a brief and keeping its talking points to its facts (pack.py), the
                 company's values and interview steps from its own pages (company_pages.py),
@@ -88,8 +88,8 @@ This runs inside step 5 of the next table, when the company has no recent brief.
 | # | Where | What happens |
 |---|---|---|
 | 1 | `research/graph.py` → `research_input` | The company's name and website are checked (`clean_company_name`, `clean_website`); bad input gets a plain 400 message |
-| 2 | `web/app.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.try_start` records the use or says why not (uses left, everyone's hourly cap, Tavily credits) |
-| 3 | `web/app.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company |
+| 2 | `web/app.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.refusal` says why not when no use is left (uses left, everyone's hourly cap, Tavily credits), recording nothing yet |
+| 3 | `web/app.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company. Only then is the use recorded (`Usage.try_start`); a website that doesn't mention it costs a website lookup instead, and the page opens the website box |
 | 4 | `research/graph.py` (LangGraph) | Steps 1–10: read the company's home and about pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render |
 | 5 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"); the brief is saved for an account and handed to the prep sheet |
 
@@ -120,7 +120,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | When sources name different CEOs | `research/leaders.py` (`review_ceos`) |
 | The capitals in a brief's title | `research/naming.py` (`name_as_written`) |
 | How the brief looks as text | `research/render.py` |
-| Uses per hour and day, credit reserve, credits kept from guests | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
+| Uses per hour and day, and the credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
 | The page's wording or layout | `web/static/index.html`, `home.html`, `app.js`, `prep.js`, `style.css` |
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
 | Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/app.py` |

@@ -2,12 +2,9 @@
 
 Extracted pages start with navigation menus, which would fill the analysts'
 reading limit before the article begins. Menus are short lines of links, so
-we keep sentences, headings, and number tables, and drop the rest.
-
-For company lists (discovery), links to other websites are kept: menus link within their
-own site, while a list of companies links out to each one. Emails, phone numbers and
-profile links aren't kept on short lines since prep sheets show no contact details
-(2026-11-19).
+we keep sentences, headings, and number tables, and drop the rest. Links become their
+words. Emails, phone numbers and profile links aren't kept on short lines since prep
+sheets show no contact details (2026-11-19).
 
 The whole clean page is kept (up to MAX_PAGE_CHARS); readers see the part that matters
 to them through core/chunks.py. Repeated paragraphs are dropped: Datadog's About page
@@ -20,11 +17,8 @@ on a line of its own.
 """
 
 import re
-from functools import partial
 from html.parser import HTMLParser
 from urllib.parse import urljoin
-
-from firmfinds.core.urls import domain_of
 
 # Each repeat has a limit and gives nothing back: without them a page of "![![![…" was read
 # again from every "![", 32 seconds for 400,000 characters, with the server answering
@@ -53,21 +47,7 @@ DATE = re.compile(
 )
 
 
-EXTERNAL_LINK_MARK = " ↗ "
-
-
-def keep_link(match: re.Match, page_domain: str | None = None) -> str:
-    """Replace a link with its text, but keep links to other websites when page_domain is
-    given."""
-    text, url = match.group(1), match.group(2)
-    if page_domain and url.startswith("https://") and domain_of(url) != page_domain:
-        return f"{text}{EXTERNAL_LINK_MARK}({url})"
-    return text
-
-
 def is_content_line(line: str) -> bool:
-    if EXTERNAL_LINK_MARK in line:
-        return True
     if line.startswith("#"):
         return len(line.split()) >= 3
     if "|" in line and any(char.isdigit() for char in line):
@@ -77,10 +57,9 @@ def is_content_line(line: str) -> bool:
     return len(line.split()) >= MIN_WORDS_PER_LINE
 
 
-def readable_text(markdown: str, limit: int, page_url: str | None = None) -> str:
-    """Clean page text. Pass page_url to keep links to other websites (company lists)."""
-    page_domain = domain_of(page_url) if page_url else None
-    text = LINK.sub(partial(keep_link, page_domain=page_domain), IMAGE.sub("", markdown))
+def readable_text(markdown: str, limit: int) -> str:
+    """Clean page text, at most `limit` characters."""
+    text = LINK.sub(lambda link: link.group(1), IMAGE.sub("", markdown))
     kept: list[str] = []
     seen: set[str] = set()
     previous = ""

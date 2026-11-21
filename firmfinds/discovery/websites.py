@@ -1,6 +1,6 @@
 """Checks that a suggested company website opens and is really that company's site.
 
-The Discovery Expert may suggest a homepage that no source shows, so we visit it and
+The website lookup's AI may suggest a homepage that no source shows, so we visit it and
 look for the company's name on the page. Only public https sites are visited, never
 IP addresses or local hosts, because the URL comes from untrusted web pages.
 

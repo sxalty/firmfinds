@@ -9,14 +9,15 @@
 //   2. finds the company's website, asking which company when the name is shared, and
 //      showing a website box only when none is found;
 //   3. builds the prep sheet (GET /api/prep, one use), streamed like a brief.
-// Stopping after 1 or 2 costs no use: the reader answers and presses the button again.
+// Stopping after 1 or 2 costs no use: the reader answers and presses the button again. Nor
+// does a website the server finds isn't the company's: the website box opens to fix it.
 
 const prepForm = $("#prep-form");
 const PACKS_KEY = "firmfinds.prepPacks";
 const MAX_PACKS = 12; // in a guest's browser; an account keeps 50 (accounts/prep_packs.py)
 const PACKS_UNREACHABLE = "Couldn't reach your saved prep sheets. Please try again.";
 // The Figma posting a sheet is shown for when "Try an example" is pressed: a real intern
-// posting on Greenhouse whose company's open roles can be read (2026-11-17).
+// posting on Greenhouse (2026-11-17).
 const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
 // A link alone in the box: one word that starts like an address. Anything else is the
 // posting's text.
@@ -101,6 +102,35 @@ function showPrepJob(posting) {
 function usePrepCompany(match) {
   prepCompany = match.company;
   prepWebsite = match.website;
+}
+
+// The server opened the website and the company's name wasn't on it (audit, 2026-11-20:
+// a website named by the posting's page left no box to correct it). The box opens with
+// that website, to correct it, or to clear it so the company's site is looked up. The
+// message goes right under the box, not below the landing where a run's errors go: the
+// reader is looking at the box, and nothing ran (2026-11-20).
+function askForWebsite(problem) {
+  const box = prepBox("website");
+  showPrepWebsiteBox(true);
+  box.value = prepWebsite;
+  prepWebsite = "";
+  setPrepLookup(problem.message, "warn");
+  box.setAttribute("aria-invalid", "true");
+  box.setAttribute("aria-describedby", prepBox("lookup").id);
+  outputs.prep.status.hidden = true;
+  outputs.prep.error.hidden = true;
+  // Focus alone scrolls only far enough to show the box, and with a long pasted posting the
+  // message under it stayed below the screen's edge: both are brought into view.
+  box.focus({ preventScroll: true });
+  if (!onScreen(box) || !onScreen(prepBox("lookup"))) {
+    prepBox("lookup").scrollIntoView({ block: "center", behavior: scrollMotion() });
+  }
+}
+
+// Whether all of an element is on screen, below the fixed top bar.
+function onScreen(node) {
+  const { top, bottom } = node.getBoundingClientRect();
+  return top >= $(".top-bar").getBoundingClientRect().bottom && bottom <= window.innerHeight;
 }
 
 // Finds the company's website. Returns false when the reader has to choose or type:
@@ -209,13 +239,20 @@ prepForm.addEventListener("submit", async (event) => {
     `/api/prep?${params}`,
     `Preparing for ${title}`,
     "Your prep sheet is ready",
-    { pack: (pack) => showPack(pack) },
+    {
+      pack: (pack) => showPack(pack),
+      error: (problem) => problem.field === "website" && askForWebsite(problem),
+    },
   );
   // The server no longer has the posting (it restarted): the next press reads it again.
   if (/read again/.test(prepBox("form-error").textContent)) prepRead = null;
 });
 
-prepBox("website").addEventListener("input", () => setPrepLookup(""));
+prepBox("website").addEventListener("input", () => {
+  setPrepLookup("");
+  prepBox("website").removeAttribute("aria-invalid");
+  prepBox("website").removeAttribute("aria-describedby");
+});
 
 prepBox("example").addEventListener("click", () => {
   resetPrep();
@@ -317,6 +354,11 @@ const browserPacks = {
       .sort(packOrder)
       .map(({ key, company, role, savedAt }) => ({ key, company, role, savedAt })),
   open: async (item) => packsInBrowser().find((pack) => pack.key === item.key),
+  texts: async () =>
+    packsInBrowser()
+      .sort(packOrder)
+      .map((pack) => pack.markdown?.trim())
+      .filter(Boolean),
   remove: async (item) =>
     storePacksInBrowser(packsInBrowser().filter((pack) => pack.key !== item.key)),
   removeAll: async () => storePacksInBrowser([]),
@@ -334,6 +376,9 @@ const accountPacks = {
       savedAt: pack.saved_at,
     })),
   open: (item) => packsRequest(`/api/prep-packs/${item.key}`),
+  // All in one request: one request per sheet ran into the 30-a-minute limit (audit, 2026-11-20).
+  texts: async () =>
+    (await packsRequest("/api/prep-packs/download")).texts.map((text) => text.trim()),
   remove: (item) => packsRequest(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
   removeAll: () => packsRequest("/api/prep-packs", { method: "DELETE" }),
 };
@@ -346,20 +391,18 @@ async function downloadAllPacks() {
   const button = $("#settings-download-packs");
   button.disabled = true;
   try {
-    const items = await store.list();
-    if (!items.length) {
+    const sheets = await store.texts();
+    if (!sheets.length) {
       settingsStatus("There are no prep sheets to download yet.");
       return;
     }
-    const sheets = [];
-    for (const item of items) sheets.push((await store.open(item)).markdown.trim());
     const file = new Blob([sheets.join("\n\n---\n\n") + "\n"], { type: "text/markdown" });
     const link = element("a");
     link.href = URL.createObjectURL(file);
     link.download = "FirmFinds_prep_sheets.md";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000); // after the browser has it
-    settingsStatus(`Downloaded ${items.length} prep sheet${items.length === 1 ? "" : "s"}.`);
+    settingsStatus(`Downloaded ${sheets.length} prep sheet${sheets.length === 1 ? "" : "s"}.`);
   } catch (error) {
     settingsStatus(error.message || PACKS_UNREACHABLE);
   } finally {

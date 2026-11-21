@@ -1,5 +1,6 @@
 """Uses left per person (the owner's rules, 2026-10-22), with a fake clock and memory store."""
 
+import threading
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -143,6 +144,38 @@ def test_tavily_credits_are_asked_at_most_every_5_minutes():
     now[0] = 301
     assert credits() == 500
     assert TavilyCreditsLeft(None)() is None
+
+
+def test_reading_tavilys_count_holds_up_no_one():
+    # Audit, 2026-11-20: the count was read inside the lock (up to 10 seconds when Tavily
+    # is slow), and every lookup and practice answer meanwhile waited for it.
+    seen: list[bool] = []
+    usage = Usage(MemoryStore(), lambda: seen.append(usage.lock.locked()) or 500)
+
+    assert usage.try_start(Person(user_id="u1"), "research") is None
+    assert seen == [False]
+
+
+def test_whoever_asks_during_a_read_gets_the_last_count_without_a_second_read():
+    reading, release = threading.Event(), threading.Event()
+    reads: list[int] = []
+    credits = TavilyCreditsLeft("tvly-test", clock=lambda: 0.0)
+
+    def slow_read() -> int:
+        reads.append(1)
+        reading.set()
+        release.wait(timeout=5)
+        return 514
+
+    credits.ask_tavily = slow_read
+    first = threading.Thread(target=credits)
+    first.start()
+    assert reading.wait(timeout=5)
+
+    assert credits() is None  # no read has worked yet: unknown, as before the first read
+    release.set()
+    first.join(timeout=5)
+    assert credits() == 514 and len(reads) == 1
 
 
 def test_a_failed_read_keeps_the_last_count_and_is_tried_again_soon():
@@ -386,13 +419,12 @@ def test_the_days_uses_used_up_are_crossed(clock):
     assert guests_full["Guests' uses today"] == (
         False,
         "All 20 used, so guests are refused. Each use comes back a day after it started. "
-        "Accounts can still research.",
+        "Accounts can still build sheets.",
     )
     assert guests_full["Everyone's uses today"] == (True, "20 of 40 used.")
     assert everyone_full["Everyone's uses today"] == (
         False,
-        "All 40 used, so new briefs and company searches are refused. Each use comes back "
-        "a day after it started.",
+        "All 40 used, so new prep sheets are refused. Each use comes back a day after it started.",
     )
 
 

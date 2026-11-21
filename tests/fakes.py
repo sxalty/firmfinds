@@ -229,7 +229,7 @@ class FakeLLM:
         # claim text (or part of it) -> fact-check verdict; default "supported"
         self.verdicts = verdicts or {}
 
-    def backup_note(self) -> str | None:
+    def backup_note(self, steps=None) -> str | None:
         return None
 
     def run_agent[T: BaseModel](

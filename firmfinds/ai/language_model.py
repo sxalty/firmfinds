@@ -13,6 +13,9 @@ from firmfinds.core.run_log import StepRecord
 # prompt or web page that makes the model "babble on" can't run up a long, slow answer
 # (Engorgio, ICLR 2025; OWASP LLM10:2025, unbounded consumption).
 MAX_ANSWER_TOKENS = 8000
+# How the reader is told a backup model answered (LumenLLM.backup_note); app.js shows a
+# line starting this way at the top of a sheet.
+BACKUP_NOTE_START = "The main AI model was down, so we downgraded to a backup model: "
 
 
 class LanguageModel(Protocol):
@@ -30,7 +33,7 @@ class LanguageModel(Protocol):
         max_tool_calls: int,
     ) -> T: ...
 
-    def backup_note(self) -> str | None: ...
+    def backup_note(self, steps: Callable[[str], bool] | None = None) -> str | None: ...
 
 
 # Waits between tries when the AI says it is overloaded ("503: high demand") or out of

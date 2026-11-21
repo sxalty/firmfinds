@@ -33,6 +33,7 @@ def test_saving_again_replaces_the_pack_and_the_newest_comes_first():
         mine = [p for p in packs.recent(USER_ID) if p.id in made]
 
         assert again == first and packs.get(USER_ID, first)["n"] == 2
+        assert packs.texts(NOBODY) == []
         assert [p.role for p in mine] == ["First", "Second"]  # saved again: newest
         assert packs.get(NOBODY, first) is None
         assert packs.delete(NOBODY, first) is False

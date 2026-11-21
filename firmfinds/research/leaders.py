@@ -75,6 +75,8 @@ def people_titles(brief: Brief, company: str) -> dict[str, list[CeoTitle]]:
     led: dict[str, list[CeoTitle]] = {}
     for b, bullet in enumerate(brief.people):
         name, _, titles = (part.strip() for part in bullet.text.partition(","))
+        if not name.split():
+            continue  # no person to weigh (checks.py leaves such lines out before this)
         for t, title in enumerate(titles.split("; ")):
             if MAY_BE_OUTDATED.strip() in title:
                 continue

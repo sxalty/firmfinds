@@ -38,6 +38,7 @@ import markdown
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -100,6 +101,7 @@ from firmfinds.prep.practice import (
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.graph import (
     InvalidInput,
+    WrongWebsite,
     all_sources,
     brief_problem,
     build_research_graph,
@@ -116,7 +118,6 @@ from firmfinds.research.run_stats import (
     dashboard_data,
     refused_summary,
     run_stats_for,
-    run_summary,
     sheet_summary,
 )
 from firmfinds.research.shared_links import LinkStore, fresh_links, links_for, useful_links
@@ -214,8 +215,8 @@ TOO_MANY_REQUESTS = "Too many requests. Please wait a minute, then try again."
 
 
 class RunSlots:
-    """Who has a brief or company search running: one run per person (an account across
-    all its devices and tabs, a guest by network), so a double click can't spend twice,
+    """Who has a prep sheet being built: one run per person (an account across all its
+    devices and tabs, a guest by network), so a double click can't spend twice,
     and at most MAX_RUNS_AT_ONCE for everyone. Regression (attack
     test, 2026-10-23): one app-wide lock let a single visitor's run block everyone."""
 
@@ -300,6 +301,7 @@ SETTINGS_UNAVAILABLE = "Couldn't reach your settings right now. Please try again
 DELETE_CONFIRMATION = "delete my account"
 TYPE_TO_DELETE = f'To delete your account, type "{DELETE_CONFIRMATION}".'
 DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
+UNREADABLE_REQUEST = "FirmFinds couldn't read that request. Please reload the page and try again."
 
 USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
@@ -358,7 +360,6 @@ TAG_TIPS = {
     "It may still exist elsewhere.",
     "⚠ Sources conflict": "The sources disagree. Compare the cited sources before relying on it.",
     "⚠ May be outdated": "This information is more than 12 months old.",
-    "Analysis": "FirmFinds' reading of the cited facts, not an established fact.",
 }
 # The color of each label, by what it means: green confirmed, blue information, amber caution,
 # red a problem, gray neutral, purple the AI's own view. Every label also says it in words, so
@@ -369,7 +370,6 @@ TAG_TONES = {
     "Not found in sources": "tone-neutral",
     "⚠ Sources conflict": "tone-problem",
     "⚠ May be outdated": "tone-caution",
-    "Analysis": "tone-ai",
 }
 ANALYSIS_LABEL = "What this means (analysis)"
 # Skips whole tags first, so a note quoted inside a hover's attribute is left alone.
@@ -418,6 +418,7 @@ SAFE_CLASSES = {
     "source-number",
     "sources",
     "tag",
+    "tone-ai",  # the "What this means (analysis)" label
     *TAG_TONES.values(),
 }
 # Every tag brief_html writes, with the attributes it writes on that tag and what each may
@@ -730,18 +731,19 @@ def friendly_error(error: Exception) -> str:
         return f"The app isn't set up yet: {error}"
     if isinstance(error, BudgetExceeded):
         return f"This search hit its free-tier limit ({error}). Try again later."
-    if isinstance(error, InvalidInput):
+    if isinstance(error, InvalidInput | Refused):
         return str(error)
     return "Something went wrong while searching. Please try again in a minute."
 
 
-def begin_run(slots: RunSlots, key: str, start_use: Callable[[], None]) -> None:
-    """Take a run slot and record the use, or raise Refused saying why it can't start (slot
-    given back)."""
+def begin_run(slots: RunSlots, key: str, may_start: Callable[[], None]) -> None:
+    """Take a run slot, or raise Refused saying why the run can't start (slot given back).
+    `may_start` raises Refused when the person has no use left; it records nothing: the
+    run records its use itself once the company's website is confirmed (research_work)."""
     if refusal := slots.take(key):
         raise Refused(refusal, 429)
     try:
-        start_use()
+        may_start()
     except Refused:
         slots.give_back(key)
         raise
@@ -754,11 +756,11 @@ def stream_run(
     label: str,
     budget: Budget | None,
     work: Callable[[Services, Callable[[str, dict], None]], None],
-    start_use: Callable[[], None],
+    may_start: Callable[[], None],
 ) -> Response:
     """Run `work` in the background and stream its events; one run per person, and only
-    within the usage limits. `start_use` records the use or raises Refused."""
-    begin_run(slots, key, start_use)
+    within the usage limits. `may_start` raises Refused when the person can't start now."""
+    begin_run(slots, key, may_start)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
     held = key
 
@@ -777,7 +779,10 @@ def stream_run(
             log = RunLog(label, echo=lambda _: None, watch=watch)
             work(make_services(label, budget, log), emit)
         except Exception as error:
-            emit("error", {"message": friendly_error(error)})
+            problem = {"message": friendly_error(error)}
+            if isinstance(error, WrongWebsite):
+                problem["field"] = "website"  # the page opens the website box to fix it
+            emit("error", problem)
         finally:
             slots.give_back(held)
             emit("done", {})
@@ -817,17 +822,6 @@ def save_shared_links(state: ResearchState, shared: LinkStore, services: Service
             step.error = f"{type(error).__name__}: {error}"
 
 
-def save_run_summary(state: ResearchState, services: Services, stats: RunStatsStore | None) -> None:
-    """One line for the admin dashboard (research/run_stats.py); never stops a brief."""
-    if stats is None:
-        return
-    try:
-        log = services.log.as_dict(services.budget)
-        stats.add(run_summary(log, state.get("markdown", "")))
-    except Exception as error:  # the brief is already shown; this is bookkeeping
-        services.log.echo(f"run summary not saved: {type(error).__name__}: {error}")
-
-
 def check_unless_listed(
     start: ResearchState, services: Services, known: KnownWebsites | None
 ) -> None:
@@ -840,21 +834,45 @@ def check_unless_listed(
         start["company"] = listed
 
 
+def nothing() -> None:
+    """The default for a hook that has nothing to do."""
+
+
+def start_research(
+    start: ResearchState,
+    services: Services,
+    known: KnownWebsites | None,
+    record_use: Callable[[], None],
+    wrong_website: Callable[[], None],
+) -> None:
+    """Check the company's website, and only then record the run's use. A website that
+    isn't the company's raises WrongWebsite after `wrong_website` charges for it: the use
+    used to be spent before the check even ran (audit, 2026-11-20)."""
+    try:
+        check_unless_listed(start, services, known)
+    except WrongWebsite:
+        wrong_website()
+        raise
+    record_use()
+
+
 def research_work(
     start: ResearchState,
     save: Callable[[dict], None] | None = None,
     shared: LinkStore | None = None,
-    stats: RunStatsStore | None = None,
     known: KnownWebsites | None = None,
+    record_use: Callable[[], None] = nothing,
+    wrong_website: Callable[[], None] = nothing,
 ) -> Callable:
     """The company's brief, which a prep pack is cut from (prep_work). `save` keeps a
     finished brief for a signed-in account, so a pack for the same company soon after
     reuses it; a failed save is logged and never stops the run. `shared` holds everyone's
     useful links (research/shared_links.py): reused when under a month old, replaced by
-    this brief's otherwise; failures there only cost credits."""
+    this brief's otherwise; failures there only cost credits. `record_use` and
+    `wrong_website`: see start_research."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
-        check_unless_listed(start, services, known)
+        start_research(start, services, known, record_use, wrong_website)
         emit("plan", {"steps": UPDATE_STEPS if start.get("previous") else BRIEF_STEPS})
         if shared and not start.get("previous"):  # an update reuses even more
             reuse_shared_links(start, shared, services)
@@ -892,7 +910,6 @@ def research_work(
         if not sent:
             emit("error", {"message": "The brief couldn't be written. Please try again."})
         save_research_run(state, services)
-        save_run_summary(state, services, stats)
 
     return work
 
@@ -994,11 +1011,13 @@ def prep_work(
     save: Callable[[dict], dict] | None,
     stats: RunStatsStore | None = None,
     found_by: str = "typed",
+    record_use: Callable[[], None] = nothing,
 ) -> Callable:
     """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
     `research` is a brief's own work (research_work), whose brief is turned into the pack
-    instead of being shown. Or `recent` is the
-    account's brief on the company from the last day, and nothing is researched. `save`
+    instead of being shown; it records the run's use itself. Or `recent` is the account's
+    brief on the company from the last day, nothing is researched, and `record_use`
+    records the use first. `save`
     keeps the pack for a signed-in account and returns its id; a failed save is
     logged and never stops the pack. `stats` keeps the sheet's summary for the dashboard,
     with `found_by` saying how the company's website was found."""
@@ -1026,6 +1045,7 @@ def prep_work(
             save_sheet_summary(made, kind, found_by, services, stats)
 
         if recent:
+            record_use()
             brief, saved_at = recent
             emit("plan", {"steps": PACK_STEPS})
             pages.start()
@@ -1275,11 +1295,18 @@ def is_ip_address(text: str) -> bool:
     return True
 
 
-def with_shared_searches(make_services: MakeServices, store: object) -> MakeServices:
+def shared_searches_for(store: object) -> SharedSearches | None:
     """On the live site (usage counts in Postgres), search results are also kept in the
     database, so they survive Render's free server sleeping; otherwise they aren't kept."""
-    if make_services is real_services and isinstance(store, PostgresStore):
-        return partial(real_services, shared_searches=SharedSearches(store))
+    return SharedSearches(store) if isinstance(store, PostgresStore) else None
+
+
+def with_shared_searches(
+    make_services: MakeServices, shared: SharedSearches | None
+) -> MakeServices:
+    """The real services keep search results in `shared`; tests' fakes are left alone."""
+    if make_services is real_services and shared is not None:
+        return partial(real_services, shared_searches=shared)
     return make_services
 
 
@@ -1307,7 +1334,12 @@ def create_app(  # noqa: C901
     limits_rate = app.state.limits_rate = RequestRate(per_minute=30)
     known_rate = app.state.known_rate = RequestRate(per_minute=60)
     usage = app.state.usage = usage or usage_from_env()
-    make_services = with_shared_searches(make_services, usage.store)
+    shared_searches = shared_searches_for(usage.store)
+    make_services = with_shared_searches(make_services, shared_searches)
+    if shared_searches is not None:
+        # Search results over a day old go when the server starts, too: a quiet spell left
+        # them in place, since only a new search deleted them (core/shared_searches.py).
+        threading.Thread(target=shared_searches.forget_old, daemon=True).start()
     if known_websites is None and isinstance(usage.store, PostgresStore):
         known_websites = KnownWebsites(usage.store)
     briefs = app.state.briefs = briefs or briefs_for(usage.store)
@@ -1335,9 +1367,35 @@ def create_app(  # noqa: C901
         if refusal:
             raise Refused(refusal, 429)
 
+    def allowed(visitor: Person, kind: UseKind) -> None:
+        """Like `use`, refused when no use is left or the counts can't be read, but
+        records nothing: the run records its use once it really starts."""
+        try:
+            refusal = usage.refusal(visitor, kind)
+        except Exception:
+            raise Refused(USAGE_UNAVAILABLE, 503) from None
+        if refusal:
+            raise Refused(refusal, 429)
+
+    def charge_wrong_website(visitor: Person) -> None:
+        """A website that turns out not to be the company's costs a website lookup, not a
+        use; with no lookup left it costs the use, so trying sites is never free. Never
+        hides the refusal itself."""
+        with contextlib.suppress(Exception):
+            if usage.try_start(visitor, "lookup"):
+                usage.try_start(visitor, "research")
+
     @app.exception_handler(Refused)
     async def refused(request: Request, error: Refused) -> JSONResponse:
         return JSONResponse({"error": str(error)}, status_code=error.status_code)
+
+    @app.exception_handler(RequestValidationError)
+    async def unreadable(request: Request, error: RequestValidationError) -> JSONResponse:
+        """A request in the wrong form gets a plain {"error": …} like every other refusal.
+        FastAPI's own answer has no "error", so the page said FirmFinds "may be waking up"
+        (audit, 2026-11-20: a spoken practice answer over the length limit). The details
+        stay out: they would only describe the API to whoever sent it."""
+        return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)
 
     @app.exception_handler(StarletteHTTPException)
     async def page_not_found(request: Request, error: StarletteHTTPException) -> Response:
@@ -1571,7 +1629,8 @@ def create_app(  # noqa: C901
     ) -> Response:
         """A prep pack for a posting read a moment ago: one use, like a brief. The company
         is researched as a brief is (an update when that applies), unless the account's
-        brief on it is under a day old: then the pack is cut from that, with no research."""
+        brief on it is under a day old: then the pack is cut from that, with no research.
+        The use is recorded once the run has checked the company's website."""
         visitor = person(request)
         read = postings.get(posting, visitor.key)
         if read is None:
@@ -1591,10 +1650,20 @@ def create_app(  # noqa: C901
             pack_id = packs.save(account_id, job_key(job.link, job.company, job.role), pack)
             return {} if pack_id is None else {"id": pack_id}
 
+        def record_use() -> None:
+            use(visitor, "research")
+
         research = (
             None
             if recent
-            else research_work(start, save_brief, shared_links, run_stats, known_websites)
+            else research_work(
+                start,
+                save_brief,
+                shared_links,
+                known_websites,
+                record_use=record_use,
+                wrong_website=partial(charge_wrong_website, visitor),
+            )
         )
         # How the website was found, for the dashboard: the server checks the posting and
         # the list itself; the page says whether its lookup searched, or it was typed.
@@ -1616,8 +1685,9 @@ def create_app(  # noqa: C901
                 partial(save_pack, user_id) if user_id else None,
                 run_stats,
                 found_by,
+                record_use=record_use,
             ),
-            lambda: use(visitor, "research"),
+            partial(allowed, visitor, "research"),
         )
 
     @app.post("/api/practice")
@@ -1653,6 +1723,15 @@ def create_app(  # noqa: C901
         return or_unavailable(
             PACKS_UNAVAILABLE,
             lambda: JSONResponse({"packs": [p.as_json() for p in packs.recent(user_id)]}),
+        )
+
+    # Before /api/prep-packs/{pack_id}, which would read "download" as an id.
+    @app.get("/api/prep-packs/download")
+    def download_saved_packs(request: Request) -> Response:
+        """Every saved prep sheet's text, newest first, for Settings' Download all."""
+        user_id = account(request)
+        return or_unavailable(
+            PACKS_UNAVAILABLE, lambda: JSONResponse({"texts": packs.texts(user_id)})
         )
 
     @app.get("/api/prep-packs/{pack_id}")

@@ -8,7 +8,8 @@ kept with the account (the user_settings table, db/schema.sql), so every device 
 the page also keeps a copy in the browser to look right before it hears from the server.
 Guests' settings stay in their browser only.
 
-Deleting an account removes its briefs, saved jobs, settings, uses, and the sign-in itself.
+Deleting an account removes its prep sheets, company research, settings, uses, and the
+sign-in itself.
 """
 
 import json

@@ -116,6 +116,10 @@ class InvalidInput(ValueError):
     pass
 
 
+class WrongWebsite(InvalidInput):
+    """The website opened, and the company's name isn't on it: maybe another company's."""
+
+
 def clean_company_name(raw: str) -> str:
     name = " ".join(raw.split())
     if not name:
@@ -553,7 +557,7 @@ def brief_problem(state: ResearchState) -> str | None:
 
 
 def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[7] Writer expert: turn all facts into the seven-section brief."""
+    """[7] Writer expert: turn all facts into the brief's five sections."""
     services = runtime.context
     findings = state.get("findings", [])
     payload = {
@@ -657,11 +661,17 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     return update
 
 
+def is_research_step(step_name: str) -> bool:
+    """A step of the brief's own ("9 fact_check"), not of the prep sheet cut from it ("P2
+    talking_points"), which names its own backup models (prep/pack.py)."""
+    return step_name[:1].isdigit()
+
+
 def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[10] Render the brief with its source list and freshness warnings."""
     with runtime.context.log.step("10 finalize", "") as step:
         cite = Citer()
-        backup_note = runtime.context.llm.backup_note()
+        backup_note = runtime.context.llm.backup_note(is_research_step)
         # After the fact check, so it doesn't judge the words "may be outdated".
         brief = review_ceos(state["brief"], state["company"], all_sources(state))
         markdown = render_markdown(
@@ -719,14 +729,14 @@ def research_input(company: str, website: str) -> ResearchState:
 
 def check_website_belongs(start: ResearchState, services: Services) -> None:
     """Before any credits are spent, open the website and make sure it mentions the
-    company. Raises InvalidInput if the page opens and the name isn't on it.
+    company. Raises WrongWebsite if the page opens and the name isn't on it.
 
     Regression: after one brief, a new name was researched with the previous
     company's website, giving correct-looking facts about the wrong company. Sites that
     block visits or don't open are let through, since they can't be checked."""
     company, website = start["company"], start["website"]
     if services.check_site(website, company).status == "name_not_on_page":
-        raise InvalidInput(
+        raise WrongWebsite(
             f"{domain_of(website)} doesn't mention “{company}”, so it may be another "
             "company's website. Check the website, or clear it and we'll find it."
         )

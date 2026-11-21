@@ -1,12 +1,14 @@
 """UIUC Lumen as the app's AI: which model does which job, with backups.
 
-Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of two kinds:
+Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of three
+kinds:
 
-    fast     many calls that read and extract: the analysts, discovery, website lookup
-    careful  calls whose mistakes reach the reader: the writer
-    check    the fact-checker, which must follow its sources over page text and memory
-    answer   Ask your briefs' answer and its check, which must trust the briefs over the
-             model's own memory
+    fast     many calls that read and extract: the analysts, reading a posting, the website
+             lookup, a company's values and interview steps
+    careful  calls whose mistakes reach the reader: the writer, the talking points, practice
+             interview feedback
+    check    the fact-checker and the talking points' check, which must follow their
+             sources over page text and memory
 
 Each kind has an ordered list of models, best first. If a model is down, removed, not yet
 acknowledged in the user's Lumen profile, or missing, the next one is used, so a change on
@@ -16,13 +18,19 @@ without touching code.
 """
 
 import os
+import re
 import warnings
 from collections.abc import Callable
 from typing import Any
 
 from pydantic import BaseModel, SecretStr
 
-from firmfinds.ai.language_model import MAX_ANSWER_TOKENS, MODEL_DOWN, ask_structured
+from firmfinds.ai.language_model import (
+    BACKUP_NOTE_START,
+    MAX_ANSWER_TOKENS,
+    MODEL_DOWN,
+    ask_structured,
+)
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
 
@@ -56,20 +64,12 @@ DEFAULT_MODELS = {
     # (it trusted its memory of Apple's CEO over the source), in about 6 s. glm-5.3 was
     # as accurate but 43 of 56 checks failed, at 70 s each.
     "check": ("beam-1.0", "qwen3.6-35b-a3b", "qwen3.8-27b", "deepseek-v4-flash"),
-    # Ask your briefs' answer and its check, measured 2026-10-29 on 5 briefs: asked
-    # each company's CEO, qwen3.8-27b and beam-1.0 named all three in 2 of 2 runs;
-    # qwen3.6-35b-a3b left out Apple's new CEO in 3 of 3, and as the checker removed
-    # "Apple CEO: John Ternus" once ("John Ternus, CEO" in the brief): its memory of Tim
-    # Cook won. About 4 s each. beam-1.0 first since 2026-11-05: on the fact-check set it
-    # kept all 33 true claims, where qwen3.8-27b wrongly removed 2, and costs less to run.
-    "answer": ("beam-1.0", "qwen3.8-27b", "qwen3.6-35b-a3b", "deepseek-v4-flash"),
 }
 # Steps whose name starts with one of these are careful; every other step is fast.
 # A prep pack's steps (prep/pack.py): its talking points are written like a brief and
 # checked like one; reading the posting (P1) is a fast step.
 CAREFUL_STEPS = ("7 write_brief", "P2 talking_points", "Q1 practice_feedback")
 CHECK_STEPS = ("9 fact_check", "P3 check_talk")
-ANSWER_STEPS = ("A2 answer", "A3 fact_check")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
 # answer that still doesn't fit our format counts too: a different model may manage it.
 UNAVAILABLE = (
@@ -90,8 +90,6 @@ class ModelUnavailableError(Exception):
 
 
 def job_of(step_name: str) -> str:
-    if step_name.startswith(ANSWER_STEPS):
-        return "answer"
     if step_name.startswith(CHECK_STEPS):
         return "check"
     return "careful" if step_name.startswith(CAREFUL_STEPS) else "fast"
@@ -112,9 +110,18 @@ def is_unavailable(error: Exception) -> bool:
     return any(word in text for word in UNAVAILABLE)
 
 
+# The number a step's name starts with: "9 ", "P2 ", "P5b ", "Q1 ".
+STEP_NUMBER = re.compile(r"^[A-Z]?\d+[a-z]?\s+")
+# Titles for steps whose own names don't read well in a sentence.
+STEP_TITLES = {
+    "P3 check_talk": "talking-points check",
+    "P5b pick_values_and_steps": "values and interview steps",
+}
+
+
 def step_title(step_name: str) -> str:
-    """ "9 fact_check" -> "fact check"; "6 analyst (people)" -> "analyst (people)"."""
-    return step_name.lstrip("0123456789D ").replace("_", " ")
+    """ "9 fact_check" -> "fact check"; "P2 talking_points" -> "talking points"."""
+    return STEP_TITLES.get(step_name) or STEP_NUMBER.sub("", step_name).replace("_", " ")
 
 
 class LumenLLM:
@@ -134,12 +141,15 @@ class LumenLLM:
         self._chat_for = chat_for or (lambda model: lumen_chat(api_key, model, temperature))
         self.downgrades: dict[str, str] = {}  # step name -> the backup model that answered
 
-    def backup_note(self) -> str | None:
-        """For the brief's reliability notes: which steps a backup model wrote, if any."""
-        if not self.downgrades:
-            return None
-        used = ", ".join(f"{model} ({step_title(name)})" for name, model in self.downgrades.items())
-        return f"The main AI model was down, so we downgraded to a backup model: {used}."
+    def backup_note(self, steps: Callable[[str], bool] | None = None) -> str | None:
+        """For the reliability notes: which steps a backup model wrote, if any; only the
+        steps `steps` accepts, given one."""
+        used = [
+            f"{model} ({step_title(name)})"
+            for name, model in self.downgrades.items()
+            if steps is None or steps(name)
+        ]
+        return f"{BACKUP_NOTE_START}{', '.join(used)}." if used else None
 
     def chat(self, model: str) -> Any:
         if model not in self._chats:
@@ -218,7 +228,7 @@ def lumen_chat(api_key: str, model: str, temperature: float | None = None) -> An
     no change). beam-1.0 ignores it and thinks anyway unless its reasoning is also set to
     "minimal" (measured 2026-10-29: the writer's answer ran past 8,000 tokens without it,
     and fit with it); every listed model accepts that setting. `temperature` None keeps
-    each model's own default; 0 makes it pick its most likely words (Ask your briefs)."""
+    each model's own default; 0 makes it pick its most likely words (practice feedback)."""
     from langchain_openai import ChatOpenAI
 
     return ChatOpenAI(

@@ -28,9 +28,7 @@ def two_claims() -> Brief:
         financials=[],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
     )
 
 
@@ -99,9 +97,7 @@ def brief_with_summary(summary: str) -> Brief:
         ],
         developments=[],
         deals=[],
-        growth=[],
         people=[],
-        questions=[],
         financial_summary=summary,
     )
 
@@ -199,7 +195,9 @@ def test_a_brief_with_no_summary_lines_is_still_fact_checked(tmp_path):
 
 
 class BackupWriter(FakeLLM):
-    def backup_note(self):
+    def backup_note(self, steps=None):
+        # The brief names only its own steps' backups; a prep sheet names its own.
+        assert steps is not None and steps("7 write_brief") and not steps("P2 talking_points")
         return "The writing step used a backup AI model."
 
 

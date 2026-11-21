@@ -43,9 +43,7 @@ BRIEF = Brief(
     ],
     developments=[Bullet(text="June 2025: Acme launched Acme AI.", source_ids=[3])],
     deals=[],
-    growth=[Bullet(text="Room to grow in Europe.", source_ids=[1])],
     people=[Bullet(text="Jane Doe, CEO", source_ids=[4])],
-    questions=["What comes after Acme AI?"],
 )
 FACTS = [Fact(section="financials", claim="Revenue was $2,684 million.", source_ids=[2])]
 SOURCES = [source(i) for i in range(1, 6)]

@@ -4,8 +4,8 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from firmfinds import services as services_module
-from firmfinds.ai.language_model import is_busy, plain_error
-from firmfinds.ai.lumen import LumenLLM, ModelUnavailableError, job_of, model_lists
+from firmfinds.ai.language_model import BACKUP_NOTE_START, is_busy, plain_error
+from firmfinds.ai.lumen import LumenLLM, ModelUnavailableError, job_of, model_lists, step_title
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import StepRecord
@@ -59,8 +59,7 @@ def fact_check_step() -> StepRecord:
 def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
     assert job_of("7 write_brief") == job_of("P2 talking_points") == "careful"
     assert job_of("9 fact_check") == "check"
-    assert job_of("A2 answer") == job_of("A3 fact_check") == "answer"
-    assert job_of("6 analyst (people)") == job_of("D4 discovery_expert") == "fast"
+    assert job_of("6 analyst (people)") == job_of("P1 read_posting") == "fast"
     assert job_of("website lookup") == "fast"
 
 
@@ -166,6 +165,22 @@ def test_a_backup_model_is_noted_for_the_brief():
     note = llm.backup_note()
     assert note is not None and "main AI model was down" in note
     assert "second (fact check)" in note
+
+
+def test_the_note_can_name_only_some_steps_by_their_plain_titles():
+    # The brief names its own steps' backups, and a prep sheet its own (audit, 2026-11-20).
+    llm = lumen({"first": FakeChat([DOWN, DOWN]), "second": FakeChat()})
+    llm.structured(ClaimChecks, "system", "user", fact_check_step())
+    llm.structured(ClaimChecks, "system", "user", StepRecord("P2 talking_points", "", ""))
+
+    sheet = llm.backup_note(lambda name: name.startswith("P"))
+    brief = llm.backup_note(lambda name: name[:1].isdigit())
+
+    assert sheet == f"{BACKUP_NOTE_START}second (talking points)."
+    assert brief == f"{BACKUP_NOTE_START}second (fact check)."
+    assert llm.backup_note(lambda name: False) is None
+    assert step_title("P5b pick_values_and_steps") == "values and interview steps"
+    assert step_title("6 analyst (people)") == "analyst (people)"
 
 
 def test_the_main_model_answering_adds_no_note():
