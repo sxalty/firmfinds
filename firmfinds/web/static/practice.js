@@ -50,6 +50,13 @@ const MIC_PATH =
 
 let practice = null; // { pack, items, index, answers, results }
 let listening = null; // the speech recognition in use, if any
+let practiceScreen = 0; // counts the screens shown, so a late review knows it's too late
+
+// Every screen of the practice is shown this way.
+function showPracticeScreen(...nodes) {
+  practiceScreen += 1;
+  practiceBody.replaceChildren(...nodes);
+}
 
 function practiceItems(pack) {
   const questions = (pack.practice?.questions || []).map((text) => ({ text, kind: "behavioral" }));
@@ -247,7 +254,7 @@ function showPracticeQuestion(draft = practice.answers[practice.index] || "") {
     event.preventDefault();
     submitPracticeAnswer({ item, answer: box.value, problem, button: submit });
   });
-  practiceBody.replaceChildren(
+  showPracticeScreen(
     practiceCounter(),
     element("p", "practice-question", item.text),
     element("p", "hint", TIPS[item.kind]),
@@ -268,6 +275,10 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
   button.disabled = true;
   const label = button.textContent;
   button.textContent = "Reviewing…";
+  // Skip, Try again, or closing and starting over moves on while the review is asked for:
+  // a review for a screen no longer showing is dropped. It used to cover the next screen,
+  // which then read "Question 3 of 2" (debug round, 2026-11-21).
+  const screen = practiceScreen;
   try {
     const { pack } = practice;
     const feedback = await requestJson("/api/practice", {
@@ -285,9 +296,11 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
         earlier: earlier.slice(0, MAX_EARLIER_CHARS),
       }),
     });
+    if (screen !== practiceScreen) return; // moved on meanwhile
     if (!earlier) practice.results[practice.index] = { question: item.text, ...feedback };
     showPracticeFeedback(feedback, { item, answer, isFollowUp: Boolean(earlier) });
   } catch (error) {
+    if (screen !== practiceScreen) return;
     problem.textContent = error.message;
     problem.hidden = false;
     button.disabled = false;
@@ -340,7 +353,7 @@ function showPracticeFeedback(feedback, { item, answer, isFollowUp }) {
   if (isFollowUp) actions.append(next);
   else actions.append(again, next);
   parts.push(actions);
-  practiceBody.replaceChildren(practiceCounter(), ...parts.filter(Boolean));
+  showPracticeScreen(practiceCounter(), ...parts.filter(Boolean));
   practiceBody.scrollTop = 0;
   score.focus();
 }
@@ -415,7 +428,7 @@ function showPracticeSummary() {
   done.addEventListener("click", () => practiceDialog.close());
   const actions = element("div", "confirm-actions");
   actions.append(again, done);
-  practiceBody.replaceChildren(element("p", "practice-count", "Summary"), ...parts, actions);
+  showPracticeScreen(element("p", "practice-count", "Summary"), ...parts, actions);
   done.focus();
 }
 

@@ -138,7 +138,7 @@ To measure the fact-checker on real sources with 22 planted hallucinations and 1
 uv run python -m evals.fact_check 3
 ```
 
-To plant 157 realistic fake bugs one at a time and check the tests catch each one (no API calls; about an hour and three quarters):
+To plant 169 realistic fake bugs one at a time and check the tests catch each one (no API calls; about an hour and three quarters):
 
 ```
 uv run python -m evals.mutants

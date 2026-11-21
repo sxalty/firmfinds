@@ -187,6 +187,24 @@ def test_the_site_name_leaves_settings(app: FirmFinds):
     expect(app.page.get_by_role("region", name="Settings")).to_be_hidden()
 
 
+def test_settings_in_front_of_a_text_page_offers_none_of_its_sections(app: FirmFinds):
+    """The page behind Settings is only hidden (debug round, 2026-11-21), so its "On this
+    page" list mustn't be offered in the Menu meanwhile; Back shows the page and its list.
+    On a phone, where the list is in the Menu rather than beside the page."""
+    app.page.set_viewport_size(PHONE)
+    app.open("/about")
+    expect(app.open_menu().locator("#jump-toggle")).to_be_visible()
+    app.page.keyboard.press("Escape")
+
+    app.open_settings()
+    expect(app.open_menu().locator("#jump-toggle")).to_be_hidden()
+    app.page.keyboard.press("Escape")
+    app.page.go_back()
+
+    expect(app.page.locator("#page-content")).to_be_visible()
+    expect(app.open_menu().locator("#jump-toggle")).to_be_visible()
+
+
 def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
     app.open()
     root = app.page.locator("html")

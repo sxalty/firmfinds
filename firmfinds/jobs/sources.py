@@ -22,8 +22,9 @@ from typing import Any, Literal
 from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
 from firmfinds.discovery.websites import open_public_page
 
-# What a posting's pay is stated per (prep/posting.py).
-PayPeriod = Literal["year", "month", "week", "day", "hour"]
+# What a posting's pay is stated per (prep/posting.py). "two weeks" and "half month" are
+# bi-weekly and semi-monthly pay, read as "a week" and "a month" until 2026-11-21.
+PayPeriod = Literal["year", "month", "half month", "two weeks", "week", "day", "hour"]
 TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 20_000_000  # a large company's careers page with descriptions is ~6 MB
 CACHE_SECONDS = 30 * 60
@@ -121,11 +122,21 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
 # ----- A company's own careers page -----
 
 
+# Pay every two weeks and twice a month, however a board or a posting writes them.
+TWO_WEEKS = re.compile(r"\bbi[\s-]?week\w*|\bfortnight\w*|\bevery (?:two|2) weeks?\b")
+HALF_MONTH = re.compile(r"\bsemi[\s-]?month\w*|\btwice (?:a |per )?month\b")
+
+
 def pay_period(words: Any) -> PayPeriod | None:
-    """The period words name, "1 HOUR" and "per-hour-wage" included; None when they name
-    none, or a multiple of one ("bi-week-salary", "2 WEEK") that a card can't say simply."""
+    """The period words name, "1 HOUR" and "per-hour-wage" included, or every two weeks
+    ("bi-week-salary") or twice a month; None when they name none, or another multiple of
+    one ("bi-monthly", "semi-annual", "2 WEEK") that a card can't say simply."""
     said = str(words).lower()
-    if re.search(r"\bbi\b|\b[2-9]\d* ", said):
+    if TWO_WEEKS.search(said):
+        return "two weeks"
+    if HALF_MONTH.search(said):
+        return "half month"
+    if re.search(r"\b(?:bi|semi)\b|\b[2-9]\d* ", said):
         return None
     return next(
         (PAY_PERIODS[word] for word in re.findall(r"[a-z]+", said) if word in PAY_PERIODS), None

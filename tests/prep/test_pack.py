@@ -880,6 +880,15 @@ def test_the_postings_own_lines_reach_the_ai_marked_as_the_posting():
         ("Senior Product Manager", "", "experienced"),
         ("Account Executive, Mobile Gaming", "Advertising Solutions", "not stated"),
         ("Internal Audit Manager", "", "experienced"),  # "Internal" isn't "intern"
+        # A level said outright beats a title that usually means experience (debug round,
+        # 2026-11-21: these four read as experienced, and their questions with them).
+        ("New Grad Account Manager", "", "early career"),
+        ("Junior Project Manager", "", "early career"),
+        ("Associate Product Manager", "", "early career"),
+        ("Entry Level Sales Manager", "", "early career"),
+        ("Senior Associate", "", "experienced"),
+        ("Associate Director, Strategy", "", "experienced"),
+        ("Lead Data Scientist", "", "experienced"),
     ],
 )
 def test_the_level_comes_from_the_title_then_the_team(role, team, level):

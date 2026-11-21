@@ -21,6 +21,7 @@ from firmfinds.prep.posting import (
     board_address,
     clean_link,
     deadline_stated,
+    from_job_block,
     pay_stated,
     pay_text,
     posting_view,
@@ -266,6 +267,27 @@ def test_a_job_block_without_pay_or_deadline_leaves_them_empty():
     assert pay_text(posting) == "" and posting.deadline == ""
 
 
+@pytest.mark.parametrize(
+    ("named", "kept"),
+    [
+        ("https://www.netflix.com", "https://www.netflix.com"),
+        ("https://www.dropbox.com/", "https://www.dropbox.com"),
+        ("https://www.fedex.com", "https://www.fedex.com"),
+        ("https://x.com/acme", ""),
+        ("https://www.linkedin.com/company/acme", ""),
+    ],
+)
+def test_a_job_block_keeps_the_employers_own_site_but_not_a_social_page(named, kept):
+    """Regression (debug round, 2026-11-21): any site ending in "x.com" was taken for x.com,
+    so Netflix's, Dropbox's and FedEx's own sites were dropped and looked up instead."""
+    block = {
+        "@type": "JobPosting",
+        "title": "Data Analyst Intern",
+        "hiringOrganization": {"@type": "Organization", "name": "Acme", "sameAs": named},
+    }
+    assert from_job_block(block).website == kept
+
+
 MOZILLA_LINK = "https://www.mozilla.org/en-US/careers/position/gh/7137777/"
 
 
@@ -468,6 +490,8 @@ def test_control_characters_are_refused():
 
 # ----- The code checks on the AI's quotes -----
 
+PER_WHAT = "(the posting doesn't say per what)"
+
 
 @pytest.mark.parametrize(
     ("quote", "expected"),
@@ -484,6 +508,60 @@ def test_control_characters_are_refused():
 )
 def test_pay_is_worked_out_from_the_quoted_words_by_code(quote, expected):
     assert pay_stated(quote, page=quote) == expected
+
+
+@pytest.mark.parametrize(
+    ("quote", "period", "shown"),
+    [
+        ("$2,000 bi-weekly", "two weeks", "$2,000 every two weeks"),
+        ("$2,000 biweekly", "two weeks", "$2,000 every two weeks"),
+        ("$2,500 semi-monthly", "half month", "$2,500 twice a month"),
+        ("$60,000 a year, paid bi-weekly", "year", "$60,000 a year"),
+        ("$500 per week (paid bi-weekly)", "week", "$500 a week"),
+        ("$45 per-hour", "hour", "$45 an hour"),
+        ("$9.5k/month", "month", "$9,500 a month"),
+        # How long the job lasts isn't what the pay is per.
+        ("$8,000 stipend for the 10-week program", None, f"$8,000 {PER_WHAT}"),
+        ("$6,000 for 12 weeks", None, f"$6,000 {PER_WHAT}"),
+        ("$30,000 for a 6-month contract", None, f"$30,000 {PER_WHAT}"),
+    ],
+)
+def test_pay_is_per_the_rate_the_posting_writes_not_a_length_of_time(quote, period, shown):
+    """Regression (debug round, 2026-11-21): any period word counted, so "$2,000 bi-weekly"
+    showed as "$2,000 a week" (half the real time), "semi-monthly" as "a month", and a
+    10-week internship's $8,000 stipend as "$8,000 a week"."""
+    low, high, currency, found = pay_stated(quote, page=quote)
+    assert found == period
+    posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=found)
+    assert pay_text(posting) == shown
+
+
+@pytest.mark.parametrize(
+    ("quote", "shown"),
+    [
+        ("between $110,000 and $130,000 per year", "$110,000–$130,000 a year"),
+        ("$18.50/hr - $22.00/hr", "$18.50–$22 an hour"),
+        ("$25 an hour to $30 an hour", "$25–$30 an hour"),
+        ("Up to $40/hr", "Up to $40 an hour"),
+        ("Starting at $20 per hour", "From $20 an hour"),
+        ("between $25 an hour and $30 an hour", "$25–$30 an hour"),
+        ("up to USD 5,000", f"Up to $5,000 {PER_WHAT}"),
+        # Not a range: "and" alone joins two kinds of pay.
+        ("$100,000 base and $20,000 bonus per year", "$100,000 a year"),
+    ],
+)
+def test_a_range_or_a_limit_shows_as_the_posting_states_it(quote, shown):
+    """Regression (debug round, 2026-11-21): only "-" or "to" with nothing else between the
+    two amounts made a range, so "between $110,000 and $130,000" and "$18.50/hr - $22.00/hr"
+    showed their lowest pay as if it were the exact pay, and "Up to $40/hr" as "$40"."""
+    low, high, currency, period = pay_stated(quote, page=quote)
+    posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=period)
+    assert pay_text(posting) == shown
+
+
+def test_pay_from_the_posting_with_only_a_top_is_still_shown():
+    """A careers board's pay, or the AI's quote, may state only the most it pays."""
+    assert pay_text(Posting(pay_max=60, currency="USD", pay_period="hour")) == "Up to $60 an hour"
 
 
 def test_pay_quote_must_be_on_the_page():

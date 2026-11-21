@@ -4,16 +4,22 @@ bar in a raised box on a dotted band, and the prep sheet right below the band (2
 The bar is Prep for a job's own box, moved into the page while it shows."""
 
 import re
+import threading
 
 import pytest
 from playwright.sync_api import expect
 
+from firmfinds.core.models import Brief
 from tests.e2e.firmfinds_page import FirmFinds, eventually
-from tests.e2e.test_prep import DISCORD_LINK, with_discord
-from tests.fakes import posting_text
+from tests.e2e.test_prep import DISCORD_LINK, ROLE, with_discord
+from tests.fakes import FakeLLM, posting_text
 
 SIDEWAYS_SCROLL = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 HEADLINE = "Paste a job. Get a cited prep sheet in two minutes."
+# How far below the landing's bottom edge the sheet starts, in pixels.
+SHEET_BELOW_LANDING = """() =>
+  document.querySelector("#home-results .brief").getBoundingClientRect().top -
+  document.querySelector(".home-landing").getBoundingClientRect().bottom"""
 
 
 @pytest.fixture
@@ -87,9 +93,78 @@ def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFin
     expect(app.page.locator(".home-landing .brief")).to_have_count(0)
     expect(app.page).to_have_url(re.compile(r"127\.0\.0\.1:\d+/$"))
     assert app.site.uses() == 1
-    landing = app.page.locator(".home-landing").bounding_box()
-    below = sheet.bounding_box()
-    assert landing and below and below["y"] > landing["y"] + landing["height"]
+    # Both read at the same moment: the page is still scrolling smoothly to the sheet, and
+    # two separate reads caught two points of that scroll, so the sheet seemed to start
+    # inside the landing (failed in 2 of 2 full runs, 2026-11-21; it was 234 px below).
+    gap = app.page.evaluate(SHEET_BELOW_LANDING)
+    assert gap > 0
+
+
+class WriterWaits(FakeLLM):
+    """An AI whose brief writer waits until the test lets it go: a sheet still being built."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.go = threading.Event()
+
+    def structured(self, schema, system, user, step):
+        if schema is Brief:
+            self.go.wait(15)
+        return super().structured(schema, system, user, step)
+
+
+@pytest.mark.parametrize("way_back", ["the site name", "Back"])
+def test_a_sheet_still_being_built_carries_on_through_a_visit_to_settings(
+    app: FirmFinds, way_back: str
+):
+    """Regression (debug round, 2026-11-21): coming back from Settings loaded the home page
+    again, so a sheet still being built never showed up, though its use was spent."""
+    writer = app.site.llm = WriterWaits()
+    build_on_the_home_page(app)
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    app.page.evaluate("window.stillThisPage = true")  # gone if the page loads again
+
+    app.open_settings()
+    expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_hidden()
+    if way_back == "Back":
+        app.page.go_back()
+    else:
+        app.page.get_by_role("link", name="FirmFinds", exact=True).click()
+    expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_visible()
+    writer.go.set()
+
+    expect(app.page.get_by_role("heading", name="Your prep sheet is ready")).to_be_visible()
+    expect(app.page.locator("#home-results .brief")).to_be_visible()
+    assert app.page.evaluate("window.stillThisPage") is True
+    assert app.site.uses() == 1
+
+
+def test_settings_stands_in_front_of_the_home_page_and_leaves_it_as_it_was(app: FirmFinds):
+    """The home page stays in the page, hidden, while Settings shows: nothing of it is
+    offered there, and coming back shows it as it was, with its own tab title."""
+    build_on_the_home_page(app)
+    expect(app.page.get_by_role("heading", name="Your prep sheet is ready")).to_be_visible()
+    sheet_title = f"{ROLE} at Discord · FirmFinds"
+    expect(app.page).to_have_title(sheet_title)
+
+    app.open_settings()
+    expect(app.page).to_have_title("Settings · FirmFinds")
+    expect(app.page.locator("#brief-outline")).to_be_hidden()
+    expect(app.page.locator("#home-results .brief")).to_be_hidden()
+
+    app.page.get_by_role("link", name="FirmFinds", exact=True).click()
+    expect(app.page).to_have_title(sheet_title)
+    expect(app.page.locator("#home-results .brief")).to_be_visible()
+    expect(app.page.locator("#brief-outline")).to_be_visible()
+
+
+def test_coming_back_from_settings_gives_the_home_page_its_own_title_again(app: FirmFinds):
+    app.open("/")
+    home_title = app.page.title()
+    app.open_settings()
+    app.page.go_back()
+    expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_visible()
+    expect(app.page).to_have_title(home_title)
 
 
 def test_the_saved_sheets_start_below_the_landing_then_stay_under_the_top_bar(app: FirmFinds):
@@ -133,7 +208,7 @@ def test_settings_leaves_the_home_page_behind_and_back_shows_it_again(app: FirmF
     app.open_settings()  # without reloading, as the menu does
 
     expect(app.panel).to_be_hidden()
-    expect(app.page.locator(".home-hero")).to_have_count(0)
+    expect(app.page.locator(".home-hero")).to_be_hidden()  # kept as it was left, behind
     expect(app.uses_line).to_have_count(1)  # kept, hidden, for when uses change
 
     app.page.go_back()
