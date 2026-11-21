@@ -334,18 +334,19 @@ def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bo
 
 # ----- The job's level and the posting's own lines -----
 
+# In order: words that say the level outright come before titles that usually mean
+# experience, so a "New Grad Account Manager" or an "Associate Product Manager" is early
+# career (debug round, 2026-11-21: both read as experienced) and a "Senior Associate" isn't.
 LEVELS = (
     ("intern", re.compile(r"\b(?:intern(?:ship)?s?|co-?op|apprentice(?:ship)?|placement)\b", re.I)),
-    (
-        "experienced",
-        re.compile(r"\b(?:senior|sr|staff|principal|lead|manager|director|head|vp)\b", re.I),
-    ),
+    ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp)\b", re.I)),
     (
         "early career",
         re.compile(
             r"\b(?:new grad(?:uate)?|graduate|entry|junior|jr|early career|associate)\b", re.I
         ),
     ),
+    ("experienced", re.compile(r"\b(?:lead|manager)\b", re.I)),
 )
 
 

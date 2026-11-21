@@ -15,11 +15,14 @@ const contentAddresses = ["/", "/about", "/legal"];
 // The sign-in pop-up's two addresses. It opens over whatever page is showing.
 const signInAddresses = { "sign-in": "/sign-in", "sign-up": "/create-account" };
 const atSignInAddress = () => Object.values(signInAddresses).includes(location.pathname);
-let contentPage = $("#page-content");
+// The page's content from the server; only hidden while Settings shows in front of it.
+const contentPage = $("#page-content");
 // The sign-in addresses show the home page behind the pop-up.
 const contentPageAddress = atSignInAddress() ? "/" : location.pathname;
+const serverTitle = document.title; // this address's own title, from the server
 let onSettingsPage = location.pathname === "/settings";
-const onHomePage = () => contentPage?.classList.contains("home-page") === true;
+const shownContent = () => (contentPage && !contentPage.hidden ? contentPage : null);
+const onHomePage = () => shownContent()?.classList.contains("home-page") === true;
 let packTitle = ""; // of the open prep sheet ("Intern at Acme"), for the browser tab's title
 
 // Shows Settings when the address names it; the other pages are already showing.
@@ -34,10 +37,11 @@ function showPage() {
 
 // Names the open prep sheet in the browser tab, so several open tabs can be told apart.
 function showPageTitle() {
+  if (document.body.classList.contains("dashboard-open")) return; // it names itself
   if (onHomePage() && !outputs.prep.result.hidden && packTitle)
     document.title = `${packTitle} · FirmFinds`;
   else if (onSettingsPage) document.title = "Settings · FirmFinds";
-  // otherwise the server's title for this page stays
+  else document.title = serverTitle;
 }
 
 // The address of the page showing, even with the sign-in pop-up's address in the bar.
@@ -54,24 +58,16 @@ function followAddress() {
   signInOver = null;
   if (signInDialog.open) signInDialog.close();
   if (backFromPopup) return;
-  // A page whose content comes from the server is loaded again, unless it's already showing.
-  if (contentAddresses.includes(location.pathname)) {
-    if (!contentPage || contentPageAddress !== location.pathname) location.reload();
-    return;
-  }
-  // Prep for a job's section and its run's output live in the home page (home.js); they're
-  // kept, hidden, so the uses line and a run still going stay in the page while Settings
-  // shows.
-  if (contentPage?.contains(panels.prep)) {
-    panels.prep.hidden = true;
-    panels.prep.append(...outputs.prep.parts());
-    $("#main").append(panels.prep);
-  }
-  contentPage?.remove();
-  contentPage = null;
-  bandWatcher.disconnect();
-  placeSidePanels();
+  // Another page's content comes from the server.
+  const ownContent = contentPage && contentPageAddress === location.pathname;
+  if (contentAddresses.includes(location.pathname) && !ownContent) return location.reload();
+  // Settings shows in front of the page's content, which is only hidden meanwhile, with
+  // Prep for a job and its run (home.js): coming back shows it as it was. Loading the home
+  // page again lost a prep sheet still being built, and a guest's use with it (debug
+  // round, 2026-11-21).
   onSettingsPage = location.pathname === "/settings";
+  if (contentPage) contentPage.hidden = onSettingsPage;
+  placeSidePanels();
   showPage();
 }
 
@@ -88,7 +84,7 @@ window.addEventListener("popstate", followAddress);
 // reach the top bar, where they stay (2026-11-18: the home page's headline sat level
 // with the saved sheets beside it).
 function placeSidePanels() {
-  const band = contentPage?.querySelector(".page-band");
+  const band = shownContent()?.querySelector(".page-band");
   const underBar = $(".top-bar").getBoundingClientRect().height + 24;
   const belowBand = band ? band.getBoundingClientRect().bottom + 24 : 0;
   document.documentElement.style.setProperty("--side-top", `${Math.max(belowBand, underBar)}px`);
@@ -909,8 +905,8 @@ function outlineSections() {
     if (outputs.prep.result.hidden) return [];
     return packOutlineSections.filter((section) => section.isConnected);
   }
-  if (contentPage) return [...contentPage.querySelectorAll(":scope > h2, :scope > h3")];
-  return [];
+  const page = shownContent();
+  return page ? [...page.querySelectorAll(":scope > h2, :scope > h3")] : [];
 }
 
 // One entry for each heading, in a list; `onChoose` runs before the page goes there.

@@ -1009,6 +1009,82 @@ FAKE_BUGS += [
         '  row.append(button, element("span", "hint", `${items.length} questions`));\n',
         "the practice hint counts a question the list doesn't show",
     ),
+    (
+        "firmfinds/prep/posting.py",
+        " or on_host(\n        website, NOT_A_COMPANY_SITE\n    ):",
+        " or any(\n"
+        "        domain_of(website).endswith(host) for host in NOT_A_COMPANY_SITE\n"
+        "    ):",
+        "a job page naming netflix.com as its employer's site loses it to a lookup",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        r'r"|(?:\bper|\ban?|\beach|\bevery|/)[\s-]*"',
+        r'r"|(?:\bper|\ban?|\beach|\bevery|/|-)[\s-]*"',
+        "a 10-week internship's $8,000 stipend shows as $8,000 a week",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        '    "two weeks": "every two weeks",',
+        '    "two weeks": "a week",',
+        "pay every two weeks shows as pay a week",
+    ),
+    (
+        "firmfinds/jobs/sources.py",
+        '    if TWO_WEEKS.search(said):\n        return "two weeks"\n',
+        "",
+        "a careers board's $2,000 every two weeks shows as $2,000 a year",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        "        or (BETWEEN.search(quote[: first[1]]) and AND_BETWEEN.fullmatch(joined))\n",
+        "",
+        '"between $110,000 and $130,000" shows only $110,000, as if it were the pay',
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        r'RANGE_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}(?:-|to){JOIN_MARKS}")',
+        r'RANGE_BETWEEN = re.compile(rf"{JOIN_MARKS}(?:-|to){JOIN_MARKS}")',
+        '"$18.50/hr - $22.00/hr" shows only $18.50 an hour',
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        "    if UP_TO.search(before):\n        return None, first[0]\n",
+        "",
+        '"Up to $40/hr" shows as exactly $40 an hour',
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        r'    ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp)\b"',
+        r'    ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp'
+        r'|lead|manager)\b"',
+        "a new grad's sheet asks questions for an experienced hire",
+    ),
+    (
+        "firmfinds/web/static/practice.js",
+        "    if (screen !== practiceScreen) return; // moved on meanwhile\n",
+        "",
+        'a review that comes back after Skip covers the next screen ("Question 3 of 2")',
+    ),
+    (
+        "firmfinds/web/static/app.js",
+        "  if (contentAddresses.includes(location.pathname) && !ownContent) "
+        "return location.reload();",
+        "  if (contentAddresses.includes(location.pathname)) return location.reload();",
+        "coming back from Settings loses a prep sheet still being built, and its use",
+    ),
+    (
+        "firmfinds/web/static/app.js",
+        "  else document.title = serverTitle;\n",
+        "",
+        "back on the home page from Settings, the browser tab still says Settings",
+    ),
+    (
+        "firmfinds/web/static/app.js",
+        "  const page = shownContent();\n",
+        "  const page = contentPage;\n",
+        "Settings lists the sections of the page hidden behind it",
+    ),
 ]
 
 

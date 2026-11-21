@@ -3,12 +3,15 @@ time, a practice score and feedback after each answer, one follow-up, a summary.
 
 import math
 import re
+import threading
 
 import pytest
 from playwright.sync_api import expect
 
 from firmfinds.prep.pack import PrepItem, PrepTalk
+from firmfinds.prep.practice import AnswerReview
 from tests.e2e.firmfinds_page import FirmFinds
+from tests.fakes import FakeLLM
 
 VAGUE = "I like dashboards and I think they are useful for many teams and people."
 FULL = (
@@ -146,6 +149,40 @@ def test_a_follow_up_is_asked_once_and_the_summary_ends_the_session(app: FirmFin
     expect(dialog).to_contain_text("Average practice score: 5.0 / 5 over 1 answer")
     dialog.get_by_role("button", name="Back to my sheet").click()
     expect(dialog).to_be_hidden()
+
+
+class ReviewWaits(FakeLLM):
+    """An AI whose review of a practice answer waits until the test lets it go."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.go = threading.Event()
+
+    def structured(self, schema, system, user, step):
+        if schema is AnswerReview:
+            self.go.wait(15)
+        return super().structured(schema, system, user, step)
+
+
+def test_a_review_that_comes_back_after_skip_stays_off_the_next_screen(app: FirmFinds):
+    """Regression (debug round, 2026-11-21): Skip stays clickable while an answer is being
+    reviewed, and the review that came back afterwards covered the next screen, which
+    then read "Question 3 of 2"."""
+    ai = app.site.llm = ReviewWaits()
+    dialog = open_practice(app)  # the sheet's one question
+    dialog.get_by_label("Your answer").fill(FULL)
+    dialog.get_by_role("button", name="Submit answer").click()
+    expect(dialog.get_by_role("button", name="Reviewing…")).to_be_visible()
+    dialog.get_by_role("button", name="Skip").click()
+    expect(dialog.locator(".practice-count")).to_have_text("Summary")
+
+    with app.page.expect_response("**/api/practice"):
+        ai.go.set()
+    app.page.wait_for_timeout(500)  # time for the page to have shown the late review
+
+    expect(dialog.locator(".practice-count")).to_have_text("Summary")
+    expect(dialog).to_contain_text("No answers this time")
+    expect(dialog.locator(".practice-score")).to_have_count(0)
 
 
 def test_a_too_short_answer_is_asked_for_more_without_a_review(app: FirmFinds):

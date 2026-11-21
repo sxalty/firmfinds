@@ -37,9 +37,11 @@ from firmfinds.ai.language_model import LanguageModel
 from firmfinds.core.pages import DATE
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.text import has_control_characters
-from firmfinds.core.urls import domain_of, host_of, is_public_host
+from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
 from firmfinds.discovery.websites import GetText, SiteReader, is_plain_https
 from firmfinds.jobs.sources import (
+    HALF_MONTH,
+    TWO_WEEKS,
     FetchJson,
     JobSearchUnavailable,
     NotFound,
@@ -521,8 +523,10 @@ def from_job_block(block: dict) -> Posting:
     company = organization.get("name") if isinstance(organization, dict) else organization
     website = organization.get("sameAs") if isinstance(organization, dict) else ""
     website = next((site for site in as_list(website) if isinstance(site, str)), "")
-    if not (is_plain_https(website) and is_public_host(host_of(website))) or any(
-        domain_of(website).endswith(host) for host in NOT_A_COMPANY_SITE
+    # The whole domain or a subdomain of it: "netflix.com" ends with "x.com" too, and Netflix's,
+    # Dropbox's and FedEx's own sites were dropped (debug round, 2026-11-21).
+    if not (is_plain_https(website) and is_public_host(host_of(website))) or on_host(
+        website, NOT_A_COMPANY_SITE
     ):
         website = ""
     places = [place_name(place) for place in as_list(block.get("jobLocation"))]
@@ -608,7 +612,8 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
     except Exception as error:
         step.error = f"{type(error).__name__}: {error}"
         return posting
-    pay = pay_stated(answer.pay, words) if posting.pay_min is None else None
+    stated_pay = posting.pay_min is not None or posting.pay_max is not None
+    pay = None if stated_pay else pay_stated(answer.pay, words)
     low, high, currency, period = pay or (
         posting.pay_min,
         posting.pay_max,
@@ -674,39 +679,98 @@ def stated_skills(skills: list[str], page: str) -> tuple[str, ...]:
 
 CURRENCY = re.compile(r"[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)\b")
 AMOUNT = re.compile(r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?([kKmM]\b)?(\s?%)?")
-RANGE_BETWEEN = re.compile(r"[\s$€£¥₹A-Z]*(?:-|to)[\s$€£¥₹A-Z]*")
-PERIOD_WORDS: dict[str, PayPeriod] = {
+# What may stand between a range's two amounts: "-" or "to", after the first amount's own
+# rate ("$18.50/hr - $22.00/hr", "$25 an hour to $30 an hour"), and "and" after "between".
+# (An amount's match may already hold the space after it: "$25 an hour" reads "25 ".)
+# Each part has a limit, so a long run of spaces can't make it slow (security test).
+FIRST_RATE = r"(?:\s{0,3}/\s{0,3}[a-z]{1,6}|\s{0,3}\b(?:per|an?)\s{1,3}[a-z]{1,6})?"
+JOIN_MARKS = r"[\s$€£¥₹A-Z]{0,8}"  # " CA$", " USD "
+RANGE_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}(?:-|to){JOIN_MARKS}")
+AND_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}and{JOIN_MARKS}")
+BETWEEN = re.compile(r"\bbetween\b", re.IGNORECASE)
+# Words right before a lone amount that make it the most, or the least, the job pays.
+MARK_BEFORE = r"\s*(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)?\s*$"
+UP_TO = re.compile(rf"\b(?:up to|maximum(?: of)?){MARK_BEFORE}", re.IGNORECASE)
+AT_LEAST = re.compile(
+    rf"\b(?:starting (?:at|from)|starts at|from|at least|minimum(?: of)?){MARK_BEFORE}",
+    re.IGNORECASE,
+)
+# What pay is per, only as a rate: "per hour", "a year", "/hr", "monthly", "bi-weekly". A
+# length of time isn't one: "$8,000 for the 10-week program" isn't $8,000 a week.
+RATE = re.compile(
+    rf"(?P<two_weeks>{TWO_WEEKS.pattern})|(?P<half_month>{HALF_MONTH.pattern})"
+    r"|(?:\bper|\ban?|\beach|\bevery|/)[\s-]*"
+    r"(?P<unit>hour|hr|day|week|wk|month|mo|year|yr|annum)\b"
+    r"|\b(?P<adverb>hourly|daily|weekly|monthly|yearly|annually|annual)\b"
+)
+RATE_PERIODS: dict[str, PayPeriod] = {
     "hour": "hour",
-    "hourly": "hour",
     "hr": "hour",
+    "hourly": "hour",
     "day": "day",
     "daily": "day",
     "week": "week",
-    "weekly": "week",
     "wk": "week",
+    "weekly": "week",
     "month": "month",
-    "monthly": "month",
     "mo": "month",
+    "monthly": "month",
     "year": "year",
-    "yearly": "year",
     "yr": "year",
-    "annual": "year",
-    "annually": "year",
     "annum": "year",
+    "yearly": "year",
+    "annually": "year",
+    "annual": "year",
 }
 PERIOD_AFTER_CHARS = 30  # "… $38 - $45 per hour": the period may follow the quoted amount
 
 
 def period_in(words: str) -> PayPeriod | None:
-    return next(
-        (PERIOD_WORDS[w] for w in re.findall(r"[a-z]+", words.lower()) if w in PERIOD_WORDS), None
+    """The first rate the words state. Regression (debug round, 2026-11-21): any period word
+    counted, so "$2,000 bi-weekly" read as a week, "semi-monthly" as a month, and "for the
+    10-week program" as a week."""
+    rate = RATE.search(words.lower())
+    if rate is None:
+        return None
+    if rate["two_weeks"]:
+        return "two weeks"
+    if rate["half_month"]:
+        return "half month"
+    return RATE_PERIODS[rate["unit"] or rate["adverb"]]
+
+
+PayRange = tuple[float | None, float | None, str, PayPeriod | None]
+
+
+def is_range(quote: str, first: tuple[float, int, int], second: tuple[float, int, int]) -> bool:
+    """Whether the words between two amounts join them as a range."""
+    joined = quote[first[2] : second[1]]
+    return bool(
+        RANGE_BETWEEN.fullmatch(joined)
+        or (BETWEEN.search(quote[: first[1]]) and AND_BETWEEN.fullmatch(joined))
     )
 
 
-def pay_stated(quote: str, page: str) -> tuple[float, float, str, PayPeriod | None] | None:
+def pay_bounds(quote: str, amounts: list[tuple[float, int, int]]) -> tuple[float | None, ...]:
+    """(lowest, highest) as the words state them; None for a bound they leave open ("Up to
+    $40" states no lowest pay). Regression (debug round, 2026-11-21): "between $110,000 and
+    $130,000", "$18.50/hr - $22.00/hr" and "Up to $40/hr" showed one amount as the pay."""
+    first = amounts[0]
+    if len(amounts) > 1 and is_range(quote, first, amounts[1]):
+        return first[0], amounts[1][0]
+    before = quote[: first[1]]
+    if UP_TO.search(before):
+        return None, first[0]
+    if AT_LEAST.search(before):
+        return first[0], None
+    return first[0], first[0]
+
+
+def pay_stated(quote: str, page: str) -> PayRange | None:
     """(lowest, highest, currency as printed, period) worked out by code from words the
     posting itself contains, or None: no currency, no amount, or words not in the posting.
-    The period is None when neither the words nor what follows them say it."""
+    A bound is None when the words leave it open, and the period when neither the words nor
+    what follows them say it."""
     quote = one_line(quote).translate(SAME_CHARACTERS)
     if not on_page(quote, page) or not (currency := CURRENCY.search(quote)):
         return None
@@ -719,10 +783,8 @@ def pay_stated(quote: str, page: str) -> tuple[float, float, str, PayPeriod | No
         amounts.append((value, found.start(), found.end()))
     if not amounts:
         return None
-    low = high = amounts[0][0]
-    if len(amounts) > 1 and RANGE_BETWEEN.fullmatch(quote[amounts[0][2] : amounts[1][1]]):
-        high = amounts[1][0]
-    if high < low:
+    low, high = pay_bounds(quote, amounts)
+    if low is not None and high is not None and high < low:
         return None
     period = period_in(quote)
     if period is None:
@@ -756,6 +818,8 @@ PERIOD_NAMES = {
     "hour": "an hour",
     "day": "a day",
     "week": "a week",
+    "two weeks": "every two weeks",
+    "half month": "twice a month",
     "month": "a month",
     "year": "a year",
 }
@@ -771,19 +835,25 @@ def written_date(value: Any) -> str:
 
 
 def pay_text(posting: Posting) -> str:
-    """ "$54–$60 an hour"; "" when the posting states no pay."""
-    if posting.pay_min is None:
-        return ""
+    """ "$54–$60 an hour", "Up to $40 an hour", "From $20 an hour"; "" when the posting
+    states no pay."""
+    low, high = posting.pay_min, posting.pay_max
     symbol = CURRENCY_SYMBOLS.get(posting.currency, posting.currency)
     gap = "" if len(symbol) == 1 else " "
 
     def amount(value: float) -> str:
         return f"{symbol}{gap}{value:,.2f}".removesuffix(".00")
 
-    high = posting.pay_max if posting.pay_max is not None else posting.pay_min
-    amounts = amount(posting.pay_min)
-    if high != posting.pay_min:
-        amounts += f"–{amount(high)}"
+    if low is None:
+        if high is None:
+            return ""
+        amounts = f"Up to {amount(high)}"
+    elif high is None:
+        amounts = f"From {amount(low)}"
+    elif high != low:
+        amounts = f"{amount(low)}–{amount(high)}"
+    else:
+        amounts = amount(low)
     if posting.pay_period is None:
         return f"{amounts} (the posting doesn't say per what)"
     return f"{amounts} {PERIOD_NAMES[posting.pay_period]}"

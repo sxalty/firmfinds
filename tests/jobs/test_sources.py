@@ -82,6 +82,10 @@ def test_kept_answers_never_add_up_to_more_than_the_limit(monkeypatch):
         ({"min_cents": 5400, "max_cents": 6000, "title": "Pay", "blurb": "$54 per hour"}, "hour"),
         ({"min_cents": 900000, "max_cents": 1600000, "title": "Base Pay (Monthly)"}, "month"),
         ({"min_cents": 120000, "max_cents": 120000, "title": "Base Pay (Weekly)"}, "week"),
+        # Regression (debug round, 2026-11-21): $2,000 every two weeks showed as "a year",
+        # and twice a month as "a month".
+        ({"min_cents": 200000, "max_cents": 240000, "title": "Bi-Weekly Pay"}, "two weeks"),
+        ({"min_cents": 250000, "max_cents": 250000, "title": "Semi-Monthly Salary"}, "half month"),
     ],
 )
 def test_greenhouse_pay_shows_with_its_own_period(pay, period):
@@ -114,7 +118,11 @@ def test_greenhouse_pay_whose_period_cannot_be_told_is_not_stated(pay):
         ("hourly", "hour"),
         ("annual", "year"),
         ("monthly", "month"),
-        ("bi-week-salary", None),
+        ("bi-week-salary", "two weeks"),
+        ("BIWEEKLY", "two weeks"),
+        ("semi-monthly", "half month"),
+        ("bi-monthly", None),  # every two months, or twice a month: it can't be told
+        ("semi-annual", None),
         ("2 WEEK", None),
         ("", None),
     ],
