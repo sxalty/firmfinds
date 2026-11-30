@@ -15,6 +15,7 @@ from pathlib import Path
 
 from firmfinds.core.models import Brief, Bullet, ClaimCheck, ClaimChecks, Source
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.steps import FACT_CHECK
 from firmfinds.research.fact_check import (
     after_second_look,
     claims_to_check,
@@ -48,8 +49,8 @@ def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
     claim text -> verdict, and prints how many removals the second look turned into flags."""
     services = real_services("fact-check eval", log=RunLog("eval", echo=lambda _: None))
     claims = claims_to_check(brief)
-    # Named like the app's step, so Lumen uses the same (careful) model as real briefs.
-    step = StepRecord(name="9 fact_check", started_at="", input="")
+    # The app's own step, so Lumen uses the same models as real briefs.
+    step = StepRecord(name=FACT_CHECK.name, started_at="", input="")
 
     def ask(to_check: list) -> list[ClaimCheck]:
         user = f"{ABOUT}\n\n{evidence_text(to_check, sources)}"

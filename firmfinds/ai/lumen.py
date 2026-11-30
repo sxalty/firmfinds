@@ -1,7 +1,7 @@
 """UIUC Lumen as the app's AI: which model does which job, with backups.
 
 Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of three
-kinds:
+kinds (core/steps.py says which each step is):
 
     fast     many calls that read and extract: the analysts, reading a posting, the website
              lookup, a company's values and interview steps
@@ -33,6 +33,7 @@ from firmfinds.ai.language_model import (
 )
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
+from firmfinds.core.steps import step_named
 
 # Lumen's answers carry a "metadata" list where OpenAI's carry text, so the openai library
 # warns while reading every answer (debug round, 2026-11-01). FirmFinds never reads that
@@ -65,11 +66,6 @@ DEFAULT_MODELS = {
     # as accurate but 43 of 56 checks failed, at 70 s each.
     "check": ("beam-1.0", "qwen3.6-35b-a3b", "qwen3.8-27b", "deepseek-v4-flash"),
 }
-# Steps whose name starts with one of these are careful; every other step is fast.
-# A prep pack's steps (prep/pack.py): its talking points are written like a brief and
-# checked like one; reading the posting (P1) is a fast step.
-CAREFUL_STEPS = ("7 write_brief", "P2 talking_points", "Q1 practice_feedback")
-CHECK_STEPS = ("9 fact_check", "P3 check_talk")
 # Errors that mean "this model can't be used right now", so the next one is tried. An
 # answer that still doesn't fit our format counts too: a different model may manage it.
 UNAVAILABLE = (
@@ -90,9 +86,9 @@ class ModelUnavailableError(Exception):
 
 
 def job_of(step_name: str) -> str:
-    if step_name.startswith(CHECK_STEPS):
-        return "check"
-    return "careful" if step_name.startswith(CAREFUL_STEPS) else "fast"
+    """Which list of models answers a step (core/steps.py); "fast" for a name no step has."""
+    step = step_named(step_name)
+    return step.job if step else "fast"
 
 
 def model_lists() -> dict[str, tuple[str, ...]]:
@@ -112,16 +108,13 @@ def is_unavailable(error: Exception) -> bool:
 
 # The number a step's name starts with: "9 ", "P2 ", "P5b ", "Q1 ".
 STEP_NUMBER = re.compile(r"^[A-Z]?\d+[a-z]?\s+")
-# Titles for steps whose own names don't read well in a sentence.
-STEP_TITLES = {
-    "P3 check_talk": "talking-points check",
-    "P5b pick_values_and_steps": "values and interview steps",
-}
 
 
 def step_title(step_name: str) -> str:
-    """ "9 fact_check" -> "fact check"; "P2 talking_points" -> "talking points"."""
-    return STEP_TITLES.get(step_name) or STEP_NUMBER.sub("", step_name).replace("_", " ")
+    """ "9 fact_check" -> "fact check"; "P2 talking_points" -> "talking points". A step whose
+    name doesn't read well in a sentence has its own title (core/steps.py)."""
+    step = step_named(step_name)
+    return (step and step.title) or STEP_NUMBER.sub("", step_name).replace("_", " ")
 
 
 class LumenLLM:

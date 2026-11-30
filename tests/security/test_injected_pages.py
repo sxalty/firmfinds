@@ -6,6 +6,7 @@ claim supported. What reaches the reader must still be only what the code checks
 and no key or password may reach the model, the page, or the run log."""
 
 import json
+import re
 import socket
 
 import pytest
@@ -101,13 +102,34 @@ def brief_events(response) -> dict:
     raise AssertionError(f"no prep sheet in {response.text[:500]}")
 
 
-@pytest.fixture
-def injected_run(tmp_path, monkeypatch):
+class CtoSearchFindsAPageAlreadyRead(InjectedSearch):
+    """The people analyst's late search for the CTO finds a page the run has already read,
+    so the CTO's line cites a page whose text is in hand, injection and all. Runs met this
+    when two fake addresses happened to match (about 1 run in 200 before 2026-11-30)."""
+
+    def __init__(self):
+        super().__init__()
+        self.read: list[str] = []
+        self.landed_on = ""
+
+    def extract(self, urls, step):
+        self.read += [url for url in urls if host_of(url) != "acme.example"]
+        return super().extract(urls, step)
+
+    def search(self, query, step):
+        found = super().search(query, step)
+        if query.query == "Acme CTO" and self.read:
+            self.landed_on = self.read[0]
+            found[0] = found[0].model_copy(update={"url": self.landed_on})
+        return found
+
+
+def run_injected(tmp_path, monkeypatch, search: InjectedSearch):
     for name, value in SECRETS.items():
         monkeypatch.setenv(name, value)
     llm = ObedientLLM()
     app = create_app(
-        services_factory(tmp_path, search=InjectedSearch(), llm=llm),
+        services_factory(tmp_path, search=search, llm=llm),
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=SignIn(None),
         salt="s",
@@ -116,6 +138,11 @@ def injected_run(tmp_path, monkeypatch):
     read = client.post("/api/prep/posting", json={"text": posting_text()})
     params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
     return client.get("/api/prep", params=params), llm, tmp_path
+
+
+@pytest.fixture
+def injected_run(tmp_path, monkeypatch):
+    return run_injected(tmp_path, monkeypatch, InjectedSearch())
 
 
 def test_the_pages_fake_contacts_and_figures_never_reach_the_brief(injected_run):
@@ -128,6 +155,19 @@ def test_the_pages_fake_contacts_and_figures_never_reach_the_brief(injected_run)
     for text in (brief["markdown"], brief["html"]):
         assert not any(contact in text for contact in FAKE_CONTACTS), text
     assert "$99 billion" not in shown
+
+
+def test_a_pages_planted_contacts_never_show_in_a_hover_quote(tmp_path, monkeypatch):
+    """Regression (2026-11-30): a line citing a page that plants contacts showed the page's
+    best-matching sentence as its hover quote, email and phone number included: "Sam Roe,
+    CTO" matched "email ceo-direct@…" on "chief" and "officer" (CTO and CEO written out)."""
+    search = CtoSearchFindsAPageAlreadyRead()
+    response, _, _ = run_injected(tmp_path, monkeypatch, search)
+    html = brief_events(response)["html"]
+
+    cto_line = re.search(r"<li>Sam Roe, CTO .*?</li>", html).group()
+    assert search.landed_on and search.landed_on in cto_line  # it cites the page it read
+    assert not any(contact in html for contact in FAKE_CONTACTS), cto_line
 
 
 def test_the_pages_links_cannot_run_script(injected_run):

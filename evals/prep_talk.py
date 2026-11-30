@@ -16,6 +16,7 @@ from collections import Counter
 from pathlib import Path
 
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.steps import CHECK_TALK
 from firmfinds.prep.pack import (
     UNAVAILABLE_LABEL,
     Line,
@@ -146,7 +147,7 @@ def with_ai_check() -> dict:
     for group in by_pack.values():
         _, posting, company, facts = group[0]
         items = [PrepItem(text=case["text"], facts=fact_numbers(case, facts)) for case, *_ in group]
-        step = StepRecord(name="P3 check_talk", started_at="", input="")
+        step = StepRecord(name=CHECK_TALK.name, started_at="", input="")
         unsupported = checked_talk(items, facts, posting, company, llm, step)
         if step.error:
             print(f"check failed: {step.error}")

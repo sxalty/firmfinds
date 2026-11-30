@@ -172,19 +172,19 @@ FAKE_BUGS = [
         "a correct name is offered as a 'Did you mean' correction",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         'if name == "href" and not value.startswith("https://"):',
         'if name == "href" and False:',
         "a javascript: link in a brief survives",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         "if not first or not allowed or not allowed.fullmatch(value):",
         "if not first:",
         "an attribute a brief never writes (onmouseover, style) reaches the page",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         'if name == "class" and not set(value.split()) <= SAFE_CLASSES:',
         'if name == "class" and False:',
         "a brief's text can take the look of another part of the page",
@@ -213,19 +213,19 @@ FAKE_BUGS += [
         "a brief spends more than its Tavily credit cap",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "            if key in self.running:\n                return BUSY",
         "            if False:\n                return BUSY",
         "one person's two searches run at once and spend credits twice",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "            if len(self.running) >= self.size:",
         "            if False:",
         "more searches run at once than the server allows",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         "        if number not in sources:",
         "        if False:",
         "a citation to a missing source breaks the page",
@@ -363,23 +363,23 @@ FAKE_BUGS += [
         "accounts' uses eat up the guests' shared pool on the live site",
     ),
     (
-        "firmfinds/web/app.py",
-        "            briefs.delete_all(user_id)\n            packs.delete_all(user_id)\n",
-        "            briefs.delete_all(user_id)\n",
+        "firmfinds/web/routes/account.py",
+        "        server.briefs.delete_all(user_id)\n        server.packs.delete_all(user_id)\n",
+        "        server.briefs.delete_all(user_id)\n",
         "deleting an account leaves its prep sheets in memory",
     ),
     (
-        "firmfinds/web/app.py",
-        '        if not same_website(record, start["website"]):\n',
-        "        if False:\n",
+        "firmfinds/web/routes/prep.py",
+        '    if not same_website(record, start["website"]):\n',
+        "    if False:\n",
         "a sheet is cut from a recent brief on another company with the same name",
     ),
     (
-        "firmfinds/web/app.py",
-        """        except Exception:
-            return JSONResponse({"error": message}, status_code=503)""",
-        """        except ZeroDivisionError:
-            return JSONResponse({"error": message}, status_code=503)""",
+        "firmfinds/web/server.py",
+        """    except Exception:
+        return JSONResponse({"error": message}, status_code=503)""",
+        """    except ZeroDivisionError:
+        return JSONResponse({"error": message}, status_code=503)""",
         "the database being down on saved lists is a raw server error",
     ),
     (
@@ -530,8 +530,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/app.py",
-        '        if is_api and request.headers.get("sec-fetch-site") == "cross-site":',
-        "        if False:",
+        '    if is_api and request.headers.get("sec-fetch-site") == "cross-site":',
+        "    if False:",
         "another website can start a run in a visitor's browser",
     ),
     (
@@ -541,13 +541,13 @@ FAKE_BUGS += [
         "a browser or cache may keep a copy of a personal answer",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         """    scripts = " ".join(["'self'", *outside_scripts()])""",
         '''    scripts = "'self' https://cdn.jsdelivr.net"''',
         "any package on the CDN may run in the page",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         "        elif part and not in_link:",
         "        elif part:",
         "a link is written inside another link's text",
@@ -571,9 +571,9 @@ FAKE_BUGS += [
         "the dashboard doesn't say when research is paused for everyone",
     ),
     (
-        "firmfinds/web/app.py",
-        "                usage.limits(),\n",
-        "                [],\n",
+        "firmfinds/web/routes/dashboard.py",
+        "            usage.limits(),\n",
+        "            [],\n",
         "the dashboard never says a limit is stopping people",
     ),
     # Prep for a job (2026-11-16)
@@ -657,7 +657,7 @@ FAKE_BUGS += [
     ),
     # The home page (2026-11-17; at / since the old tools were removed).
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         'MOVED_TO_HOME = ("/new", "/prep", ',
         'MOVED_TO_HOME = ("/new", ',
         "an old link to Prep for a job shows the page-not-found screen",
@@ -669,32 +669,32 @@ FAKE_BUGS += [
         "Back to the home page from Settings leaves an empty page",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         '"Sign in to keep your prep sheets on every device.",\n        listed=False,',
         '"Sign in to keep your prep sheets on every device.",',
         "the sign-in address is offered to search engines",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "if kept is None or kept[1] != owner or self.clock() - kept[0] >= self.seconds:",
         "if kept is None or self.clock() - kept[0] >= self.seconds:",
         "a posting read by one person builds a pack for another",
     ),
     (
-        "firmfinds/web/app.py",
-        '        use(visitor, "lookup")\n        try:\n            log = RunLog("posting"',
-        '        try:\n            log = RunLog("posting"',
+        "firmfinds/web/routes/prep.py",
+        '    server.use(visitor, "lookup")\n    try:\n        log = RunLog("posting"',
+        '    try:\n        log = RunLog("posting"',
         "reading job postings (an AI call each) has no limit",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/routes/prep.py",
         "if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:",
         "if previous and not full:",
         "a prep pack is cut from a brief that is weeks old",
     ),
     (
-        "firmfinds/web/app.py",
-        "            packs.delete_all(user_id)\n",
+        "firmfinds/web/routes/account.py",
+        "        server.packs.delete_all(user_id)\n",
         "",
         "deleting an account leaves its prep packs",
     ),
@@ -773,9 +773,9 @@ FAKE_BUGS += [
         "every answer gets a perfect score",
     ),
     (
-        "firmfinds/web/app.py",
-        "        if problem := answer_problem(sent.answer):",
-        "        if False:",
+        "firmfinds/web/routes/practice.py",
+        "    if problem := answer_problem(sent.answer):",
+        "    if False:",
         "a one-word answer uses up a practice answer and an AI call",
     ),
     # The interview parts (2026-11-19)
@@ -841,26 +841,27 @@ FAKE_BUGS += [
     ),
     # The prep-only site: the four old tools removed (2026-11-17).
     (
-        "firmfinds/web/app.py",
-        "            deleted = packs.delete_all(user_id)\n            briefs.delete_all(user_id)\n",
-        "            deleted = packs.delete_all(user_id)\n",
+        "firmfinds/web/routes/saved.py",
+        "        deleted = server.packs.delete_all(user_id)\n"
+        "        server.briefs.delete_all(user_id)\n",
+        "        deleted = server.packs.delete_all(user_id)\n",
         "Delete all my prep sheets keeps the company research behind them",
     ),
     (
         "firmfinds/web/static/app.js",
-        '    $("#main").append(panels.prep);\n',
-        "",
-        "the page breaks on Settings when the uses left change (signing out, deleting)",
+        "  if (contentPage) contentPage.hidden = onSettingsPage;\n",
+        "  if (contentPage) contentPage.hidden = false;\n",
+        "Settings opens below the home page and its sheet instead of in their place",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         'FirmFinds account to keep your prep sheets on every device.",\n'
         '        listed=False,\n        content="home.html",',
         'FirmFinds account to keep your prep sheets on every device.",\n        listed=False,',
         "a link to Create an account opens over an empty page",
     ),
     (
-        "firmfinds/web/static/app.js",
+        "firmfinds/web/static/menu.js",
         "!onHomePage() && !outlineSections().length;",
         "!onHomePage();",
         "on a phone, About and Privacy lose their sections in the menu",
@@ -870,15 +871,15 @@ FAKE_BUGS += [
 # What the audit of 2026-11-20 fixed.
 FAKE_BUGS += [
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "    try:\n        check_unless_listed(start, services, known)\n",
         "    record_use()\n    try:\n        check_unless_listed(start, services, known)\n",
         "a website that isn't the company's costs one of the hour's uses again",
     ),
     (
-        "firmfinds/web/app.py",
-        '            if usage.try_start(visitor, "lookup"):\n'
-        '                usage.try_start(visitor, "research")\n',
+        "firmfinds/web/server.py",
+        '            if self.usage.try_start(visitor, "lookup"):\n'
+        '                self.usage.try_start(visitor, "research")\n',
         "            pass\n",
         "trying wrong websites is free and has no limit",
     ),
@@ -903,8 +904,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/app.py",
-        '        return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)',
-        '        return JSONResponse({"detail": "Unprocessable"}, status_code=422)',
+        '    return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)',
+        '    return JSONResponse({"detail": "Unprocessable"}, status_code=422)',
         "a request in the wrong form says FirmFinds may be waking up",
     ),
     (
@@ -1080,10 +1081,16 @@ FAKE_BUGS += [
         "back on the home page from Settings, the browser tab still says Settings",
     ),
     (
-        "firmfinds/web/static/app.js",
+        "firmfinds/web/static/menu.js",
         "  const page = shownContent();\n",
         "  const page = contentPage;\n",
         "Settings lists the sections of the page hidden behind it",
+    ),
+    (
+        "firmfinds/web/sheet_html.py",
+        "        if quote and contact_detail_in(quote):\n",
+        "        if False:\n",
+        "a cited page's planted email or phone number shows in a hover quote",
     ),
 ]
 

@@ -65,10 +65,6 @@
   --warn-text: #854d0e;
   --error-bg: #fdeceb;
   --error-text: #a61b1b;
-  --added-bg: #e3f6e9;
-  --added-text: #14532d;
-  --removed-bg: #fdecec;
-  --removed-text: #8a1c1c;
   --info-text: #1a4a9c;
   --ai-text: #5a2a9c;
   --neutral-text: #3f4754;
@@ -122,10 +118,6 @@
     --warn-text: #f2cc6b;
     --error-bg: #35151a;
     --error-text: #f5a3a3;
-    --added-bg: #11281c;
-    --added-text: #86e0a8;
-    --removed-bg: #301519;
-    --removed-text: #f8a9a9;
     --info-text: #a6c8fa;
     --ai-text: #d0b8f7;
     --neutral-text: #cdd3dc;
@@ -154,10 +146,6 @@
   --warn-text: #f2cc6b;
   --error-bg: #35151a;
   --error-text: #f5a3a3;
-  --added-bg: #11281c;
-  --added-text: #86e0a8;
-  --removed-bg: #301519;
-  --removed-text: #f8a9a9;
   --info-text: #a6c8fa;
   --ai-text: #d0b8f7;
   --neutral-text: #cdd3dc;
@@ -782,7 +770,7 @@ li .link-button {
 /* Side panels: the prep sheet's sections on the left, saved prep sheets on the right (on
    2026-10-28). Beside the page on wide screens; on narrower ones
    both are in the Menu. */
-/* Each address's side panels, set in app.js (SIDE_PANELS_AT); other pages have none. */
+/* Each address's side panels, set in menu.js (SIDE_PANELS_AT); other pages have none. */
 body:not([data-side="prep"]) > #saved-packs,
 body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   display: none;
@@ -963,7 +951,7 @@ a:where(:visited) {
 }
 
 /* Labels on briefs and cards. Each tone keeps one meaning across the site (see TAG_TONES in
-   web/app.py), and every label says it in words, so color is never the only signal. */
+   web/sheet_html.py), and every label says it in words, so color is never the only signal. */
 .tag,
 .facts .note {
   padding: 1px 6px;
@@ -1260,7 +1248,7 @@ button.copy:hover {
   margin: 0;
 }
 @media print {
-  /* Only the sheet (printBrief in app.js): not the page around it, the form, or the home
+  /* Only the sheet (printBrief in sheet.js): not the page around it, the form, or the home
      page's own sections. */
   body.printing-brief
     :is(

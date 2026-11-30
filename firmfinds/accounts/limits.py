@@ -3,8 +3,6 @@ saying a wait in words."""
 
 import os
 
-HOUR = 3600
-
 
 def int_setting(name: str, default: int) -> int:
     """A whole number of 1 or more from the environment, or the default if unset."""

@@ -1,0 +1,187 @@
+"""Prep for a job (prep/): read the posting, then build its prep sheet ("pack" in the code)."""
+
+import contextlib
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from functools import partial
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel
+
+from firmfinds.accounts.prep_packs import job_key
+from firmfinds.core.models import ResearchState
+from firmfinds.core.run_log import RunLog
+from firmfinds.core.steps import READ_POSTING
+from firmfinds.core.urls import host_of
+from firmfinds.discovery.lookup import lookup_budget
+from firmfinds.prep.posting import NOTHING_GIVEN, PostingUnreadable, posting_view, read_posting
+from firmfinds.prep.posting import cleaned as check_posting_input
+from firmfinds.research.graph import InvalidInput, research_input
+from firmfinds.research.run_stats import refused_summary
+from firmfinds.research.update import UPDATE_AFTER, can_update, same_website
+from firmfinds.web.runs import prep_work, research_work, stream_run
+from firmfinds.web.server import Server, ServerDep
+
+POSTING_GONE = "That posting needs to be read again. Please press the button once more."
+POSTING_FAILED = "Couldn't read the posting right now. Please try again in a minute."
+
+router = APIRouter()
+
+
+class PostingToRead(BaseModel):
+    """What the page sends to Prep for a job: the job's link, or the whole posting pasted
+    in. The page has one box and tells which it is (prep.js); prep/posting.py checks each."""
+
+    link: str = ""
+    text: str = ""
+
+
+def account_history(
+    server: Server, user_id: str | None, start: ResearchState, full: bool
+) -> tuple[Callable[[dict], None] | None, tuple[dict, datetime] | None]:
+    """(how to save the brief, the account's last brief on this company) for a run; both
+    None for a guest. Sets `start["previous"]` when the run should be an update: the last
+    brief is 1 day to 2 weeks past its last full research, unless `full`."""
+    if not user_id:
+        return None, None
+    briefs = server.briefs
+    try:
+        previous = briefs.latest(user_id, start["company"])
+    except Exception:
+        previous = None  # no comparison this time; the brief itself still runs
+    record = previous[0].get("research") if previous else None
+    if not same_website(record, start["website"]):
+        previous = None  # maybe another company with this name: nothing to compare with
+    if record and not full and can_update(record, start["website"]):
+        start["previous"] = record
+    return (lambda brief: briefs.save(user_id, brief["company"], brief)), previous
+
+
+def note_refused(server: Server, link: str, failed: bool = False) -> None:
+    """A posting that couldn't be read, for the dashboard; never stops the answer."""
+    with contextlib.suppress(Exception):
+        server.run_stats.add(refused_summary(link, datetime.now(UTC), failed))
+
+
+@router.post("/api/prep/posting")
+def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Response:
+    """A job posting's fixed fields, and a token to build its pack with. Quick, so it
+    takes no run slot and no use; it counts as a website lookup (one small AI call)."""
+    visitor = server.person(request)
+    if not (sent.link.strip() or sent.text.strip()):
+        return JSONResponse({"error": NOTHING_GIVEN}, status_code=400)
+    try:
+        # Checked before the lookup is counted, so a typing mistake costs nothing.
+        check_posting_input(sent.link, sent.text)
+    except InvalidInput as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    server.use(visitor, "lookup")
+    try:
+        log = RunLog("posting", echo=lambda _: None)
+        services = server.make_services("posting", lookup_budget(), log)
+        with services.log.step(READ_POSTING.name, sent.link or "pasted text") as step:
+            posting = read_posting(
+                link=sent.link,
+                text=sent.text,
+                llm=services.llm,
+                step=step,
+                fetch=server.job_boards,
+                get=server.job_pages,
+            )
+    except InvalidInput as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    except PostingUnreadable as error:
+        note_refused(server, sent.link)
+        return JSONResponse({"error": str(error)}, status_code=422)
+    except Exception:
+        note_refused(server, sent.link, failed=True)
+        return JSONResponse({"error": POSTING_FAILED}, status_code=503)
+    return JSONResponse(
+        {
+            "posting": posting_view(posting),
+            "token": server.postings.keep(posting, visitor.key),
+            "website": posting.website or None,
+        }
+    )
+
+
+@router.get("/api/prep")
+def prep(
+    request: Request,
+    server: ServerDep,
+    posting: str = "",
+    company: str = "",
+    website: str = "",
+    full: bool = False,
+    found_by: str = "",
+) -> Response:
+    """A prep pack for a posting read a moment ago: one use, like a brief. The company
+    is researched as a brief is (an update when that applies), unless the account's
+    brief on it is under a day old: then the pack is cut from that, with no research.
+    The use is recorded once the run has checked the company's website."""
+    visitor = server.person(request)
+    read = server.postings.get(posting, visitor.key)
+    if read is None:
+        return JSONResponse({"error": POSTING_GONE}, status_code=410)
+    try:
+        start = research_input(company or read.company, website)
+    except InvalidInput as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    user_id = visitor.user_id
+    save_brief, previous = account_history(server, user_id, start, full)
+    recent = None
+    if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:
+        recent = previous
+    job = replace(read, company=start["company"])
+    key = job_key(job.link, job.company, job.role)
+    known_websites = server.known_websites
+
+    def save_pack(account_id: str, pack: dict) -> dict:
+        pack_id = server.packs.save(account_id, key, pack)
+        return {} if pack_id is None else {"id": pack_id}
+
+    def hold_guest_pack(pack: dict) -> dict:
+        """Held in case the guest signs in before it arrives (GuestSheets)."""
+        return {"claim": server.guest_sheets.keep(key, dict(pack))}
+
+    def record_use() -> None:
+        server.use(visitor, "research")
+
+    research = (
+        None
+        if recent
+        else research_work(
+            start,
+            save_brief,
+            server.shared_links,
+            known_websites,
+            record_use=record_use,
+            wrong_website=partial(server.charge_wrong_website, visitor),
+        )
+    )
+    # How the website was found, for the dashboard: the server checks the posting and
+    # the list itself; the page says whether its lookup searched, or it was typed.
+    if read.website and host_of(read.website) == host_of(start["website"]):
+        found_by = "posting"
+    elif known_websites and known_websites.listed(start["company"], start["website"]):
+        found_by = "list"
+    return stream_run(
+        server.runs,
+        visitor.key,
+        server.make_services,
+        start["company"],
+        None,
+        prep_work(
+            job,
+            start["website"],
+            research,
+            recent,
+            partial(save_pack, user_id) if user_id else hold_guest_pack,
+            server.run_stats,
+            found_by,
+            record_use=record_use,
+        ),
+        partial(server.allowed, visitor, "research"),
+    )

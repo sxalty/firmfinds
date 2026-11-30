@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from firmfinds.web import app as web
-from firmfinds.web.app import brief_html, only_safe_html
+from firmfinds.web import sheet_html
+from firmfinds.web.sheet_html import brief_html, only_safe_html
 
 AMD_BRIEF = Path(__file__).parents[2] / "evals" / "prep_briefs" / "amd.md"
 # What brief_html itself writes; anything else came from the text.
@@ -259,7 +259,7 @@ def test_the_rebuild_keeps_everything_a_brief_writes_itself(monkeypatch, markdow
     writes, or a label loses its color or a citation its hover quote. Checked against the
     same HTML with the last step switched off."""
     rebuilt = brief_html(markdown, contents)["html"]
-    monkeypatch.setattr(web, "only_safe_html", lambda fragment: fragment)
+    monkeypatch.setattr(sheet_html, "only_safe_html", lambda fragment: fragment)
     before = brief_html(markdown, contents)["html"]
 
     assert parts(rebuilt) == parts(before)

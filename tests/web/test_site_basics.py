@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
-from firmfinds.web.app import TAG_TONES, create_app
+from firmfinds.web.app import create_app
+from firmfinds.web.sheet_html import TAG_TONES
 
 
 @pytest.fixture
@@ -55,8 +56,12 @@ def test_creating_an_account_shows_what_it_agrees_to_beside_the_button(client):
 
 def test_the_create_account_form_is_the_only_way_to_join(client):
     # A sign-in link would make an account without showing what it agrees to.
-    assert "email-link" not in client.get("/").text
-    assert "signInWithOtp" not in client.get("/static/app.js").text
+    page = client.get("/").text
+    assert "email-link" not in page
+    scripts = re.findall(r'src="(/static/[\w-]+\.js)"', page)
+    assert "/static/accounts.js" in scripts  # where signing in is
+    for script in scripts:
+        assert "signInWithOtp" not in client.get(script).text
 
 
 def test_privacy_covers_what_readers_and_the_rules_expect(client):

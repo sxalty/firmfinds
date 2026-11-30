@@ -27,6 +27,7 @@ from firmfinds.ai.lumen import LUMEN_BASE_URL, LumenLLM, lumen_chat
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import StepRecord
+from firmfinds.core.steps import FACT_CHECK
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM
 from firmfinds.services import read_api_key
 
@@ -62,7 +63,7 @@ def try_structured(api_key: str, model: str) -> tuple[str, float, int]:
     llm = LumenLLM(
         api_key, Budget(), models={"fast": (model,), "careful": (model,), "check": (model,)}
     )
-    step = StepRecord(name="9 fact_check", started_at="", input="")
+    step = StepRecord(name=FACT_CHECK.name, started_at="", input="")
     started = time.monotonic()
     try:
         answer = llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, EVIDENCE, step)

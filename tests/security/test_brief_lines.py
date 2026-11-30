@@ -8,7 +8,7 @@ import pytest
 from firmfinds.core.models import Brief, Bullet, Source
 from firmfinds.prep.pack import read_brief
 from firmfinds.research.render import render_markdown
-from firmfinds.web.app import brief_html
+from firmfinds.web.sheet_html import brief_html
 
 PAGE = "https://attacker.example/page"
 BREAKS = ["\n", "\r\n", "\r", " ", " ", "\x0b", "\x0c", "\x85"]

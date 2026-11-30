@@ -41,6 +41,15 @@ TAG_LABELS = {
 # After a line's citations, not before it: a bold label opening a line that is nearly all
 # confirmed read as an alarm (2026-11-08; three of Datadog's five TL;DR lines).
 UNCONFIRMED_MARK = "⚠ Partly confirmed"
+# More words the brief's Markdown is read back by (prep/pack.py, web/sheet_html.py),
+# written once so the brief and what reads it can't drift apart.
+SOURCES_TITLE = "Sources"
+NOTES_TITLE = "Reliability notes"
+GENERATED = " · Brief generated "
+ANALYSIS_LABEL = "What this means (analysis)"
+ALL_FROM = "All from"  # "_All from [3]_": every line of a section cites the same source
+REMOVED_NOTE = "Removed by fact check:"
+STEP_PROBLEM = "Step problem:"
 
 STALE_AFTER = timedelta(days=365)
 # Always shown, found or not, so readers see what is missing instead of guessing (on
@@ -145,10 +154,10 @@ def render_section(section: str, brief: Brief, cite: Citer) -> list[str]:
     if section == "financials":
         bullets = with_core_figures(bullets)
         if brief.financial_summary:
-            lines += [f"**What this means (analysis):** {one_line(brief.financial_summary)}", ""]
+            lines += [f"**{ANALYSIS_LABEL}:** {one_line(brief.financial_summary)}", ""]
     if shared := shared_sources(bullets):
         # Every item has the same source: cite it once instead of on every line.
-        lines += [f"_All from {cite(shared)}_", ""]
+        lines += [f"_{ALL_FROM} {cite(shared)}_", ""]
         bullets = [b.model_copy(update={"source_ids": []}) for b in bullets]
     for bullet in bullets:
         lines.append(render_bullet(bullet, cite))
@@ -173,7 +182,7 @@ def render_markdown(
     cite = cite or Citer()
     now = now or datetime.now().astimezone()
     lines = [f"# {one_line(company)}", ""]
-    lines += [f"{one_line(website)} · Brief generated {now:%Y-%m-%d}", ""]
+    lines += [f"{one_line(website)}{GENERATED}{now:%Y-%m-%d}", ""]
 
     for section, title in SECTION_TITLES.items():
         lines += [f"## {title}", ""] + render_section(section, brief, cite) + [""]
@@ -181,14 +190,14 @@ def render_markdown(
     notes = (
         (model_notes or [])
         + brief.caveats
-        + [f"Removed by fact check: {claim}" for claim in removed_claims]
+        + [f"{REMOVED_NOTE} {claim}" for claim in removed_claims]
     )
-    notes += [f"Step problem: {error}" for error in errors]
+    notes += [f"{STEP_PROBLEM} {error}" for error in errors]
     if notes:
-        lines += ["## Reliability notes", ""] + [f"- {one_line(note)}" for note in notes] + [""]
+        lines += [f"## {NOTES_TITLE}", ""] + [f"- {one_line(note)}" for note in notes] + [""]
 
     by_id = {source.id: source for source in sources}
-    lines += ["## Sources", ""]
+    lines += [f"## {SOURCES_TITLE}", ""]
     for source_id, number in sorted(cite.numbers.items(), key=lambda item: item[1]):
         source = by_id[source_id]
         details = [source.url]

@@ -25,7 +25,8 @@ from dataclasses import dataclass
 from firmfinds.core.models import Brief, Source
 from firmfinds.discovery.websites import normalized
 
-MAY_BE_OUTDATED = " (may be outdated)"
+OUTDATED = "may be outdated"  # read back by prep/pack.py and web/sheet_html.py
+MAY_BE_OUTDATED = f" ({OUTDATED})"
 CEO_TITLE = re.compile(r"\b(?:ceo|chief executive(?: officer)?)\b", re.IGNORECASE)
 # Not the head of the company now: "Deputy CEO", "Co-CEO", "CEO Brazil" (Nubank).
 NOT_THE_HEAD = re.compile(

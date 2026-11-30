@@ -30,6 +30,7 @@ from firmfinds.accounts.usage import PostgresStore
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.steps import FACT_CHECK
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import BROWSER_USER_AGENT, verify_website, visit
@@ -113,7 +114,7 @@ def judge(rows: list[dict], services) -> None:
             )
             for row in batch
         )
-        step = StepRecord(name="9 fact_check known websites", started_at="", input="")
+        step = StepRecord(name=FACT_CHECK.of("known websites"), started_at="", input="")
         try:
             answer = services.llm.structured(Verdicts, JUDGE_SYSTEM, lines, step)
         except Exception as error:

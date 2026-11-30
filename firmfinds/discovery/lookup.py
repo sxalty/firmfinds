@@ -28,6 +28,7 @@ from firmfinds.core.models import (
     WebsiteMatch,
 )
 from firmfinds.core.run_log import StepRecord
+from firmfinds.core.steps import WEBSITE_LOOKUP
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import homepage, name_in_address, name_is_address, normalized
@@ -111,7 +112,7 @@ def find_company_websites(
     asked to type the website instead."""
     if known and (match := known.find(name)):
         return WebsiteLookup(matches=[match])
-    step = StepRecord(name="website lookup", started_at="", input=name)
+    step = StepRecord(name=WEBSITE_LOOKUP.name, started_at="", input=name)
     model_answered = True
     try:
         answer = services.llm.structured(HomepageOptions, FIND_WEBSITE_SYSTEM, name, step)

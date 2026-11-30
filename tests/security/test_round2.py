@@ -58,7 +58,7 @@ def test_a_refused_run_takes_no_slot_and_records_no_use(tmp_path):
 
     assert refused.status_code == 429
     assert sum(row["kind"] == "research" for row in usage.store.rows) == 3
-    assert not app.state.runs.busy()
+    assert not app.state.server.runs.busy()
 
 
 def test_a_run_that_crashes_gives_its_slot_back(tmp_path):
@@ -73,8 +73,8 @@ def test_a_run_that_crashes_gives_its_slot_back(tmp_path):
 
     research(client)
 
-    assert not app.state.runs.busy()
-    assert app.state.runs.running == set()  # no key left behind (memory)
+    assert not app.state.server.runs.busy()
+    assert app.state.server.runs.running == set()  # no key left behind (memory)
 
 
 # ----- Who is who: one visitor can't become many (X-Forwarded-For CVEs 2025-2026) -----
@@ -257,7 +257,7 @@ def test_asking_for_uses_left_in_a_loop_is_slowed_without_reading_the_database(t
 
 
 def test_made_up_addresses_cannot_grow_the_request_counter_without_end():
-    from firmfinds.web.app import RequestRate
+    from firmfinds.web.server import RequestRate
 
     rate = RequestRate(per_minute=30, max_visitors=100)
     for n in range(10_000):
