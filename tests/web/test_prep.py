@@ -13,7 +13,14 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import PostingFields
-from firmfinds.web.app import BRIEF_STEPS, PACK_STEPS, POSTING_GONE, UNREADABLE_REQUEST
+from firmfinds.web.app import (
+    BRIEF_STEPS,
+    CLAIM_GONE,
+    PACK_STEPS,
+    POSTING_GONE,
+    UNREADABLE_REQUEST,
+    GuestSheets,
+)
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
 from tests.web.test_app import OneAccount, events, make_client
 from tests.web.test_journeys import ME, OTHER, TwoAccounts, uses
@@ -163,7 +170,7 @@ def test_reading_postings_has_the_lookup_limit(tmp_path):
 # ----- Building the pack -----
 
 
-def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_kept_on_the_server(tmp_path):
+def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_server(tmp_path):
     usage, packs = Usage(MemoryStore(), lambda: None), MemoryPacks()
     _, client = make_client(tmp_path, usage=usage, prep_packs=packs)
 
@@ -187,6 +194,7 @@ def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_kept_on_the_serve
     assert "Open roles" not in pack["html"]  # no careers board here: no empty section
     assert pack["markdown"].startswith("# Data Analyst Intern at Acme\n")
     assert "id" not in pack and packs.rows == []
+    assert pack["claim"]  # held a few minutes, in case the guest signs in meanwhile
     assert uses(usage, "research") == 1
 
 
@@ -385,6 +393,7 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
     reopened = client.get(f"/api/prep-packs/{listed['id']}", headers=SIGNED_IN).json()
 
     assert sent["id"] == listed["id"] and "starred" not in sent and "starred" not in listed
+    assert "claim" not in sent  # saved already: nothing is held to claim
     assert (listed["company"], listed["role"]) == ("Acme", "Data Analyst Intern")
     assert reopened["html"] == sent["html"] and reopened["markdown"] == sent["markdown"]
     assert uses(usage, "research") == 1
@@ -477,6 +486,71 @@ def test_a_failed_save_never_stops_the_pack(tmp_path):
     received = dict(build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN))
 
     assert "pack" in received and "error" not in received and "id" not in received["pack"]
+
+
+def claim(client, token: str, headers=SIGNED_IN):
+    return client.post("/api/prep-packs/claim", json={"claim": token}, headers=headers)
+
+
+def test_a_sheet_begun_as_a_guest_is_saved_to_the_account_signed_in_since(tmp_path):
+    """Regression (2026-11-30): a guest who signed in while their sheet was being built
+    got it saved nowhere. The run was a guest's, so the server didn't save it, and the page
+    keeps sheets in the browser only for guests."""
+    packs = MemoryPacks()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    pack = pack_of(build(client, pasted(client)["token"]))  # begun as a guest
+
+    claimed = claim(client, pack["claim"])
+    [listed] = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
+    reopened = client.get(f"/api/prep-packs/{listed['id']}", headers=SIGNED_IN).json()
+
+    assert claimed.status_code == 200 and claimed.json() == {"id": listed["id"]}
+    assert (listed["company"], listed["role"]) == ("Acme", "Data Analyst Intern")
+    assert reopened["html"] == pack["html"] and "claim" not in reopened
+    again = claim(client, pack["claim"])  # once saved, it's let go
+    assert again.status_code == 410 and again.json() == {"error": CLAIM_GONE}
+
+
+def test_only_a_signed_in_reader_with_the_sheets_own_token_can_claim_it(tmp_path):
+    packs = MemoryPacks()
+    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    pack = pack_of(build(client, pasted(client)["token"]))
+
+    assert claim(client, pack["claim"], headers=None).status_code == 401
+    assert claim(client, pack["claim"] + "x").status_code == 410
+    for wrong in ("", "x" * 101):
+        assert claim(client, wrong).json() == {"error": UNREADABLE_REQUEST}
+    assert packs.rows == []
+    assert claim(client, pack["claim"]).status_code == 200  # still there for its reader
+
+
+def test_a_claim_that_cannot_be_saved_can_be_tried_again(tmp_path):
+    class BrokenPacks(MemoryPacks):
+        def save(self, user_id, key, pack, now=None):
+            raise ConnectionError("database down")
+
+    app, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=BrokenPacks())
+    pack = pack_of(build(client, pasted(client)["token"]))
+
+    answer = claim(client, pack["claim"])
+
+    assert answer.status_code == 503
+    assert app.state.guest_sheets.get(pack["claim"]) is not None
+
+
+def test_a_guests_sheet_is_held_ten_minutes_and_at_most_a_hundred_at_once():
+    now = [0.0]
+    held = GuestSheets(clock=lambda: now[0])
+    first = held.keep("job-1", {"title": "First"})
+
+    assert held.get(first) == ("job-1", {"title": "First"})
+    now[0] = 599
+    assert held.get(first) is not None
+    now[0] = 600
+    assert held.get(first) is None
+    tokens = [held.keep(f"job-{n}", {}) for n in range(101)]
+    assert held.get(tokens[0]) is None and held.get(tokens[1]) is not None  # the oldest go
+    assert len(held.kept) == 100
 
 
 # ----- A second job at a company researched today -----

@@ -3,12 +3,14 @@ see the prep sheet ("pack" in the code), copy a detail, reopen it for free."""
 
 import json
 import re
+import threading
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
 
+from firmfinds.core.models import Brief
 from firmfinds.prep.posting import PostingFields
 from tests.e2e.firmfinds_page import FirmFinds, eventually
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, posting_text
@@ -41,6 +43,19 @@ def with_discord(app: FirmFinds) -> FirmFinds:
     app.site.job_boards[DISCORD_API] = posting
     app.site.llm.posting_fields = PostingFields(skills=["negotiation", "COBOL"])
     return app
+
+
+class WriterWaits(FakeLLM):
+    """An AI whose brief writer waits until the test lets it go: a sheet still being built."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.go = threading.Event()
+
+    def structured(self, schema, system, user, step):
+        if schema is Brief:
+            self.go.wait(15)
+        return super().structured(schema, system, user, step)
 
 
 def acme_is_known(app: FirmFinds) -> FirmFinds:
@@ -176,6 +191,9 @@ def test_a_guest_reopens_a_sheet_for_free_after_reloading_and_there_is_no_star(
     for place in (panel, app.prep_packs):
         expect(place).not_to_contain_text("☆")
     assert app.site.uses() == 2  # the two sheets built; reopening used none
+    # The token to claim a sheet for an account isn't kept with it.
+    kept = "JSON.parse(localStorage.getItem('firmfinds.prepPacks')).map((p) => 'claim' in p)"
+    assert app.page.evaluate(kept) == [False, False]
 
 
 def test_a_guest_deletes_a_pack_and_then_all_of_them(app: FirmFinds):
@@ -215,6 +233,46 @@ def test_an_accounts_sheets_follow_it_to_another_device(
     assert app.site.uses() == 1
     # The company's brief was saved like any brief's.
     assert "Discord" in [row["company"] for row in app.site.briefs.rows]
+
+
+def test_a_guest_who_signs_in_while_the_sheet_is_built_finds_it_saved_to_the_account(
+    app: FirmFinds, second_device: Callable[[], FirmFinds]
+):
+    """Regression (2026-11-30): the sheet showed but was saved nowhere. The run began as a
+    guest's, so the server didn't save it, and the page keeps sheets in the browser only
+    for guests."""
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    app.sign_in()
+    writer.go.set()
+
+    app.expect_pack()
+    row = app.prep_packs.get_by_role("listitem")
+    expect(row).to_have_count(1)
+    expect(row).to_contain_text(f"{ROLE} · Discord")
+    expect(app.page.locator("#prep-result").get_by_role("alert")).to_have_count(0)
+    other = second_device().open("/")
+    other.sign_in()
+    expect(other.prep_packs.get_by_role("listitem")).to_have_count(1)
+    assert app.site.uses() == 1
+
+
+def test_a_sheet_that_cannot_be_claimed_after_signing_in_says_how_to_keep_it(app: FirmFinds):
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    app.sign_in()
+    app.page.route("**/api/prep-packs/claim", lambda route: route.fulfill(status=503))
+    writer.go.set()
+
+    app.expect_pack()
+    expect(app.page.locator("#prep-result").get_by_role("alert")).to_have_text(
+        "This prep sheet couldn't be saved to your account. Copy or download it to keep it."
+    )
+    expect(app.prep_packs.get_by_role("listitem")).to_have_count(0)
 
 
 def test_a_link_that_cannot_be_read_says_so_and_pasted_text_works(app: FirmFinds):
