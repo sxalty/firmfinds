@@ -16,6 +16,8 @@ const prepForm = $("#prep-form");
 const PACKS_KEY = "firmfinds.prepPacks";
 const MAX_PACKS = 12; // in a guest's browser; an account keeps 50 (accounts/prep_packs.py)
 const PACKS_UNREACHABLE = "Couldn't reach your saved prep sheets. Please try again.";
+const CLAIM_FAILED =
+  "This prep sheet couldn't be saved to your account. Copy or download it to keep it.";
 // The Figma posting a sheet is shown for when "Try an example" is pressed: a real intern
 // posting on Greenhouse (2026-11-17).
 const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
@@ -277,7 +279,8 @@ function resetPrep() {
 // ----- A prep sheet on the page ("pack" in the code; renamed for people 2026-11-17) -----
 
 // `saved` is set when a sheet is reopened: { savedAt }. A new sheet is kept in this
-// browser for a guest; an account's was saved by the server before it was sent.
+// browser for a guest; an account's was saved by the server before it was sent, and one
+// begun as a guest by someone who has signed in since is claimed for the account.
 function showPack(pack, saved = null) {
   packTitle = pack.title;
   sheetSources = pack.sources || {};
@@ -289,6 +292,8 @@ function showPack(pack, saved = null) {
     result.append(
       element("p", "notice", `Saved prep sheet from ${when}. Build it again for the latest.`),
     );
+  } else if (accessToken && pack.claim) {
+    claimPack(pack.claim, result);
   } else {
     if (!accessToken) keepPackInBrowser(pack);
     showSavedPacks();
@@ -344,7 +349,28 @@ function packKey(pack) {
 function keepPackInBrowser(pack) {
   const key = packKey(pack);
   const kept = { ...pack, key, savedAt: new Date().toISOString() };
+  delete kept.claim; // of use only in the next few minutes, and only to this page
   storePacksInBrowser([kept, ...packsInBrowser().filter((old) => old.key !== key)]);
+}
+
+// Signed in while the sheet was being built: the run began as a guest's, so the server
+// held the sheet for a few minutes instead of saving it, and it's saved to the account
+// now. Before 2026-11-30 it was saved nowhere. A sheet that can't be saved says so above
+// it, while it's still on screen to copy or download.
+async function claimPack(claim, result) {
+  try {
+    await requestJson("/api/prep-packs/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ claim }),
+    });
+  } catch {
+    // Held, gone or unreachable, the way to keep it is the same: the sheet is on screen.
+    const problem = element("p", "notice", CLAIM_FAILED);
+    problem.setAttribute("role", "alert");
+    result.prepend(problem);
+  }
+  showSavedPacks();
 }
 
 const browserPacks = {

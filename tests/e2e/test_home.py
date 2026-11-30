@@ -4,15 +4,13 @@ bar in a raised box on a dotted band, and the prep sheet right below the band (2
 The bar is Prep for a job's own box, moved into the page while it shows."""
 
 import re
-import threading
 
 import pytest
 from playwright.sync_api import expect
 
-from firmfinds.core.models import Brief
 from tests.e2e.firmfinds_page import FirmFinds, eventually
-from tests.e2e.test_prep import DISCORD_LINK, ROLE, with_discord
-from tests.fakes import FakeLLM, posting_text
+from tests.e2e.test_prep import DISCORD_LINK, ROLE, WriterWaits, with_discord
+from tests.fakes import posting_text
 
 SIDEWAYS_SCROLL = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 HEADLINE = "Paste a job. Get a cited prep sheet in two minutes."
@@ -98,19 +96,6 @@ def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFin
     # inside the landing (failed in 2 of 2 full runs, 2026-11-21; it was 234 px below).
     gap = app.page.evaluate(SHEET_BELOW_LANDING)
     assert gap > 0
-
-
-class WriterWaits(FakeLLM):
-    """An AI whose brief writer waits until the test lets it go: a sheet still being built."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.go = threading.Event()
-
-    def structured(self, schema, system, user, step):
-        if schema is Brief:
-            self.go.wait(15)
-        return super().structured(schema, system, user, step)
 
 
 @pytest.mark.parametrize("way_back", ["the site name", "Back"])

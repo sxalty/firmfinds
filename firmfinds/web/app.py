@@ -168,6 +168,12 @@ class PostingToRead(BaseModel):
     text: str = ""
 
 
+class PackClaim(BaseModel):
+    """The token a guest's sheet came with (GuestSheets), sent once its reader has signed in."""
+
+    claim: str = Field(min_length=1, max_length=100)
+
+
 def admin_ids() -> set[str]:
     """Accounts that may see the dashboard: ADMIN_USER_IDS, comma-separated Supabase ids."""
     load_dotenv()
@@ -285,6 +291,44 @@ class ReadPostings:
         return kept[2]
 
 
+class GuestSheets:
+    """A guest's new prep sheets, each held for a few minutes under a random token sent with
+    it, never in the database. Someone who signs in while their sheet is being built gets it
+    saved to the account with that token (POST /api/prep-packs/claim): the run began as a
+    guest's, so the server didn't save it, and the page keeps sheets in the browser only for
+    guests. Such a sheet was saved nowhere until 2026-11-30. The page claims a sheet the
+    moment it arrives, so a few minutes is plenty."""
+
+    def __init__(self, most: int = 100, seconds: float = 600, clock=time.monotonic):
+        self.most, self.seconds, self.clock = most, seconds, clock
+        self.kept: dict[str, tuple[float, str, dict]] = {}
+        self.lock = threading.Lock()
+
+    def keep(self, job: str, pack: dict) -> str:
+        """Holds `pack` for the job keyed `job` (accounts/prep_packs.py); returns its token."""
+        token = secrets.token_urlsafe(16)
+        with self.lock:
+            now = self.clock()
+            for old in [t for t, (at, _, _) in self.kept.items() if now - at >= self.seconds]:
+                del self.kept[old]
+            while len(self.kept) >= self.most:
+                del self.kept[next(iter(self.kept))]
+            self.kept[token] = (now, job, pack)
+        return token
+
+    def get(self, token: str) -> tuple[str, dict] | None:
+        """(the job's key, the sheet), while it's held."""
+        with self.lock:
+            kept = self.kept.get(token)
+        if kept is None or self.clock() - kept[0] >= self.seconds:
+            return None
+        return kept[1], kept[2]
+
+    def forget(self, token: str) -> None:
+        with self.lock:
+            self.kept.pop(token, None)
+
+
 SIGN_IN_TO_SAVE = "Sign in to keep your prep sheets on any device."
 POSTING_GONE = "That posting needs to be read again. Please press the button once more."
 POSTING_FAILED = "Couldn't read the posting right now. Please try again in a minute."
@@ -293,6 +337,7 @@ PRACTICE_FAILED = (
     "try again in a minute."
 )
 PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
+CLAIM_GONE = "This prep sheet couldn't be saved to your account. Copy or download it to keep it."
 PACKS_UNAVAILABLE = "Couldn't reach your saved prep sheets right now. Please try again in a minute."
 PACK_FAILED = (
     "The company was researched, but the prep sheet couldn't be put together. Please try again."
@@ -1018,7 +1063,8 @@ def prep_work(
     instead of being shown; it records the run's use itself. Or `recent` is the account's
     brief on the company from the last day, nothing is researched, and `record_use`
     records the use first. `save`
-    keeps the pack for a signed-in account and returns its id; a failed save is
+    keeps the pack and returns what the page needs to find it: its id, for a signed-in
+    account, or a guest's token to claim it with (GuestSheets); a failed save is
     logged and never stops the pack. `stats` keeps the sheet's summary for the dashboard,
     with `found_by` saying how the company's website was found."""
 
@@ -1037,8 +1083,9 @@ def prep_work(
             if save:
                 with services.log.step("save pack", pack["title"]) as step:
                     try:
-                        pack |= save(pack)
-                        step.output = "saved"
+                        kept = save(pack)
+                        pack |= kept
+                        step.output = "held for sign-in" if "claim" in kept else "saved"
                     except Exception as error:
                         step.error = f"{type(error).__name__}: {error}"
             emit("pack", pack)
@@ -1348,6 +1395,7 @@ def create_app(  # noqa: C901
     preferences = app.state.preferences = preferences or settings_for(usage.store)
     packs = app.state.prep_packs = prep_packs or packs_for(usage.store)
     postings = app.state.postings = ReadPostings()
+    guest_sheets = app.state.guest_sheets = GuestSheets()
     admins = admin_ids() if admin_user_ids is None else admin_user_ids
     sign_in = sign_in or sign_in_from_env()
     salt = salt or guest_salt()
@@ -1645,10 +1693,15 @@ def create_app(  # noqa: C901
         if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:
             recent = previous
         job = replace(read, company=start["company"])
+        key = job_key(job.link, job.company, job.role)
 
         def save_pack(account_id: str, pack: dict) -> dict:
-            pack_id = packs.save(account_id, job_key(job.link, job.company, job.role), pack)
+            pack_id = packs.save(account_id, key, pack)
             return {} if pack_id is None else {"id": pack_id}
+
+        def hold_guest_pack(pack: dict) -> dict:
+            """Held in case the guest signs in before it arrives (GuestSheets)."""
+            return {"claim": guest_sheets.keep(key, dict(pack))}
 
         def record_use() -> None:
             use(visitor, "research")
@@ -1682,7 +1735,7 @@ def create_app(  # noqa: C901
                 start["website"],
                 research,
                 recent,
-                partial(save_pack, user_id) if user_id else None,
+                partial(save_pack, user_id) if user_id else hold_guest_pack,
                 run_stats,
                 found_by,
                 record_use=record_use,
@@ -1733,6 +1786,23 @@ def create_app(  # noqa: C901
         return or_unavailable(
             PACKS_UNAVAILABLE, lambda: JSONResponse({"texts": packs.texts(user_id)})
         )
+
+    @app.post("/api/prep-packs/claim")
+    def claim_guest_pack(request: Request, sent: PackClaim) -> Response:
+        """A sheet whose run began before its reader signed in, saved to the account now
+        (GuestSheets). It's let go only once saved, so a failed save can be tried again."""
+        user_id = account(request)
+        held = guest_sheets.get(sent.claim)
+        if held is None:
+            return JSONResponse({"error": CLAIM_GONE}, status_code=410)
+        key, pack = held
+
+        def answer() -> Response:
+            pack_id = packs.save(user_id, key, pack)
+            guest_sheets.forget(sent.claim)
+            return JSONResponse({} if pack_id is None else {"id": pack_id})
+
+        return or_unavailable(PACKS_UNAVAILABLE, answer)
 
     @app.get("/api/prep-packs/{pack_id}")
     def saved_pack(request: Request, pack_id: int) -> Response:
