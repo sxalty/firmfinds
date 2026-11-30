@@ -17,6 +17,7 @@ from firmfinds.prep.pack import (
     job_rows,
     pack_parts,
 )
+from firmfinds.research.checks import contact_detail_in
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.render import UNCONFIRMED_MARK
 
@@ -207,7 +208,9 @@ def brief_html(
     """The brief as safe HTML, plus each source's preview data for hovering.
 
     Each citation links straight to its source and carries the sentence from that source
-    that best supports the claim it follows. `contents` maps source URLs to their text:
+    that best supports the claim it follows, unless that sentence holds an email address or
+    phone number: prep sheets show no contact details (research/checks.py), and a web page
+    can plant them for the AI to repeat. `contents` maps source URLs to their text:
     URLs, because the numbers in the brief are display numbers, not internal source ids.
     `quote_of` (a line's words, a source's URL) gives the quote instead, for a prep pack,
     whose lines were quoted when their brief was written.
@@ -221,6 +224,8 @@ def brief_html(
             return f"[{number}]"
         url = sources[number]["url"]
         quote = quote_of(claim, url) if quote_of else supporting_quote(claim, contents.get(url, ""))
+        if quote and contact_detail_in(quote):
+            quote = None  # a page can plant an email or phone number (2026-11-30)
         quote_attribute = f' data-quote="{html.escape(quote, quote=True)}"' if quote else ""
         return (
             f'<a class="citation" href="{html.escape(sources[number]["url"], quote=True)}" '

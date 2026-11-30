@@ -1085,6 +1085,12 @@ FAKE_BUGS += [
         "  const page = contentPage;\n",
         "Settings lists the sections of the page hidden behind it",
     ),
+    (
+        "firmfinds/web/sheet_html.py",
+        "        if quote and contact_detail_in(quote):\n",
+        "        if False:\n",
+        "a cited page's planted email or phone number shows in a hover quote",
+    ),
 ]
 
 

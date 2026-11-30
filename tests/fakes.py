@@ -3,6 +3,7 @@
 import json
 import re
 import time
+import zlib
 
 from pydantic import BaseModel
 
@@ -72,7 +73,9 @@ class FakeSearch:
             SearchResult(
                 group=query.group,
                 query=query.query,
-                url=f"https://news.example/{abs(hash(query.query)) % 1000}/{n}",
+                # A checksum, not hash(), which changes every run: two queries' pages got
+                # the same address in about 1 run in 200, and a test failed (2026-11-30).
+                url=f"https://news.example/{zlib.crc32(query.query.encode()) % 1000}/{n}",
                 title=f"{query.group} story {n}",
                 snippet="snippet",
                 score=0.9 - n / 10,
