@@ -1,6 +1,6 @@
 // Prep for a job (2026-11-16): paste a job already picked, get a cited prep sheet.
-// Shown on the home page (home.js moves it there). Loaded after app.js, whose helpers it
-// uses ($, element, run, outputs, requestJson, …).
+// Shown on the home page (home.js moves it there). Loaded after app.js and the scripts
+// split from it, whose helpers it uses ($, element, run, outputs, requestJson, …).
 //
 // One box takes the job's link or the whole posting (2026-11-17). Pressing the button
 // does up to three things, each only when still needed:

@@ -13,7 +13,7 @@ from firmfinds.core.run_log import StepRecord
 # prompt or web page that makes the model "babble on" can't run up a long, slow answer
 # (Engorgio, ICLR 2025; OWASP LLM10:2025, unbounded consumption).
 MAX_ANSWER_TOKENS = 8000
-# How the reader is told a backup model answered (LumenLLM.backup_note); app.js shows a
+# How the reader is told a backup model answered (LumenLLM.backup_note); sheet.js shows a
 # line starting this way at the top of a sheet.
 BACKUP_NOTE_START = "The main AI model was down, so we downgraded to a backup model: "
 

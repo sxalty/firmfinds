@@ -39,7 +39,15 @@ UNIT = "firmfinds-load"
 ROOT = Path(__file__).parent.parent
 DEFAULT_PEOPLE = "10,25,50,100,200,400"
 DEFAULT_SECONDS = 150
-PAGE_FILES = ("/static/style.css", "/static/app.js", "/static/display-settings.js")
+PAGE_FILES = (
+    "/static/style.css",
+    "/static/display-settings.js",
+    # app.js and the scripts split from it (2026-11-30): the same code, in seven files.
+    *(
+        f"/static/{name}.js"
+        for name in ("app", "settings", "sheet", "menu", "hover", "find", "accounts")
+    ),
+)
 SIGNED_IN_SHARE = 0.6
 TOO_MANY_FAILURES = 0.25
 STOP_SERVER = ["systemctl", "--user", "stop", f"{UNIT}.scope"]

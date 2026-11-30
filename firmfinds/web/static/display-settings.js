@@ -1,7 +1,7 @@
 // Applies the reader's display settings (Settings → Theme, Text size, High contrast, Reduce
 // motion) before
 // the page is drawn, so it never flashes in the default style. Loaded in <head>, before the
-// style sheet; app.js changes the same attributes when a setting changes.
+// style sheet; settings.js changes the same attributes when a setting changes.
 const DISPLAY_SETTINGS = {
   theme: ["data-theme", "system"],
   text_size: ["data-text", "normal"],

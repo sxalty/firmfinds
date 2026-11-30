@@ -20,7 +20,7 @@ from firmfinds.research.page_reader import OwnPageReader
 from firmfinds.research.render import SECTION_TITLES, section_bullets
 from firmfinds.research.shared_links import MemoryLinks
 from firmfinds.services import Services, language_model, read_api_key
-from firmfinds.web.app import reuse_shared_links, save_shared_links
+from firmfinds.web.runs import reuse_shared_links, save_shared_links
 
 
 class CountingTavily(TavilyService):

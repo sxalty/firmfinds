@@ -35,8 +35,8 @@ firmfinds/
                 the environment and waits in words (limits), the research kept behind an
                 account's sheets (briefs), prep sheets (prep_packs), settings
   web/          the FastAPI server (app) and the page (static/)
-db/             the tables (schema.sql), the website list (known_websites.sql), and the old
-                tools' tables to delete (retire_old_tools.sql), run in Supabase
+db/             the tables (schema.sql) and the website list (known_websites.sql), run in
+                Supabase
 ```
 
 `core` uses nothing else in the app and `accounts` only `core`. The rest don't point one
@@ -163,7 +163,7 @@ lookup and website checks stayed: prep sheets use them (`discovery/`).
 
 ## Web page (prototype step 3; prep sheets only since 2026-11-17)
 
-`firmfinds/web/app.py` (FastAPI) serves one page (`static/index.html`, `app.js`, `prep.js`, `style.css`; no build step). The home page (`home.html`) leads with Prep for a job's one big bar; About, Privacy and Terms, Settings and the sign-in pop-up are views of the same page, each at its own address. A sheet's run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `pack`, `error`, and `done`. The stream ends as soon as the sheet is sent; the internal review finishes and the run is saved to `runs/` in the background.
+`firmfinds/web/app.py` (FastAPI; a run and its streaming are in `runs.py`, the sheet's HTML in `sheet_html.py`, the addresses and headers in `pages.py`) serves one page (`static/index.html`, `app.js` and the scripts loaded after it, `prep.js`, `style.css`; no build step). The home page (`home.html`) leads with Prep for a job's one big bar; About, Privacy and Terms, Settings and the sign-in pop-up are views of the same page, each at its own address. A sheet's run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"; the internal review is never shown), then `pack`, `error`, and `done`. The stream ends as soon as the sheet is sent; the internal review finishes and the run is saved to `runs/` in the background.
 
 - **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second search gets "Another search is still running", so free credits can't be spent twice.
 - **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. The posting's fields are shown with text-only DOM calls, and a sheet's HTML is cleaned again in the browser before it's shown.

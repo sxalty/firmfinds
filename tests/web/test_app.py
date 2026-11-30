@@ -14,17 +14,9 @@ from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import NotFound
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
-from firmfinds.web.app import (
-    BUSY,
-    FULL,
-    TAG_TIPS,
-    TAG_TONES,
-    RunSlots,
-    brief_html,
-    create_app,
-    stage_label,
-    stream_run,
-)
+from firmfinds.web.app import create_app
+from firmfinds.web.runs import BUSY, FULL, RunSlots, stage_label, stream_run
+from firmfinds.web.sheet_html import TAG_TIPS, TAG_TONES, brief_html
 from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed, site_result
 
 
@@ -585,9 +577,9 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
 
 
 def test_the_cap_on_runs_at_once_is_a_setting(monkeypatch):
-    from firmfinds.web.app import MAX_RUNS_AT_ONCE, RunSlots
+    from firmfinds.web.runs import MAX_RUNS_AT_ONCE, RunSlots
 
-    monkeypatch.setattr("firmfinds.web.app.load_dotenv", lambda: None)
+    monkeypatch.setattr("firmfinds.web.runs.load_dotenv", lambda: None)
     monkeypatch.setenv("MAX_RUNS_AT_ONCE", "8")
     assert RunSlots().size == 8
     monkeypatch.setenv("MAX_RUNS_AT_ONCE", "lots")
@@ -680,13 +672,13 @@ def test_an_unexpected_lookup_failure_is_a_plain_message(tmp_path):
 
 
 def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
-    monkeypatch.setattr("firmfinds.web.app.brief_problem", lambda state: None)
+    monkeypatch.setattr("firmfinds.web.runs.brief_problem", lambda state: None)
 
     class NoMarkdown:
         def stream(self, start, context, stream_mode):
             yield start
 
-    monkeypatch.setattr("firmfinds.web.app.build_research_graph", lambda: NoMarkdown())
+    monkeypatch.setattr("firmfinds.web.runs.build_research_graph", lambda: NoMarkdown())
     app, client = make_client(tmp_path)
 
     received = events(research(client))
@@ -709,7 +701,7 @@ def test_the_visitor_address_is_the_one_renders_proxy_added(forwarded, address):
     # X-Forwarded-For entry, which the visitor controls (cf. CVE-2025-59152).
     from starlette.requests import Request
 
-    from firmfinds.web.app import visitor_address
+    from firmfinds.web.pages import visitor_address
 
     headers = [(b"x-forwarded-for", forwarded.encode())] if forwarded else []
     request = Request({"type": "http", "headers": headers, "client": ("10.0.0.1", 5000)})
@@ -734,7 +726,7 @@ def test_cloudflares_visitor_address_is_used_first(headers, address):
     # one of its proxies and changed between requests, so one visitor saw two identities.
     from starlette.requests import Request
 
-    from firmfinds.web.app import visitor_address
+    from firmfinds.web.pages import visitor_address
 
     raw = [(name.encode(), value.encode()) for name, value in headers.items()]
     if "x-forwarded-for" not in headers:

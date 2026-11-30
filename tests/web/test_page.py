@@ -7,11 +7,14 @@ from html.parser import HTMLParser
 
 import pytest
 
-from firmfinds.web.app import STATIC_DIR
+from firmfinds.web.pages import STATIC_DIR
 
 PAGE = (STATIC_DIR / "index.html").read_text()
 CSS = (STATIC_DIR / "style.css").read_text()
-SCRIPT = (STATIC_DIR / "app.js").read_text()
+# Every script the page loads from this site (app.js was split by job on 2026-11-30).
+SCRIPT = "".join(
+    (STATIC_DIR / name).read_text() for name in re.findall(r'src="/static/([\w-]+\.js)"', PAGE)
+)
 
 
 class Elements(HTMLParser):

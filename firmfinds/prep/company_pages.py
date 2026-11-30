@@ -39,7 +39,6 @@ MAX_STEPS = 6
 MAX_LINE_CHARS = 200
 MIN_QUOTE_CHARS = 12
 MIN_SHARED_WORDS = 2  # between a line and its quote
-MAX_NAME_WORDS = 5  # "Bias for Action: …": the words before the colon are a name
 
 TOPICS = {
     "values": "{company} company values principles culture",

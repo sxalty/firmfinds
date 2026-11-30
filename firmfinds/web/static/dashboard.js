@@ -1,6 +1,6 @@
 // The admin dashboard (redone for prep sheets, 2026-11-18): how sheets are doing, from
 // /api/dashboard, which answers only the accounts in ADMIN_USER_IDS (research/run_stats.py).
-// There is no address for it: app.js loads this module when an admin clicks Dashboard, and
+// There is no address for it: accounts.js loads this module when an admin clicks Dashboard, and
 // it shows as a view of the page, under the top bar and menu, like Settings.
 //
 // Laid out from research on dashboards: the most important numbers on one screen, read at
@@ -582,7 +582,7 @@ function render(data) {
   ];
 }
 
-// Opens the dashboard as a view of the page, under the top bar and menu (app.js,
+// Opens the dashboard as a view of the page, under the top bar and menu (accounts.js,
 // showDashboardView): the site's dotted band with its title and controls, then the
 // sections. Close, Back, the logo, Home or another page leave it.
 export async function openDashboard(headers) {
@@ -597,7 +597,7 @@ export async function openDashboard(headers) {
   title.tabIndex = -1; // focus moves here when it opens
   const close = element("button", "small", "Close");
   close.type = "button";
-  close.addEventListener("click", () => closeDashboardView()); // app.js
+  close.addEventListener("click", () => closeDashboardView()); // accounts.js
   top.append(title, close);
   const lead = element("p", "page-lead", "How prep sheets are doing. Only admins can see this.");
   // The period: a segmented control like Settings' choices (Shneiderman: filter).
@@ -616,7 +616,7 @@ export async function openDashboard(headers) {
   const content = element("div", "dashboard-content");
   content.append(status);
   view.append(band, content);
-  showDashboardView(view); // app.js
+  showDashboardView(view); // accounts.js
   window.dotBand?.(band); // band.js: the dots and their lens, as on every page
   title.focus();
 

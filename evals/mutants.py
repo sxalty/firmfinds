@@ -172,19 +172,19 @@ FAKE_BUGS = [
         "a correct name is offered as a 'Did you mean' correction",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         'if name == "href" and not value.startswith("https://"):',
         'if name == "href" and False:',
         "a javascript: link in a brief survives",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         "if not first or not allowed or not allowed.fullmatch(value):",
         "if not first:",
         "an attribute a brief never writes (onmouseover, style) reaches the page",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         'if name == "class" and not set(value.split()) <= SAFE_CLASSES:',
         'if name == "class" and False:',
         "a brief's text can take the look of another part of the page",
@@ -213,19 +213,19 @@ FAKE_BUGS += [
         "a brief spends more than its Tavily credit cap",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "            if key in self.running:\n                return BUSY",
         "            if False:\n                return BUSY",
         "one person's two searches run at once and spend credits twice",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "            if len(self.running) >= self.size:",
         "            if False:",
         "more searches run at once than the server allows",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         "        if number not in sources:",
         "        if False:",
         "a citation to a missing source breaks the page",
@@ -541,13 +541,13 @@ FAKE_BUGS += [
         "a browser or cache may keep a copy of a personal answer",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         """    scripts = " ".join(["'self'", *outside_scripts()])""",
         '''    scripts = "'self' https://cdn.jsdelivr.net"''',
         "any package on the CDN may run in the page",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/sheet_html.py",
         "        elif part and not in_link:",
         "        elif part:",
         "a link is written inside another link's text",
@@ -657,7 +657,7 @@ FAKE_BUGS += [
     ),
     # The home page (2026-11-17; at / since the old tools were removed).
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         'MOVED_TO_HOME = ("/new", "/prep", ',
         'MOVED_TO_HOME = ("/new", ',
         "an old link to Prep for a job shows the page-not-found screen",
@@ -669,13 +669,13 @@ FAKE_BUGS += [
         "Back to the home page from Settings leaves an empty page",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         '"Sign in to keep your prep sheets on every device.",\n        listed=False,',
         '"Sign in to keep your prep sheets on every device.",',
         "the sign-in address is offered to search engines",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "if kept is None or kept[1] != owner or self.clock() - kept[0] >= self.seconds:",
         "if kept is None or self.clock() - kept[0] >= self.seconds:",
         "a posting read by one person builds a pack for another",
@@ -848,19 +848,19 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/static/app.js",
-        '    $("#main").append(panels.prep);\n',
-        "",
-        "the page breaks on Settings when the uses left change (signing out, deleting)",
+        "  if (contentPage) contentPage.hidden = onSettingsPage;\n",
+        "  if (contentPage) contentPage.hidden = false;\n",
+        "Settings opens below the home page and its sheet instead of in their place",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/pages.py",
         'FirmFinds account to keep your prep sheets on every device.",\n'
         '        listed=False,\n        content="home.html",',
         'FirmFinds account to keep your prep sheets on every device.",\n        listed=False,',
         "a link to Create an account opens over an empty page",
     ),
     (
-        "firmfinds/web/static/app.js",
+        "firmfinds/web/static/menu.js",
         "!onHomePage() && !outlineSections().length;",
         "!onHomePage();",
         "on a phone, About and Privacy lose their sections in the menu",
@@ -870,7 +870,7 @@ FAKE_BUGS += [
 # What the audit of 2026-11-20 fixed.
 FAKE_BUGS += [
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/runs.py",
         "    try:\n        check_unless_listed(start, services, known)\n",
         "    record_use()\n    try:\n        check_unless_listed(start, services, known)\n",
         "a website that isn't the company's costs one of the hour's uses again",
@@ -1080,7 +1080,7 @@ FAKE_BUGS += [
         "back on the home page from Settings, the browser tab still says Settings",
     ),
     (
-        "firmfinds/web/static/app.js",
+        "firmfinds/web/static/menu.js",
         "  const page = shownContent();\n",
         "  const page = contentPage;\n",
         "Settings lists the sections of the page hidden behind it",

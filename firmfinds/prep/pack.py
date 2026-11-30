@@ -831,7 +831,7 @@ def write_talk(
 @dataclass
 class Pack:
     """Everything a prep pack shows. `markdown` is the whole pack as text; the page's HTML
-    is built from the same parts (web/app.py, pack_html)."""
+    is built from the same parts (web/sheet_html.py, pack_html)."""
 
     company: str
     website: str

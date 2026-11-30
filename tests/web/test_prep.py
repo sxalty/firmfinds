@@ -13,14 +13,8 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import PostingFields
-from firmfinds.web.app import (
-    BRIEF_STEPS,
-    CLAIM_GONE,
-    PACK_STEPS,
-    POSTING_GONE,
-    UNREADABLE_REQUEST,
-    GuestSheets,
-)
+from firmfinds.web.app import CLAIM_GONE, POSTING_GONE, UNREADABLE_REQUEST
+from firmfinds.web.runs import BRIEF_STEPS, PACK_STEPS, GuestSheets
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
 from tests.web.test_app import OneAccount, events, make_client
 from tests.web.test_journeys import ME, OTHER, TwoAccounts, uses

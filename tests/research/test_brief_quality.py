@@ -4,7 +4,7 @@ order, the right gap for a public company, and each phone number once (2026-11-0
 from firmfinds.core.models import Bullet
 from firmfinds.research.checks import newest_first
 from firmfinds.research.render import Citer, render_bullet, with_core_figures
-from firmfinds.web.app import brief_html
+from firmfinds.web.sheet_html import brief_html
 
 
 def test_a_partly_confirmed_line_is_marked_after_its_citations():

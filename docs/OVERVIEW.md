@@ -25,11 +25,17 @@ your briefs) were removed on 2026-11-17; they're on the `archive/old-tools` bran
 ```
 firmfinds/
   __main__.py   the terminal command: python -m firmfinds serve
-  web/          the FastAPI server (app.py) and the page (static/: index.html with the top bar,
-                menu, sign-in and Settings; home.html, the home page's content; app.js for
-                the pages, menu, accounts and settings; prep.js for Prep for a job; home.js,
-                which moves Prep for a job's section into the home page; style.css,
-                about.html, legal.html, not-found.html; dashboard.js for admins)
+  web/          the FastAPI server: every address the page calls (app.py), running a sheet
+                and streaming its progress (runs.py), the sheet as safe HTML
+                (sheet_html.py), and each page's title, the headers and the request limits
+                (pages.py); and the page (static/: index.html with the top bar, menu, sign-in
+                and Settings; home.html, the home page's content; app.js for the page's
+                addresses, the server and a run's progress, then settings.js, sheet.js (a
+                sheet's tools), menu.js (the side lists and Menu), hover.js, find.js and
+                accounts.js (signing in; it starts the page); prep.js for Prep for a job;
+                practice.js for the practice interview; home.js, which moves Prep for a
+                job's section into the home page; style.css, about.html, legal.html,
+                not-found.html; dashboard.js for admins)
   accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
                 from the environment and writing a wait in words (limits.py), and what an
                 account keeps: the company research behind its sheets (briefs.py), prep
@@ -68,8 +74,8 @@ evals/          checks against real services: fact-checker set, prep talking poi
                 (known_websites.py), shared links (shared_links.py), how many people the site
                 holds (load_test.py), several accounts at once (parallel.py); saved briefs for
                 tests (prep_briefs/); and the laptop's start command (local_server.py)
-db/             the tables (schema.sql), the website list (known_websites.sql), and the old
-                tools' tables to delete (retire_old_tools.sql), run in Supabase
+db/             the tables (schema.sql) and the website list (known_websites.sql), run in
+                Supabase
 ```
 
 How the folders use each other (checked 2026-11-18): `core` uses nothing else in the app,
@@ -88,10 +94,10 @@ This runs inside step 5 of the next table, when the company has no recent brief.
 | # | Where | What happens |
 |---|---|---|
 | 1 | `research/graph.py` → `research_input` | The company's name and website are checked (`clean_company_name`, `clean_website`); bad input gets a plain 400 message |
-| 2 | `web/app.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.refusal` says why not when no use is left (uses left, everyone's hourly cap, Tavily credits), recording nothing yet |
-| 3 | `web/app.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company. Only then is the use recorded (`Usage.try_start`); a website that doesn't mention it costs a website lookup instead, and the page opens the website box |
+| 2 | `web/runs.py` → `begin_run` | A run slot (`RunSlots`): one run per person, at most `MAX_RUNS_AT_ONCE` (5) in all; `accounts/usage.py` → `Usage.refusal` says why not when no use is left (uses left, everyone's hourly cap, Tavily credits), recording nothing yet |
+| 3 | `web/runs.py` → `check_unless_listed`, then `research/graph.py` → `check_website_belongs` | Unless the company and website are on the list of well-known companies, the website is opened (`discovery/websites.py`) and must mention the company. Only then is the use recorded (`Usage.try_start`); a website that doesn't mention it costs a website lookup instead, and the page opens the website box |
 | 4 | `research/graph.py` (LangGraph) | Steps 1–10: read the company's home and about pages, plan searches, search, choose sources, read them, four analysts in parallel, write, code checks, fact-check, render |
-| 5 | `web/app.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"); the brief is saved for an account and handed to the prep sheet |
+| 5 | `web/runs.py` → `stream_run` | Each step is streamed to the page as it happens ("Checking the finances"); the brief is saved for an account and handed to the prep sheet |
 
 The run log (every step's input, output, time and cost) is saved to `runs/` by
 `core/run_log.py`. On Render that folder is wiped on restart.
@@ -102,13 +108,13 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 |---|---|---|
 | 1 | `web/static/prep.js` | The page's one box holds a link or the whole posting; it sends whichever it is to `POST /api/prep/posting` |
 | 2 | `prep/posting.py` → `read_posting` | A careers board's JSON, else the page's own job block, else the page's words; one AI call points at the rest and code keeps only what the posting states. Counted as a website lookup |
-| 3 | `web/app.py` → `ReadPostings` | The fields are kept under a random token for an hour, tied to the person who read them, and shown on the page |
+| 3 | `web/runs.py` → `ReadPostings` | The fields are kept under a random token for an hour, tied to the person who read them, and shown on the page |
 | 4 | `web/static/prep.js` | The company's website is found (`GET /api/website`), then `GET /api/prep?posting=<token>…` starts the run |
-| 5 | `web/app.py` → `prep`, `prep_work` | One use. An account's brief on the company under a day old is reused; otherwise `research_work` runs as for a brief (update mode included) and its brief is turned into the pack instead of being shown |
+| 5 | `web/app.py` → `prep`, then `web/runs.py` → `prep_work` | One use. An account's brief on the company under a day old is reused; otherwise `research_work` runs as for a brief (update mode included) and its brief is turned into the pack instead of being shown |
 | 6 | `prep/company_pages.py` → `company_pages` | Two searches limited to the company's domain (P5a), its own pages read for free, and one AI call that picks values and interview steps, kept only when their quote is on the page (P5b) |
 | 7 | `prep/pack.py` → `build_pack` | Snapshot, news and people (the leader closest to the team, and the CEO) cut from the brief's lines; the pages' lines cite them as new sources; talking points, questions they may ask, and questions to ask written (P2) from those and the posting's own lines (`job_lines`) at the title's level (`level_of`), filtered by `why_dropped` and `why_trimmed`, checked by `checked_talk` (P3) |
-| 8 | `web/app.py` → `pack_html` | The pack as HTML: the fields the posting states with click-to-copy and one line naming the rest, the cited sections rendered like a brief with hover quotes (the page's own words for values and steps) |
-| 9 | `accounts/prep_packs.py` | Saved for an account (one per job, newest first); a guest's stays in the browser (`prep.js`) |
+| 8 | `web/sheet_html.py` → `pack_html` | The pack as HTML: the fields the posting states with click-to-copy and one line naming the rest, the cited sections rendered like a brief with hover quotes (the page's own words for values and steps) |
+| 9 | `accounts/prep_packs.py` | Saved for an account (one per job, newest first); a guest's stays in the browser (`prep.js`), and the server holds it 10 minutes in case they sign in while it's built (`GuestSheets` in `web/runs.py`) |
 
 ## Where to change what
 
@@ -121,12 +127,12 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | The capitals in a brief's title | `research/naming.py` (`name_as_written`) |
 | How the brief looks as text | `research/render.py` |
 | Uses per hour and day, and the credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
-| The page's wording or layout | `web/static/index.html`, `home.html`, `app.js`, `prep.js`, `style.css` |
+| The page's wording or layout | `web/static/index.html`, `home.html`, the scripts (`app.js` and the six loaded after it, `prep.js`), `style.css` |
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
-| Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/app.py` |
+| Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/pages.py` |
 | About | `web/static/about.html` |
 | The home page around Prep for a job (its box and results are moved into it) | `web/static/home.html`, `home.js`, the end of `style.css` |
-| The "⚠ Partly confirmed" mark | `research/render.py` (`UNCONFIRMED_MARK`) and its hover text in `web/app.py` |
+| The "⚠ Partly confirmed" mark | `research/render.py` (`UNCONFIRMED_MARK`) and its hover text in `web/sheet_html.py` |
 | Which missing figures a brief lists | `research/render.py` (`with_core_figures`) |
 | A new web address the page calls | `web/app.py` → `create_app` |
 | Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
