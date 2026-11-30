@@ -35,16 +35,16 @@ def test_with_a_database_everything_is_kept_in_it(built):
     build, handed = built
     store = PostgresStore("postgresql://never-connected.invalid/firmfinds")
 
-    state = build(store).state
+    server = build(store).state.server
 
     for name, kind in (
         ("briefs", PostgresBriefs),
         ("shared_links", PostgresLinks),
         ("run_stats", PostgresRunStats),
         ("preferences", PostgresSettings),
-        ("prep_packs", PostgresPacks),
+        ("packs", PostgresPacks),
     ):
-        kept = getattr(state, name)
+        kept = getattr(server, name)
         assert isinstance(kept, kind), name
         assert kept.store is store, name
     assert handed == {"known_websites": [store], "shared_searches": [store]}
@@ -53,14 +53,14 @@ def test_with_a_database_everything_is_kept_in_it(built):
 def test_without_a_database_everything_is_kept_in_memory(built):
     build, handed = built
 
-    state = build(MemoryStore()).state
+    server = build(MemoryStore()).state.server
 
     for name, kind in (
         ("briefs", MemoryBriefs),
         ("shared_links", MemoryLinks),
         ("run_stats", MemoryRunStats),
         ("preferences", MemorySettings),
-        ("prep_packs", MemoryPacks),
+        ("packs", MemoryPacks),
     ):
-        assert isinstance(getattr(state, name), kind), name
+        assert isinstance(getattr(server, name), kind), name
     assert handed == {"known_websites": [], "shared_searches": []}

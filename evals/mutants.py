@@ -363,23 +363,23 @@ FAKE_BUGS += [
         "accounts' uses eat up the guests' shared pool on the live site",
     ),
     (
-        "firmfinds/web/app.py",
-        "            briefs.delete_all(user_id)\n            packs.delete_all(user_id)\n",
-        "            briefs.delete_all(user_id)\n",
+        "firmfinds/web/routes/account.py",
+        "        server.briefs.delete_all(user_id)\n        server.packs.delete_all(user_id)\n",
+        "        server.briefs.delete_all(user_id)\n",
         "deleting an account leaves its prep sheets in memory",
     ),
     (
-        "firmfinds/web/app.py",
-        '        if not same_website(record, start["website"]):\n',
-        "        if False:\n",
+        "firmfinds/web/routes/prep.py",
+        '    if not same_website(record, start["website"]):\n',
+        "    if False:\n",
         "a sheet is cut from a recent brief on another company with the same name",
     ),
     (
-        "firmfinds/web/app.py",
-        """        except Exception:
-            return JSONResponse({"error": message}, status_code=503)""",
-        """        except ZeroDivisionError:
-            return JSONResponse({"error": message}, status_code=503)""",
+        "firmfinds/web/server.py",
+        """    except Exception:
+        return JSONResponse({"error": message}, status_code=503)""",
+        """    except ZeroDivisionError:
+        return JSONResponse({"error": message}, status_code=503)""",
         "the database being down on saved lists is a raw server error",
     ),
     (
@@ -530,8 +530,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/app.py",
-        '        if is_api and request.headers.get("sec-fetch-site") == "cross-site":',
-        "        if False:",
+        '    if is_api and request.headers.get("sec-fetch-site") == "cross-site":',
+        "    if False:",
         "another website can start a run in a visitor's browser",
     ),
     (
@@ -571,9 +571,9 @@ FAKE_BUGS += [
         "the dashboard doesn't say when research is paused for everyone",
     ),
     (
-        "firmfinds/web/app.py",
-        "                usage.limits(),\n",
-        "                [],\n",
+        "firmfinds/web/routes/dashboard.py",
+        "            usage.limits(),\n",
+        "            [],\n",
         "the dashboard never says a limit is stopping people",
     ),
     # Prep for a job (2026-11-16)
@@ -681,20 +681,20 @@ FAKE_BUGS += [
         "a posting read by one person builds a pack for another",
     ),
     (
-        "firmfinds/web/app.py",
-        '        use(visitor, "lookup")\n        try:\n            log = RunLog("posting"',
-        '        try:\n            log = RunLog("posting"',
+        "firmfinds/web/routes/prep.py",
+        '    server.use(visitor, "lookup")\n    try:\n        log = RunLog("posting"',
+        '    try:\n        log = RunLog("posting"',
         "reading job postings (an AI call each) has no limit",
     ),
     (
-        "firmfinds/web/app.py",
+        "firmfinds/web/routes/prep.py",
         "if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:",
         "if previous and not full:",
         "a prep pack is cut from a brief that is weeks old",
     ),
     (
-        "firmfinds/web/app.py",
-        "            packs.delete_all(user_id)\n",
+        "firmfinds/web/routes/account.py",
+        "        server.packs.delete_all(user_id)\n",
         "",
         "deleting an account leaves its prep packs",
     ),
@@ -773,9 +773,9 @@ FAKE_BUGS += [
         "every answer gets a perfect score",
     ),
     (
-        "firmfinds/web/app.py",
-        "        if problem := answer_problem(sent.answer):",
-        "        if False:",
+        "firmfinds/web/routes/practice.py",
+        "    if problem := answer_problem(sent.answer):",
+        "    if False:",
         "a one-word answer uses up a practice answer and an AI call",
     ),
     # The interview parts (2026-11-19)
@@ -841,9 +841,10 @@ FAKE_BUGS += [
     ),
     # The prep-only site: the four old tools removed (2026-11-17).
     (
-        "firmfinds/web/app.py",
-        "            deleted = packs.delete_all(user_id)\n            briefs.delete_all(user_id)\n",
-        "            deleted = packs.delete_all(user_id)\n",
+        "firmfinds/web/routes/saved.py",
+        "        deleted = server.packs.delete_all(user_id)\n"
+        "        server.briefs.delete_all(user_id)\n",
+        "        deleted = server.packs.delete_all(user_id)\n",
         "Delete all my prep sheets keeps the company research behind them",
     ),
     (
@@ -876,9 +877,9 @@ FAKE_BUGS += [
         "a website that isn't the company's costs one of the hour's uses again",
     ),
     (
-        "firmfinds/web/app.py",
-        '            if usage.try_start(visitor, "lookup"):\n'
-        '                usage.try_start(visitor, "research")\n',
+        "firmfinds/web/server.py",
+        '            if self.usage.try_start(visitor, "lookup"):\n'
+        '                self.usage.try_start(visitor, "research")\n',
         "            pass\n",
         "trying wrong websites is free and has no limit",
     ),
@@ -903,8 +904,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/app.py",
-        '        return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)',
-        '        return JSONResponse({"detail": "Unprocessable"}, status_code=422)',
+        '    return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)',
+        '    return JSONResponse({"detail": "Unprocessable"}, status_code=422)',
         "a request in the wrong form says FirmFinds may be waking up",
     ),
     (

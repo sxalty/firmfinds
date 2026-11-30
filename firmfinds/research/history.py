@@ -4,9 +4,9 @@
 should reuse what is still fresh. Saved with each signed-in brief, this record holds the
 analysts' facts with a short passage from each fact's sources (so a reused fact can show
 its quote and be checked again), and the cited sources without their full pages. Records
-saved before 2026-11-19 also hold contact details, which are no longer read. Later steps
-compare it with a new brief ("what changed") and update only what goes stale quickly.
-Guests' briefs, kept in their browser, have none.
+saved before 2026-11-19 also hold contact details, which are no longer read. A later
+run on the company updates only what goes stale quickly (research/update.py). Guests'
+briefs, kept in their browser, have none.
 """
 
 from datetime import UTC, datetime

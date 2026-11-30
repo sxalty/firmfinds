@@ -2,7 +2,7 @@
 
 import pytest
 
-from firmfinds.web.app import TOO_MANY_REQUESTS
+from firmfinds.web.server import TOO_MANY_REQUESTS
 from tests.web.test_app import PseudoAccounts, make_client
 
 PER_MINUTE = 30

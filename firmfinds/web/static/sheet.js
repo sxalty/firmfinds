@@ -94,10 +94,11 @@ function copyTextButton(markdown) {
 }
 
 // What a brief's HTML may hold: the tags, attributes, and classes the server writes
-// (SAFE_TAGS and SAFE_CLASSES in web/sheet_html.py; keep the two alike). The server already sends
-// only these, but a saved brief keeps the HTML made the day it was saved, in the account or
-// in this browser, so a later fix on the server never reached it (security cycle,
-// 2026-11-15). Every brief is cleaned here too, just before it is shown.
+// (SAFE_TAGS and SAFE_CLASSES in web/sheet_html.py; tests/web/test_same_in_both.py checks
+// they match). The server already sends only these, but a saved brief keeps the HTML made
+// the day it was saved, in the account or in this browser, so a later fix on the server
+// never reached it (security cycle, 2026-11-15). Every brief is cleaned here too, just
+// before it is shown.
 const BRIEF_TAGS = {
   A: ["href", "target", "rel", "class", "title", "data-source", "data-quote"],
   BUTTON: ["type", "class", "data-copy", "data-tip"],

@@ -85,7 +85,8 @@ const SETTING_SECTIONS = [
     ],
   },
 ];
-// Every setting's standard value, as accounts/settings.py has them.
+// Every setting's standard value, as accounts/settings.py has them (tests/web/test_same_in_both.py
+// checks they match).
 const SETTING_DEFAULTS = {
   theme: "system",
   text_size: "normal",

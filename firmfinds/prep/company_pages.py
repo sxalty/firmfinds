@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 
 from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import RunLog
+from firmfinds.core.steps import FIND_COMPANY_PAGES, PICK_VALUES_AND_STEPS
 from firmfinds.core.text import stem
 from firmfinds.research.evidence import meaningful
 from firmfinds.services import Services
@@ -210,7 +211,7 @@ def pick_lines(
         f'<page number="{n}" address="{url}">\n{text[:MAX_PAGE_CHARS]}\n</page>'
         for n, (url, text) in enumerate(pages, 1)
     )
-    with log.step("P5b pick_values_and_steps", f"{len(pages)} pages") as step:
+    with log.step(PICK_VALUES_AND_STEPS.name, f"{len(pages)} pages") as step:
         answer = services.llm.structured(
             PagePicks, PICK_SYSTEM, f"Company: {company}\n\n{quoted}", step
         )
@@ -243,7 +244,7 @@ def company_pages(company: str, website: str, services: Services) -> CompanyPage
         return found
     urls: list[str] = []
     every_search_ran = True
-    with services.log.step("P5a find_company_pages", domain) as step:
+    with services.log.step(FIND_COMPANY_PAGES.name, domain) as step:
         for query in TOPICS.values():
             try:  # one topic's failed search keeps the other's pages
                 results = services.search.search(

@@ -29,6 +29,7 @@ from firmfinds.ai.lumen import DEFAULT_MODELS, LUMEN_BASE_URL, LumenLLM, lumen_c
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import StepRecord
+from firmfinds.core.steps import FACT_CHECK
 from firmfinds.research.fact_check import clean_passage
 from firmfinds.research.prompts import FACT_CHECK_SYSTEM
 
@@ -290,7 +291,7 @@ def connect(model: str, thinking: bool = False) -> LumenLLM:
 
 def ask(llm: LumenLLM, company: str, claim: str, passage: str) -> tuple[str, float, int, str]:
     """(verdict, seconds, tokens, error): one fact-check of one claim."""
-    step = StepRecord(name="9 fact_check", started_at="", input="")
+    step = StepRecord(name=FACT_CHECK.name, started_at="", input="")
     started = time.monotonic()
     try:
         answer = llm.structured(

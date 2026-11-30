@@ -103,7 +103,7 @@ def test_a_request_another_website_made_the_browser_send_is_refused(client, path
 
     assert response.status_code == 403
     assert response.json() == {"error": FROM_ANOTHER_SITE}
-    assert client.app.state.usage.store.rows == []
+    assert client.app.state.server.usage.store.rows == []
     assert response.headers["x-frame-options"] == "DENY"
 
 

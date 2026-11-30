@@ -71,7 +71,7 @@ def test_a_sheet_whose_services_all_fail_ends_in_plain_words(tmp_path, broken):
 def test_a_second_click_while_a_sheet_runs_is_told_to_wait_and_uses_nothing(tmp_path):
     store = MemoryStore()
     app, client = make_client(tmp_path, usage=Usage(store, lambda: None))
-    app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
+    app.state.server.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = research(client)
 

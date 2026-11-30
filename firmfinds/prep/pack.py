@@ -37,12 +37,27 @@ from pydantic import BaseModel, Field
 from firmfinds.ai.language_model import BACKUP_NOTE_START, LanguageModel
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.steps import CHECK_TALK, TALKING_POINTS, is_sheet_step
 from firmfinds.core.text import stem
 from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.posting import Posting, pay_text
 from firmfinds.research.dates import item_date
 from firmfinds.research.evidence import meaningful
-from firmfinds.research.render import SECTION_TITLES, UNCONFIRMED_MARK, one_line, source_title
+from firmfinds.research.leaders import OUTDATED
+from firmfinds.research.render import (
+    ALL_FROM,
+    ANALYSIS_LABEL,
+    GENERATED,
+    NOTES_TITLE,
+    REMOVED_NOTE,
+    SECTION_TITLES,
+    SOURCES_TITLE,
+    STEP_PROBLEM,
+    TAG_LABELS,
+    UNCONFIRMED_MARK,
+    one_line,
+    source_title,
+)
 
 MAX_NEWS = 5
 MAX_ITEMS = 4  # talking points, and questions of each kind
@@ -51,7 +66,7 @@ MAX_JOB_LINES = 15  # of the posting's own lines given to the AI
 MIN_JOB_LINE_CHARS, MAX_JOB_LINE_CHARS = 30, 300
 MAX_COMPANY_QUESTIONS = 1  # of each kind, drawing on company facts
 MAX_LIKELY = 6  # questions they may ask you
-ANALYSIS_START = "**What this means (analysis):**"
+ANALYSIS_START = f"**{ANALYSIS_LABEL}:**"
 # The brief was first written for people selling to a company ("likely has budget for new
 # tools"); a prep sheet is for someone applying there, so a line about the company buying
 # is left out, also in research saved before the writer was told so (2026-11-19).
@@ -73,10 +88,10 @@ TYPED_NUMBERS = re.compile(
 CITATION = re.compile(r"\[(\d+)\]")
 # A source line's own address: "Title — https://… · details".
 SOURCE_ADDRESS = re.compile(r" — (https://\S+?)(?: · |\s*$)")
-SHARED_CITATION = re.compile(r"_All from ((?:\[\d+\])+)_")
+SHARED_CITATION = re.compile(rf"_{ALL_FROM} ((?:\[\d+\])+)_")
 LABEL = re.compile(r"^\*\*([^*]+):\*\*\s*")
 OLD_EMAIL = re.compile(r"\s*·\s*Email:.*$")
-UNAVAILABLE_LABEL = "Not found in sources"
+UNAVAILABLE_LABEL = TAG_LABELS["unavailable"]
 
 
 @dataclass(frozen=True)
@@ -126,7 +141,7 @@ class BriefParts:
 
 def read_brief(markdown: str) -> BriefParts:
     parts = BriefParts()
-    body, _, sources = markdown.partition("\n## Sources\n")
+    body, _, sources = markdown.partition(f"\n## {SOURCES_TITLE}\n")
     for line in sources.splitlines():
         if found := re.match(r"\[(\d+)\] (.+)", line.strip()):
             parts.sources[int(found[1])] = found[2].strip()
@@ -135,7 +150,7 @@ def read_brief(markdown: str) -> BriefParts:
         line = line.rstrip()
         if line.startswith("# ") and not parts.title:
             parts.title = line[2:].strip()
-        elif not section and " · Brief generated " in line:
+        elif not section and GENERATED in line:
             parts.website = line.split(" · ")[0].strip()
         elif line.startswith("## "):
             section, shared = line[3:].strip(), ()
@@ -145,7 +160,7 @@ def read_brief(markdown: str) -> BriefParts:
         elif line.startswith(ANALYSIS_START):
             analysis = line[len(ANALYSIS_START) :].strip()
             parts.analysis = "" if SELLER_WORDS.search(analysis) else analysis
-        elif line.startswith("- ") and section == "Reliability notes":
+        elif line.startswith("- ") and section == NOTES_TITLE:
             parts.notes.append(line[2:].strip())
         elif line.startswith("- ") and section:
             # Briefs saved before 2026-11-19 add "· Email: …" to a leader's line.
@@ -325,9 +340,7 @@ def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bo
         line for line in people if FOUNDER.search(title(line))
     ]
     # A former CEO ("… (may be outdated)") or another unit's ("CEO of AWS") comes last.
-    heads.sort(
-        key=lambda line: ("may be outdated" in line.text, bool(OTHER_UNIT.search(title(line))))
-    )
+    heads.sort(key=lambda line: (OUTDATED in line.text, bool(OTHER_UNIT.search(title(line)))))
     shown = list(dict.fromkeys([*fits[:1], *heads[:1]]))
     return shown or people[:1], bool(fits)
 
@@ -785,7 +798,7 @@ def write_talk(
     """One AI call writes the talking points and questions; the code rule, then an AI
     check, decide which stay (run-log steps P2 and P3). Without facts, or if the writing
     call fails, the pack says so instead."""
-    with log.step("P2 talking_points", f"{len(facts)} facts") as step:
+    with log.step(TALKING_POINTS.name, f"{len(facts)} facts") as step:
         if not facts:
             step.output = "skipped: no facts"
             return Talk(failed=True)
@@ -813,7 +826,7 @@ def write_talk(
         PrepItem(text=line.text, facts=[facts.index(fact) + 1 for fact in line.rests_on])
         for line in kept
     ]
-    with log.step("P3 check_talk", f"{len(items)} items") as step:
+    with log.step(CHECK_TALK.name, f"{len(items)} items") as step:
         unsupported = checked_talk(items, facts, posting, company, llm, step)
         talk.unchecked = bool(step.error)
         for index, why in unsupported.items():
@@ -901,13 +914,12 @@ def job_footnote(posting: Posting) -> str:
 
 # Notes about the run itself, kept whatever they mention: a backup AI model, a step that
 # failed, a fact check that couldn't finish.
-RUN_NOTES = ("The main AI model", "Step problem:", "The fact check")
+RUN_NOTES = ("The main AI model", STEP_PROBLEM, "The fact check")
 COMMON_TITLE_WORDS = {
     "chief", "officer", "president", "vice", "head", "senior", "director", "manager",
     "executive", "technology", "technical", "product", "financial", "operating", "marketing",
     "revenue", "people", "general", "counsel", "chair", "board", "founder", "co-founder",
 }  # fmt: skip
-REMOVED_NOTE = "Removed by fact check:"
 
 
 def notes_about(notes: list[str], facts: list[Line], company: str) -> list[str]:
@@ -963,11 +975,6 @@ def page_lines(
         return Line(found.text, (numbers[found.url],))
 
     return [as_line(v) for v in pages.values], [as_line(s) for s in pages.interview], quotes
-
-
-def is_sheet_step(step_name: str) -> bool:
-    """One of a prep sheet's own AI steps ("P2 talking_points"), not the brief's."""
-    return step_name.startswith("P")
 
 
 def with_backup_note(notes: list[str], note: str | None) -> list[str]:
@@ -1136,11 +1143,9 @@ def pack_parts(pack: Pack) -> dict[str, str]:
     )
     notes = ""
     if pack.notes:
-        notes = (
-            "## Reliability notes\n\n" + "\n".join(f"- {one_line(n)}" for n in pack.notes) + "\n"
-        )
+        notes = f"## {NOTES_TITLE}\n\n" + "\n".join(f"- {one_line(n)}" for n in pack.notes) + "\n"
     job = job_markdown(pack)
-    sources_text = f"## Sources\n\n{sources}\n" if sources else ""
+    sources_text = f"## {SOURCES_TITLE}\n\n{sources}\n" if sources else ""
     whole = "\n".join(part for part in (head, job, cited, notes, sources_text) if part)
     return {
         "head": head,

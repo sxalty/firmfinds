@@ -15,6 +15,8 @@ $("#main").append(tip);
 let tipTarget = null;
 let sheetSources = {}; // the open prep sheet's sources by number, for citation previews
 
+// What each progress line the server sends means (core/steps.py; tests/web/test_same_in_both.py
+// checks every line has one).
 const STAGE_TIPS = {
   "Reading the company's website":
     "Reading its homepage and about page, so we research the right company.",

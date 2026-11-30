@@ -13,7 +13,9 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import PostingFields
-from firmfinds.web.app import CLAIM_GONE, POSTING_GONE, UNREADABLE_REQUEST
+from firmfinds.web.app import UNREADABLE_REQUEST
+from firmfinds.web.routes.prep import POSTING_GONE
+from firmfinds.web.routes.saved import CLAIM_GONE
 from firmfinds.web.runs import BRIEF_STEPS, PACK_STEPS, GuestSheets
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
 from tests.web.test_app import OneAccount, events, make_client
@@ -529,7 +531,7 @@ def test_a_claim_that_cannot_be_saved_can_be_tried_again(tmp_path):
     answer = claim(client, pack["claim"])
 
     assert answer.status_code == 503
-    assert app.state.guest_sheets.get(pack["claim"]) is not None
+    assert app.state.server.guest_sheets.get(pack["claim"]) is not None
 
 
 def test_a_guests_sheet_is_held_ten_minutes_and_at_most_a_hundred_at_once():

@@ -19,7 +19,13 @@ from firmfinds.prep.pack import (
 )
 from firmfinds.research.checks import contact_detail_in
 from firmfinds.research.evidence import supporting_quote
-from firmfinds.research.render import UNCONFIRMED_MARK
+from firmfinds.research.leaders import OUTDATED
+from firmfinds.research.render import (
+    ANALYSIS_LABEL,
+    SOURCES_TITLE,
+    TAG_LABELS,
+    UNCONFIRMED_MARK,
+)
 
 # ----- Brief to HTML (the brief's text comes from web pages, so it is untrusted) -----
 
@@ -31,26 +37,28 @@ TAG = re.compile(r"<[^>]+>")
 
 # What each label in the brief means, shown on hover.
 TAG_TIPS = {
-    "Reported": "Officially reported by the company, e.g. in an earnings release or filing.",
-    "Estimate": "A third-party estimate, not a figure the company reported.",
-    "Not found in sources": "We looked for this but didn't find it in the sources we read. "
+    TAG_LABELS["reported"]: "Officially reported by the company, e.g. in an earnings release "
+    "or filing.",
+    TAG_LABELS["estimate"]: "A third-party estimate, not a figure the company reported.",
+    TAG_LABELS["unavailable"]: "We looked for this but didn't find it in the sources we read. "
     "It may still exist elsewhere.",
-    "⚠ Sources conflict": "The sources disagree. Compare the cited sources before relying on it.",
-    "⚠ May be outdated": "This information is more than 12 months old.",
+    TAG_LABELS["conflicting"]: "The sources disagree. Compare the cited sources before relying "
+    "on it.",
+    TAG_LABELS["outdated"]: "This information is more than 12 months old.",
 }
 # The color of each label, by what it means: green confirmed, blue information, amber caution,
 # red a problem, gray neutral, purple the AI's own view. Every label also says it in words, so
 # color is never the only signal (WCAG 1.4.1; 2026-11-09).
 TAG_TONES = {
-    "Reported": "tone-confirmed",
-    "Estimate": "tone-info",
-    "Not found in sources": "tone-neutral",
-    "⚠ Sources conflict": "tone-problem",
-    "⚠ May be outdated": "tone-caution",
+    TAG_LABELS["reported"]: "tone-confirmed",
+    TAG_LABELS["estimate"]: "tone-info",
+    TAG_LABELS["unavailable"]: "tone-neutral",
+    TAG_LABELS["conflicting"]: "tone-problem",
+    TAG_LABELS["outdated"]: "tone-caution",
 }
-ANALYSIS_LABEL = "What this means (analysis)"
 # Skips whole tags first, so a note quoted inside a hover's attribute is left alone.
-TAG_OR_OUTDATED_NOTE = re.compile(r"<[^>]+>|\((?:date not stated; )?may be outdated\)")
+# "date not stated; " is in briefs saved before it was dropped.
+TAG_OR_OUTDATED_NOTE = re.compile(rf"<[^>]+>|\((?:date not stated; )?{OUTDATED}\)")
 UNCONFIRMED_TIP = (
     "The fact-checker found the main point in the cited source, but not every detail (such "
     "as a date or figure). Check the source."
@@ -216,7 +224,7 @@ def brief_html(
     whose lines were quoted when their brief was written.
     """
     contents = contents or {}
-    body, _, sources_text = markdown_text.partition("\n## Sources\n")
+    body, _, sources_text = markdown_text.partition(f"\n## {SOURCES_TITLE}\n")
     sources = parse_sources(sources_text)
 
     def citation(number: str, claim: str) -> str:
@@ -276,7 +284,7 @@ def brief_html(
         f'<span class="source-details">{html.escape(source["details"])}</span></li>'
         for number, source in sources.items()
     )
-    sources_html = f'<h2>Sources</h2><ol class="sources">{items}</ol>' if items else ""
+    sources_html = f'<h2>{SOURCES_TITLE}</h2><ol class="sources">{items}</ol>' if items else ""
     return {"html": only_safe_html(body_html + sources_html), "sources": sources}
 
 

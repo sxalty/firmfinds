@@ -25,7 +25,9 @@ your briefs) were removed on 2026-11-17; they're on the `archive/old-tools` bran
 ```
 firmfinds/
   __main__.py   the terminal command: python -m firmfinds serve
-  web/          the FastAPI server: every address the page calls (app.py), running a sheet
+  web/          the FastAPI server: create_app putting it together (app.py), what every
+                route shares, such as who is asking and the stores (server.py), the
+                addresses the page calls, one file per area (routes/), running a sheet
                 and streaming its progress (runs.py), the sheet as safe HTML
                 (sheet_html.py), and each page's title, the headers and the request limits
                 (pages.py); and the page (static/: index.html with the top bar, menu, sign-in
@@ -34,8 +36,10 @@ firmfinds/
                 sheet's tools), menu.js (the side lists and Menu), hover.js, find.js and
                 accounts.js (signing in; it starts the page); prep.js for Prep for a job;
                 practice.js for the practice interview; home.js, which moves Prep for a
-                job's section into the home page; style.css, about.html, legal.html,
-                not-found.html; dashboard.js for admins)
+                job's section into the home page; band.js, the dotted bands' moving lens;
+                display-settings.js, which applies the reader's display settings before
+                the page is drawn; style.css, about.html, legal.html, not-found.html;
+                dashboard.js for admins)
   accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
                 from the environment and writing a wait in words (limits.py), and what an
                 account keeps: the company research behind its sheets (briefs.py), prep
@@ -61,7 +65,8 @@ firmfinds/
                 (lumen.py), the agent loop (react.py) and the agents' tools (tools.py)
   core/         shared pieces: data shapes (models.py), Tavily (search.py) and its shared
                 24-hour cache (shared_searches.py), per-run limits (budget.py), the run log
-                (run_log.py), source numbering (sources.py), page text (pages.py),
+                (run_log.py), every step of a run named once with its AI models and
+                progress line (steps.py), source numbering (sources.py), page text (pages.py),
                 retrieval within a page (chunks.py: chunks, BM25 ranking, what each reader sees),
                 URL helpers (urls.py), and checks on visitors' text and word stems (text.py)
   services.py   wires the real services together: the bundle every step receives (search, AI,
@@ -78,14 +83,15 @@ db/             the tables (schema.sql) and the website list (known_websites.sql
                 Supabase
 ```
 
-How the folders use each other (checked 2026-11-18): `core` uses nothing else in the app,
-and `accounts` uses only `core`. `ai` uses `core` and `services.py` (for its types).
-`research` uses `accounts`, `ai`, `core`, `discovery` (website visits) and `services.py`;
-`discovery` uses `core`, `research` (the search step and its input-error type) and
-`services.py`, so the two use each other. `jobs` uses `core`, `discovery` and `research`;
-`prep` uses `ai`, `core`, `discovery`, `jobs` and `research`. `services.py` builds the
-bundle from `ai`, `core`, `discovery` and `research`, which in turn use it. `web` uses
-everything.
+How the folders use each other (checked 2026-11-30): `core` uses nothing else in the app,
+and `accounts` uses only `core`. `ai` uses `core`, and names `services.py` in a type hint.
+`research` uses `accounts`, `ai`, `core`, `discovery` (reading pages safely, a homepage's
+address, names compared alike) and `services.py`, and names `prep` in one type hint
+(`run_stats.py`); `discovery` uses `core`, `research` (the website lookup's instructions
+to the AI) and `services.py`, so the two use each other. `jobs` uses only `discovery`
+(opening pages safely); `prep` uses `ai`, `core`, `discovery`, `jobs`, `research` and
+`services.py`. `services.py` builds the bundle from `ai`, `core`, `discovery` and
+`research`, which in turn use it. `web` uses everything.
 
 ## The research behind a sheet, step by step
 
@@ -110,7 +116,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | 2 | `prep/posting.py` → `read_posting` | A careers board's JSON, else the page's own job block, else the page's words; one AI call points at the rest and code keeps only what the posting states. Counted as a website lookup |
 | 3 | `web/runs.py` → `ReadPostings` | The fields are kept under a random token for an hour, tied to the person who read them, and shown on the page |
 | 4 | `web/static/prep.js` | The company's website is found (`GET /api/website`), then `GET /api/prep?posting=<token>…` starts the run |
-| 5 | `web/app.py` → `prep`, then `web/runs.py` → `prep_work` | One use. An account's brief on the company under a day old is reused; otherwise `research_work` runs as for a brief (update mode included) and its brief is turned into the pack instead of being shown |
+| 5 | `web/routes/prep.py` → `prep`, then `web/runs.py` → `prep_work` | One use. An account's brief on the company under a day old is reused; otherwise `research_work` runs as for a brief (update mode included) and its brief is turned into the pack instead of being shown |
 | 6 | `prep/company_pages.py` → `company_pages` | Two searches limited to the company's domain (P5a), its own pages read for free, and one AI call that picks values and interview steps, kept only when their quote is on the page (P5b) |
 | 7 | `prep/pack.py` → `build_pack` | Snapshot, news and people (the leader closest to the team, and the CEO) cut from the brief's lines; the pages' lines cite them as new sources; talking points, questions they may ask, and questions to ask written (P2) from those and the posting's own lines (`job_lines`) at the title's level (`level_of`), filtered by `why_dropped` and `why_trimmed`, checked by `checked_talk` (P3) |
 | 8 | `web/sheet_html.py` → `pack_html` | The pack as HTML: the fields the posting states with click-to-copy and one line naming the rest, the cited sections rendered like a brief with hover quotes (the page's own words for values and steps) |
@@ -122,19 +128,21 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 |---|---|
 | What the AI is told to do | `research/prompts.py`, and for a sheet's talking points `prep/pack.py` |
 | Which AI models do which job | `ai/lumen.py` (`DEFAULT_MODELS`), or `LUMEN_CHECK_MODELS` / `LUMEN_FAST_MODELS` / `LUMEN_CAREFUL_MODELS` in `.env` |
+| A step's name, which job's models answer it, or its progress line | `core/steps.py` |
 | A rule that removes or tidies brief lines | `research/checks.py` (`judge_bullet`, `tidy_bullet`) |
 | When sources name different CEOs | `research/leaders.py` (`review_ceos`) |
 | The capitals in a brief's title | `research/naming.py` (`name_as_written`) |
 | How the brief looks as text | `research/render.py` |
 | Uses per hour and day, and the credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
-| The page's wording or layout | `web/static/index.html`, `home.html`, the scripts (`app.js` and the six loaded after it, `prep.js`), `style.css` |
+| The page's wording or layout | `web/static/index.html`, `home.html`, the scripts (`app.js`, the six split from it, `prep.js`, `practice.js`, `home.js`, `band.js`), `style.css` |
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
 | Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/pages.py` |
 | About | `web/static/about.html` |
 | The home page around Prep for a job (its box and results are moved into it) | `web/static/home.html`, `home.js`, the end of `style.css` |
 | The "⚠ Partly confirmed" mark | `research/render.py` (`UNCONFIRMED_MARK`) and its hover text in `web/sheet_html.py` |
+| The words a brief's Markdown is written with (its headings, labels and notes) | `research/render.py`; `prep/pack.py` and `web/sheet_html.py` read them back from there |
 | Which missing figures a brief lists | `research/render.py` (`with_core_figures`) |
-| A new web address the page calls | `web/app.py` → `create_app` |
+| A new web address the page calls | a file in `web/routes/` (one per area), listed in `create_app` (`web/app.py`) |
 | Searches per brief, time limit | `research/graph.py` (constants at the top) and `core/budget.py` |
 | What the AI is told about a posting, and the checks on its answer | `prep/posting.py` (`POSTING_SYSTEM`, `stated`, `pay_stated`, `deadline_stated`) |
 | Which talking points and questions stay in a prep pack | `prep/pack.py` (`why_dropped`, `TALK_CHECK_SYSTEM`); measure with `evals/prep_talk.py` |
@@ -159,11 +167,13 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 - **Fact:** one statement an analyst found, with the ids of the sources that state it.
 - **Bullet:** one line of the brief, with its sources and an optional label ("Reported",
   "Estimate", "Not found in sources").
-- **Step:** one node of a workflow; each is one row in the run log.
+- **Step:** one node of a workflow; each is one row in the run log, and every one is named
+  once in `core/steps.py`.
 - **Services:** the bundle of outside connections (search, AI, budget, log) that every
   step receives (`services.py`), so tests can swap in fakes (`tests/fakes.py`).
 - **Fast / careful / check models:** Lumen models for many reading calls, for the writer
-  and the talking points, and for the fact-checker (`ai/lumen.py`).
+  and the talking points, and for the fact-checker (`ai/lumen.py`); each step's kind is in
+  `core/steps.py`.
 
 ## Testing in one minute
 
@@ -173,6 +183,7 @@ Besides ordinary example tests there are rule-based (`test_properties.py`), cons
 (`tests/research/test_metamorphic.py`) and failure (`tests/web/test_faults.py`) tests; the
 README lists the extra quality checks (coverage, type checker, security, unused code, and
 fake bugs planted by `evals/mutants.py`). Whole journeys through the real routes are in
-`tests/web/test_journeys.py`, plain messages when a service fails in
+`tests/web/test_journeys.py`, what the page's scripts keep a copy of in
+`tests/web/test_same_in_both.py`, plain messages when a service fails in
 `tests/web/test_plain_failures.py`, and what the live database code asks for in
 `tests/accounts/test_database_queries.py`.

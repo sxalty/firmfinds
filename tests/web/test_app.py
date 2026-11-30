@@ -163,27 +163,27 @@ TEST_VISITOR = guest("testclient", "test-salt")
 
 def test_a_second_search_waits_for_the_first(tmp_path):
     app, client = make_client(tmp_path)
-    app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
+    app.state.server.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = research(client)
 
     assert response.status_code == 429
     assert "Your other prep sheet is still running" in response.json()["error"]
-    app.state.runs.give_back(TEST_VISITOR.key)
+    app.state.server.runs.give_back(TEST_VISITOR.key)
 
 
 def test_someone_elses_search_does_not_block_mine(tmp_path):
     # Regression (attack test): one app-wide lock let one visitor's run block everyone.
     app, client = make_client(tmp_path)
-    app.state.runs.take("guest:someone-else")
+    app.state.server.runs.take("guest:someone-else")
 
     assert events(research(client))[-1][0] == "done"
 
 
 def test_when_the_most_searches_are_running_another_waits(tmp_path):
     app, client = make_client(tmp_path)
-    for n in range(app.state.runs.size):
-        app.state.runs.take(f"guest:other-{n}")
+    for n in range(app.state.server.runs.size):
+        app.state.server.runs.take(f"guest:other-{n}")
 
     response = research(client)
 
@@ -415,7 +415,7 @@ def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_pa
 
 def test_listed_lookups_have_their_own_limit_per_visitor(tmp_path):
     app, client = make_client(tmp_path, known_websites=KnownWebsites(ListedAcme()))
-    app.state.known_rate.per_minute = 2
+    app.state.server.known_rate.per_minute = 2
 
     answers = [client.get("/api/website", params={"company": "Acme"}) for _ in range(3)]
 
@@ -427,14 +427,14 @@ def test_the_laptop_app_counts_uses_in_memory_and_reads_everything_else_from_the
 
     app = local_app("postgresql://user:password@127.0.0.1:1/none")
 
-    assert isinstance(app.state.usage.store, MemoryStore)
-    assert not isinstance(app.state.briefs, MemoryBriefs)
+    assert isinstance(app.state.server.usage.store, MemoryStore)
+    assert not isinstance(app.state.server.briefs, MemoryBriefs)
 
 
 def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
     llm = FakeLLM(website_options={"Acme": [("Acme Corp", "https://www.acme.example/home")]})
     app, client = make_client(tmp_path, llm=llm)
-    app.state.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
+    app.state.server.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = client.get("/api/website", params={"company": "Acme"})
 
@@ -563,7 +563,7 @@ class PseudoAccounts:
 def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
     # 2026-10-29: many accounts at once, one run at a time per account.
     app, client = make_client(tmp_path, sign_in=PseudoAccounts())
-    app.state.runs.take("user:account-1")  # account 1's sheet is running, on any device
+    app.state.server.runs.take("user:account-1")  # account 1's sheet is running, on any device
 
     def research_as(account):
         return research(client, headers={"Authorization": f"Bearer {account}"})

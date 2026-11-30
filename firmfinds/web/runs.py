@@ -31,6 +31,15 @@ from fastapi.responses import (
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import ResearchState
 from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.steps import (
+    SAVE_PACK,
+    SAVE_SHARED_LINKS,
+    SAVE_TO_ACCOUNT,
+    SHARED_LINKS,
+    STEPS,
+    is_sheet_step,
+    step_named,
+)
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.prep.company_pages import CompanyPages, company_pages
 from firmfinds.prep.pack import (
@@ -200,40 +209,18 @@ PACK_FAILED = (
 )
 
 
-# Plain-English progress, by run-log step name. Steps not listed are never shown.
-STAGES = {
-    "1 fetch_profile": "Reading the company's website",
-    "2 plan_queries": "Planning the searches",
-    "3 search": "Searching the web",
-    "4 select_sources": "Choosing the best sources",
-    "5 extract_sources": "Reading the sources",
-    "6 analyst (overview)": "Understanding the business",
-    "6 analyst (financials)": "Checking the finances",
-    "6 analyst (news_deals)": "Looking for news and deals",
-    "6 analyst (people)": "Finding the right people",
-    "7 write_brief": "Writing the brief",
-    "8 check_brief": "Checking every claim has a source",
-    "9 fact_check": "Fact-checking claims against their sources",
-    "10 finalize": "Formatting",
-    "P2 talking_points": "Writing talking points and questions",
-    "P3 check_talk": "Checking them against the sheet's facts",
-    "P5a find_company_pages": "Reading the company's own pages",
-    "P5b pick_values_and_steps": "Finding its values and interview steps",
-}
-
-
-# How many of those steps a run will show, for "Step 5 of 13". Updating a brief skips its
-# overview and people analysts; a prep pack adds its own steps (P…) to the brief's.
-PACK_STEPS = sum(name.startswith("P") for name in STAGES)
-BRIEF_STEPS = sum(not name.startswith("P") for name in STAGES)
+# How many steps with a progress line (core/steps.py) a run will show, for "Step 5 of 13".
+# Updating a brief skips its overview and people analysts; a prep pack adds its own steps
+# (P…) to the brief's.
+PACK_STEPS = sum(1 for step in STEPS if step.stage and is_sheet_step(step.name))
+BRIEF_STEPS = sum(1 for step in STEPS if step.stage and not is_sheet_step(step.name))
 UPDATE_STEPS = BRIEF_STEPS - 2
 
 
 def stage_label(step_name: str) -> str | None:
     """'3 search (people)' -> 'Searching the web'; None for steps users don't see."""
-    if step_name in STAGES:
-        return STAGES[step_name]
-    return next((label for name, label in STAGES.items() if step_name.startswith(name)), None)
+    step = step_named(step_name)
+    return step.stage if step else None
 
 
 # ----- Running a graph and streaming its progress -----
@@ -329,7 +316,7 @@ def stream_run(
 
 def reuse_shared_links(start: ResearchState, shared: LinkStore, services: Services) -> None:
     """Start with the company's saved links if a brief cited them in the last month."""
-    with services.log.step("shared links", start["company"]) as step:
+    with services.log.step(SHARED_LINKS.name, start["company"]) as step:
         try:
             links = fresh_links(shared, start["company"], start["website"], datetime.now(UTC))
             start["shared_links"] = links
@@ -340,7 +327,7 @@ def reuse_shared_links(start: ResearchState, shared: LinkStore, services: Servic
 
 def save_shared_links(state: ResearchState, shared: LinkStore, services: Services) -> None:
     """Save the links this brief cited for everyone's next brief on the company."""
-    with services.log.step("save shared links", state["company"]) as step:
+    with services.log.step(SAVE_SHARED_LINKS.name, state["company"]) as step:
         try:
             links = useful_links(state)
             if links:
@@ -425,7 +412,7 @@ def research_work(
                 if shared and not start.get("previous") and not start.get("shared_links"):
                     save_shared_links(state, shared, services)
                 if save:
-                    with services.log.step("save to account", state["company"]) as step:
+                    with services.log.step(SAVE_TO_ACCOUNT.name, state["company"]) as step:
                         try:
                             # The page never needs the research record; only later runs do.
                             save(brief | {"research": research_record(state)})
@@ -564,7 +551,7 @@ def prep_work(
                 emit("error", {"message": PACK_FAILED})
                 return
             if save:
-                with services.log.step("save pack", pack["title"]) as step:
+                with services.log.step(SAVE_PACK.name, pack["title"]) as step:
                     try:
                         kept = save(pack)
                         pack |= kept
