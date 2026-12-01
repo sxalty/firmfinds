@@ -157,3 +157,35 @@ alter table prep_packs drop column if exists starred;
 create index if not exists prep_packs_recent on prep_packs (user_id, saved_at desc);
 alter table prep_packs enable row level security;
 revoke all on table prep_packs from anon, authenticated;
+
+-- A second lock on what accounts keep (2026-12-01). The server connects as the owner, who
+-- skips row-level security, and each query names its account. Queries on an account's
+-- briefs, prep sheets and settings also switch to this role for their transaction, with
+-- the account's id in the setting firmfinds.user_id (PostgresStore.run_as), so a query
+-- that lost its account filter still reaches only that account's rows. Uses
+-- (usage_events) stay with the owner: the limits count everyone's.
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'firmfinds_account') then
+    create role firmfinds_account nologin nobypassrls;
+  end if;
+end
+$$;
+-- The server may switch to it (SET), but never holds its rights otherwise (INHERIT).
+grant firmfinds_account to current_user with inherit false, set true;
+grant usage on schema public to firmfinds_account;
+grant select, insert, update, delete on table saved_briefs, prep_packs, user_settings
+  to firmfinds_account;
+
+drop policy if exists account_rows on saved_briefs;
+create policy account_rows on saved_briefs for all to firmfinds_account
+  using (user_id = nullif(current_setting('firmfinds.user_id', true), '')::uuid)
+  with check (user_id = nullif(current_setting('firmfinds.user_id', true), '')::uuid);
+drop policy if exists account_rows on prep_packs;
+create policy account_rows on prep_packs for all to firmfinds_account
+  using (user_id = nullif(current_setting('firmfinds.user_id', true), '')::uuid)
+  with check (user_id = nullif(current_setting('firmfinds.user_id', true), '')::uuid);
+drop policy if exists account_rows on user_settings;
+create policy account_rows on user_settings for all to firmfinds_account
+  using (user_id = nullif(current_setting('firmfinds.user_id', true), '')::uuid)
+  with check (user_id = nullif(current_setting('firmfinds.user_id', true), '')::uuid);

@@ -158,6 +158,10 @@ def main(port: int, database_url: str) -> None:
             time.sleep(DATABASE_SECONDS)
             return super().run(query, values)
 
+        def run_as(self, user_id, query, values):
+            time.sleep(DATABASE_SECONDS)
+            return super().run_as(user_id, query, values)
+
     class Accounts(SignIn):
         def __init__(self):
             super().__init__(None)

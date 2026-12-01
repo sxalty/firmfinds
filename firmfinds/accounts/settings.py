@@ -85,17 +85,21 @@ class MemorySettings:
 
 
 class PostgresSettings:
-    """Settings in the user_settings table; the server connects as the database owner."""
+    """Settings in the user_settings table, read and written as the account (row-level
+    security). Deleting the account also needs the owner: usage_events and auth.users."""
 
     def __init__(self, store: PostgresStore):
         self.store = store
 
     def get(self, user_id: str) -> dict:
-        rows = self.store.run("SELECT settings FROM user_settings WHERE user_id = %s", (user_id,))
+        rows = self.store.run_as(
+            user_id, "SELECT settings FROM user_settings WHERE user_id = %s", (user_id,)
+        )
         return dict(DEFAULTS) | without_retired(rows[0][0] if rows else {})
 
     def save(self, user_id: str, settings: dict) -> None:
-        self.store.run(
+        self.store.run_as(
+            user_id,
             "INSERT INTO user_settings (user_id, settings) VALUES (%s, %s)"
             " ON CONFLICT (user_id) DO UPDATE SET settings = excluded.settings,"
             " updated_at = now()",
@@ -109,9 +113,9 @@ class PostgresSettings:
         old site's tools kept (saved jobs and companies, past searches; on the
         archive/old-tools branch since 2026-11-17), whose tables all have that rule."""
         self.store.run("DELETE FROM usage_events WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM saved_briefs WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM prep_packs WHERE user_id = %s", (user_id,))
-        self.store.run("DELETE FROM user_settings WHERE user_id = %s", (user_id,))
+        self.store.run_as(user_id, "DELETE FROM saved_briefs WHERE user_id = %s", (user_id,))
+        self.store.run_as(user_id, "DELETE FROM prep_packs WHERE user_id = %s", (user_id,))
+        self.store.run_as(user_id, "DELETE FROM user_settings WHERE user_id = %s", (user_id,))
         self.store.run("DELETE FROM auth.users WHERE id = %s", (user_id,))
 
 
