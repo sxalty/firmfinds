@@ -312,7 +312,6 @@ function showPack(pack, saved = null) {
   result.append(toolbar, body);
   packOutlineSections = [...body.querySelectorAll(":scope > h2")];
   showOutline();
-  outputs.prep.scrollToResult();
 }
 
 // ----- Where sheets are kept: the account, or this browser -----
@@ -470,8 +469,11 @@ function savedPackItem(place, item) {
     try {
       const pack = await place.open(item);
       if (!pack) throw new Error("That prep sheet isn't saved anymore.");
+      // The Menu closes, as it does for a section, so the sheet isn't hidden behind it.
+      if (menuDrawer.open) menuDrawer.close();
       showPack(pack, { savedAt: item.savedAt });
-      window.scrollTo({ top: 0, behavior: scrollMotion() });
+      // To the sheet's top, not the page's: the job box sits above it (2026-12-01).
+      outputs.prep.scrollToResult();
     } catch (error) {
       $("#saved-packs-empty").textContent = error.message;
       $("#saved-packs-empty").hidden = false;

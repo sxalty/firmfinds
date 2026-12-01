@@ -501,3 +501,51 @@ def test_a_cited_line_previews_its_source_on_hover(app: FirmFinds):
     expect(tip).to_be_visible()
     expect(tip).to_contain_text("acme.example")
     expect(tip).to_contain_text("Click to open the source")
+
+
+# ----- Where a sheet lands -----
+
+# How far the sheet's top is below the fixed top bar, once the page stops scrolling.
+SHEET_BELOW_BAR = """async () => {
+  let last = null;
+  for (;;) {
+    await new Promise((done) => setTimeout(done, 100));
+    if (window.scrollY === last) break;
+    last = window.scrollY;
+  }
+  const bar = document.querySelector(".top-bar").getBoundingClientRect().bottom;
+  return document.querySelector("#home-results > .result").getBoundingClientRect().top - bar;
+}"""
+
+
+def expect_sheet_at_top(app: FirmFinds) -> None:
+    """The sheet's top just below the top bar, not hidden under it or far below it."""
+    gap = app.page.evaluate(SHEET_BELOW_BAR)
+    assert 0 <= gap <= 40, f"the sheet's top is {gap:.0f} px below the top bar"
+
+
+def open_saved(app: FirmFinds, role: str, from_menu: bool = False) -> None:
+    place = app.open_menu() if from_menu else app.prep_packs
+    if from_menu:
+        place.get_by_role("button", name="Your prep sheets").click()
+    place.get_by_role("button", name=re.compile(f"^{re.escape(role)}")).first.click()
+    expect(app.page.get_by_text("Saved prep sheet from")).to_be_visible()
+
+
+@pytest.mark.parametrize("size", [{"width": 1280, "height": 800}, {"width": 390, "height": 844}])
+def test_a_saved_sheet_opens_at_its_top_not_the_pages(app: FirmFinds, size):
+    # 2026-12-01: "when opening saved brief it jump to top of page instead of top of brief".
+    app.page.set_viewport_size(size)
+    phone = size["width"] < 940  # the saved sheets are in the Menu
+    app.open("/")
+    app.build_sheet("Acme", "Data Analyst Intern")
+    expect_sheet_at_top(app)  # a new sheet too
+    app.build_sheet("Globex", "Product Intern")
+
+    app.open("/")  # from the top of the page
+    open_saved(app, "Data Analyst Intern", phone)
+    expect_sheet_at_top(app)
+
+    app.page.evaluate("window.scrollTo(0, document.body.scrollHeight / 2)")  # mid-sheet
+    open_saved(app, "Product Intern", phone)
+    expect_sheet_at_top(app)

@@ -2249,6 +2249,10 @@ dialog.confirm-dialog::backdrop {
 #home-results > .result {
   margin-top: 28px;
 }
+/* Room for the fixed top bar when the page scrolls to a sheet. */
+#home-results > .result {
+  scroll-margin-top: calc(var(--bar-height) + 16px);
+}
 /* On a phone the button fills the card's width under the text, as in the owner's picture. */
 @media (max-width: 560px) {
   .home-hero .prep-bar {
