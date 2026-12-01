@@ -144,7 +144,8 @@ class MemoryPacks:
 
 class PostgresPacks:
     """Saved packs in the prep_packs table, sharing the usage store's connections. Every
-    query names the account, so one person can never read or change another's packs."""
+    query names the account and runs as the account (row-level security), so one person can
+    never read or change another's packs."""
 
     def __init__(self, store: PostgresStore):
         self.store = store
@@ -152,7 +153,8 @@ class PostgresPacks:
     def save(self, user_id: str, key: str, pack: dict, now: datetime | None = None) -> int | None:
         if not fits(pack):
             return None
-        rows = self.store.run(
+        rows = self.store.run_as(
+            user_id,
             "INSERT INTO prep_packs (user_id, job_key, company, role, pack, saved_at)"
             " VALUES (%s, %s, %s, %s, %s, %s)"
             " ON CONFLICT (user_id, job_key) DO UPDATE SET company = excluded.company,"
@@ -168,7 +170,8 @@ class PostgresPacks:
             ),
         )
         # The newest MAX_SAVED stay.
-        self.store.run(
+        self.store.run_as(
+            user_id,
             "DELETE FROM prep_packs WHERE user_id = %s AND id NOT IN"
             " (SELECT id FROM prep_packs WHERE user_id = %s ORDER BY saved_at DESC LIMIT %s)",
             (user_id, user_id, MAX_SAVED),
@@ -176,7 +179,8 @@ class PostgresPacks:
         return rows[0][0] if rows else None
 
     def recent(self, user_id: str) -> list[SavedPack]:
-        rows = self.store.run(
+        rows = self.store.run_as(
+            user_id,
             "SELECT id, company, role, saved_at FROM prep_packs WHERE user_id = %s"
             " ORDER BY saved_at DESC",
             (user_id,),
@@ -186,27 +190,33 @@ class PostgresPacks:
     def texts(self, user_id: str) -> list[str]:
         """Every saved pack's text, newest first. One query: Download all opened each pack
         with its own request and hit the 30-a-minute limit at 30 packs (audit, 2026-11-20)."""
-        rows = self.store.run(
+        rows = self.store.run_as(
+            user_id,
             "SELECT pack->>'markdown' FROM prep_packs WHERE user_id = %s ORDER BY saved_at DESC",
             (user_id,),
         )
         return [text for (text,) in rows if text]
 
     def get(self, user_id: str, pack_id: int) -> dict | None:
-        rows = self.store.run(
-            "SELECT pack FROM prep_packs WHERE user_id = %s AND id = %s", (user_id, pack_id)
+        rows = self.store.run_as(
+            user_id,
+            "SELECT pack FROM prep_packs WHERE user_id = %s AND id = %s",
+            (user_id, pack_id),
         )
         return rows[0][0] if rows else None
 
     def delete(self, user_id: str, pack_id: int) -> bool:
-        rows = self.store.run(
+        rows = self.store.run_as(
+            user_id,
             "DELETE FROM prep_packs WHERE user_id = %s AND id = %s RETURNING id",
             (user_id, pack_id),
         )
         return bool(rows)
 
     def delete_all(self, user_id: str) -> int:
-        rows = self.store.run("DELETE FROM prep_packs WHERE user_id = %s RETURNING id", (user_id,))
+        rows = self.store.run_as(
+            user_id, "DELETE FROM prep_packs WHERE user_id = %s RETURNING id", (user_id,)
+        )
         return len(rows)
 
 

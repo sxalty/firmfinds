@@ -22,16 +22,23 @@ SCHEMA = Path("db/schema.sql")
 
 
 class RecordingDatabase:
-    """Stands in for PostgresStore: remembers each query and answers with no rows, or with
-    one row of `answer` when given."""
+    """Stands in for PostgresStore: remembers each query, and the account it ran as (None:
+    as the owner), and answers with no rows, or with one row of `answer` when given."""
 
     def __init__(self, answer: tuple | None = None):
         self.queries: list[tuple[str, tuple]] = []
+        self.ran_as: list[str | None] = []
         self.answer = answer
+
+    def run_as(self, user_id: str, query, values: tuple) -> list[tuple]:
+        rows = self.run(query, values)
+        self.ran_as[-1] = user_id
+        return rows
 
     def run(self, query, values: tuple) -> list[tuple]:
         text = query.as_string() if isinstance(query, sql.Composable) else query
         self.queries.append((text, values))
+        self.ran_as.append(None)
         return [self.answer] if self.answer else []
 
 
@@ -77,6 +84,7 @@ def test_every_read_and_delete_is_limited_to_the_account_asking(action):
     assert database.queries
     for query, values in database.queries:
         assert_only_this_account(query, values)
+    assert database.ran_as == [ME] * len(database.queries)  # the database's lock too
 
 
 def test_opening_or_deleting_by_id_needs_both_the_account_and_the_id():
@@ -99,6 +107,7 @@ def test_saving_a_brief_writes_it_under_the_account_and_trims_only_that_accounts
     assert insert.startswith("INSERT INTO saved_briefs (user_id,") and insert_values[0] == ME
     assert "ON CONFLICT (user_id, lower(company))" in insert  # never another account's row
     assert_only_this_account(trim, trim_values)
+    assert database.ran_as == [ME, ME]
 
 
 def test_a_saved_prep_pack_belongs_to_the_account_and_only_its_own_old_packs_are_removed():
@@ -112,6 +121,7 @@ def test_a_saved_prep_pack_belongs_to_the_account_and_only_its_own_old_packs_are
     assert "ON CONFLICT (user_id, job_key)" in insert
     assert_only_this_account(trim, trim_values)
     assert "starred" not in insert + trim  # the star was removed (2026-11-17)
+    assert database.ran_as == [ME, ME]
 
 
 def test_saved_settings_belong_to_the_account_that_saved_them():
@@ -122,6 +132,7 @@ def test_saved_settings_belong_to_the_account_that_saved_them():
     [(query, values)] = database.queries
     assert query.startswith("INSERT INTO user_settings (user_id,") and values[0] == ME
     assert "ON CONFLICT (user_id)" in query
+    assert database.ran_as == [ME]
 
 
 # ----- Deleting an account -----
@@ -159,6 +170,16 @@ def test_deleting_an_account_clears_every_table_that_holds_it_and_then_the_sign_
     assert deleted["auth.users"] == "id"
     # Last, so that if a step fails the account still exists and deleting can be tried again.
     assert database.queries[-1][0].startswith("DELETE FROM auth.users")
+    # The account's own tables as the account; uses and the sign-in need the owner.
+    queries = [query for query, _ in database.queries]
+    ran_as = {query.split()[2]: who for query, who in zip(queries, database.ran_as, strict=True)}
+    assert ran_as == {
+        "usage_events": None,
+        "saved_briefs": ME,
+        "prep_packs": ME,
+        "user_settings": ME,
+        "auth.users": None,
+    }
 
 
 # ----- Uses -----

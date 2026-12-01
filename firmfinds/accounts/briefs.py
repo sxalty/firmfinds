@@ -92,7 +92,8 @@ class MemoryBriefs:
 
 class PostgresBriefs:
     """Saved briefs in the saved_briefs table, sharing the usage store's connections.
-    Every query names the account, so one person can never read another's briefs."""
+    Every query names the account and runs as the account (row-level security), so one
+    person can never read another's briefs."""
 
     def __init__(self, store: PostgresStore):
         self.store = store
@@ -100,7 +101,8 @@ class PostgresBriefs:
     def save(self, user_id: str, company: str, brief: dict) -> None:
         if not fits(brief):
             return
-        self.store.run(
+        self.store.run_as(
+            user_id,
             "INSERT INTO saved_briefs (user_id, company, brief) VALUES (%s, %s, %s)"
             " ON CONFLICT (user_id, lower(company))"
             " DO UPDATE SET company = excluded.company, brief = excluded.brief, saved_at = now()",
@@ -109,14 +111,16 @@ class PostgresBriefs:
         self.keep_newest(user_id)
 
     def keep_newest(self, user_id: str) -> None:
-        self.store.run(
+        self.store.run_as(
+            user_id,
             "DELETE FROM saved_briefs WHERE user_id = %s AND id NOT IN"
             " (SELECT id FROM saved_briefs WHERE user_id = %s ORDER BY saved_at DESC LIMIT %s)",
             (user_id, user_id, MAX_SAVED),
         )
 
     def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None:
-        rows = self.store.run(
+        rows = self.store.run_as(
+            user_id,
             "SELECT brief, saved_at FROM saved_briefs WHERE user_id = %s"
             " AND lower(company) = lower(%s)",
             (user_id, company),
@@ -124,8 +128,8 @@ class PostgresBriefs:
         return (rows[0][0], rows[0][1]) if rows else None
 
     def delete_all(self, user_id: str) -> int:
-        rows = self.store.run(
-            "DELETE FROM saved_briefs WHERE user_id = %s RETURNING id", (user_id,)
+        rows = self.store.run_as(
+            user_id, "DELETE FROM saved_briefs WHERE user_id = %s RETURNING id", (user_id,)
         )
         return len(rows)
 

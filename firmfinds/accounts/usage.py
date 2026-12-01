@@ -257,6 +257,23 @@ class PostgresStore:
             cursor = db.execute(query, values)
             return cursor.fetchall() if cursor.description else []
 
+    def run_as(
+        self, user_id: str, query: LiteralString | sql.Composed, values: tuple
+    ) -> list[tuple]:
+        """A query on one account's rows, run as the firmfinds_account role, which
+        row-level security limits to that account (db/schema.sql). The query still names
+        the account; this is a second lock, so a query that loses its filter reads or
+        changes nothing of anyone else's (2026-12-01). The role and the account last only
+        until the transaction ends. The setup is one message (the account quoted by
+        psycopg), as each trip to the database took about 50 ms from a laptop."""
+        setup = sql.SQL(
+            "SET LOCAL ROLE firmfinds_account; SELECT set_config('firmfinds.user_id', {}, true)"
+        ).format(sql.Literal(user_id))
+        with self.pool().connection() as db, db.transaction():
+            db.execute(setup)
+            cursor = db.execute(query, values)
+            return cursor.fetchall() if cursor.description else []
+
     def starts_since(
         self, person: Person, since: datetime, kinds: tuple[UseKind, ...]
     ) -> list[datetime]:
