@@ -26,7 +26,7 @@ from firmfinds.discovery.websites import (
     verify_website,
 )
 from firmfinds.jobs import sources
-from firmfinds.jobs.sources import JobSearchUnavailable
+from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research import wikipedia
 from tests.security.conftest import connections_made
 
@@ -66,7 +66,7 @@ def test_job_boards_and_wikipedia_are_read_only_on_the_public_internet(monkeypat
     monkeypatch.setattr(websites.socket, "getaddrinfo", inside)
     monkeypatch.setattr(sources, "cache", {})
 
-    with pytest.raises(JobSearchUnavailable):
+    with pytest.raises(BoardUnavailable):
         sources.fetch_json("https://boards-api.greenhouse.io/v1/boards/acme/jobs/1")
     with pytest.raises(OSError, match="does not point to a public address"):
         wikipedia.fetch_json("https://www.wikidata.org/w/api.php?action=wbsearchentities")

@@ -22,13 +22,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from firmfinds.core.models import (
-    CITED_SECTIONS,
-    Brief,
-    Bullet,
-    Fact,
-    Source,
-)
+from firmfinds.core.models import CITED_SECTIONS, Brief, Bullet, Fact, Source
 from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import is_weak_financial_source
 from firmfinds.research.evidence import passages

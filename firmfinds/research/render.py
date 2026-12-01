@@ -4,11 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
 
-from firmfinds.core.models import (
-    Brief,
-    Bullet,
-    Source,
-)
+from firmfinds.core.models import Brief, Bullet, Source
 
 SECTION_TITLES = {
     "tldr": "TL;DR",

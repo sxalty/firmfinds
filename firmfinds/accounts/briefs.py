@@ -1,6 +1,6 @@
 """Company briefs kept for an account, so a prep sheet for the same company soon after is
-cut from the last one, or updates it, instead of researching it all again (web/app.py,
-account_history).
+cut from the last one, or updates it, instead of researching it all again
+(web/routes/prep.py, account_history).
 
 Signed-in accounts' briefs are kept automatically (2026-10-28: "it is a SaaS not a top
 secret build"), one per company (the latest) and at most MAX_SAVED per account; deleting

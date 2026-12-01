@@ -5,14 +5,7 @@ import pytest
 
 from firmfinds.core.models import SearchQuery, SearchResult
 from firmfinds.core.run_log import StepRecord
-from firmfinds.prep.company_pages import (
-    PageItem,
-    PagePicks,
-    company_pages,
-    domain_of,
-    kept_line,
-    on_site,
-)
+from firmfinds.prep.company_pages import PageItem, PagePicks, company_pages, kept_line, on_site
 from tests.fakes import FakeLLM, fake_services
 
 VALUES_PAGE = "https://acme.example/about/values"
@@ -89,19 +82,6 @@ def test_without_a_website_nothing_is_searched(tmp_path):
 )
 def test_job_ads_and_other_sites_are_not_read_for_values(url, read):
     assert on_site(url, "acme.example") == read
-
-
-@pytest.mark.parametrize(
-    "website, domain",
-    [
-        ("https://www.figma.com/about", "figma.com"),
-        ("figma.com", "figma.com"),
-        ("https://careers.datadoghq.com/", "careers.datadoghq.com"),
-        ("", ""),
-    ],
-)
-def test_the_domain_comes_from_the_website(website, domain):
-    assert domain_of(website) == domain
 
 
 PAGES = [("https://acme.example/careers/how-we-hire", "It starts with a call with a recruiter.")]

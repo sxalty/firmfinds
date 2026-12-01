@@ -29,8 +29,8 @@ from pydantic import BaseModel, Field
 from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import FIND_COMPANY_PAGES, PICK_VALUES_AND_STEPS
-from firmfinds.core.text import stem
-from firmfinds.research.evidence import meaningful
+from firmfinds.core.urls import site_domain
+from firmfinds.research.evidence import stems
 from firmfinds.services import Services
 
 MAX_PAGES = 3  # of each topic's search results read
@@ -103,12 +103,6 @@ class CompanyPages:
     checked: bool = False
 
 
-def domain_of(website: str) -> str:
-    """ "https://www.figma.com/about" -> "figma.com"."""
-    host = urlsplit(website if "//" in website else f"https://{website}").hostname or ""
-    return host.removeprefix("www.")
-
-
 # A single job ad on the company's careers site ("…/detail/8129799/?gh_jid=…"): its
 # boilerplate isn't the company's stated values (Datadog's first sheet, 2026-11-19). Only
 # an address with a job's number: Stripe keeps its culture pages under stripe.com/jobs/.
@@ -169,10 +163,6 @@ def plain(text: str) -> str:
     return " ".join(stripped for word in words if (stripped := word.strip(".,'")))
 
 
-def stems_of(text: str) -> set[str]:
-    return {stem(word) for word in meaningful(text)}
-
-
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 NAME = re.compile(r"\b[A-Z][\w&'-]+")
 LINK_OR_CITATION = re.compile(r"https?://|www\.|\[\d+\]|\]\(", re.IGNORECASE)
@@ -192,7 +182,7 @@ def kept_line(item: PageItem, pages: list[tuple[str, str]]) -> PageLine | None:
     on_page = plain(page)
     if LINK_OR_CITATION.search(text) or plain(quote) not in on_page:
         return None
-    if len(stems_of(text) & stems_of(quote)) < MIN_SHARED_WORDS:
+    if len(stems(text) & stems(quote)) < MIN_SHARED_WORDS:
         return None
     if set(NUMBER.findall(text)) - set(NUMBER.findall(quote)):
         return None  # whole numbers: "4-hour" isn't in "45-minute"
@@ -238,7 +228,7 @@ def company_pages(company: str, website: str, services: Services) -> CompanyPage
     """The company's values and interview process from its own pages. Never raises: when
     a search, the reading or the AI call fails, `checked` stays False and the sheet says
     the site couldn't be checked (the run log has why)."""
-    domain = domain_of(website)
+    domain = site_domain(website)
     found = CompanyPages()
     if not domain:
         return found

@@ -42,9 +42,8 @@ from firmfinds.discovery.websites import GetText, SiteReader, is_plain_https
 from firmfinds.jobs.sources import (
     HALF_MONTH,
     TWO_WEEKS,
+    BoardUnavailable,
     FetchJson,
-    JobSearchUnavailable,
-    NotFound,
     PayPeriod,
     ashby_salary,
     cents,
@@ -302,7 +301,7 @@ def board_posting(link: str, fetch: FetchJson) -> Posting | None:
     for address in addresses:
         try:
             posting = reader(fetch(address), address, posting_id)
-        except (NotFound, JobSearchUnavailable):
+        except BoardUnavailable:
             continue
         if posting and posting.role:
             return replace(posting, link=link, read_from=board)

@@ -26,7 +26,7 @@ uv run python -m evals.local_server         # same, but uses counted in memory: 
 
 Render deploys `main` from GitHub on every push.
 
-For a new Render service: New → Blueprint → `sxalty/firmfinds`; paste `TAVILY_API_KEY`, a server-only `LUMEN_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL` and `ADMIN_USER_IDS` (Render generates `GUEST_SALT`). For the domain, add a CNAME to the `onrender.com` name set to **DNS only** in Cloudflare, and add the domain to Supabase's Site URL and Redirect URLs.
+For a new Render service: New → Blueprint → `sxalty/firmfinds`; paste `TAVILY_API_KEY`, a server-only `LUMEN_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `DATABASE_URL` (Render generates `GUEST_SALT`), then add `ADMIN_USER_IDS` under the service's Environment, since `render.yaml` doesn't list it. For the domain, add a CNAME to the `onrender.com` name set to **DNS only** in Cloudflare, and add the domain to Supabase's Site URL and Redirect URLs.
 
 Outside the code: emails go through Brevo from `noreply@firmfinds.com` (Supabase SMTP settings; templates in `docs/emails/`), and mail to `hello@`, `reports@` and `noreply@` is forwarded by Cloudflare Email Routing. Limits are environment settings; see `pools_from_env` in `firmfinds/accounts/usage.py`.
 

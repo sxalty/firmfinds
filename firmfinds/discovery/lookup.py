@@ -1,6 +1,7 @@
 """Find a company's website from its name, so users don't have to look it up.
 
-    a well-known company: answered from the known_websites table, no AI call (free)
+    (a well-known company is answered before this, from the known_websites table, with no
+    AI call and no lookup counted: web/routes/website.py)
     → model suggests up to 3 homepages (1 AI call)
     → code visits each and keeps those that open and mention the name, and a site that
       refuses visits if its address is exactly the name; an exact address comes first and
@@ -30,7 +31,6 @@ from firmfinds.core.models import (
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.steps import WEBSITE_LOOKUP
 from firmfinds.core.urls import domain_of
-from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import homepage, name_in_address, name_is_address, normalized
 from firmfinds.research.prompts import FIND_WEBSITE_SYSTEM
 from firmfinds.services import Services
@@ -102,16 +102,10 @@ def best_matches(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) -> li
 
 
 def find_company_websites(
-    name: str,
-    services: Services,
-    may_search: Callable[[], bool] = lambda: True,
-    known: KnownWebsites | None = None,
+    name: str, services: Services, may_search: Callable[[], bool] = lambda: True
 ) -> WebsiteLookup:
-    """`known` answers well-known companies, the same every time and free. `may_search` is
-    asked before the paid fallback search (1 Tavily credit); when it says no, the user is
-    asked to type the website instead."""
-    if known and (match := known.find(name)):
-        return WebsiteLookup(matches=[match])
+    """`may_search` is asked before the paid fallback search (1 Tavily credit); when it says
+    no, the user is asked to type the website instead."""
     step = StepRecord(name=WEBSITE_LOOKUP.name, started_at="", input=name)
     model_answered = True
     try:

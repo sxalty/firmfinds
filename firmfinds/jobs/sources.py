@@ -1,7 +1,7 @@
 """Reading a job posting from a company's own careers page (prep/posting.py): the JSON
-that Greenhouse, Lever, Ashby and SmartRecruiters publish for each job, read with no
-signup or key (checked 2026-10-26), and its pay. Answers are kept for 30 minutes, so a
-sheet built again soon after asks nothing twice. The company's other open roles, listed
+that Greenhouse, Lever, Ashby and SmartRecruiters (checked 2026-10-26) and Workday publish
+for each job, read with no signup or key, and its pay. Answers are kept for 30 minutes, so
+a sheet built again soon after asks nothing twice. The company's other open roles, listed
 on prep sheets until 2026-11-19, and the old site's Find jobs (archive/old-tools branch)
 were read from here too.
 
@@ -13,8 +13,6 @@ import json
 import re
 import threading
 import time
-import urllib.error
-import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from typing import Any, Literal
@@ -55,17 +53,13 @@ PAY_PERIODS: dict[str, PayPeriod] = {
     "annual": "year",
     "annually": "year",
 }
-UNREACHABLE = "Couldn't reach the job listings right now. Please try again in a minute."
 
-FetchJson = Callable[..., Any]  # (url) for a GET, (url, body) for a POST of JSON
-
-
-class JobSearchUnavailable(Exception):
-    """A job source couldn't be asked; the message says why, in plain words."""
+FetchJson = Callable[[str], Any]
 
 
-class NotFound(Exception):
-    """The address answered 404: e.g. no careers page under that name."""
+class BoardUnavailable(Exception):
+    """A careers board couldn't be asked, or its answer couldn't be read: the posting's own
+    page is read instead (prep/posting.py)."""
 
 
 # ----- Asking a source, with answers kept for a while -----
@@ -86,18 +80,14 @@ def keep_answer(key: str, data: Any, size: int) -> None:
             del cache[next(iter(cache))]
 
 
-def fetch_json(url: str, body: dict | None = None) -> Any:
-    """The JSON at a fixed job-source address, from the cache when it's fresh. With a
-    body, it's sent as JSON in a POST (Workday searches this way)."""
-    key = url if body is None else f"{url} {json.dumps(body, sort_keys=True)}"
+def fetch_json(url: str) -> Any:
+    """The JSON at a careers board's fixed address, from the cache when it's fresh. Its
+    POST searches and their plain-word errors went with the old site's Find jobs."""
     with cache_lock:
-        if (kept := cache.get(key)) and time.monotonic() - kept[0] < CACHE_SECONDS:
+        if (kept := cache.get(url)) and time.monotonic() - kept[0] < CACHE_SECONDS:
             return kept[1]
-    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
-    if body is not None:
-        headers["Content-Type"] = "application/json"
     request = urllib.request.Request(
-        url, data=None if body is None else json.dumps(body).encode(), headers=headers
+        url, headers={"Accept": "application/json", "User-Agent": USER_AGENT}
     )
     try:
         # As every page FirmFinds reads: plain urllib followed a redirect anywhere, plain
@@ -105,17 +95,9 @@ def fetch_json(url: str, body: dict | None = None) -> Any:
         with open_public_page(request, TIMEOUT_SECONDS) as response:
             answer = response.read(MAX_RESPONSE_BYTES)
         data = json.loads(answer)
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            raise NotFound(url) from error
-        if error.code == 429:
-            raise JobSearchUnavailable(
-                "The free job listings are busy right now. Please try again in a few minutes."
-            ) from error
-        raise JobSearchUnavailable(UNREACHABLE) from error
-    except (OSError, ValueError) as error:
-        raise JobSearchUnavailable(UNREACHABLE) from error
-    keep_answer(key, data, len(answer))
+    except (OSError, ValueError) as error:  # a refusal (HTTPError) is an OSError too
+        raise BoardUnavailable(url) from error
+    keep_answer(url, data, len(answer))
     return data
 
 

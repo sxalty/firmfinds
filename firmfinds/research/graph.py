@@ -76,11 +76,7 @@ from firmfinds.research.fact_check import (
 )
 from firmfinds.research.leaders import review_ceos
 from firmfinds.research.naming import name_as_written
-from firmfinds.research.prompts import (
-    FACT_CHECK_SYSTEM,
-    WRITER_SYSTEM,
-    analyst_system,
-)
+from firmfinds.research.prompts import FACT_CHECK_SYSTEM, WRITER_SYSTEM, analyst_system
 from firmfinds.research.render import Citer, render_markdown
 from firmfinds.research.update import (
     UPDATE_SOURCES_PER_GROUP,

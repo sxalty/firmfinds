@@ -1,6 +1,6 @@
 """Reading a careers page's JSON for a posting (jobs/sources.py), with answers faked:
-the cache, plain-word failures, and pay periods. Listing a company's other open roles was
-removed with them from prep sheets (2026-11-19)."""
+the cache, failures, and pay periods. Listing a company's other open roles was removed
+with them from prep sheets (2026-11-19)."""
 
 import io
 import json
@@ -9,7 +9,7 @@ import urllib.error
 import pytest
 
 from firmfinds.jobs import sources
-from firmfinds.jobs.sources import JobSearchUnavailable, NotFound, fetch_json, greenhouse_pay_period
+from firmfinds.jobs.sources import BoardUnavailable, fetch_json, greenhouse_pay_period
 
 
 class Answer(io.BytesIO):
@@ -36,23 +36,25 @@ def test_answers_are_kept_for_a_while_so_a_sheet_built_again_asks_nothing_twice(
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize(
-    "code, raised, message",
-    [
-        (404, NotFound, "greenhouse"),
-        (429, JobSearchUnavailable, "busy"),
-        (500, JobSearchUnavailable, "Couldn't reach"),
-    ],
-)
-def test_source_failures_are_explained_in_plain_words(monkeypatch, code, raised, message):
+@pytest.mark.parametrize("code", [404, 429, 500])
+def test_a_board_that_refuses_is_unavailable_so_the_page_is_read_instead(monkeypatch, code):
     def fail(*_, **__):
         raise urllib.error.HTTPError("https://api.greenhouse.io", code, "no", None, None)  # type: ignore[arg-type]
 
     monkeypatch.setattr(sources, "open_public_page", fail)
     monkeypatch.setattr(sources, "cache", {})
 
-    with pytest.raises(raised, match=message):
+    with pytest.raises(BoardUnavailable):
         fetch_json(f"https://api.greenhouse.io/v1/boards/b{code}/jobs")
+
+
+def test_an_answer_that_is_not_json_is_unavailable_and_not_kept(monkeypatch):
+    monkeypatch.setattr(sources, "open_public_page", lambda request, timeout: Answer(b"<html>"))
+    monkeypatch.setattr(sources, "cache", {})
+
+    with pytest.raises(BoardUnavailable):
+        fetch_json("https://api.greenhouse.io/v1/boards/broken/jobs")
+    assert sources.cache == {}
 
 
 def test_old_answers_are_removed_when_a_new_one_is_kept(monkeypatch):

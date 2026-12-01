@@ -33,9 +33,8 @@ from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.text import stem
 from firmfinds.prep.company_pages import plain
-from firmfinds.research.evidence import meaningful
+from firmfinds.research.evidence import stems
 
 MAX_ANSWER_CHARS = 3_000
 MIN_ANSWER_WORDS = 8
@@ -231,14 +230,10 @@ def checked_part(
     return PartFeedback(name, label, False, missing[name], "")
 
 
-def stems_of(text: str) -> set[str]:
-    return {stem(word) for word in meaningful(text)}
-
-
 def names_a_fact(quote: str, facts: tuple[str, ...]) -> bool:
     """Whether the quote shares at least two words with one of the sheet's facts."""
-    words = stems_of(quote)
-    return any(len(words & stems_of(fact)) >= MIN_FACT_WORDS for fact in facts)
+    words = stems(quote)
+    return any(len(words & stems(fact)) >= MIN_FACT_WORDS for fact in facts)
 
 
 def follow_up_of(review: "AnswerReview | WhyReview", allowed: bool) -> str:

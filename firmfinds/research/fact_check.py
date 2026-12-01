@@ -18,12 +18,10 @@ confirmed", since the checker doubted it once (2026-11-07).
 
 import re
 
-from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
+from firmfinds.core.models import CITED_SECTIONS, Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
-# The sections whose claims are checked: every one the brief has.
-CHECKED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
 REMOVE = ("not_supported", "contradicted")
 CLAIM_PASSAGES = 3
 # TL;DR bullets summarize several facts ("offers IT, e-government, and digital health
@@ -38,7 +36,7 @@ def claims_to_check(brief: Brief) -> list[tuple[str, Bullet]]:
     """(section, bullet) for every cited claim, in brief order; ids are list positions."""
     return [
         (section, bullet)
-        for section in CHECKED_SECTIONS
+        for section in CITED_SECTIONS
         for bullet in getattr(brief, section)
         if bullet.source_ids and bullet.tag != "unavailable"
     ]
@@ -130,7 +128,7 @@ def apply_checks(
         elif check.verdict == "partly":
             bullet.tag = "unconfirmed"
     cleaned = brief.model_copy()
-    for section in CHECKED_SECTIONS:
+    for section in CITED_SECTIONS:
         kept = [b for b in getattr(brief, section) if id(b) not in to_remove]
         setattr(cleaned, section, kept)
     return cleaned, removed

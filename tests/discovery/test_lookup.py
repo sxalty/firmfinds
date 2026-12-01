@@ -1,7 +1,7 @@
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SiteResult
 from firmfinds.core.run_log import RunLog
-from firmfinds.discovery.known_websites import KnownWebsites, known_name_key
+from firmfinds.discovery.known_websites import known_name_key
 from firmfinds.discovery.lookup import find_company_websites
 from firmfinds.services import Services
 from tests.fakes import FakeLLM, FakeSearch
@@ -201,61 +201,6 @@ def test_when_the_ai_fails_the_lookup_still_searches(tmp_path):
     find_company_websites("Acme", services)
 
     assert search.queries  # fell back to one web search
-
-
-class KnownTable:
-    """The known_websites table in memory."""
-
-    def __init__(self, rows=None, fail=False):
-        self.rows = rows or {}
-        self.fail = fail
-
-    def run(self, query, values):
-        if self.fail:
-            raise ConnectionError("database unreachable")
-        row = self.rows.get(values[0])
-        return [row] if row else []
-
-
-def services_with(llm):
-    return Services(
-        search=FakeSearch(),
-        llm=llm,
-        budget=Budget(),
-        log=RunLog("t", echo=lambda _: None),
-        check_site=lambda url, company: SiteResult(status="confirmed"),
-    )
-
-
-def test_a_listed_company_never_asks_the_ai_or_visits_a_site():
-    def fail(*args):
-        raise AssertionError("must not be called")
-
-    services = services_with(FakeLLM())
-    services.check_site = fail
-    services.llm.structured = fail
-    known = KnownWebsites(KnownTable({"meta": ("Meta", "meta.com")}))
-
-    found = find_company_websites("Meta", services, known=known)
-
-    assert [(m.company, m.website) for m in found.matches] == [("Meta", "meta.com")]
-
-
-def test_a_company_not_on_the_list_goes_to_the_ai():
-    llm = FakeLLM(website_options={"Acme": [("Acme", "https://acme.example")]})
-
-    found = find_company_websites("Acme", services_with(llm), known=KnownWebsites(KnownTable()))
-
-    assert [m.website for m in found.matches] == ["acme.example"]
-
-
-def test_a_database_problem_goes_to_the_ai():
-    llm = FakeLLM(website_options={"Meta": [("Meta", "https://meta.example")]})
-    known = KnownWebsites(KnownTable(fail=True))
-
-    found = find_company_websites("Meta", services_with(llm), known=known)
-
-    assert [m.website for m in found.matches] == ["meta.example"]
 
 
 def test_a_name_gets_one_key_however_it_is_typed():

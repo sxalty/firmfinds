@@ -1970,7 +1970,7 @@ dialog.confirm-dialog::backdrop {
   margin-top: 16px;
 }
 
-/* "New research is paused" at the top of Research and Find companies (2026-10-30). */
+/* "New prep sheets are paused" above the job box (2026-10-30). */
 .searching-paused {
   margin-bottom: 16px;
 }
