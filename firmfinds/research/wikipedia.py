@@ -20,7 +20,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from firmfinds.core.urls import domain_of
+from firmfinds.core.urls import domain_of, site_domain
 from firmfinds.discovery.websites import ROBOT_USER_AGENT, open_public_page
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
@@ -88,7 +88,7 @@ def article_title(company: str, website: str, fetch: FetchJson) -> str | None:
             sitefilter="enwiki",
         )
     ).get("entities", {})
-    wanted = domain_of(website if "://" in website else f"https://{website}")
+    wanted = site_domain(website)
     for entity_id in ids:  # in the search's order, best match first
         entity = entities.get(entity_id, {})
         title = entity.get("sitelinks", {}).get("enwiki", {}).get("title")

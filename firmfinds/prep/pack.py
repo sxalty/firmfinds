@@ -38,11 +38,10 @@ from firmfinds.ai.language_model import BACKUP_NOTE_START, LanguageModel
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.steps import CHECK_TALK, TALKING_POINTS, is_sheet_step
-from firmfinds.core.text import stem
 from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.posting import Posting, pay_text
 from firmfinds.research.dates import item_date
-from firmfinds.research.evidence import meaningful
+from firmfinds.research.evidence import stems
 from firmfinds.research.leaders import OUTDATED
 from firmfinds.research.render import (
     ALL_FROM,
@@ -533,10 +532,6 @@ def names_in(text: str) -> set[str]:
             # "Discord-native" names Discord; "native" is an ordinary word.
             names.update(word_key(part) for part in word.split("-") if part[:1].isupper())
     return names
-
-
-def stems(text: str) -> set[str]:
-    return {stem(word) for word in meaningful(text)}
 
 
 def why_dropped(

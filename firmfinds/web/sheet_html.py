@@ -11,21 +11,11 @@ from typing import Any
 
 import markdown
 
-from firmfinds.prep.pack import (
-    Pack,
-    job_footnote,
-    job_rows,
-    pack_parts,
-)
+from firmfinds.prep.pack import Pack, job_footnote, job_rows, pack_parts
 from firmfinds.research.checks import contact_detail_in
 from firmfinds.research.evidence import supporting_quote
 from firmfinds.research.leaders import OUTDATED
-from firmfinds.research.render import (
-    ANALYSIS_LABEL,
-    SOURCES_TITLE,
-    TAG_LABELS,
-    UNCONFIRMED_MARK,
-)
+from firmfinds.research.render import ANALYSIS_LABEL, SOURCES_TITLE, TAG_LABELS, UNCONFIRMED_MARK
 
 # ----- Brief to HTML (the brief's text comes from web pages, so it is untrusted) -----
 

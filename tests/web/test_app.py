@@ -11,7 +11,7 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
-from firmfinds.jobs.sources import NotFound
+from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -68,9 +68,9 @@ def make_client(
     return app, TestClient(app)
 
 
-def no_job_board(url: str, body: dict | None = None):
+def no_job_board(url: str):
     """Offline: no careers board has anything (a prep pack would ask the real ones)."""
-    raise NotFound(url)
+    raise BoardUnavailable(url)
 
 
 def no_job_page(url: str) -> tuple[str, str]:
@@ -330,6 +330,28 @@ class ListedAcme:
 
     def run(self, query, values):
         return [("Acme", "acme.example")] if values == ("acme",) else []
+
+
+class UnreadableList:
+    """A known_websites table that can't be read."""
+
+    def run(self, query, values):
+        raise ConnectionError("database unreachable")
+
+
+@pytest.mark.parametrize(
+    ("company", "website", "table"),
+    [("Other Co", "other.example", ListedAcme()), ("Acme", "acme.example", UnreadableList())],
+)
+def test_an_unlisted_company_or_an_unreadable_list_goes_to_the_ai_lookup(
+    tmp_path, company, website, table
+):
+    llm = FakeLLM(website_options={company: [(company, f"https://{website}")]})
+    _, client = make_client(tmp_path, llm=llm, known_websites=KnownWebsites(table))
+
+    response = client.get("/api/website", params={"company": company})
+
+    assert response.json()["matches"] == [{"company": company, "website": website}]
 
 
 def research_with_site_hiding_its_name(tmp_path, company, website, known):

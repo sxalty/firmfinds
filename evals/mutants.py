@@ -346,7 +346,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/accounts/settings.py",
-        '        self.store.run("DELETE FROM prep_packs WHERE user_id = %s", (user_id,))\n',
+        "        self.store.run_as("
+        'user_id, "DELETE FROM prep_packs WHERE user_id = %s", (user_id,))\n',
         "",
         "deleting an account leaves its prep sheets in the database",
     ),
@@ -676,8 +677,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/runs.py",
-        "if kept is None or kept[1] != owner or self.clock() - kept[0] >= self.seconds:",
-        "if kept is None or self.clock() - kept[0] >= self.seconds:",
+        "if held is None or held[0] != owner:",
+        "if held is None:",
         "a posting read by one person builds a pack for another",
     ),
     (
@@ -697,12 +698,6 @@ FAKE_BUGS += [
         "        server.packs.delete_all(user_id)\n",
         "",
         "deleting an account leaves its prep packs",
-    ),
-    (
-        "firmfinds/accounts/settings.py",
-        '        self.store.run("DELETE FROM prep_packs WHERE user_id = %s", (user_id,))\n',
-        "",
-        "deleting an account leaves its prep packs in the database",
     ),
     # Prep for a job, one box and questions that fit the job (2026-11-17)
     (
@@ -787,7 +782,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/prep/company_pages.py",
-        "    if len(stems_of(text) & stems_of(quote)) < MIN_SHARED_WORDS:",
+        "    if len(stems(text) & stems(quote)) < MIN_SHARED_WORDS:",
         "    if False:",
         "a value is shown with a quote that says something else",
     ),

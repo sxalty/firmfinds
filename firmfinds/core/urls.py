@@ -42,6 +42,12 @@ def domain_of(url: str) -> str:
     return without if "." in without else host
 
 
+def site_domain(website: str) -> str:
+    """The domain of a website as typed, with or without "https://": "acme.example" and
+    "https://www.acme.example/about" are both "acme.example"."""
+    return domain_of(website if "://" in website else f"https://{website}")
+
+
 # Videos and social posts repeat figures in a title or caption, with no report behind them:
 # Datadog's market cap came from a YouTube title (2026-11-05). Not for financial facts.
 WEAK_FINANCIAL_HOSTS = (

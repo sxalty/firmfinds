@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 
 from firmfinds.core.models import SiteResult
-from firmfinds.core.urls import domain_of, host_of, is_public_host
+from firmfinds.core.urls import domain_of, host_of, is_public_host, site_domain
 
 TIMEOUT_SECONDS = 6  # for each step: connecting, or waiting for the next bytes
 MAX_VISIT_SECONDS = 15  # for the whole visit
@@ -215,7 +215,7 @@ def lands_elsewhere(site: str, final_url: str) -> bool:
 def address_names(url: str) -> list[str]:
     """The parts of an address that name its owner: the first part and the domain.
     "about.meta.com" -> ["about", "meta"]; "shop.deskera.co.uk" -> ["shop", "deskera"]."""
-    parts = domain_of(url if "://" in url else f"https://{url}").split(".")
+    parts = site_domain(url).split(".")
     parts = parts[:-1]  # the ending: com, uk
     if len(parts) > 1 and parts[-1] in COUNTRY_SECOND_LEVELS:
         parts = parts[:-1]  # co.uk, com.br

@@ -23,10 +23,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 from dotenv import load_dotenv
-from fastapi.responses import (
-    Response,
-    StreamingResponse,
-)
+from fastapi.responses import Response, StreamingResponse
 
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import ResearchState
@@ -42,18 +39,9 @@ from firmfinds.core.steps import (
 )
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.prep.company_pages import CompanyPages, company_pages
-from firmfinds.prep.pack import (
-    Pack,
-    build_pack,
-    job_lines,
-)
-from firmfinds.prep.posting import (
-    Posting,
-    posting_view,
-)
-from firmfinds.prep.practice import (
-    MAX_COMPANY_FACTS,
-)
+from firmfinds.prep.pack import Pack, build_pack, job_lines
+from firmfinds.prep.posting import Posting, posting_view
+from firmfinds.prep.practice import MAX_COMPANY_FACTS
 from firmfinds.research.graph import (
     InvalidInput,
     WrongWebsite,
@@ -65,16 +53,10 @@ from firmfinds.research.graph import (
 )
 from firmfinds.research.history import research_record
 from firmfinds.research.naming import same_letters
-from firmfinds.research.run_stats import (
-    RunStatsStore,
-    sheet_summary,
-)
+from firmfinds.research.run_stats import RunStatsStore, sheet_summary
 from firmfinds.research.shared_links import LinkStore, fresh_links, useful_links
 from firmfinds.services import MissingKeyError, Services
-from firmfinds.web.sheet_html import (
-    brief_html,
-    pack_html,
-)
+from firmfinds.web.sheet_html import brief_html, pack_html
 
 BUSY = "Your other prep sheet is still running. Please wait for it to finish, then try again."
 FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
@@ -137,36 +119,60 @@ class RunSlots:
         return bool(self.running)
 
 
-class ReadPostings:
+class Held[T]:
+    """Values held a while in the server's memory, each under a random token: for
+    `seconds`, at most `most` at once, the oldest let go first, so requests can't grow it
+    without end."""
+
+    def __init__(self, most: int, seconds: float, clock: Callable[[], float] = time.monotonic):
+        self.most, self.seconds, self.clock = most, seconds, clock
+        self.kept: dict[str, tuple[float, T]] = {}
+        self.lock = threading.Lock()
+
+    def hold(self, value: T) -> str:
+        """Holds `value`; returns its token."""
+        token = secrets.token_urlsafe(16)
+        with self.lock:
+            now = self.clock()
+            for old in [t for t, (at, _) in self.kept.items() if now - at >= self.seconds]:
+                del self.kept[old]
+            while len(self.kept) >= self.most:
+                del self.kept[next(iter(self.kept))]
+            self.kept[token] = (now, value)
+        return token
+
+    def held(self, token: str) -> T | None:
+        """The value under `token`, while it's held."""
+        with self.lock:
+            kept = self.kept.get(token)
+        if kept is None or self.clock() - kept[0] >= self.seconds:
+            return None
+        return kept[1]
+
+    def forget(self, token: str) -> None:
+        with self.lock:
+            self.kept.pop(token, None)
+
+
+class ReadPostings(Held[tuple[str, Posting]]):
     """Postings read a moment ago, each under a random token given to the page. Building
     the pack names the token, so the pack's job fields are the ones the server read, never
     ones a page sends back; and only the person who read a posting can use it."""
 
     def __init__(self, most: int = 500, seconds: float = 3600, clock=time.monotonic):
-        self.most, self.seconds, self.clock = most, seconds, clock
-        self.kept: dict[str, tuple[float, str, Posting]] = {}
-        self.lock = threading.Lock()
+        super().__init__(most, seconds, clock)
 
     def keep(self, posting: Posting, owner: str) -> str:
-        token = secrets.token_urlsafe(16)
-        with self.lock:
-            now = self.clock()
-            for old in [t for t, (at, _, _) in self.kept.items() if now - at >= self.seconds]:
-                del self.kept[old]
-            while len(self.kept) >= self.most:
-                del self.kept[next(iter(self.kept))]
-            self.kept[token] = (now, owner, posting)
-        return token
+        return self.hold((owner, posting))
 
     def get(self, token: str, owner: str) -> Posting | None:
-        with self.lock:
-            kept = self.kept.get(token)
-        if kept is None or kept[1] != owner or self.clock() - kept[0] >= self.seconds:
+        held = self.held(token)
+        if held is None or held[0] != owner:
             return None
-        return kept[2]
+        return held[1]
 
 
-class GuestSheets:
+class GuestSheets(Held[tuple[str, dict]]):
     """A guest's new prep sheets, each held for a few minutes under a random token sent with
     it, never in the database. Someone who signs in while their sheet is being built gets it
     saved to the account with that token (POST /api/prep-packs/claim): the run began as a
@@ -175,33 +181,15 @@ class GuestSheets:
     moment it arrives, so a few minutes is plenty."""
 
     def __init__(self, most: int = 100, seconds: float = 600, clock=time.monotonic):
-        self.most, self.seconds, self.clock = most, seconds, clock
-        self.kept: dict[str, tuple[float, str, dict]] = {}
-        self.lock = threading.Lock()
+        super().__init__(most, seconds, clock)
 
     def keep(self, job: str, pack: dict) -> str:
         """Holds `pack` for the job keyed `job` (accounts/prep_packs.py); returns its token."""
-        token = secrets.token_urlsafe(16)
-        with self.lock:
-            now = self.clock()
-            for old in [t for t, (at, _, _) in self.kept.items() if now - at >= self.seconds]:
-                del self.kept[old]
-            while len(self.kept) >= self.most:
-                del self.kept[next(iter(self.kept))]
-            self.kept[token] = (now, job, pack)
-        return token
+        return self.hold((job, pack))
 
     def get(self, token: str) -> tuple[str, dict] | None:
         """(the job's key, the sheet), while it's held."""
-        with self.lock:
-            kept = self.kept.get(token)
-        if kept is None or self.clock() - kept[0] >= self.seconds:
-            return None
-        return kept[1], kept[2]
-
-    def forget(self, token: str) -> None:
-        with self.lock:
-            self.kept.pop(token, None)
+        return self.held(token)
 
 
 PACK_FAILED = (

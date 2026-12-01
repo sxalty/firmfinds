@@ -32,7 +32,7 @@ from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.urls import host_of
-from firmfinds.jobs.sources import NotFound
+from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research.run_stats import MemoryRunStats
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
@@ -113,9 +113,9 @@ class Site:
     def uses(self, kind: str = "research") -> int:
         return sum(row["kind"] == kind for row in self.usage.store.rows)
 
-    def job_board(self, url: str, body: dict | None = None) -> Any:
+    def job_board(self, url: str) -> Any:
         if url not in self.job_boards:
-            raise NotFound(url)
+            raise BoardUnavailable(url)
         return self.job_boards[url]
 
     def job_page(self, url: str) -> tuple[str, str]:

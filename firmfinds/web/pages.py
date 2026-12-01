@@ -9,10 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import HTTPException, Request
-from fastapi.responses import (
-    HTMLResponse,
-    JSONResponse,
-)
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from firmfinds.accounts.sign_in import page_settings
 from firmfinds.core.urls import host_of

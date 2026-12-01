@@ -21,7 +21,7 @@ from typing import Protocol
 
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.core.models import ResearchGroup, ResearchState, SearchResult
-from firmfinds.core.urls import domain_of
+from firmfinds.core.urls import site_domain
 
 MAX_AGE = timedelta(days=30)
 # Groups whose links stay useful for a month. Not news_deals: always searched fresh.
@@ -44,8 +44,7 @@ class LinkStore(Protocol):
 
 def key_of(company: str, website: str) -> tuple[str, str]:
     """The same company whatever its capitals or "www.": ("datadog", "datadoghq.com")."""
-    address = website if "://" in website else f"https://{website}"
-    return " ".join(company.lower().split()), domain_of(address)
+    return " ".join(company.lower().split()), site_domain(website)
 
 
 @dataclass

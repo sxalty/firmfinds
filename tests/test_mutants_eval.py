@@ -1,7 +1,12 @@
 """evals/mutants.py must not report success for a fake bug it couldn't plant: its bugs named
-code that had moved, and 4 of them, 2 on key trust checks, were silently skipped."""
+code that had moved, and 4 of them, 2 on key trust checks, were silently skipped. Whether
+each one can still be planted is checked here, in seconds, rather than by its 1¾-hour run."""
+
+from pathlib import Path
 
 import evals.mutants as mutants
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def plant(monkeypatch, tmp_path, original: str, tests_pass_with_the_bug: bool = False):
@@ -32,6 +37,15 @@ def test_a_fake_bug_the_tests_miss_fails_the_check(monkeypatch, tmp_path):
     plant(monkeypatch, tmp_path, "safe = True", tests_pass_with_the_bug=True)
 
     assert mutants.main() == 1
+
+
+def test_every_fake_bug_names_todays_code_once_so_none_is_skipped():
+    """Regression (2026-12-01): the database lock rewrote a line that a fake bug named, listed
+    twice, and only the 1¾-hour run would have shown both skipped."""
+    named = [(file, original) for file, original, _, _ in mutants.FAKE_BUGS]
+    assert len(set(named)) == len(named), "a fake bug is listed twice"
+    for file, original, _, effect in mutants.FAKE_BUGS:
+        assert (ROOT / file).read_text().count(original) == 1, f"can't be planted: {effect}"
 
 
 def test_a_fake_bug_in_the_pages_own_files_is_checked_in_a_real_browser():

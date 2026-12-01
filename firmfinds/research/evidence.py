@@ -8,6 +8,7 @@ part of each source rather than whole pages).
 import re
 
 from firmfinds.core.chunks import TITLES, YEAR, bm25, tokens
+from firmfinds.core.text import stem
 
 NAME = re.compile(r"\b[A-Z][A-Za-z]+\b")
 EVERY_TITLE = frozenset({"chief", "officer"})
@@ -24,6 +25,12 @@ def meaningful(text: str) -> set[str]:
     """Words of 4+ letters, numbers, figures, and emails: what two texts must share for
     one to quote the other ("acme" and "2026" count; "of" and "us" don't)."""
     return {t for t in tokens(text) if len(t) >= 4 or t[0].isdigit() or t[0] in "~@"}
+
+
+def stems(text: str) -> set[str]:
+    """The stems of a text's meaningful words (core/text.py), so "settled" and "settlement"
+    count as one word when two texts are compared."""
+    return {stem(word) for word in meaningful(text)}
 
 
 def supporting_quote(claim: str, content: str) -> str | None:
@@ -60,7 +67,8 @@ def passages(claim: str, content: str, count: int = 3) -> list[str]:
     """The `count` best-matching sentences by BM25 (core/chunks.py), each with the
     sentences around it, in source order. Neighbors matter: a figure is often in the
     sentence after its subject. BM25 found 14/14 facts in a test set since removed,
-    against 11/14 for the rare-shared-words score that hover quotes still use.
+    against 11/14 for the rare-shared-words score it replaced here and in hover quotes
+    (2026-10-27).
 
     The query is structured (2026-11-04): each pick favors the passage that shows
     details of the claim not shown yet (claim_details), so one figure, name or date isn't

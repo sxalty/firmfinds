@@ -136,12 +136,12 @@ def slow_services(runs_dir: Path):
     return services
 
 
-def no_job_board(url: str, body: dict | None = None):
+def no_job_board(url: str):
     """A careers board that answers slowly that it has no such company."""
-    from firmfinds.jobs.sources import JobSearchUnavailable
+    from firmfinds.jobs.sources import BoardUnavailable
 
     pause(JOB_SECONDS)
-    raise JobSearchUnavailable("no careers board in the load test")
+    raise BoardUnavailable("no careers board in the load test")
 
 
 def main(port: int, database_url: str) -> None:

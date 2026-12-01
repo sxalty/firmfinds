@@ -12,14 +12,8 @@ The writer, code checks, and fact-checker run as usual over old and new facts to
 
 from datetime import UTC, datetime, timedelta
 
-from firmfinds.core.models import (
-    AnalystFindings,
-    Fact,
-    ResearchGroup,
-    SearchQuery,
-    Source,
-)
-from firmfinds.core.urls import domain_of
+from firmfinds.core.models import AnalystFindings, Fact, ResearchGroup, SearchQuery, Source
+from firmfinds.core.urls import site_domain
 
 RECORD_VERSION = 1  # of the saved research record (research/history.py)
 
@@ -37,17 +31,12 @@ def researched_at(record: dict, field: str = "researched_at") -> datetime:
     return datetime.fromisoformat(record.get(field) or record["researched_at"])
 
 
-def site_of(website: str) -> str:
-    """ "acme.example" or "https://www.acme.example/about" -> "acme.example"."""
-    return domain_of(website if "://" in website else f"https://{website}")
-
-
 def same_website(record: dict | None, website: str) -> bool:
     """Whether a saved record is about this website. The same name on another website may
     be another company, so nothing of the record applies to it. An old or damaged record
     that doesn't say can't be told apart, so it doesn't count."""
     saved = record.get("website") if isinstance(record, dict) else None
-    return isinstance(saved, str) and bool(saved) and site_of(saved) == site_of(website)
+    return isinstance(saved, str) and bool(saved) and site_domain(saved) == site_domain(website)
 
 
 def can_update(record: dict | None, website: str, now: datetime | None = None) -> bool:

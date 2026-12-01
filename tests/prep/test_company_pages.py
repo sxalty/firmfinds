@@ -5,14 +5,7 @@ import pytest
 
 from firmfinds.core.models import SearchQuery, SearchResult
 from firmfinds.core.run_log import StepRecord
-from firmfinds.prep.company_pages import (
-    PageItem,
-    PagePicks,
-    company_pages,
-    domain_of,
-    kept_line,
-    on_site,
-)
+from firmfinds.prep.company_pages import PageItem, PagePicks, company_pages, kept_line, on_site
 from tests.fakes import FakeLLM, fake_services
 
 VALUES_PAGE = "https://acme.example/about/values"
@@ -20,10 +13,16 @@ VALUES_TEXT = "Our values. Ownership: we act like owners of the whole product."
 
 
 class SiteSearch:
-    """Finds the company's values page and a review site's page about the company."""
+    """Finds the company's values page and a review site's page about the company, or the
+    pages at `urls`."""
 
-    def __init__(self, fail: bool = False):
+    def __init__(
+        self,
+        fail: bool = False,
+        urls: tuple[str, ...] = ("https://reviews.example/acme-interviews", VALUES_PAGE),
+    ):
         self.fail = fail
+        self.urls = urls
         self.queries: list[SearchQuery] = []
         self.read: list[str] = []
 
@@ -35,7 +34,7 @@ class SiteSearch:
             SearchResult(
                 group="overview", query=query.query, url=url, title=url, snippet="", score=1
             )
-            for url in ("https://reviews.example/acme-interviews", VALUES_PAGE)
+            for url in self.urls
         ]
 
     def extract(self, urls: list[str], step: StepRecord) -> dict[str, str]:
@@ -85,23 +84,27 @@ def test_without_a_website_nothing_is_searched(tmp_path):
         ("https://forum.acme.example/t/my-interview/123", False),  # a candidate's post
         ("https://acme.example/community/interviews", False),
         ("https://notacme.example/values", False),
+        ("https://acme.example]/careers", False),  # an address that can't be read
     ],
 )
 def test_job_ads_and_other_sites_are_not_read_for_values(url, read):
     assert on_site(url, "acme.example") == read
 
 
-@pytest.mark.parametrize(
-    "website, domain",
-    [
-        ("https://www.figma.com/about", "figma.com"),
-        ("figma.com", "figma.com"),
-        ("https://careers.datadoghq.com/", "careers.datadoghq.com"),
-        ("", ""),
-    ],
-)
-def test_the_domain_comes_from_the_website(website, domain):
-    assert domain_of(website) == domain
+def test_an_unreadable_address_among_the_results_is_skipped_and_the_sheet_keeps_its_values(
+    tmp_path,
+):
+    """Regression (2026-12-01): one search result Python couldn't read made on_site raise,
+    and the whole prep sheet failed after its research had run."""
+    search = SiteSearch(urls=("https://acme.example]/careers", VALUES_PAGE))
+
+    found = pages_for(tmp_path, search)
+
+    assert search.read == [VALUES_PAGE]
+    assert [line.text for line in found.values] == [
+        "Ownership: act like an owner of the whole product"
+    ]
+    assert found.checked
 
 
 PAGES = [("https://acme.example/careers/how-we-hire", "It starts with a call with a recruiter.")]

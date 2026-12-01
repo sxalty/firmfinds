@@ -31,11 +31,11 @@ ASHBY_BOARD = "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompens
 
 
 def boards(answers: dict[str, object]):
-    from firmfinds.jobs.sources import NotFound
+    from firmfinds.jobs.sources import BoardUnavailable
 
-    def fetch(url: str, body: dict | None = None):
+    def fetch(url: str):
         if url not in answers:
-            raise NotFound(url)
+            raise BoardUnavailable(url)
         return answers[url]
 
     return fetch

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from firmfinds.core.run_log import StepRecord
-from firmfinds.jobs.sources import JobSearchUnavailable, NotFound
+from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.prep.posting import (
     MAX_SKILLS,
     MAX_TEXT_CHARS,
@@ -61,10 +61,10 @@ def board(answers: dict[str, object]):
     """A careers board's answers by address; any other address isn't there (404)."""
     asked: list[str] = []
 
-    def fetch(url: str, body: dict | None = None):
+    def fetch(url: str):
         asked.append(url)
         if url not in answers:
-            raise NotFound(url)
+            raise BoardUnavailable(url)
         answer = answers[url]
         if isinstance(answer, Exception):
             raise answer
@@ -377,15 +377,9 @@ def test_a_page_built_in_the_browser_is_unreadable_and_asks_no_ai():
     assert ai.calls == 0
 
 
-def test_a_board_posting_that_is_gone_falls_back_to_the_page_then_says_so():
+def test_a_board_posting_that_is_gone_or_unreachable_falls_back_to_the_page_then_says_so():
     with pytest.raises(PostingUnreadable):
         read(DISCORD_LINK)
-
-
-def test_a_board_that_cannot_be_reached_says_so():
-    fetch = board({DISCORD_API: JobSearchUnavailable("busy")})
-    with pytest.raises(PostingUnreadable):
-        read(DISCORD_LINK, fetch=fetch)
 
 
 def test_fields_read_by_code_win_over_the_ai():
