@@ -9,6 +9,7 @@ role that isn't a superuser, as on Supabase; skipped otherwise."""
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 
 import psycopg
 import pytest
@@ -145,6 +146,23 @@ def test_the_real_stores_work_as_the_account(store, accounts):
     assert settings.get(a)["theme"] == "light" and settings.get(b)["theme"] == "dark"
     assert packs.delete(a, saved.id) and packs.recent(a) == []
     assert briefs.delete_all(a) == 1 and briefs.latest(b, "Acme") is not None
+
+
+def test_saving_again_replaces_the_row_and_the_newest_comes_first(store, accounts):
+    a, _ = accounts
+    packs, briefs = PostgresPacks(store), PostgresBriefs(store)
+    briefs.save(a, "ACME", {"markdown": "new"})
+    assert briefs.latest(a, "acme")[0] == {"markdown": "new"}  # one per company, any case
+
+    [first] = packs.recent(a)
+    later = datetime.now(UTC) + timedelta(minutes=1)
+    second = packs.save(a, "https://jobs.example/2", PACK, now=later)
+    assert [pack.id for pack in packs.recent(a)] == [second, first.id]  # newest first
+    again = packs.save(
+        a, "https://jobs.example/1", PACK | {"n": 2}, now=later + timedelta(minutes=1)
+    )
+    assert again == first.id and packs.get(a, first.id)["n"] == 2
+    assert [pack.id for pack in packs.recent(a)] == [first.id, second]  # saved again: newest
 
 
 def test_deleting_an_account_removes_all_of_it_and_nothing_of_anyone_elses(store, accounts):

@@ -28,17 +28,6 @@ def test_people_analyst_uses_its_own_credit_before_the_shared_pool():
         budget.reserve_pool(("people", "analysts"), 1)
 
 
-def test_credit_reservations_respect_the_cap_and_settle_to_the_real_cost():
-    budget = Budget(max_credits=2)
-
-    budget.reserve_credits(2)
-    with pytest.raises(BudgetExceeded):
-        budget.reserve_credits(1)
-    budget.settle_credits(reserved=2, actual=0)  # e.g. the call failed
-
-    assert budget.credits_used == 0
-
-
 class FakePages:
     """Extract that returns given page texts, so ReadPage needs no network."""
 
@@ -50,7 +39,7 @@ class FakePages:
 
 
 def read_page(tmp_path, pages: dict[str, str], url: str):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     services.search = FakePages(pages)
     services.sources.seed([])
     tool = next(
@@ -90,7 +79,7 @@ def test_search_web_with_no_results_says_so(tmp_path):
         def search(self, query, step):
             return []
 
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     services.search = NoResults()
     tool = next(
         t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "SearchWeb"

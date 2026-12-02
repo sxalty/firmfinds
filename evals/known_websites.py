@@ -164,7 +164,7 @@ def main() -> None:
         rows = list(pool.map(lambda row: check_row(row, known), rows))
 
     budget = Budget(max_llm_calls=60, max_credits=120, max_seconds=3000, pool_credits={})
-    services = real_services("known websites", budget, RunLog("eval", echo=lambda _: None))
+    services = real_services("known websites", budget, RunLog("eval"))
     judge(rows, services)
     doubtful = [row for row in rows if is_doubtful(row)]
     print(f"Searching for {len(doubtful)} doubtful rows…", flush=True)

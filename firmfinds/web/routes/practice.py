@@ -68,7 +68,7 @@ def practice(request: Request, sent: PracticeAnswer, server: ServerDep) -> Respo
     )
     try:
         budget = Budget(max_credits=0, max_llm_calls=2, max_seconds=60)
-        log = RunLog("practice", echo=lambda _: None)
+        log = RunLog("practice")
         services = server.make_services("practice", budget, log)
         with services.log.step(PRACTICE_FEEDBACK.name, sent.question) as step:
             feedback = review_answer(asked, sent.answer, services.llm, step)

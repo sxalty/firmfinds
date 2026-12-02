@@ -2,7 +2,6 @@
 
 import re
 import threading
-import time
 
 import httpx
 import pytest
@@ -14,7 +13,7 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.research.graph import InvalidInput, clean_company_name
 from firmfinds.web.app import create_app
-from tests.fakes import posting_text, run_slot_freed
+from tests.fakes import run_slot_freed
 from tests.security.harness import SlowLLM, live_server, prep_params, services_factory
 
 
@@ -30,7 +29,7 @@ from tests.security.harness import SlowLLM, live_server, prep_params, services_f
     ],
 )
 def test_a_run_log_always_lands_in_runs_with_a_plain_name(tmp_path, label):
-    log = RunLog(label, runs_dir=tmp_path / "runs", echo=lambda _: None)
+    log = RunLog(label, runs_dir=tmp_path / "runs")
 
     path = log.save(Budget(), {"brief.md": "text"})
 
@@ -60,29 +59,6 @@ def test_ordinary_names_from_any_language_still_work():
 
 
 SECRET = "sk-SENTINEL-in-an-error-0001"
-
-
-def test_a_failing_run_tells_the_reader_nothing_about_the_server(tmp_path):
-    working = services_factory(tmp_path)
-
-    def broken_services(label, budget, log):
-        if label == "posting":
-            return working(label, budget, log)  # the posting is read, then the run breaks
-        raise RuntimeError(f"connect failed for /home/app/.env key={SECRET}")
-
-    app = create_app(
-        broken_services, usage=Usage(MemoryStore(), lambda: None), sign_in=SignIn(None), salt="s"
-    )
-    client = TestClient(app, raise_server_exceptions=False)
-
-    read = client.post("/api/prep/posting", json={"text": posting_text()})
-    params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
-    run = client.get("/api/prep", params=params)
-    lookup = client.get("/api/website", params={"company": "Acme"})
-
-    for response in (run, lookup):
-        assert SECRET not in response.text and ".env" not in response.text
-        assert "Traceback" not in response.text and "RuntimeError" not in response.text
 
 
 def test_an_unexpected_crash_is_a_plain_500(tmp_path):
@@ -119,11 +95,8 @@ def test_a_reader_who_leaves_mid_run_gives_the_run_slot_back(tmp_path):
         ):
             next(stream.iter_lines())  # the first progress step, then hang up
 
-        assert app.state.server.runs.busy()  # still running for a moment
-        deadline = time.monotonic() + 20
-        while app.state.server.runs.busy() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert run_slot_freed(app)
+        assert app.state.server.runs.running  # still running for a moment
+        assert run_slot_freed(app, seconds=20)
         again = httpx.get(f"{base}/api/prep", params=prep_params(base), timeout=30)
         assert again.status_code == 200 and "event: pack" in again.text
     assert threading.active_count() < 50

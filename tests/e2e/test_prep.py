@@ -385,16 +385,6 @@ def test_a_posting_that_names_no_company_says_so(app: FirmFinds):
     assert app.site.uses() == 0
 
 
-def test_the_example_is_a_real_intern_posting_link(app: FirmFinds):
-    app.open("/")
-
-    app.button("Try an example: Figma Intern").click()
-
-    expect(app.page.get_by_label("The job")).to_have_value(
-        re.compile(r"^https://boards\.greenhouse\.io/figma/jobs/\d+$")
-    )
-
-
 def test_text_from_a_posting_never_runs_as_part_of_the_page(app: FirmFinds):
     acme_is_known(app).open("/")
 

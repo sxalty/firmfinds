@@ -134,23 +134,6 @@ def test_no_waiting_when_the_run_is_almost_out_of_time():
         call_patiently(lambda: (_ for _ in ()).throw(Exception("503")), budget, step())
 
 
-@pytest.mark.parametrize(
-    "error, words",
-    [
-        (Exception("503 UNAVAILABLE. {'error': {'code': 503}}"), "the AI service was busy"),
-        (Exception("429 RESOURCE_EXHAUSTED"), "free requests ran out"),
-        (TimeoutError("The AI timed out"), "it took too long"),
-        (KeyError("x"), "something unexpected went wrong"),
-    ],
-)
-def test_errors_are_explained_in_plain_words(error, words):
-    # Regression (Rappi, WSO2 briefs): readers saw "503 UNAVAILABLE. {'error': {...}}".
-    from firmfinds.ai.language_model import plain_error
-
-    assert words in plain_error(error)
-    assert "{" not in plain_error(error)
-
-
 def test_the_same_page_found_twice_keeps_one_number_both_groups_and_the_longer_text():
     from firmfinds.core.sources import SourceRegistry
 

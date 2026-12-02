@@ -4,35 +4,6 @@ from firmfinds.research.render import Citer, render_markdown
 CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
 
 
-def test_a_source_shared_by_every_item_is_cited_once_by_the_heading():
-    brief = Brief(
-        tldr=[
-            Bullet(text="Sells software.", source_ids=[1]),
-            Bullet(text="Since 2010.", source_ids=[2]),
-        ],
-        financials=[],
-        developments=[],
-        deals=[],
-        people=[
-            Bullet(text="Jane Doe, CEO", source_ids=[10]),
-            Bullet(text="Sam Roe, CTO", source_ids=[10]),
-        ],
-    )
-    sources = [
-        Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["people"])
-        for n in (1, 2, 10)
-    ]
-
-    markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [])
-
-    people = markdown.split("## People to know")[1].split("##")[0]
-    assert "_All from [3]_" in people  # source 10, numbered by reading order
-    assert "- Jane Doe, CEO\n" in people  # no [10] on the line
-    assert "[3] S10 — https://s10.example" in markdown  # still in Sources
-    tldr = markdown.split("## TL;DR")[1].split("##")[0]
-    assert "All from" not in tldr and "- Sells software. [1]" in tldr
-
-
 def test_sources_are_numbered_in_reading_order_with_no_gaps():
     # Numbers like [2] [3] [1] [5] [10] … with gaps in the Sources list looked random.
     brief = Brief(
@@ -142,33 +113,8 @@ def financials_shown(financials):
 SOURCES = [Source(id=1, url="https://s1.example", title="S1", groups=["financials"])]
 
 
-def test_core_figures_the_writer_skipped_say_not_found():
-    # Regression (Ramp, 2026-10-28): the brief had no profitability line at all.
-    section = financials_shown(
-        [Bullet(text="Revenue: past $1.5 billion annualized.", source_ids=[1], tag="estimate")]
-    )
-
-    assert "- **Not found in sources:** Profitability: not found in the sources checked" in section
-    assert "Funding: not found" not in section and "Valuation: not found" not in section
-    assert "Revenue: not found" not in section
-
-
 def test_an_empty_financials_section_stays_empty():
     assert "_No sourced information found._" in financials_shown([])
-
-
-def test_empty_slots_other_than_core_figures_are_left_out():
-    # Ramp (2026-10-28): six "not found" lines for growth trend, cash, outlook… was clutter.
-    section = financials_shown(
-        [
-            Bullet(text="Revenue: $2 billion annualized.", source_ids=[1], tag="reported"),
-            Bullet(text="Outlook: not found in the sources checked", tag="unavailable"),
-            Bullet(text="Valuation: not found in the sources checked", tag="unavailable"),
-        ]
-    )
-
-    assert "Outlook" not in section and "Valuation" not in section
-    assert "Profitability: not found" in section
 
 
 def test_a_backup_model_note_comes_first_in_reliability_notes():

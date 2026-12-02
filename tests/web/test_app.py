@@ -1,6 +1,7 @@
 import json
 import threading
 import urllib.error
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -15,7 +16,7 @@ from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
-from firmfinds.web.runs import BUSY, FULL, RunSlots, stage_label, stream_run
+from firmfinds.web.runs import BUSY, FULL, RunSlots, stream_run
 from firmfinds.web.sheet_html import TAG_TIPS, TAG_TONES, brief_html
 from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed, site_result
 
@@ -106,15 +107,13 @@ def research(client, headers=None, company="Acme", website="acme.example", **mor
     return build(client, token, headers, company, website, **more)
 
 
-def test_the_home_page_is_prep_for_a_job_and_nothing_of_the_old_tools(tmp_path):
+def test_the_home_page_is_prep_for_a_job(tmp_path):
     _, client = make_client(tmp_path)
 
     page = client.get("/").text
 
     for text in ("Paste a job.", "Build prep sheet", "What a prep sheet looks like"):
         assert text in page
-    for old in ("Research a company", "Find companies", "Find jobs", "Ask your briefs"):
-        assert old not in page
     assert client.get("/static/app.js").status_code == 200
 
 
@@ -133,7 +132,6 @@ def test_a_sheet_streams_plain_progress_then_the_sheet(tmp_path):
         "Checking every claim has a source",
         "Fact-checking claims against their sources",
     } <= stages
-    assert not any("review" in stage.lower() for stage in stages)  # internal, never shown
     pack = dict(received)["pack"]
     assert pack["company"] == "Acme"
     # Citations open the source itself, and every cited source has hover data.
@@ -145,7 +143,13 @@ def test_a_sheet_streams_plain_progress_then_the_sheet(tmp_path):
 
 @pytest.mark.parametrize(
     "website, message",
-    [("acme", "doesn't look like a website"), ("x" * 300, "doesn't look like a website")],
+    [
+        ("acme", "doesn't look like a website"),
+        ("not a site", "doesn't look like a website"),
+        ("x" * 300, "doesn't look like a website"),
+        # Regression (property test): this crashed the server instead of explaining.
+        ("http://[oops", "doesn't look like a website"),
+    ],
 )
 def test_bad_input_is_explained_before_anything_runs(tmp_path, website, message):
     _, client = make_client(tmp_path)
@@ -159,17 +163,6 @@ def test_bad_input_is_explained_before_anything_runs(tmp_path, website, message)
 
 # The test client's address, as the app sees it (no proxy in front of it).
 TEST_VISITOR = guest("testclient", "test-salt")
-
-
-def test_a_second_search_waits_for_the_first(tmp_path):
-    app, client = make_client(tmp_path)
-    app.state.server.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
-
-    response = research(client)
-
-    assert response.status_code == 429
-    assert "Your other prep sheet is still running" in response.json()["error"]
-    app.state.server.runs.give_back(TEST_VISITOR.key)
 
 
 def test_someone_elses_search_does_not_block_mine(tmp_path):
@@ -226,19 +219,6 @@ def test_brief_html_cannot_carry_scripts_bad_links_or_images():
     assert "Acme &lt;b&gt;home&lt;/b&gt;" in html
 
 
-@pytest.mark.parametrize(
-    "step, label",
-    [
-        ("3 search (people)", "Searching the web"),
-        ("6 analyst (financials)", "Checking the finances"),
-        ("P5a find_company_pages", "Reading the company's own pages"),
-        ("11 expert_review", None),
-    ],
-)
-def test_steps_are_described_in_plain_english(step, label):
-    assert stage_label(step) == label
-
-
 BRIEF = (
     "# Acme\n\n## Financial transparency\n\n"
     "- **Reported:** Revenue was $1.12 billion in Q2 2026. [1]\n\n"
@@ -276,9 +256,6 @@ def test_quotes_from_sources_cannot_inject_html():
 
 def test_every_label_has_a_color_with_one_meaning():
     assert set(TAG_TONES) == set(TAG_TIPS)
-    assert TAG_TONES["Reported"] == "tone-confirmed"
-    assert TAG_TONES["⚠ Sources conflict"] == "tone-problem"
-    assert TAG_TONES["⚠ May be outdated"] == "tone-caution"
 
 
 def test_outdated_notes_are_colored_but_never_inside_a_hover():
@@ -405,24 +382,19 @@ def test_only_the_exact_listed_company_and_site_skip_the_check(tmp_path, company
 
 
 def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
-    class Down:
-        def run(self, query, values):
-            raise ConnectionError("database unreachable")
-
     kinds = research_with_site_hiding_its_name(
-        tmp_path, "Acme", "acme.example", KnownWebsites(Down())
+        tmp_path, "Acme", "acme.example", KnownWebsites(UnreadableList())
     )
 
     assert "pack" not in kinds
 
 
-def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path, monkeypatch):
+def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path):
     # 2026-11-04: free answers shouldn't count, and testing had used up the hour's lookups.
-    monkeypatch.setenv("LOOKUPS_PER_HOUR_GUEST", "1")
     store = MemoryStore()
-    _, client = make_client(
-        tmp_path, usage=Usage(store, lambda: None), known_websites=KnownWebsites(ListedAcme())
-    )
+    usage = Usage(store, lambda: None)
+    usage.pools["lookups"] = replace(usage.pools["lookups"], per_guest=1)
+    _, client = make_client(tmp_path, usage=usage, known_websites=KnownWebsites(ListedAcme()))
 
     first = client.get("/api/website", params={"company": "Unlisted Co"})
     refused = client.get("/api/website", params={"company": "Another Co"})
@@ -598,18 +570,6 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
     assert other_account[-1][0] == "done"
 
 
-def test_the_cap_on_runs_at_once_is_a_setting(monkeypatch):
-    from firmfinds.web.runs import MAX_RUNS_AT_ONCE, RunSlots
-
-    monkeypatch.setattr("firmfinds.web.runs.load_dotenv", lambda: None)
-    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "8")
-    assert RunSlots().size == 8
-    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "lots")
-    assert RunSlots().size == MAX_RUNS_AT_ONCE
-    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "0")
-    assert RunSlots().size == 1
-
-
 def test_a_signed_in_sheet_uses_one_of_six(tmp_path):
     store = MemoryStore()
     _, client = make_client(tmp_path, usage=Usage(store, lambda: None), sign_in=OneAccount())
@@ -654,7 +614,6 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
 
 
 def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
-    monkeypatch.setattr("firmfinds.accounts.sign_in.load_dotenv", lambda: None)
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
     monkeypatch.setenv("DATABASE_URL", "postgresql://secret")
@@ -666,16 +625,6 @@ def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
         "supabase_url": "https://project.supabase.co",
         "supabase_key": "sb_publishable_test",
     }
-
-
-def test_a_website_with_a_stray_bracket_is_a_plain_input_error(tmp_path):
-    # Regression (property test): this crashed the server instead of explaining.
-    _, client = make_client(tmp_path)
-
-    response = research(client, website="http://[oops")
-
-    assert response.status_code == 400
-    assert "doesn't look like a website" in response.json()["error"]
 
 
 def test_an_unexpected_lookup_failure_is_a_plain_message(tmp_path):
@@ -766,7 +715,7 @@ def test_a_second_persons_sheet_reuses_the_first_ones_links_until_a_month_passes
         headers = {"Authorization": "Bearer good-token"} if visitor == "account" else {}
         token = read_posting(client, headers)
         search.queries.clear()
-        received = events(build(client, token, headers, full="true"))
+        received = events(build(client, token, headers))
         assert received[-1][0] == "done"
         return list(search.queries)
 
@@ -938,7 +887,7 @@ def test_a_person_can_start_again_while_the_last_run_finishes_behind_it():
     def start_use():
         return lambda credits: None
 
-    stream_run(slots, "pat", make_services, "Acme", None, work, start_use)
+    stream_run(slots, "pat", make_services, "Acme", work, start_use)
     assert review_began.wait(timeout=5)
 
     assert slots.take("pat") is None

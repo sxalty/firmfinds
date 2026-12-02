@@ -1,9 +1,8 @@
 """Shared helpers for the security attack suite.
 
 Everything here is offline: Tavily and the AI are faked, no real keys are used, and the
-only network is a localhost uvicorn server started exactly as Render starts it
-(``--proxy-headers --forwarded-allow-ips "*"``), so the X-Forwarded-For handling under
-test is the real one.
+only network is a localhost uvicorn server started as Render starts it
+(``--no-proxy-headers``).
 """
 
 import contextlib
@@ -72,15 +71,14 @@ def _free_port() -> int:
 
 @contextlib.contextmanager
 def live_server(app) -> Iterator[str]:
-    """Serve `app` on localhost exactly as Render does, and yield its base URL."""
+    """Serve `app` on localhost as Render does, and yield its base URL."""
     port = _free_port()
     config = uvicorn.Config(
         app,
         host="127.0.0.1",
         port=port,
         log_level="error",
-        proxy_headers=True,  # exactly as on Render (render.yaml)
-        forwarded_allow_ips="*",
+        proxy_headers=False,  # as on Render (render.yaml)
     )
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)

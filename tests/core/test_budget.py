@@ -11,11 +11,13 @@ def test_reserved_credits_add_up_and_the_cap_counts_them_all():
     budget = Budget(max_credits=5)
 
     budget.reserve_credits(2)
-    budget.reserve_credits(2)
+    budget.reserve_credits(3)
 
-    assert budget.credits_used == 4
+    assert budget.credits_used == 5  # up to the cap exactly
     with pytest.raises(BudgetExceeded):
-        budget.reserve_credits(2)
+        budget.reserve_credits(1)
+    budget.settle_credits(reserved=3, actual=0)  # e.g. the call failed
+    assert budget.credits_used == 2
 
 
 def test_a_refund_adds_back_to_what_the_pool_still_had():

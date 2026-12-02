@@ -3,9 +3,10 @@ device without a use (2026-11-16: "saved like past briefs"; no stages, notes or
 deadlines; the star that pinned one to the top was removed on 2026-11-17).
 
 One per job: its link without tracking parts, or the company and role for a pasted
-posting. Making the same job's sheet again replaces it. The newest MAX_SAVED are kept,
-newest first. Guests' sheets stay in their own browser (prep.js). Stored in the prep_packs
-table (db/schema.sql) when DATABASE_URL is set, else in memory for local runs and tests.
+posting. Making the same job's sheet again replaces it. The database keeps the newest
+MAX_SAVED, newest first. Guests' sheets stay in their own browser (prep.js). Stored in
+the prep_packs table (db/schema.sql) when DATABASE_URL is set, else in memory for local
+runs and tests.
 """
 
 import json
@@ -98,13 +99,6 @@ class MemoryPacks:
                 "pack": pack,
                 "saved_at": now,
             }
-            mine = sorted(
-                (r for r in self.rows if r["user_id"] == user_id),
-                key=lambda r: r["saved_at"],
-                reverse=True,
-            )
-            extra = {r["id"] for r in mine[MAX_SAVED:]}
-            self.rows = [r for r in self.rows if r["id"] not in extra]
             return row["id"]
 
     def recent(self, user_id: str) -> list[SavedPack]:

@@ -18,8 +18,8 @@ Paste a job you've picked and get a cited prep sheet in about two minutes. Live 
 ## Run
 
 ```
-uv run python -m firmfinds serve            # http://127.0.0.1:8000
-uv run python -m evals.local_server         # same, but uses counted in memory: safe with the live DATABASE_URL
+uv run uvicorn firmfinds.web.app:app        # http://127.0.0.1:8000, as Render runs it
+uv run python -m evals.local_server         # same, but uses unlimited and counted in memory: safe with the live DATABASE_URL
 ```
 
 ## Deploy
@@ -28,7 +28,7 @@ Render deploys `main` from GitHub on every push.
 
 For a new Render service: New → Blueprint → `sxalty/firmfinds`; paste `TAVILY_API_KEY`, a server-only `LUMEN_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `DATABASE_URL` (Render generates `GUEST_SALT`), then add `ADMIN_USER_IDS` under the service's Environment, since `render.yaml` doesn't list it. For the domain, add a CNAME to the `onrender.com` name set to **DNS only** in Cloudflare, and add the domain to Supabase's Site URL and Redirect URLs.
 
-Outside the code: emails go through Brevo from `noreply@firmfinds.com` (Supabase SMTP settings; templates in `docs/emails/`), and mail to `hello@`, `reports@` and `noreply@` is forwarded by Cloudflare Email Routing. Limits are environment settings; see `pools_from_env` in `firmfinds/accounts/usage.py`.
+Outside the code: emails go through Brevo from `noreply@firmfinds.com` (Supabase SMTP settings; templates in `docs/emails/`), and mail to `hello@`, `reports@` and `noreply@` is forwarded by Cloudflare Email Routing. The limits are `POOLS` in `firmfinds/accounts/usage.py`.
 
 ## Test
 
@@ -48,7 +48,7 @@ Evaluations (`evals/`):
 
 | Command | What it checks | Cost |
 | --- | --- | --- |
-| `uv run python -m evals.mutants` | 169 planted bugs, each must be caught (~1¾ h; run alone) | free |
+| `uv run python -m evals.mutants` | 164 planted bugs, each must be caught (~1¾ h; run alone) | free |
 | `uv run --with playwright --with axe-playwright-python python -m evals.page_check` | every screen at phone to desktop sizes, accessibility | free |
 | `uv run python -m evals.replay_checks` | what a change to the code checks does to saved briefs | free |
 | `uv run python -m evals.fact_check 3` | fact-checker on planted hallucinations | Lumen |

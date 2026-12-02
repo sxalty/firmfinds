@@ -71,7 +71,7 @@ def test_verdicts_remove_unsupported_and_contradicted_claims_and_label_partial_o
 
 def test_a_contradicted_claim_is_removed_from_the_finished_brief_and_explained(tmp_path):
     llm = FakeLLM(verdicts={"Launched Acme AI": "contradicted", "monitoring software": "partly"})
-    services, _ = fake_services(tmp_path, llm=llm)
+    services = fake_services(tmp_path, llm=llm)
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -90,7 +90,7 @@ def test_if_the_fact_check_fails_the_brief_is_kept_and_the_problem_noted(tmp_pat
                 raise TimeoutError("The AI timed out")
             return super().structured(schema, system, user, step)
 
-    services, _ = fake_services(tmp_path, llm=NoChecker())
+    services = fake_services(tmp_path, llm=NoChecker())
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 

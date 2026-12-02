@@ -6,6 +6,7 @@ import pytest
 
 from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
+from firmfinds.core.urls import on_host
 from firmfinds.research.graph import (
     NO_SOURCES,
     PROFILE_PATHS,
@@ -14,7 +15,6 @@ from firmfinds.research.graph import (
     clean_website,
     extract_sources,
     groups_for,
-    is_official,
     latest_results_query,
     run_research,
     select_sources,
@@ -23,7 +23,7 @@ from tests.fakes import FakeLLM, FakeSearch, fake_services
 
 
 def test_full_run_produces_cited_brief_with_every_section(tmp_path):
-    services, printed = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     state = run_research("Acme", "acme.example", services)
     markdown = state["markdown"]
@@ -39,20 +39,18 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
         assert f"## {heading}" in markdown
     assert "Acme sells monitoring software. [1]" in markdown
     assert "**Reported:** Revenue: $2.684 billion (fiscal 2025). [1]" in markdown
-    assert "**Not found in sources:** Profitability" in markdown
-    assert "Funding" not in markdown  # only revenue and profitability say "not found"
     assert "Growth potential" not in markdown and "Questions to ask" not in markdown
     assert "[1] Company website — https://acme.example" in markdown
     # Deals had no facts, so the section says so instead of being blank.
     assert "_No sourced information found._" in markdown
-    # One line per step was printed: 10 nodes, with 6 searches and 4 analysts.
-    assert len(printed) == 1 + 1 + 6 + 1 + 1 + 4 + 1 + 1 + 1 + 1
+    # One record per step: 10 nodes, with 6 searches and 4 analysts.
+    assert len(services.log.steps) == 1 + 1 + 6 + 1 + 1 + 4 + 1 + 1 + 1 + 1
 
 
 @pytest.mark.parametrize("typed", ["acme", "ACME", "aCmE"])
 def test_the_title_uses_the_companys_own_capitals_not_the_typed_ones(tmp_path, typed):
     # 2026-11-15: typing "nvidia" gave a brief titled "nvidia".
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     state = run_research(typed, "acme.example", services)
 
@@ -61,7 +59,7 @@ def test_the_title_uses_the_companys_own_capitals_not_the_typed_ones(tmp_path, t
 
 
 def test_invented_and_uncited_claims_are_removed_and_reported(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     state = run_research("Acme", "acme.example", services)
 
@@ -73,7 +71,7 @@ def test_invented_and_uncited_claims_are_removed_and_reported(tmp_path):
 
 
 def test_failed_search_and_analyst_do_not_stop_the_brief(tmp_path):
-    services, _ = fake_services(
+    services = fake_services(
         tmp_path,
         search=FakeSearch(failing_groups=("people",)),
         llm=FakeLLM(failing_groups=("financials",)),
@@ -89,7 +87,7 @@ def test_failed_search_and_analyst_do_not_stop_the_brief(tmp_path):
 
 
 def test_sources_are_deduplicated_capped_and_cover_every_group(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     sources = run_research("Acme", "acme.example", services)["sources"]
 
@@ -105,7 +103,7 @@ def test_sources_are_deduplicated_capped_and_cover_every_group(tmp_path):
 
 
 def test_run_log_is_saved_with_each_steps_details(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     state = run_research("Acme", "acme.example", services)
 
     log_path = services.log.save(services.budget, {"brief.md": state["markdown"]})
@@ -132,7 +130,7 @@ def test_website_is_normalized_to_https(raw, expected):
 
 @pytest.mark.parametrize("bad", ["", "datadog", "not a site.com", "https://"])
 def test_bad_inputs_are_rejected(bad, tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     with pytest.raises(InvalidInput):
         run_research("Acme", bad, services)
     with pytest.raises(InvalidInput):
@@ -148,7 +146,7 @@ def test_a_new_brief_searches_for_this_years_results():
 
 
 def test_financial_searches_skip_videos_and_prefer_filings(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     query = SearchQuery(group="financials", query="q")
 
     def found(url: str, score: float) -> SearchResult:
@@ -185,7 +183,7 @@ def test_a_video_about_market_cap_isnt_sent_to_the_financial_analyst():
 def test_every_search_query_contributes_a_source(tmp_path):
     # Regression: the news query's results were all dropped in the first Datadog run
     # because the acquisition query's official pages took both news_deals places.
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     state = run_research("Acme", "acme.example", services)
 
@@ -196,7 +194,7 @@ def test_every_search_query_contributes_a_source(tmp_path):
 
 
 def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     state = run_research("Acme", "acme.example", services)
     log_path = services.log.save(services.budget, {})
@@ -216,7 +214,7 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
 
 
 def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
-    services, _ = fake_services(tmp_path, llm=FakeLLM(agent_failing_groups=("financials",)))
+    services = fake_services(tmp_path, llm=FakeLLM(agent_failing_groups=("financials",)))
 
     state = run_research("Acme", "acme.example", services)
     log_path = services.log.save(services.budget, {})
@@ -241,7 +239,7 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
     ],
 )
 def test_only_the_company_domain_and_subdomains_are_official(url, official):
-    assert is_official(url, "datadoghq.com") == official
+    assert on_host(url, ("datadoghq.com",)) == official
 
 
 class OfflineSearch(FakeSearch):
@@ -255,7 +253,7 @@ class OfflineSearch(FakeSearch):
 def test_no_internet_gives_a_plain_message_and_skips_the_writer(tmp_path):
     # Found in a stress test: an offline run produced an empty brief full of
     # "not found" and still spent an AI call writing it.
-    services, _ = fake_services(tmp_path, search=OfflineSearch())
+    services = fake_services(tmp_path, search=OfflineSearch())
 
     state = run_research("Acme", "acme.example", services)
 
@@ -265,7 +263,7 @@ def test_no_internet_gives_a_plain_message_and_skips_the_writer(tmp_path):
 
 
 def test_a_normal_run_has_no_problem(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     assert brief_problem(run_research("Acme", "acme.example", services)) is None
 
@@ -287,7 +285,7 @@ def test_a_page_goes_to_every_analyst_whose_topics_it_mentions():
 
 
 def test_research_refuses_a_website_that_doesnt_mention_the_company(tmp_path):
-    services, _ = fake_services(tmp_path, sites={"Acme": "name_not_on_page"})
+    services = fake_services(tmp_path, sites={"Acme": "name_not_on_page"})
 
     with pytest.raises(InvalidInput, match="doesn't mention “Acme”"):
         run_research("Acme", "acme.example", services)
@@ -296,10 +294,6 @@ def test_research_refuses_a_website_that_doesnt_mention_the_company(tmp_path):
 
 def selected_sources(tmp_path, results_per_query: dict[str, tuple[str, int, float]]):
     """Run source selection on made-up search results: query -> (group, count, score)."""
-    from types import SimpleNamespace
-
-    from firmfinds.core.models import SearchQuery, SearchResult
-
     queries, results = [], []
     for query, (group, count, score) in results_per_query.items():
         queries.append(SearchQuery(group=group, query=query))
@@ -314,7 +308,7 @@ def selected_sources(tmp_path, results_per_query: dict[str, tuple[str, int, floa
             )
             for n in range(count)
         ]
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     state = {"website": "https://acme.example", "queries": queries, "search_results": results}
     return select_sources(state, SimpleNamespace(context=services))["sources"]
 
@@ -348,7 +342,7 @@ def test_facts_citing_sources_the_analyst_never_had_are_dropped(tmp_path):
                 )
             return answer
 
-    services, _ = fake_services(tmp_path, llm=InventsASource())
+    services = fake_services(tmp_path, llm=InventsASource())
 
     state = run_research("Acme", "acme.example", services)
 
@@ -361,7 +355,7 @@ def test_when_full_pages_cannot_be_read_the_brief_uses_search_snippets(tmp_path)
         def extract(self, urls, step):
             raise TimeoutError("extract timed out")
 
-    services, _ = fake_services(tmp_path, search=NoFullPages())
+    services = fake_services(tmp_path, search=NoFullPages())
 
     state = run_research("Acme", "acme.example", services)
 
@@ -370,14 +364,13 @@ def test_when_full_pages_cannot_be_read_the_brief_uses_search_snippets(tmp_path)
 
 
 def test_with_no_time_left_the_ai_steps_are_skipped_not_run_late(tmp_path, monkeypatch):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     monkeypatch.setattr(services.budget, "time_left", lambda: 5.0)
 
-    state = run_research("Acme", "acme.example", services)
+    run_research("Acme", "acme.example", services)
 
     skipped = [step.name for step in services.log.steps if step.error == "skipped: time limit"]
     assert any(name.startswith("6 analyst") for name in skipped)
-    assert state.get("review") is None
 
 
 def test_long_pages_are_kept_whole_for_retrieval(tmp_path):
@@ -389,18 +382,13 @@ def test_long_pages_are_kept_whole_for_retrieval(tmp_path):
         def extract(self, urls, step):
             return dict.fromkeys(urls, long_page)
 
-    services, _ = fake_services(tmp_path, search=LongPages())
+    services = fake_services(tmp_path, search=LongPages())
     source = Source(id=1, url="https://news.example/a", title="A", groups=["overview"])
 
-    update = extract_sources({"sources": [source], "profile_pages": {}}, Runtime(services))
+    update = extract_sources(
+        {"sources": [source], "profile_pages": {}}, SimpleNamespace(context=services)
+    )
 
     [kept] = update["sources"]
     assert len(kept.content) > MAX_SOURCE_CHARS
     assert kept.content.endswith("CFO: Maria Gomez.")
-
-
-class Runtime:
-    """The part of LangGraph's runtime a step uses: the shared services."""
-
-    def __init__(self, context):
-        self.context = context

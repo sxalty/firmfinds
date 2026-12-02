@@ -20,21 +20,11 @@ SHEET_BELOW_LANDING = """() =>
   document.querySelector(".home-landing").getBoundingClientRect().bottom"""
 
 
-@pytest.fixture
-def phone(app: FirmFinds) -> FirmFinds:
-    app.page.set_viewport_size({"width": 390, "height": 844})
-    return app
-
-
-def home_bar(app: FirmFinds):
-    return app.page.locator(".home-hero").get_by_label("The job")
-
-
 def test_the_home_page_keeps_the_top_bar_and_menu_and_leads_with_the_big_bar(app: FirmFinds):
     app.open("/")
 
     expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_visible()
-    expect(home_bar(app)).to_be_visible()
+    expect(app.home_bar).to_be_visible()
     # Fewer words (2026-11-18): no line under the headline, promises, hints or uses line.
     hero = app.page.locator(".home-hero")
     for gone in ("A link from a company's", "Every fact links to its source", "Takes about"):
@@ -45,15 +35,6 @@ def test_the_home_page_keeps_the_top_bar_and_menu_and_leads_with_the_big_bar(app
     app.page.keyboard.press("Escape")
     expect(app.page.get_by_role("complementary").locator("visible=true")).to_have_count(1)
     expect(app.prep_packs).to_contain_text("Prep sheets you build appear here.")
-
-
-def test_the_old_tools_are_gone(app: FirmFinds):
-    """2026-11-17: the four old tools are kept on the archive/old-tools branch only."""
-    app.open("/")
-
-    expect(app.page.get_by_role("tab")).to_have_count(0)
-    for tool in ("Research a company", "Find companies", "Find jobs", "Ask your briefs"):
-        expect(app.page.get_by_text(tool, exact=True)).to_have_count(0)
 
 
 def test_the_button_sits_inside_the_bar_at_a_normal_size(app: FirmFinds):
@@ -70,7 +51,7 @@ def test_the_button_sits_inside_the_bar_at_a_normal_size(app: FirmFinds):
 
 def build_on_the_home_page(app: FirmFinds) -> None:
     with_discord(app).open("/")
-    home_bar(app).fill(DISCORD_LINK)
+    app.home_bar.fill(DISCORD_LINK)
     app.button("Build prep sheet").click()
     website = app.page.locator(".home-hero").get_by_label("Employer's website")
     expect(website).to_be_visible()  # the fake site can't find Discord's website
@@ -111,11 +92,14 @@ def test_a_sheet_still_being_built_carries_on_through_a_visit_to_settings(
 
     app.open_settings()
     expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_hidden()
+    expect(app.panel).to_be_hidden()
+    expect(app.uses_line).to_have_count(1)  # kept, hidden, for when uses change
     if way_back == "Back":
         app.page.go_back()
     else:
         app.page.get_by_role("link", name="FirmFinds", exact=True).click()
     expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_visible()
+    expect(app.page.get_by_role("region", name="Settings")).to_be_hidden()
     writer.go.set()
 
     expect(app.page.get_by_role("heading", name="Your prep sheet is ready")).to_be_visible()
@@ -170,14 +154,6 @@ def test_the_saved_sheets_start_below_the_landing_then_stay_under_the_top_bar(ap
     eventually(docked)
 
 
-@pytest.mark.parametrize("path", ["/new", "/prep", "/companies", "/jobs", "/ask", "/saved"])
-def test_the_old_sites_addresses_open_the_home_page(app: FirmFinds, path: str):
-    app.open(path)
-
-    expect(app.page).to_have_url(re.compile(r"127\.0\.0\.1:\d+/$"))
-    expect(home_bar(app)).to_be_visible()
-
-
 def test_saved_sheets_and_the_sheets_sections_sit_beside_the_home_page(app: FirmFinds):
     build_on_the_home_page(app)
     app.expect_pack()
@@ -188,45 +164,21 @@ def test_saved_sheets_and_the_sheets_sections_sit_beside_the_home_page(app: Firm
     expect(outline.get_by_role("button", name="Company snapshot")).to_be_visible()
 
 
-def test_settings_leaves_the_home_page_behind_and_back_shows_it_again(app: FirmFinds):
-    app.open("/")
-    app.open_settings()  # without reloading, as the menu does
-
-    expect(app.panel).to_be_hidden()
-    expect(app.page.locator(".home-hero")).to_be_hidden()  # kept as it was left, behind
-    expect(app.uses_line).to_have_count(1)  # kept, hidden, for when uses change
-
-    app.page.go_back()
-
-    expect(app.page).to_have_url(re.compile(r"127\.0\.0\.1:\d+/$"))
-    expect(home_bar(app)).to_be_visible()
-
-
-def test_an_empty_bar_says_what_to_paste_and_spends_nothing(app: FirmFinds):
-    app.open("/")
-    app.button("Build prep sheet").click()
-
-    expect(app.page.locator(".home-hero").get_by_role("alert")).to_have_text(
-        "Paste the job's link or the whole posting."
-    )
-    assert app.site.uses() == 0
-
-
 def test_the_bar_grows_for_a_posting_and_the_example_fills_it(app: FirmFinds):
     app.open("/")
-    bar = home_bar(app)
+    bar = app.home_bar
 
     bar.fill("Acme\nProduct Design Intern\n" + "The work. " * 40)
     assert (bar.bounding_box() or {}).get("height", 0) > 200
 
     app.button("Try an example: Figma Intern").click()
-    expect(bar).to_have_value(re.compile(r"^https://boards\.greenhouse\.io/figma/"))
+    expect(bar).to_have_value(re.compile(r"^https://boards\.greenhouse\.io/figma/jobs/\d+$"))
     assert (bar.bounding_box() or {}).get("height", 0) < 100
 
 
 def test_enter_in_the_bar_builds_and_in_a_posting_starts_a_line(app: FirmFinds):
     with_discord(app).open("/")
-    bar = home_bar(app)
+    bar = app.home_bar
 
     bar.fill(DISCORD_LINK)
     bar.press("Enter")
@@ -239,18 +191,10 @@ def test_enter_in_the_bar_builds_and_in_a_posting_starts_a_line(app: FirmFinds):
     assert bar.input_value().endswith("\n") and app.site.uses("lookup") == 2  # read once
 
 
-def test_a_phone_fits_the_home_page_without_sideways_scrolling(phone: FirmFinds):
-    phone.open("/")
-
-    expect(home_bar(phone)).to_be_visible()
-    expect(phone.button("Build prep sheet")).to_be_visible()
-    assert phone.page.evaluate(SIDEWAYS_SCROLL) <= 0
-
-
 def test_a_long_link_stays_on_one_line_in_the_bar(app: FirmFinds):
     """2026-11-18: a long link wrapped onto a second line the bar cut in half."""
     app.open("/")
-    bar = home_bar(app)
+    bar = app.home_bar
     one_line = (bar.bounding_box() or {}).get("height", 0)
 
     bar.fill("https://boards.greenhouse.io/figma/jobs/" + "1234567890" * 12)

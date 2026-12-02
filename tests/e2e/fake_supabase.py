@@ -103,7 +103,6 @@ class FakeSupabase:
         body = request.post_data_json if request.post_data else {}
         email_grant = parse_qs(url.query).get("grant_type") == ["password"]
         answers = {
-            ("GET", "settings"): lambda: (200, {"external": {"google": False, "github": False}}),
             ("POST", "token"): lambda: (
                 self._password_grant(body)
                 if email_grant

@@ -53,7 +53,6 @@ def test_pages_we_can_read_are_free_and_tavily_never_reads_the_rest():
 
     assert list(pages) == ["https://acme.example/about"]  # the rest keep their snippets
     assert "Acme builds rockets" in readable_text(pages["https://acme.example/about"], 10_000)
-    assert step.free_reads == 1
     assert paid.asked == [] and step.credits == 0  # Sustainability first
 
 

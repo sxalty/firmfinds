@@ -302,7 +302,7 @@ function showPack(pack, saved = null) {
   const toolbar = element("div", "toolbar");
   toolbar.append(
     copyTextButton(pack.markdown),
-    downloadButton(`${pack.company}_${pack.role || "prep"}`, "prep"),
+    downloadButton(`${pack.company}_${pack.role || "prep"}`),
   );
   const body = element("div", "brief prep-pack");
   body.append(cleanBrief(pack.html));

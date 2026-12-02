@@ -230,7 +230,7 @@ def test_a_page_cannot_make_an_agent_read_an_internal_address(
         search=OwnPageReader(FakeSearch()),
         llm=FakeLLM(),
         budget=budget,
-        log=RunLog("Acme", echo=lambda _: None),
+        log=RunLog("Acme"),
     )
     step = StepRecord(name="6 analyst (people)", started_at="", input="")
     tools = web_tools(services, ("people",), "people", [])

@@ -3,10 +3,10 @@ cut from the last one, or updates it, instead of researching it all again
 (web/routes/prep.py, account_history).
 
 Signed-in accounts' briefs are kept automatically (2026-10-28: "it is a SaaS not a top
-secret build"), one per company (the latest) and at most MAX_SAVED per account; deleting
-all prep sheets or the account deletes them too. Guests' aren't kept. Stored in the
-saved_briefs table (db/schema.sql) when DATABASE_URL is set, else in memory for local runs
-and tests. Until 2026-11-17 the old site listed them as "Your past briefs" and answered
+secret build"), one per company (the latest); deleting all prep sheets or the account
+deletes them too. Guests' aren't kept. Stored in the saved_briefs table (db/schema.sql),
+at most MAX_SAVED per account, when DATABASE_URL is set, else in memory for local runs and
+tests. Until 2026-11-17 the old site listed them as "Your past briefs" and answered
 questions from them (archive/old-tools branch).
 """
 
@@ -52,7 +52,7 @@ class MemoryBriefs:
             self.add(user_id, company, brief, datetime.now(UTC))
 
     def add(self, user_id: str, company: str, brief: dict, saved_at: datetime) -> None:
-        """Adds a row and keeps the account's newest MAX_SAVED; the caller holds the lock."""
+        """Adds a row; the caller holds the lock. Only the database keeps a limit."""
         self.rows.append(
             {
                 "id": self.next_id,
@@ -63,13 +63,6 @@ class MemoryBriefs:
             }
         )
         self.next_id += 1
-        mine = sorted(
-            (r for r in self.rows if r["user_id"] == user_id),
-            key=lambda r: r["saved_at"],
-            reverse=True,
-        )
-        extra = {r["id"] for r in mine[MAX_SAVED:]}
-        self.rows = [r for r in self.rows if r["id"] not in extra]
 
     def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None:
         """The account's saved brief on this company and when it was saved."""

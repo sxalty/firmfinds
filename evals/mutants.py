@@ -232,7 +232,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/graph.py",
-        "OFFICIAL_BONUS if filing or is_official(result.url, official_domain) else 0",
+        "OFFICIAL_BONUS if filing or on_host(result.url, (official_domain,)) else 0",
         "0",
         "the company's own pages lose their ranking boost",
     ),
@@ -313,18 +313,6 @@ FAKE_BUGS += [
         "    if len(figures) < 2:\n        return cleaned, None",
         "    if False:\n        return cleaned, None",
         "a 'What this means' line is written from a single figure",
-    ),
-    (
-        "firmfinds/research/checks.py",
-        "        if pattern.search(reported) and not pattern.search(shown)",
-        "        if pattern.search(reported) and not pattern.search(reported)",
-        "free cash flow left out of a brief goes unnoticed in the run log",
-    ),
-    (
-        "firmfinds/research/render.py",
-        "        if label.lower() not in labels",
-        "        if False",
-        "a skipped profitability figure gets no 'not found' line",
     ),
 ]
 
@@ -645,12 +633,6 @@ FAKE_BUGS += [
         "one account opens or deletes another's prep sheet",
     ),
     (
-        "firmfinds/accounts/prep_packs.py",
-        'extra = {r["id"] for r in mine[MAX_SAVED:]}',
-        "extra: set[int] = set()",
-        "an account's prep sheets pile up with no limit",
-    ),
-    (
         "firmfinds/web/static/prep.js",
         'prepBox("bar").classList.toggle("posting", given !== "" && !LINK_ONLY.test(given));',
         'prepBox("bar").classList.toggle("posting", false);',
@@ -689,15 +671,9 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/routes/prep.py",
-        "if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:",
-        "if previous and not full:",
+        "if previous and datetime.now(UTC) - previous[1] < UPDATE_AFTER:",
+        "if previous:",
         "a prep pack is cut from a brief that is weeks old",
-    ),
-    (
-        "firmfinds/web/routes/account.py",
-        "        server.packs.delete_all(user_id)\n",
-        "",
-        "deleting an account leaves its prep packs",
     ),
     # Prep for a job, one box and questions that fit the job (2026-11-17)
     (
@@ -797,12 +773,6 @@ FAKE_BUGS += [
         "    found.checked = every_search_ran",
         "    found.checked = True",
         "a site that couldn't be searched is said to state no values",
-    ),
-    (
-        "firmfinds/prep/pack.py",
-        'brief_line(OLD_EMAIL.sub("", line[2:]), shared)',
-        "brief_line(line[2:], shared)",
-        "an email from a brief saved before contacts went reaches a sheet",
     ),
     (
         "firmfinds/prep/pack.py",

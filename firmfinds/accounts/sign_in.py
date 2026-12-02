@@ -1,10 +1,10 @@
 """Who is signed in: checks the token the page sends after a Supabase sign-in.
 
-The page signs people in with Supabase directly (email and password; Google or GitHub only
-if they're switched on in Supabase), so this server never sees a password. After sign-in,
-the page sends a token signed by Supabase with every request. The server checks the
-signature with Supabase's public keys, so a token can't be made up or edited. A missing,
-expired, or unreadable token simply means a guest, never an error.
+The page signs people in with Supabase directly (email and password), so this server never
+sees a password. After sign-in, the page sends a token signed by Supabase with every
+request. The server checks the signature with Supabase's public keys, so a token can't be
+made up or edited. A missing, expired, or unreadable token simply means a guest, never an
+error.
 """
 
 import os
@@ -12,7 +12,6 @@ from collections.abc import Callable
 from typing import Any
 
 import jwt
-from dotenv import load_dotenv
 
 from firmfinds.accounts.usage import Person
 
@@ -72,14 +71,12 @@ class SignIn:
 
 
 def sign_in_from_env() -> SignIn:
-    load_dotenv()
     return SignIn(os.environ.get("SUPABASE_URL"))
 
 
 def page_settings() -> dict:
     """What the page needs to sign people in. The publishable key is public by design: it
     only lets the page start a sign-in, and the database table refuses it."""
-    load_dotenv()
     return {
         "supabase_url": os.environ.get("SUPABASE_URL") or None,
         "supabase_key": os.environ.get("SUPABASE_PUBLISHABLE_KEY") or None,

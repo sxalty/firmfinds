@@ -47,7 +47,7 @@ def load_cases() -> tuple[Brief, list[dict], dict[int, Source]]:
 def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
     """One real fact-check as the app runs it, with its second look at removals; returns
     claim text -> verdict, and prints how many removals the second look turned into flags."""
-    services = real_services("fact-check eval", log=RunLog("eval", echo=lambda _: None))
+    services = real_services("fact-check eval", log=RunLog("eval"))
     claims = claims_to_check(brief)
     # The app's own step, so Lumen uses the same models as real briefs.
     step = StepRecord(name=FACT_CHECK.name, started_at="", input="")

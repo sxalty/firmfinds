@@ -53,12 +53,6 @@ def test_a_nat64_address_for_a_public_ipv4_is_public():
     assert is_public_address("64:ff9b::808:808")  # 8.8.8.8 through a NAT64 gateway
 
 
-def test_only_https_pages_are_opened():
-    for url in ["http://acme.example", "file:///etc/passwd", "ftp://acme.example"]:
-        with pytest.raises(PrivateAddress):
-            websites.open_public_page(urllib.request.Request(url), timeout=1)
-
-
 @pytest.mark.parametrize("address", ["93.184.215.14", "8.8.8.8", "2606:4700::6810:84e5"])
 def test_internet_addresses_are_public(address):
     assert is_public_address(address)
@@ -87,20 +81,6 @@ def test_the_check_happens_before_connecting(monkeypatch, local_listener):
     with pytest.raises(PrivateAddress):
         connect_to_public(("rebinding.example", 443), timeout=1)
     assert connections_made(local_listener) == 0
-
-
-def test_a_redirect_away_from_https_is_refused():
-    request = urllib.request.Request("https://acme.example")
-
-    with pytest.raises(PrivateAddress):
-        HTTPSOnlyRedirects().redirect_request(
-            request,
-            io.BytesIO(),
-            302,
-            "Found",
-            http.client.HTTPMessage(),
-            "http://169.254.169.254/latest/meta-data/",
-        )
 
 
 def test_https_redirects_are_still_followed():

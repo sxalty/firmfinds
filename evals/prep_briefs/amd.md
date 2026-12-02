@@ -4,12 +4,10 @@ https://amd.com · Brief generated 2026-11-14
 
 ## TL;DR
 
-_All from [1]_
-
-- AMD is a multinational semiconductor company headquartered in Santa Clara, California, that designs CPUs, GPUs, FPGAs, and SoCs.
-- Main products include microprocessors, embedded processors, and graphics processors for servers, workstations, PCs, and embedded systems, alongside chipsets.
-- Customers span business and consumer segments, including PC OEMs, data center operators, and gaming console manufacturers for hardware used in PCs, servers, and games. **⚠ Partly confirmed**
-- AMD operates as a fabless designer that outsources manufacturing to foundries like TSMC and earns revenue from chip sales, semi-custom designs, and IP royalties.
+- AMD is a multinational semiconductor company headquartered in Santa Clara, California, that designs CPUs, GPUs, FPGAs, and SoCs. [1]
+- Main products include microprocessors, embedded processors, and graphics processors for servers, workstations, PCs, and embedded systems, alongside chipsets. [1]
+- Customers span business and consumer segments, including PC OEMs, data center operators, and gaming console manufacturers for hardware used in PCs, servers, and games. [1] **⚠ Partly confirmed**
+- AMD operates as a fabless designer that outsources manufacturing to foundries like TSMC and earns revenue from chip sales, semi-custom designs, and IP royalties. [1]
 
 ## Financial transparency
 

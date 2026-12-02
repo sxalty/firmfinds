@@ -60,7 +60,7 @@ class ChangesItsMind(FakeLLM):
 
 def test_a_claim_doubted_once_reaches_the_brief_labeled(tmp_path):
     llm = ChangesItsMind()
-    services, _ = fake_services(tmp_path, llm=llm)
+    services = fake_services(tmp_path, llm=llm)
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -71,7 +71,7 @@ def test_a_claim_doubted_once_reaches_the_brief_labeled(tmp_path):
 def test_with_nothing_to_remove_there_is_no_second_call(tmp_path):
     llm = ChangesItsMind()
     llm.verdicts = {}
-    services, _ = fake_services(tmp_path, llm=llm)
+    services = fake_services(tmp_path, llm=llm)
 
     run_research("Acme", "acme.example", services)
 
@@ -89,7 +89,7 @@ def test_if_the_second_look_fails_the_first_look_stands(tmp_path):
                     raise TimeoutError("The AI timed out")
             return super().structured(schema, system, user, step)
 
-    services, _ = fake_services(
+    services = fake_services(
         tmp_path, llm=SecondLookFails(verdicts={"Launched Acme AI": "contradicted"})
     )
 

@@ -14,7 +14,6 @@ the standard automated checker. Screenshots go to runs/page_check/.
 """
 
 import json
-import os
 import socket
 import sys
 import tempfile
@@ -29,7 +28,7 @@ from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result
+from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result, without_limits
 from tests.web.test_app import no_job_board, no_job_page
 
 # name -> (width, height, color scheme); dark mode is checked at phone size for contrast.
@@ -79,23 +78,12 @@ def fake_services(label, budget, log):
 def start_app() -> str:
     """FirmFinds with fakes on a free local port, in a background thread. Uses are
     unlimited here: the checker builds several prep sheets at every size."""
-    for setting in (
-        "USES_PER_HOUR_GUEST",
-        "USES_PER_HOUR_ALL_GUESTS",
-        "USES_PER_HOUR_ALL",
-        "USES_PER_DAY_ALL",
-        "USES_PER_DAY_ALL_GUESTS",
-        "LOOKUPS_PER_HOUR_GUEST",
-        "LOOKUPS_PER_HOUR_ALL_GUESTS",
-        "LOOKUPS_PER_DAY_ALL_GUESTS",
-    ):
-        os.environ[setting] = "1000"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     app = create_app(
         fake_services,
-        usage=Usage(MemoryStore(), lambda: None),
+        usage=without_limits(Usage(MemoryStore(), lambda: None)),
         sign_in=SignIn(None),
         salt="x",
         # Prep for a job reads careers boards and pages: here none has anything.
@@ -238,19 +226,7 @@ def open_home(page, base: str) -> None:
     for part in ("Paste a job.", "What a prep sheet looks like", "How it works"):
         if part not in text:
             raise AssertionError(f"the home page has no {part!r}")
-    for old in ("Find jobs", "Find companies", "Ask your briefs", "Research a company"):
-        if old in text:
-            raise AssertionError(f"the home page still offers {old!r}")
     expect_tab_title(page, "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes")
-
-
-def old_addresses_go_home(page, base: str) -> None:
-    """The old site's tools (archive/old-tools branch) and /new open the home page."""
-    for old in ("/jobs", "/companies", "/ask", "/saved", "/new", "/prep"):
-        page.goto(f"{base}{old}")
-        if page.url.rstrip("/") != base:
-            raise AssertionError(f"{old} should open the home page, not {page.url}")
-    page.wait_for_selector(".home-hero #prep-form")
 
 
 def open_about(page, base: str) -> None:
@@ -264,16 +240,11 @@ def open_about(page, base: str) -> None:
     for part in ("What's in a prep sheet", "An example", "What's stored", "Estimate"):
         if part not in text:
             raise AssertionError(f"About is missing {part!r}")
-    for old in ("Find jobs", "Find companies", "Ask your briefs", "Report a problem"):
-        if old in text:
-            raise AssertionError(f"About still mentions {old!r}")
 
 
 def open_legal(page, base: str) -> None:
     page.goto(f"{base}/legal")
     page.wait_for_selector("#page-content h1")
-    if "Himalayas" in page.inner_text("main"):
-        raise AssertionError("Privacy and Terms still names the old job search's source")
 
 
 def show_searching_paused(page, base: str) -> None:
@@ -388,7 +359,6 @@ def show_dashboard(page, base: str) -> None:
         " signOut: async () => ({}) } }) };"
     )
     settings = {"supabase_url": "https://auth.example", "supabase_key": "public"}
-    page.route("https://auth.example/**", lambda route: route.fulfill(json={"external": {}}))
     page.route("**/api/settings", lambda route: route.fulfill(json=settings))
     limits = {
         "signed_in": True,
@@ -632,7 +602,6 @@ def screens(page, base: str):
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
     yield "privacy and terms", lambda: open_legal(page, base)
-    yield "old addresses go home", lambda: old_addresses_go_home(page, base)
     yield "failures in plain words", lambda: failures_in_plain_words(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.

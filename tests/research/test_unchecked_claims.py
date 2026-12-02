@@ -68,7 +68,7 @@ class SilentChecker(FakeLLM):
 
 
 def test_an_empty_answer_from_the_fact_checker_is_told_to_the_reader(tmp_path):
-    services, _ = fake_services(tmp_path, llm=SilentChecker())
+    services = fake_services(tmp_path, llm=SilentChecker())
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -77,7 +77,7 @@ def test_an_empty_answer_from_the_fact_checker_is_told_to_the_reader(tmp_path):
 
 
 def test_a_full_answer_from_the_fact_checker_adds_no_warning(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -140,7 +140,7 @@ class WriterWithSummary(FakeLLM):
 
 
 def test_the_summary_shows_when_its_figures_survive_the_fact_check(tmp_path):
-    services, _ = fake_services(tmp_path, llm=WriterWithSummary())
+    services = fake_services(tmp_path, llm=WriterWithSummary())
 
     markdown = run_research("Acme", "a.example", services)["markdown"]
 
@@ -149,7 +149,7 @@ def test_the_summary_shows_when_its_figures_survive_the_fact_check(tmp_path):
 
 def test_the_summary_goes_when_the_fact_checker_removes_a_figure_it_relies_on(tmp_path):
     llm = WriterWithSummary(verdicts={"$40 billion": "contradicted"})
-    services, _ = fake_services(tmp_path, llm=llm)
+    services = fake_services(tmp_path, llm=llm)
 
     markdown = run_research("Acme", "a.example", services)["markdown"]
 
@@ -177,7 +177,7 @@ class RecordingChecker(FakeLLM):
 def test_the_fact_checker_is_told_which_company_the_brief_is_about(tmp_path):
     # Regression (2026-10-15): VNG AG, a German gas company, appeared in VNG's deals.
     llm = RecordingChecker()
-    services, _ = fake_services(tmp_path, llm=llm)
+    services = fake_services(tmp_path, llm=llm)
 
     run_research("Acme", "acme.example", services)
 
@@ -187,7 +187,7 @@ def test_the_fact_checker_is_told_which_company_the_brief_is_about(tmp_path):
 
 def test_a_brief_with_no_summary_lines_is_still_fact_checked(tmp_path):
     llm = RecordingChecker(without_summary=True)
-    services, _ = fake_services(tmp_path, llm=llm)
+    services = fake_services(tmp_path, llm=llm)
 
     run_research("Acme", "acme.example", services)
 
@@ -202,7 +202,7 @@ class BackupWriter(FakeLLM):
 
 
 def test_the_reader_is_told_when_a_backup_model_was_used(tmp_path):
-    services, _ = fake_services(tmp_path, llm=BackupWriter())
+    services = fake_services(tmp_path, llm=BackupWriter())
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -210,7 +210,7 @@ def test_the_reader_is_told_when_a_backup_model_was_used(tmp_path):
 
 
 def test_no_backup_note_when_none_was_used(tmp_path):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 

@@ -50,7 +50,7 @@ def load_packs() -> list[tuple[Posting, str, list[Line], list[dict]]]:
     for pack in json.loads(CASES.read_text())["packs"]:
         fields = pack["posting"] | {"skills": tuple(pack["posting"]["skills"])}
         posting = Posting(**fields)
-        log = RunLog("pack", echo=lambda _: None)
+        log = RunLog("pack")
         brief = (ROOT / pack["brief"]).read_text()
         built = build_pack(posting, brief, NoAI(), log)
         packs.append((posting, posting.company, all_facts(built.facts, brief), pack["items"]))

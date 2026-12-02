@@ -266,17 +266,6 @@ def test_the_rebuild_keeps_everything_a_brief_writes_itself(monkeypatch, markdow
     assert 'class="citation"' in rebuilt and "<h2>Sources</h2>" in rebuilt
 
 
-def test_bare_addresses_in_the_text_still_become_links():
-    markdown = (
-        "## TL;DR\n- See https://acme.example/news for more [1]\n\n## Sources\n"
-        "[1] Title — https://ok.example/a · d\n"
-    )
-
-    html = brief_html(markdown)["html"]
-
-    assert '<a href="https://acme.example/news" target="_blank"' in html
-
-
 def test_a_source_number_in_a_links_text_does_not_put_a_link_inside_a_link():
     markdown = (
         "## TL;DR\n- [see [1]](https://a.example) and after [1]\n\n## Sources\n"

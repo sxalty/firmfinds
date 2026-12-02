@@ -1,6 +1,6 @@
 """The web server: create_app puts it together.
 
-    uv run python -m firmfinds serve      then open http://127.0.0.1:8000
+    uv run uvicorn firmfinds.web.app:app      then open http://127.0.0.1:8000
 
 The addresses the page calls are in routes/, one file per area, and what they share (the
 stores, the limits, who is asking) in server.py. Each prep sheet researches the job's
@@ -49,7 +49,6 @@ UNREADABLE_REQUEST = "FirmFinds couldn't read that request. Please reload the pa
 
 def admin_ids() -> set[str]:
     """Accounts that may see the dashboard: ADMIN_USER_IDS, comma-separated Supabase ids."""
-    load_dotenv()
     return {id.strip() for id in os.environ.get("ADMIN_USER_IDS", "").split(",") if id.strip()}
 
 
@@ -128,7 +127,9 @@ def create_app(
     job_boards: FetchJson = fetch_json,
     job_pages: GetText | None = None,
 ) -> FastAPI:
-    """The app, from the real services and stores unless others are given (tests)."""
+    """The app, from the real services and stores unless others are given (tests). Its
+    settings come from the environment, and from .env on a laptop."""
+    load_dotenv()
     # No /docs, /redoc or /openapi.json: they would show visitors every route and its inputs.
     app = FastAPI(title="FirmFinds", docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(BodyLimit)

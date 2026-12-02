@@ -19,8 +19,8 @@ def log(started: datetime, **steps_output) -> dict:
     steps = [
         {"name": "1 fetch_profile", "output": steps_output.get("profile", "5 pages read")},
         {"name": "2 plan_queries", "output": steps_output.get("plan", "Acme news")},
-        {"name": "5 extract_sources", "free_reads": 7},
-        {"name": "6 analyst (people)", "model": "qwen3.8-flash", "free_reads": 1},
+        {"name": "5 extract_sources"},
+        {"name": "6 analyst (people)", "model": "qwen3.8-flash"},
         {"name": "7 write_brief", "model": steps_output.get("writer", "qwen3.6-35b-a3b")},
         {"name": "9 fact_check", "error": steps_output.get("error", "")},
     ]
@@ -50,9 +50,7 @@ def test_the_dashboard_shows_each_jobs_models():
 
     checker = next(row for row in data["models"] if row["job"].startswith("Fact-checker"))
     assert checker["main"] == "beam-1.0" and "beam-1.0" not in checker["backups"]
-    # The old site's tools went on 2026-11-17 (audit, 2026-11-20: still listed here).
-    jobs = " ".join(row["job"] for row in data["models"])
-    assert "Ask" not in jobs and "Find companies" not in jobs and len(data["models"]) == 3
+    assert len(data["models"]) == 3
     assert data["credit_reserve"] == 100 and data["days"] == 7
 
 

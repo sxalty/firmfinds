@@ -4,7 +4,6 @@ import os
 import socket
 
 import pytest
-from dotenv import dotenv_values, find_dotenv
 from hypothesis import settings
 
 # Property tests check what the code does, not how fast: without this, a busy computer
@@ -12,8 +11,8 @@ from hypothesis import settings
 settings.register_profile("firmfinds", deadline=None)
 settings.load_profile("firmfinds")
 
-# Tests run as on a fresh clone, whatever is in .env: the app calls load_dotenv() in many
-# places, and importing firmfinds.web.app builds an app from the environment, which with
+# Tests run as on a fresh clone, whatever is in .env: the app calls load_dotenv() as it
+# starts, and importing firmfinds.web.app builds an app from the environment, which with
 # the real .env meant the production database and the real Tavily key (security review,
 # 2026-10-31). load_dotenv() never replaces a variable that is already set, even to "".
 for name in (
@@ -23,10 +22,6 @@ for name in (
     "SUPABASE_URL",
     "SUPABASE_PUBLISHABLE_KEY",
     "ADMIN_USER_IDS",
-    # Limits opened in .env for local testing must not change what the tests check. The
-    # .env is the one load_dotenv() finds, the nearest above this folder: a copy of the code
-    # in a git worktree under runs/ reads the project's own (2026-11-30: 30 tests failed).
-    *(key for key in dotenv_values(find_dotenv()) if "_PER_HOUR_" in key or "_PER_DAY_" in key),
 ):
     os.environ[name] = ""
 

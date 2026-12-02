@@ -86,7 +86,6 @@ class OwnPageReader:
             with ThreadPoolExecutor(min(MAX_SITES_AT_ONCE, len(by_site))) as pool:
                 for pages in pool.map(self.read_site, by_site.values()):
                     read |= pages
-        step.free_reads += len(read)
         return read  # pages missing here keep their search snippet
 
     def read_site(self, urls: list[str]) -> dict[str, str]:

@@ -234,7 +234,6 @@ class WebsiteLookup(BaseModel):
 
     matches: list[WebsiteMatch]
     did_you_mean: list[WebsiteMatch] = []
-    unsure: bool = False  # the model couldn't be asked and no search ran: nothing is known
 
 
 SiteCheck = Literal[
@@ -243,7 +242,6 @@ SiteCheck = Literal[
     "blocked",
     "unreachable",
     "name_not_on_page",
-    "name_not_in_address",
     "missing",
 ]
 

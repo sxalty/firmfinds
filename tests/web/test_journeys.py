@@ -106,17 +106,6 @@ def test_a_brief_past_two_weeks_is_researched_in_full_again(tmp_path):
     assert UPDATED not in again["markdown"] and len(search.queries) > 3
 
 
-def test_asking_for_full_research_skips_the_update(tmp_path):
-    briefs = MemoryBriefs()
-    _, client = make_client(tmp_path, sign_in=TwoAccounts(), briefs=briefs)
-    sheet(client)
-    age_saved_brief(briefs, days=3)
-
-    again = sheet(client, full="true")
-
-    assert UPDATED not in again["markdown"]
-
-
 def good_record(**changes) -> dict:
     then = (datetime.now(UTC) - timedelta(days=3)).isoformat()
     fact = {"section": "people", "claim": "Jane Doe is CEO.", "source_ids": [1], "kind": "fact"}

@@ -41,6 +41,7 @@ from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
 from firmfinds.discovery.websites import GetText, SiteReader, is_plain_https
 from firmfinds.jobs.sources import (
     HALF_MONTH,
+    PAY_PERIODS,
     TWO_WEEKS,
     BoardUnavailable,
     FetchJson,
@@ -54,6 +55,7 @@ from firmfinds.jobs.sources import (
 )
 from firmfinds.jobs.sources import text as one_line
 from firmfinds.research.graph import InvalidInput
+from firmfinds.research.page_reader import MIN_READABLE_CHARS
 
 MAX_LINK_CHARS = 2000
 MAX_FIELD_CHARS = 120
@@ -66,8 +68,6 @@ MAX_TEXT_CHARS = 20_000
 MIN_TEXT_CHARS = 200
 # Of a posting's words that the AI reads: the fields are near the top.
 MAX_AI_CHARS = 12_000
-# A page with less text than this is built in the browser or behind a sign-in.
-MIN_READABLE_CHARS = 400
 MAX_JOB_BLOCKS = 20
 
 UNREADABLE = (
@@ -702,24 +702,14 @@ RATE = re.compile(
     r"(?P<unit>hour|hr|day|week|wk|month|mo|year|yr|annum)\b"
     r"|\b(?P<adverb>hourly|daily|weekly|monthly|yearly|annually|annual)\b"
 )
+# Abbreviations only after an amount: a Greenhouse range title's "MO" is Missouri (sources.py).
 RATE_PERIODS: dict[str, PayPeriod] = {
-    "hour": "hour",
+    **PAY_PERIODS,
     "hr": "hour",
-    "hourly": "hour",
-    "day": "day",
-    "daily": "day",
-    "week": "week",
     "wk": "week",
-    "weekly": "week",
-    "month": "month",
     "mo": "month",
-    "monthly": "month",
-    "year": "year",
     "yr": "year",
     "annum": "year",
-    "yearly": "year",
-    "annually": "year",
-    "annual": "year",
 }
 PERIOD_AFTER_CHARS = 30  # "… $38 - $45 per hour": the period may follow the quoted amount
 

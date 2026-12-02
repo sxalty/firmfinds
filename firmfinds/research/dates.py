@@ -41,10 +41,9 @@ def month_end(year: int, month: int) -> date:
     return date(year, month, monthrange(year, month)[1])
 
 
-def latest_date(text: str, periods: bool = True, month_start: bool = False) -> date | None:
+def latest_date(text: str, month_start: bool = False) -> date | None:
     """The newest date a line speaks of: an exact day, the end of a month (its start with
-    `month_start`), and (unless `periods` is off) the end of a quarter or fiscal year
-    (taken as a calendar year)."""
+    `month_start`), or the end of a quarter or fiscal year (taken as a calendar year)."""
     found: list[date] = []
 
     def take_day(year: str, month: str, day: str) -> bool:
@@ -73,11 +72,10 @@ def latest_date(text: str, periods: bool = True, month_start: bool = False) -> d
             found.append(date(int(year), month_number, 1))
         else:
             found.append(month_end(int(year), month_number))
-    if periods:
-        for quarter, year in QUARTER.findall(text):
-            found.append(month_end(int(year), int(quarter) * 3))
-        for year in FULL_YEAR.findall(text):
-            found.append(date(int(year), 12, 31))
+    for quarter, year in QUARTER.findall(text):
+        found.append(month_end(int(year), int(quarter) * 3))
+    for year in FULL_YEAR.findall(text):
+        found.append(date(int(year), 12, 31))
     return max(found, default=None)
 
 

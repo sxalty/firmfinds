@@ -1,12 +1,12 @@
 """Uses left per person (the owner's rules, 2026-10-22), with a fake clock and memory store."""
 
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
 
-from firmfinds.accounts.limits import in_words
 from firmfinds.accounts.usage import (
     SEARCHING_PAUSED,
     MemoryStore,
@@ -16,6 +16,7 @@ from firmfinds.accounts.usage import (
     Usage,
     encrypted,
     guest,
+    in_words,
 )
 
 PAT = Person(user_id="0b6f…")
@@ -31,14 +32,6 @@ class Clock:
 
     def wait(self, minutes: float) -> None:
         self.now += timedelta(minutes=minutes)
-
-
-@pytest.fixture(autouse=True)
-def default_settings(monkeypatch):
-    monkeypatch.setattr("firmfinds.accounts.usage.load_dotenv", lambda: None)
-    for name in ("USES_PER_HOUR_SIGNED_IN", "USES_PER_HOUR_GUEST", "USES_PER_HOUR_ALL"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.delenv("CREDIT_RESERVE", raising=False)
 
 
 @pytest.fixture
@@ -109,16 +102,21 @@ def test_everyone_together_gets_20_an_hour(clock):
     assert refusal.startswith("The app allows 20 uses an hour for everyone together")
 
 
-def test_nothing_starts_once_the_months_credits_cannot_pay_for_a_sheet(clock):
+@pytest.mark.parametrize("person", [PAT, GUEST], ids=["account", "guest"])
+@pytest.mark.parametrize(
+    ("credits_left", "refusal"),
+    [(14, SEARCHING_PAUSED), (15, None), (30, None), (None, None)],  # None: can't be read
+)
+def test_nothing_starts_once_the_months_credits_cannot_pay_for_a_sheet(
+    clock, person, credits_left, refusal
+):
     # 15 credits is the most one brief can spend; no reserve is held back beyond it
-    # (2026-11-19: "No need for Tavily limits").
-    assert usage_refusal(clock, credits_left=14) == SEARCHING_PAUSED
-    assert usage_refusal(clock, credits_left=15) is None
-    assert usage_refusal(clock, credits_left=None) is None  # Tavily's counter unreadable
+    # (2026-11-19: "No need for Tavily limits"). Guests stop with accounts, not before:
+    # near the month's end they were paused for days.
+    usage = make_usage(clock, credits_left)
 
-
-def usage_refusal(clock, credits_left):
-    return make_usage(clock, credits_left).try_start(PAT, "research")
+    assert usage.try_start(person, "research") == refusal
+    assert usage.allowance(person).searching_paused == (refusal is not None)  # page says so
 
 
 def test_a_refused_try_records_nothing(clock):
@@ -129,20 +127,6 @@ def test_a_refused_try_records_nothing(clock):
     usage.try_start(PAT, "research")  # refused
 
     assert len(store.rows) == 6
-
-
-def test_tavily_credits_are_asked_at_most_every_5_minutes():
-    now = [0.0]
-    answers = iter([514, 500])
-    credits = TavilyCreditsLeft("tvly-test", clock=lambda: now[0])
-    credits.ask_tavily = lambda: next(answers)
-
-    assert credits() == 514
-    now[0] = 299
-    assert credits() == 514
-    now[0] = 301
-    assert credits() == 500
-    assert TavilyCreditsLeft(None)() is None
 
 
 def test_reading_tavilys_count_holds_up_no_one():
@@ -210,9 +194,9 @@ def test_a_first_read_that_fails_is_unknown_until_the_next_try():
 # ----- Aimed at mutants that survived mutation testing -----
 
 
-def test_a_use_exactly_an_hour_old_no_longer_counts_for_everyone(clock, monkeypatch):
-    monkeypatch.setenv("USES_PER_HOUR_ALL", "1")
+def test_a_use_exactly_an_hour_old_no_longer_counts_for_everyone(clock):
     usage = make_usage(clock)
+    usage.pools["uses"] = replace(usage.pools["uses"], everyone=1)
     usage.try_start(GUEST, "research")
 
     clock.wait(60)
@@ -231,6 +215,7 @@ def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
     assert credits() == 514  # exactly 5 minutes: still the saved answer
     now[0] += 1
     assert credits() == 500
+    assert TavilyCreditsLeft(None)() is None  # no key: unknown, so nothing is paused
 
 
 # ----- Abuse review (2026-10-23) -----
@@ -312,36 +297,13 @@ def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
     assert pools["practice"].all_guests_per_day == 500
 
 
-# No credits are kept from guests any more (2026-11-19): near the month's end they were
-# paused for days, so someone without an account couldn't try the site.
-
-
-def test_guests_research_with_the_same_credits_as_accounts(clock):
-    # October 22 with 30 credits left: under the old rule guests stopped below 215.
-    usage = make_usage(clock, credits_left=30)
-
-    assert usage.try_start(GUEST, "research") is None
-    assert usage.try_start(PAT, "research") is None
-
-
-def test_guests_and_accounts_stop_together_when_the_credits_are_out(clock):
-    usage = make_usage(clock, credits_left=14)
-
-    assert usage.try_start(GUEST, "research") == SEARCHING_PAUSED
-    assert usage.try_start(PAT, "research") == SEARCHING_PAUSED
-    assert usage.allowance(GUEST).searching_paused  # the page says so before anyone tries
-
-
-def test_guests_are_not_paused_when_tavilys_counter_cannot_be_read(clock):
-    assert make_usage(clock, credits_left=None).try_start(GUEST, "research") is None
-
-
 @pytest.mark.parametrize(
     "seconds, words",
     [
         (20, "1 minute"),
         (59 * 60, "59 minutes"),
         (60 * 60, "about 1 hour"),
+        (90 * 60, "about 2 hours"),
         (47 * 3600, "about 47 hours"),
         (48 * 3600, "about 2 days"),
         (57 * 3600, "about 2 days"),
@@ -453,25 +415,6 @@ def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
     assert broke.try_start(PAT, "lookup") is None  # the free AI guess still works
 
 
-def test_database_connections_are_tested_before_each_use(monkeypatch):
-    """Without this, requests failed on connections the database had dropped."""
-    import psycopg_pool
-
-    settings = {}
-
-    class RecordingPool:
-        check_connection = "test it before use"
-
-        def __init__(self, url, **kwargs):
-            settings.update(kwargs)
-
-    monkeypatch.setattr(psycopg_pool, "ConnectionPool", RecordingPool)
-
-    PostgresStore("postgresql://example").pool()
-
-    assert settings["check"] == "test it before use"
-
-
 @pytest.mark.parametrize(
     "address, mode",
     [
@@ -493,7 +436,9 @@ def test_a_database_elsewhere_is_reached_only_over_an_encrypted_connection(addre
     assert conninfo_to_dict(encrypted(address)).get("sslmode") == mode
 
 
-def test_the_connections_are_opened_with_the_encrypted_address(monkeypatch):
+def test_the_connections_are_opened_encrypted_and_tested_before_each_use(monkeypatch):
+    """Without the test before use, requests failed on connections the database had
+    dropped."""
     import psycopg_pool
 
     opened = []
@@ -502,10 +447,12 @@ def test_the_connections_are_opened_with_the_encrypted_address(monkeypatch):
         check_connection = "test it before use"
 
         def __init__(self, address, **kwargs):
-            opened.append(address)
+            opened.append((address, kwargs))
 
     monkeypatch.setattr(psycopg_pool, "ConnectionPool", RecordingPool)
 
     PostgresStore("postgresql://u:p@db.example/postgres").pool()
 
-    assert conninfo_to_dict(opened[0])["sslmode"] == "require"
+    [(address, settings)] = opened
+    assert conninfo_to_dict(address)["sslmode"] == "require"
+    assert settings["check"] == "test it before use"
