@@ -1,8 +1,7 @@
 """Reading a careers page's JSON for a posting (jobs/sources.py), with answers faked:
-the cache, failures, and pay periods. Listing a company's other open roles was removed
-with them from prep sheets (2026-11-19)."""
+failures and pay periods. Listing a company's other open roles was removed with them from
+prep sheets (2026-11-19)."""
 
-import json
 import urllib.error
 
 import pytest
@@ -11,61 +10,22 @@ from firmfinds.jobs import sources
 from firmfinds.jobs.sources import BoardUnavailable, fetch_json, greenhouse_pay_period
 
 
-def test_answers_are_kept_for_a_while_so_a_sheet_built_again_asks_nothing_twice(monkeypatch):
-    calls = []
-
-    def visit(request, max_bytes):
-        calls.append(request.full_url)
-        return request.full_url, json.dumps({"jobs": []}).encode()
-
-    monkeypatch.setattr(sources, "visit", visit)
-    monkeypatch.setattr(sources, "cache", {})
-
-    fetch_json("https://api.greenhouse.io/v1/boards/kept/jobs")
-    fetch_json("https://api.greenhouse.io/v1/boards/kept/jobs")
-
-    assert len(calls) == 1
-
-
 @pytest.mark.parametrize("code", [404, 429, 500])
 def test_a_board_that_refuses_is_unavailable_so_the_page_is_read_instead(monkeypatch, code):
     def fail(*_, **__):
         raise urllib.error.HTTPError("https://api.greenhouse.io", code, "no", None, None)  # type: ignore[arg-type]
 
     monkeypatch.setattr(sources, "visit", fail)
-    monkeypatch.setattr(sources, "cache", {})
 
     with pytest.raises(BoardUnavailable):
         fetch_json(f"https://api.greenhouse.io/v1/boards/b{code}/jobs")
 
 
-def test_an_answer_that_is_not_json_is_unavailable_and_not_kept(monkeypatch):
+def test_an_answer_that_is_not_json_is_unavailable(monkeypatch):
     monkeypatch.setattr(sources, "visit", lambda request, max_bytes: (request.full_url, b"<html>"))
-    monkeypatch.setattr(sources, "cache", {})
 
     with pytest.raises(BoardUnavailable):
         fetch_json("https://api.greenhouse.io/v1/boards/broken/jobs")
-    assert sources.cache == {}
-
-
-def test_old_answers_are_removed_when_a_new_one_is_kept(monkeypatch):
-    monkeypatch.setattr(sources, "cache", {"old": (-(10.0**9), {}, 10)})
-
-    sources.keep_answer("new", {}, 10)
-
-    assert list(sources.cache) == ["new"]
-
-
-def test_kept_answers_never_add_up_to_more_than_the_limit(monkeypatch):
-    """Regression (sweep, 2026-11-06): 13 real careers pages added 91 MB and nothing was
-    ever removed, so about 30 could fill the free server's memory."""
-    monkeypatch.setattr(sources, "cache", {})
-    monkeypatch.setattr(sources, "MAX_CACHED_BYTES", 100)
-
-    for name in ("first", "second", "third"):
-        sources.keep_answer(name, {}, 40)
-
-    assert list(sources.cache) == ["second", "third"]
 
 
 @pytest.mark.parametrize(

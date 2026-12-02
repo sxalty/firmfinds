@@ -133,9 +133,6 @@ create table if not exists known_websites (
 alter table known_websites enable row level security;
 revoke all on table known_websites from anon, authenticated;
 
--- The app stopped using this column on 2026-11-08. Run only after that code is live.
-alter table usage_events drop column if exists tavily_credits;
-
 -- Prep sheets ("prep packs" in the code) from "Prep for a job" (2026-11-16), saved like
 -- briefs and reopened free: one row per job per account (job_key: the job's link without
 -- tracking parts, or "company|role" for a pasted posting). The newest 50 are kept.
@@ -151,9 +148,6 @@ create table if not exists prep_packs (
   saved_at timestamptz not null default now(),
   unique (user_id, job_key)
 );
--- The star that pinned a sheet was removed on 2026-11-17; dropping its column also
--- drops the index that sorted by it.
-alter table prep_packs drop column if exists starred;
 create index if not exists prep_packs_recent on prep_packs (user_id, saved_at desc);
 alter table prep_packs enable row level security;
 revoke all on table prep_packs from anon, authenticated;

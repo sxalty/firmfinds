@@ -42,4 +42,4 @@ def website(request: Request, server: ServerDep, company: str = "") -> Response:
         return JSONResponse({"error": friendly_error(error)}, status_code=503)
     # Whether the paid search ran, so the sheet's summary can say so (the dashboard).
     searched = services.budget.credits_used > 0
-    return JSONResponse(lookup.model_dump(exclude={"unsure"}) | {"searched": searched})
+    return JSONResponse(lookup.model_dump() | {"searched": searched})

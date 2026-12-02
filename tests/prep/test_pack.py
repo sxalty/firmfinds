@@ -736,20 +736,6 @@ def test_a_finance_role_may_be_asked_about_money_but_not_about_the_companys():
     assert likely == ["Walk me through how you would analyze an earnings report."]
 
 
-def test_emails_in_a_brief_saved_before_contacts_went_never_reach_the_sheet():
-    brief = AMD_BRIEF.replace(
-        "- Dr. Lisa Su, Chair and Chief Executive Officer",
-        "- Dr. Lisa Su, Chair and Chief Executive Officer · Email: lisa@amd.example [2]",
-        1,
-    )
-    assert "lisa@amd.example" in brief
-
-    built = pack(brief=brief)
-
-    assert "lisa@amd.example" not in pack_parts(built)["markdown"]
-    assert all("Email:" not in fact.text for fact in built.facts)
-
-
 def test_a_note_about_a_leader_the_sheet_does_not_show_goes_through_no_title_word():
     """Stripe's sheet kept a note on Will Gaybrick's title via "Technology" (2026-11-19)."""
     facts = [Line("Rahul Patil, Chief Technology Officer", (1,))]
@@ -926,7 +912,7 @@ def test_only_one_question_of_each_kind_draws_on_company_news():
         deal,
         "What would a strong first project look like for an intern?",
     ]
-    assert len(talk.trimmed) == 1 and not talk.dropped  # true, so not counted as a dropped claim
+    assert not talk.dropped  # true, so not counted as a dropped claim
 
 
 def test_a_question_resting_on_the_posting_stays_and_cites_nothing():

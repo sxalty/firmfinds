@@ -142,33 +142,8 @@ def financials_shown(financials):
 SOURCES = [Source(id=1, url="https://s1.example", title="S1", groups=["financials"])]
 
 
-def test_core_figures_the_writer_skipped_say_not_found():
-    # Regression (Ramp, 2026-10-28): the brief had no profitability line at all.
-    section = financials_shown(
-        [Bullet(text="Revenue: past $1.5 billion annualized.", source_ids=[1], tag="estimate")]
-    )
-
-    assert "- **Not found in sources:** Profitability: not found in the sources checked" in section
-    assert "Funding: not found" not in section and "Valuation: not found" not in section
-    assert "Revenue: not found" not in section
-
-
 def test_an_empty_financials_section_stays_empty():
     assert "_No sourced information found._" in financials_shown([])
-
-
-def test_empty_slots_other_than_core_figures_are_left_out():
-    # Ramp (2026-10-28): six "not found" lines for growth trend, cash, outlook… was clutter.
-    section = financials_shown(
-        [
-            Bullet(text="Revenue: $2 billion annualized.", source_ids=[1], tag="reported"),
-            Bullet(text="Outlook: not found in the sources checked", tag="unavailable"),
-            Bullet(text="Valuation: not found in the sources checked", tag="unavailable"),
-        ]
-    )
-
-    assert "Outlook" not in section and "Valuation" not in section
-    assert "Profitability: not found" in section
 
 
 def test_a_backup_model_note_comes_first_in_reliability_notes():

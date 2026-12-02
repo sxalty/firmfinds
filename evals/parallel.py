@@ -137,9 +137,7 @@ def prep(base: str, account: str, company: str, website: str) -> dict:
     }
     try:
         token = read_posting(base, account, company)
-        query = urllib.parse.urlencode(
-            {"posting": token, "company": company, "website": website, "full": "true"}
-        )
+        query = urllib.parse.urlencode({"posting": token, "company": company, "website": website})
         request = urllib.request.Request(
             f"{base}/api/prep?{query}", headers={"Authorization": f"Bearer {account}"}
         )

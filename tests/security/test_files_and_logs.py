@@ -2,7 +2,6 @@
 
 import re
 import threading
-import time
 
 import httpx
 import pytest
@@ -119,11 +118,8 @@ def test_a_reader_who_leaves_mid_run_gives_the_run_slot_back(tmp_path):
         ):
             next(stream.iter_lines())  # the first progress step, then hang up
 
-        assert app.state.server.runs.busy()  # still running for a moment
-        deadline = time.monotonic() + 20
-        while app.state.server.runs.busy() and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert run_slot_freed(app)
+        assert app.state.server.runs.running  # still running for a moment
+        assert run_slot_freed(app, seconds=20)
         again = httpx.get(f"{base}/api/prep", params=prep_params(base), timeout=30)
         assert again.status_code == 200 and "event: pack" in again.text
     assert threading.active_count() < 50

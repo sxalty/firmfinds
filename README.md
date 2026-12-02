@@ -18,7 +18,7 @@ Paste a job you've picked and get a cited prep sheet in about two minutes. Live 
 ## Run
 
 ```
-uv run python -m firmfinds serve            # http://127.0.0.1:8000
+uv run uvicorn firmfinds.web.app:app        # http://127.0.0.1:8000, as Render runs it
 uv run python -m evals.local_server         # same, but uses counted in memory: safe with the live DATABASE_URL
 ```
 

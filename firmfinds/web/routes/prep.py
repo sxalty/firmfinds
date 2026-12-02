@@ -39,11 +39,11 @@ class PostingToRead(BaseModel):
 
 
 def account_history(
-    server: Server, user_id: str | None, start: ResearchState, full: bool
+    server: Server, user_id: str | None, start: ResearchState
 ) -> tuple[Callable[[dict], None] | None, tuple[dict, datetime] | None]:
     """(how to save the brief, the account's last brief on this company) for a run; both
     None for a guest. Sets `start["previous"]` when the run should be an update: the last
-    brief is 1 day to 2 weeks past its last full research, unless `full`."""
+    brief is 1 day to 2 weeks past its last full research."""
     if not user_id:
         return None, None
     briefs = server.briefs
@@ -54,7 +54,7 @@ def account_history(
     record = previous[0].get("research") if previous else None
     if not same_website(record, start["website"]):
         previous = None  # maybe another company with this name: nothing to compare with
-    if record and not full and can_update(record, start["website"]):
+    if record and can_update(record, start["website"]):
         start["previous"] = record
     return (lambda brief: briefs.save(user_id, brief["company"], brief)), previous
 
@@ -114,7 +114,6 @@ def prep(
     posting: str = "",
     company: str = "",
     website: str = "",
-    full: bool = False,
     found_by: str = "",
 ) -> Response:
     """A prep pack for a posting read a moment ago: one use, like a brief. The company
@@ -130,9 +129,9 @@ def prep(
     except InvalidInput as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     user_id = visitor.user_id
-    save_brief, previous = account_history(server, user_id, start, full)
+    save_brief, previous = account_history(server, user_id, start)
     recent = None
-    if previous and not full and datetime.now(UTC) - previous[1] < UPDATE_AFTER:
+    if previous and datetime.now(UTC) - previous[1] < UPDATE_AFTER:
         recent = previous
     job = replace(read, company=start["company"])
     key = job_key(job.link, job.company, job.role)
@@ -172,7 +171,6 @@ def prep(
         visitor.key,
         server.make_services,
         start["company"],
-        None,
         prep_work(
             job,
             start["website"],

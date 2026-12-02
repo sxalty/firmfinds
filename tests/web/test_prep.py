@@ -635,19 +635,6 @@ def test_how_the_website_is_typed_does_not_stop_the_reuse(tmp_path):
     assert only_company_pages(search.queries[searches:])
 
 
-def test_asking_for_full_research_skips_the_reuse(tmp_path):
-    search = FakeSearch()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
-    build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
-    searches = len(search.queries)
-
-    build(
-        client, pasted(client, SIGNED_IN, role="Marketing Intern")["token"], SIGNED_IN, full="true"
-    )
-
-    assert len(search.queries) > searches
-
-
 # ----- The page -----
 
 

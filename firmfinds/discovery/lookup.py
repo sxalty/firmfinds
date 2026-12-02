@@ -107,13 +107,11 @@ def find_company_websites(
     """`may_search` is asked before the paid fallback search (1 Tavily credit); when it says
     no, the user is asked to type the website instead."""
     step = StepRecord(name=WEBSITE_LOOKUP.name, started_at="", input=name)
-    model_answered = True
     try:
         answer = services.llm.structured(HomepageOptions, FIND_WEBSITE_SYSTEM, name, step)
         suggestions = [(option.company, option.website) for option in answer.options]
     except Exception:
         suggestions = []  # the search below still has a chance
-        model_answered = False
     suggestions = suggestions[:MAX_OPTIONS]
     visited = visited_sites(services, name, suggestions)
     if matches := best_matches(name, visited):
@@ -125,7 +123,7 @@ def find_company_websites(
     if did_you_mean := checked_sites(services, None, respelled):
         return WebsiteLookup(matches=[], did_you_mean=did_you_mean)  # no search credit spent
     if not may_search():
-        return WebsiteLookup(matches=[], unsure=not model_answered)
+        return WebsiteLookup(matches=[])
     results = services.search.search(
         SearchQuery(group="overview", query=f"{name} official website"), step
     )

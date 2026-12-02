@@ -107,8 +107,13 @@ class FirmFinds:
         lookup finds `company.example` by itself."""
         site = f"https://{company.lower()}.example"
         self.site.llm.website_options.setdefault(company, [(company, site)])
+        # A sheet already shown stays until the new run starts. Regression (2026-12-02):
+        # with a slow posting read the last sheet passed for this one, and a test that went
+        # on lost the new sheet; so only a sheet that wasn't there before counts.
+        self.pack.evaluate_all("sheets => sheets.forEach((sheet) => (sheet.dataset.old = ''))")
         self.prep(posting_text(company, role))
         self.expect_pack()
+        expect(self.page.locator("#prep-result .brief:not([data-old])")).to_be_visible()
 
     # ----- Signing in -----
 

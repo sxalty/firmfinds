@@ -9,7 +9,6 @@ runs/
 
 # Test coverage data
 .coverage
-htmlcov/
 
 # Temporary working copies made by Claude Code subagents
 .claude/worktrees/

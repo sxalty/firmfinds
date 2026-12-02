@@ -48,10 +48,6 @@ REMOVED_NOTE = "Removed by fact check:"
 STEP_PROBLEM = "Step problem:"
 
 STALE_AFTER = timedelta(days=365)
-# Always shown, found or not, so readers see what is missing instead of guessing (on
-# 2026-10-28; Ramp's brief had no profitability line at all). Funding, valuation and market
-# cap went with the rest of the checklist no prep sheet showed (2026-11-19).
-CORE_FIGURES = ("Revenue", "Profitability")
 
 
 def one_line(text: str) -> str:
@@ -114,27 +110,6 @@ def render_bullet(bullet: Bullet, cite: Citer) -> str:
     return f"- {label}{text} {cite(bullet.source_ids)}".rstrip()
 
 
-def with_core_figures(financials: list[Bullet]) -> list[Bullet]:
-    """Financials plus a "not found" line for each core figure they don't cover, and no
-    other "not found" line: Ramp's brief listed six empty slots (clutter). An empty
-    section stays empty: the writer failed, and the page says so instead."""
-    if not financials:
-        return financials
-    core = {label.lower() for label in CORE_FIGURES}
-    financials = [b for b in financials if b.tag != "unavailable" or label_of(b) in core]
-    labels = {label_of(b) for b in financials}
-    return financials + [
-        Bullet(text=f"{label}: not found in the sources checked", tag="unavailable")
-        for label in CORE_FIGURES
-        if label.lower() not in labels
-    ]
-
-
-def label_of(bullet: Bullet) -> str:
-    """ "Revenue: $3.43 billion…" -> "revenue"."""
-    return bullet.text.partition(":")[0].strip().lower()
-
-
 def shared_sources(bullets: list[Bullet]) -> list[int] | None:
     """The source ids, if two or more bullets all cite exactly the same ones."""
     cited = {tuple(b.source_ids) for b in bullets}
@@ -147,10 +122,8 @@ def render_section(section: str, brief: Brief, cite: Citer) -> list[str]:
     """One section's lines: its bullets, or a line saying nothing was found."""
     lines: list[str] = []
     bullets = getattr(brief, section)
-    if section == "financials":
-        bullets = with_core_figures(bullets)
-        if brief.financial_summary:
-            lines += [f"**{ANALYSIS_LABEL}:** {one_line(brief.financial_summary)}", ""]
+    if section == "financials" and brief.financial_summary:
+        lines += [f"**{ANALYSIS_LABEL}:** {one_line(brief.financial_summary)}", ""]
     if shared := shared_sources(bullets):
         # Every item has the same source: cite it once instead of on every line.
         lines += [f"_{ALL_FROM} {cite(shared)}_", ""]

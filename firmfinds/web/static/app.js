@@ -391,13 +391,6 @@ function stillRunning(output, form) {
 }
 
 async function run(output, form, url, title, doneTitle, handlers) {
-  const missing = [...form.querySelectorAll("[required]")].find((input) => !input.value.trim());
-  if (missing) {
-    const label = form.querySelector(`label[for=${missing.id}]`).textContent;
-    formError(form, `Please fill in “${label}”.`, missing);
-    missing.focus();
-    return;
-  }
   formError(form, "");
   output.setBusy(true);
   output.start(title);

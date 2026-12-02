@@ -64,11 +64,10 @@ def test_no_item_no_article_or_a_stub_gives_nothing():
     assert find_article("Acme", "acme.example", stub) is None
 
 
-def brief(tmp_path, find, skip_overview=False):
+def brief(tmp_path, find):
     search = FakeSearch()
     services, _ = fake_services(tmp_path, search=search)
     services.find_article = find
-    services.article_replaces_overview_search = skip_overview
     state = build_research_graph().invoke(research_input("Acme", "acme.example"), context=services)
     assert state["markdown"]
     return state, search
@@ -85,14 +84,12 @@ def test_the_article_goes_to_the_overview_only_and_is_not_read_again(tmp_path):
     assert source.title == "Wikipedia: Acme"
 
 
-def test_the_overview_search_is_skipped_only_when_asked_and_an_article_exists(tmp_path):
+def test_the_overview_search_is_skipped_only_when_an_article_exists(tmp_path):
     overview = "Acme company products customers business model"
 
-    _, kept = brief(tmp_path / "a", lambda company, website: WIKI)
-    _, skipped = brief(tmp_path / "b", lambda company, website: WIKI, skip_overview=True)
-    _, no_article = brief(tmp_path / "c", lambda company, website: None, skip_overview=True)
+    _, skipped = brief(tmp_path / "b", lambda company, website: WIKI)
+    _, no_article = brief(tmp_path / "c", lambda company, website: None)
 
-    assert overview in kept.queries
     assert overview not in skipped.queries
     assert overview in no_article.queries
 
@@ -101,7 +98,7 @@ def test_a_failed_lookup_never_stops_a_brief(tmp_path):
     def broken(company, website):
         raise TimeoutError("wikidata timed out")
 
-    state, search = brief(tmp_path, broken, skip_overview=True)
+    state, search = brief(tmp_path, broken)
 
     assert not state.get("reference_sources")
     assert "Acme company products customers business model" in search.queries

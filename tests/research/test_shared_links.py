@@ -76,10 +76,7 @@ def test_a_brief_with_saved_links_searches_only_the_news_and_latest_results(tmp_
     for skipped in (
         "Acme company products customers business model",
         "Acme annual revenue net income fiscal year results",
-        "Acme funding round valuation market cap",
         "Acme leadership team CEO CFO executives",
-        "Acme partnerships sales contact email phone",
-        "Acme partners email partner program contact",
     ):
         assert skipped not in search.queries
     assert "https://press.example/results" in [s.url for s in state["sources"]]

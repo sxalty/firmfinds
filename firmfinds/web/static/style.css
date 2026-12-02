@@ -510,7 +510,6 @@ main.not-found-page {
   scroll-margin-top: calc(var(--bar-height) + 16px);
 }
 
-.panel,
 .status,
 .result,
 .error-box {
@@ -519,11 +518,6 @@ main.not-found-page {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-}
-.panel {
-  border-top-left-radius: 0;
-  margin-top: 0;
-  border-top: 0;
 }
 
 /* Forms */
@@ -535,8 +529,7 @@ label {
   font-weight: 600;
   margin-bottom: 6px;
 }
-input,
-select {
+input {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--border);
@@ -548,7 +541,6 @@ select {
 /* Boxes you type in show focus with a glow, like the job bar; buttons and links with an
    outline. */
 input:focus,
-select:focus,
 textarea:focus {
   box-shadow: var(--ring);
   outline: none;
@@ -662,8 +654,7 @@ button.small,
 /* Every control is at least 44 px tall, the smallest target Apple and Google recommend
    for a finger. Links and copy buttons inside a sentence keep the text's height. */
 button,
-.button,
-select {
+.button {
   min-height: 44px;
 }
 .link-button {
@@ -872,9 +863,6 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   .brief-outline .link-button {
     text-align: right;
   }
-  .brief-outline[hidden] {
-    display: none !important;
-  }
   .saved-sheets {
     left: calc(50% + var(--main-width) / 2 + var(--side-gap));
   }
@@ -914,7 +902,6 @@ a:where(:visited) {
   color: var(--link);
 }
 .brief a {
-  color: var(--link);
   overflow-wrap: anywhere;
 }
 .brief a.citation {
@@ -930,10 +917,6 @@ a:where(:visited) {
 .sources li {
   margin-bottom: 8px;
 }
-.sources li:target {
-  background: var(--warn-bg);
-  border-radius: var(--radius-sm);
-}
 .source-number {
   color: var(--muted);
   margin-right: 4px;
@@ -946,14 +929,10 @@ a:where(:visited) {
 .muted {
   color: var(--muted);
 }
-.small {
-  font-size: 0.9rem;
-}
 
 /* Labels on briefs and cards. Each tone keeps one meaning across the site (see TAG_TONES in
    web/sheet_html.py), and every label says it in words, so color is never the only signal. */
-.tag,
-.facts .note {
+.tag {
   padding: 1px 6px;
   border-radius: var(--radius-sm);
   color: var(--tone);
@@ -961,12 +940,7 @@ a:where(:visited) {
   print-color-adjust: exact;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-}
-.tag {
   font-weight: 600;
-}
-.facts .note {
-  --tone: var(--neutral-text);
 }
 .tone-confirmed {
   --tone: var(--ok-text);
@@ -987,31 +961,7 @@ a:where(:visited) {
   --tone: var(--ai-text);
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 16px;
-  margin: 12px 0;
-}
-.facts dt {
-  font-weight: 600;
-  color: var(--muted);
-}
-.facts dd {
-  margin: 0;
-}
-.note {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
 @media (max-width: 560px) {
-  .facts {
-    grid-template-columns: 1fr;
-  }
-  .facts dd {
-    margin-bottom: 6px;
-  }
   /* Phones: the main button spans the form, and sign-in takes the whole screen. */
   .actions > button.primary,
   dialog.sign-in button.primary {
@@ -1073,7 +1023,6 @@ a:where(:visited) {
 .citation {
   cursor: pointer;
 }
-.note[data-tip],
 .progress li[data-tip] .step-label {
   text-decoration: underline dotted var(--muted);
   text-underline-offset: 3px;
@@ -1169,7 +1118,6 @@ a:where(:visited) {
 }
 
 /* Prep for a job's box (on the home page at /new). */
-.field textarea,
 .prep-bar textarea {
   width: 100%;
   padding: 12px;
@@ -1206,19 +1154,6 @@ a:where(:visited) {
   overflow-wrap: anywhere;
 }
 
-/* Estimates: a quiet ≈ that explains itself on hover */
-.estimate {
-  color: var(--info-text);
-  font-weight: 700;
-  text-decoration: underline dotted var(--muted);
-  text-underline-offset: 3px;
-}
-.facts .citation {
-  font-size: 0.85em;
-  vertical-align: super;
-  text-decoration: none;
-  color: var(--accent);
-}
 /* Emails and phone numbers: plain text that copies itself when clicked. */
 button.copy {
   font: inherit;
@@ -1254,7 +1189,6 @@ button.copy:hover {
     :is(
       .skip-link,
       .top-bar,
-      .panel,
       .side-panel,
       .page-footer,
       dialog,
@@ -1734,9 +1668,6 @@ a.menu-toggle {
 .menu-toggle-sign {
   transition: transform 0.15s;
 }
-.menu-icon ~ .menu-toggle-sign {
-  margin-left: auto;
-} /* the arrow stays at the right */
 .menu-toggle[aria-expanded="true"] .menu-toggle-sign {
   transform: rotate(90deg);
 }
@@ -1971,16 +1902,8 @@ dialog.confirm-dialog::backdrop {
 }
 
 /* "New prep sheets are paused" above the job box (2026-10-30). */
-.searching-paused {
-  margin-bottom: 16px;
-}
 .searching-paused p {
   margin: 0;
-}
-
-.searching-paused .link-button {
-  min-height: 44px;
-  font-weight: 600;
 }
 
 /* The About page: an example brief whose parts are numbered and explained below it. */
@@ -2172,11 +2095,6 @@ dialog.confirm-dialog::backdrop {
    picture, 2026-11-17). */
 .home-hero #panel-prep {
   text-align: left;
-}
-.home-hero #panel-prep > .panel {
-  padding: 0;
-  background: none;
-  border: 0;
 }
 .home-hero .prep-bar {
   display: grid;

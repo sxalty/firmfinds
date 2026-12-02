@@ -446,6 +446,6 @@ def run_slot_freed(app, seconds: float = 2) -> bool:
     saved its log, and the run keeps its slot until then, so this waits a moment.
     Regression (2026-10-29): checking at once failed about 1 run in 50."""
     deadline = time.monotonic() + seconds
-    while app.state.server.runs.busy() and time.monotonic() < deadline:
+    while app.state.server.runs.running and time.monotonic() < deadline:
         time.sleep(0.01)
-    return not app.state.server.runs.busy()
+    return not app.state.server.runs.running

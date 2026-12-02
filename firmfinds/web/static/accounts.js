@@ -498,8 +498,7 @@ async function setUpAccounts() {
       accessToken = session?.access_token ?? null;
       showAccount(session);
       showSettingsAccount();
-      if (event === "PASSWORD_RECOVERY") openSignIn("new-password");
-      else if (session && !settingNewPassword && signInDialog.open) signInDialog.close();
+      if (session && !settingNewPassword && signInDialog.open) signInDialog.close();
       const account = session?.user?.id ?? null;
       if (account === signedInAs) return;
       signedInAs = account;

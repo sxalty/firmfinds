@@ -12,7 +12,6 @@ from collections.abc import Callable
 from typing import Any
 
 import jwt
-from dotenv import load_dotenv
 
 from firmfinds.accounts.usage import Person
 
@@ -72,14 +71,12 @@ class SignIn:
 
 
 def sign_in_from_env() -> SignIn:
-    load_dotenv()
     return SignIn(os.environ.get("SUPABASE_URL"))
 
 
 def page_settings() -> dict:
     """What the page needs to sign people in. The publishable key is public by design: it
     only lets the page start a sign-in, and the database table refuses it."""
-    load_dotenv()
     return {
         "supabase_url": os.environ.get("SUPABASE_URL") or None,
         "supabase_key": os.environ.get("SUPABASE_PUBLISHABLE_KEY") or None,

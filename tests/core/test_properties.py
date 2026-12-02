@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from firmfinds.core.pages import readable_text
-from firmfinds.core.urls import domain_of, is_official
+from firmfinds.core.urls import domain_of, on_host
 
 label = st.text(alphabet=string.ascii_lowercase + string.digits, min_size=1, max_size=12)
 domains = st.builds(lambda name, tld: f"{name}.{tld}", label, st.sampled_from(["com", "io", "vn"]))
@@ -29,10 +29,10 @@ def test_domain_of_never_crashes_and_is_lowercase_without_www(url):
 
 @given(domains, label)
 def test_subdomains_are_official_but_look_alikes_are_not(domain, other):
-    assert is_official(f"https://{domain}/about", domain)
-    assert is_official(f"https://{other}.{domain}", domain)
-    assert not is_official(f"https://{domain}.evil-{other}.net", domain)
-    assert not is_official(f"https://x{domain}", domain)
+    assert on_host(f"https://{domain}/about", (domain,))
+    assert on_host(f"https://{other}.{domain}", (domain,))
+    assert not on_host(f"https://{domain}.evil-{other}.net", (domain,))
+    assert not on_host(f"https://x{domain}", (domain,))
 
 
 plain_lines = st.lists(
@@ -76,5 +76,5 @@ def test_www_alone_is_a_name_not_a_prefix():
     # Regression (2026-10-30): Hypothesis found that https://www.com/about wasn't counted
     # as www.com's own page, since "www." was removed and left only "com".
     assert domain_of("https://www.com/about") == "www.com"
-    assert is_official("https://www.com/about", "www.com")
+    assert on_host("https://www.com/about", ("www.com",))
     assert domain_of("https://www.datadoghq.com") == "datadoghq.com"

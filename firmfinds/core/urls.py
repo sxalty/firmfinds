@@ -35,7 +35,7 @@ def secure(url: str) -> str:
 
 def domain_of(url: str) -> str:
     """The host without a leading "www.", unless that is the whole name: "www.com" is a
-    website of its own (found by the property test, 2026-10-30: is_official said
+    website of its own (found by the property test, 2026-10-30: the official-page check said
     https://www.com/about wasn't www.com's own page)."""
     host = host_of(url)
     without = host.removeprefix("www.")
@@ -73,9 +73,3 @@ def on_host(url: str, hosts: tuple[str, ...]) -> bool:
 
 def is_weak_financial_source(url: str) -> bool:
     return on_host(url, WEAK_FINANCIAL_HOSTS)
-
-
-def is_official(url: str, official_domain: str) -> bool:
-    """True for the company's domain and its subdomains, not look-alikes."""
-    domain = domain_of(url)
-    return domain == official_domain or domain.endswith("." + official_domain)

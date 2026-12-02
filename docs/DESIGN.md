@@ -13,7 +13,6 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 
 ```
 firmfinds/
-  __main__.py   the terminal command (python -m firmfinds serve)
   services.py   wires the real services together: the bundle every step receives
   core/         shared pieces: data shapes (models), Tavily search (search), run limits
                 (budget), the run log, source numbering (sources), page text (pages),

@@ -24,7 +24,6 @@ your briefs) were removed on 2026-11-17; they're on the `archive/old-tools` bran
 
 ```
 firmfinds/
-  __main__.py   the terminal command: python -m firmfinds serve
   web/          the FastAPI server: create_app putting it together (app.py), what every
                 route shares, such as who is asking and the stores (server.py), the
                 addresses the page calls, one file per area (routes/), running a sheet
@@ -181,7 +180,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 Tests live next to their folder's name (`tests/research/` for `firmfinds/research/`).
 Besides ordinary example tests there are rule-based (`test_properties.py`), consistency
 (`tests/research/test_metamorphic.py`) and failure (`tests/web/test_faults.py`) tests; the
-README lists the extra quality checks (coverage, type checker, security, unused code, and
+README lists the extra quality checks (type checker, security, unused code, and
 fake bugs planted by `evals/mutants.py`). Whole journeys through the real routes are in
 `tests/web/test_journeys.py`, what the page's scripts keep a copy of in
 `tests/web/test_same_in_both.py`, plain messages when a service fails in

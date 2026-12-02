@@ -53,7 +53,6 @@ from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import (
     PRIMARY_FINANCIAL_HOSTS,
     domain_of,
-    is_official,
     is_weak_financial_source,
     on_host,
 )
@@ -64,7 +63,6 @@ from firmfinds.research.checks import (
     check_financial_summary,
     facts_with_strong_sources,
     lead_with_newest_revenue,
-    missing_headlines,
 )
 from firmfinds.research.fact_check import (
     after_second_look,
@@ -246,9 +244,9 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         queries = update_queries(name, previous)
     elif shared:
         queries = [q for q in queries if q.group not in covered or q == latest_results]
-    skip_overview = runtime.context.article_replaces_overview_search
-    if not previous and state.get("reference_sources") and skip_overview:
+    if not previous and state.get("reference_sources"):
         # The Wikipedia article describes the company: no overview search (1 credit).
+        # Measured 2026-11-03 (Figma, Notion): it kept accuracy and filled the TL;DR.
         queries = [q for q in queries if q.group != "overview"]
     with runtime.context.log.step(PLAN_QUERIES.name, name) as step:
         step.output = "; ".join(q.query for q in queries)
@@ -292,7 +290,7 @@ def ranking_score(result: SearchResult, official_domain: str) -> float:
     """Tavily's score, raised for the company's own pages and, for its finances, filings."""
     filing = result.group == "financials" and on_host(result.url, PRIMARY_FINANCIAL_HOSTS)
     return result.score + (
-        OFFICIAL_BONUS if filing or is_official(result.url, official_domain) else 0
+        OFFICIAL_BONUS if filing or on_host(result.url, (official_domain,)) else 0
     )
 
 
@@ -365,7 +363,7 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 title=result.title,
                 groups=sorted(entry["groups"]),
                 published_date=result.published_date,
-                official=is_official(result.url, official_domain),
+                official=on_host(result.url, (official_domain,)),
                 content=result.snippet,
             )
         )
@@ -455,16 +453,15 @@ class AnalystTask(TypedDict):
     tool_calls: int  # searches and page reads allowed: fewer in an update
 
 
-def format_sources(sources: list[Source], about: str | list[str] | None = None) -> str:
-    """Numbered sources for a model to read. With `about`, each long source shows only
-    its first chunk and its chunks that best match `about`, within MAX_SOURCE_CHARS."""
+def format_sources(sources: list[Source], about: str | list[str]) -> str:
+    """Numbered sources for a model to read: each long source shows only its first chunk
+    and its chunks that best match `about`, within MAX_SOURCE_CHARS."""
     blocks = []
     for source in sources:
         header = f"[{source.id}] {source.title} ({source.url})"
         if source.published_date:
             header += f" published {source.published_date}"
-        content = source.content if about is None else focus(source.content, about)
-        blocks.append(f"{header}\n{content}")
+        blocks.append(f"{header}\n{focus(source.content, about)}")
     return "\n\n---\n\n".join(blocks)
 
 
@@ -606,10 +603,7 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         brief = lead_with_newest_revenue(
             brief, facts_with_strong_sources(facts, sources), state["company"]
         )
-        step.output = (
-            f"removed {len(removed)}: {removed}; "
-            f"headline figures found but not shown: {missing_headlines(facts, brief)}"
-        )
+        step.output = f"removed {len(removed)}: {removed}"
     return {"brief": brief, "removed_claims": removed}
 
 

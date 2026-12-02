@@ -238,19 +238,7 @@ def open_home(page, base: str) -> None:
     for part in ("Paste a job.", "What a prep sheet looks like", "How it works"):
         if part not in text:
             raise AssertionError(f"the home page has no {part!r}")
-    for old in ("Find jobs", "Find companies", "Ask your briefs", "Research a company"):
-        if old in text:
-            raise AssertionError(f"the home page still offers {old!r}")
     expect_tab_title(page, "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes")
-
-
-def old_addresses_go_home(page, base: str) -> None:
-    """The old site's tools (archive/old-tools branch) and /new open the home page."""
-    for old in ("/jobs", "/companies", "/ask", "/saved", "/new", "/prep"):
-        page.goto(f"{base}{old}")
-        if page.url.rstrip("/") != base:
-            raise AssertionError(f"{old} should open the home page, not {page.url}")
-    page.wait_for_selector(".home-hero #prep-form")
 
 
 def open_about(page, base: str) -> None:
@@ -264,16 +252,11 @@ def open_about(page, base: str) -> None:
     for part in ("What's in a prep sheet", "An example", "What's stored", "Estimate"):
         if part not in text:
             raise AssertionError(f"About is missing {part!r}")
-    for old in ("Find jobs", "Find companies", "Ask your briefs", "Report a problem"):
-        if old in text:
-            raise AssertionError(f"About still mentions {old!r}")
 
 
 def open_legal(page, base: str) -> None:
     page.goto(f"{base}/legal")
     page.wait_for_selector("#page-content h1")
-    if "Himalayas" in page.inner_text("main"):
-        raise AssertionError("Privacy and Terms still names the old job search's source")
 
 
 def show_searching_paused(page, base: str) -> None:
@@ -632,7 +615,6 @@ def screens(page, base: str):
     yield "searching paused", lambda: show_searching_paused(page, base)
     yield "about", lambda: open_about(page, base)
     yield "privacy and terms", lambda: open_legal(page, base)
-    yield "old addresses go home", lambda: old_addresses_go_home(page, base)
     yield "failures in plain words", lambda: failures_in_plain_words(page, base)
 
     # Last: it replaces the page's sign-in with a stand-in for the rest of this size.

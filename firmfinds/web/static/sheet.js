@@ -50,17 +50,15 @@ function briefAsText(markdown) {
 
 // Prints only the prep sheet (style.css, "@media print"); browsers name the PDF after the
 // page title, so it is "FirmFinds_<Company>_<Role>" while printing ("FirmFinds_Notion.pdf").
-function printBrief(company, tab = "prep") {
+function printBrief(company) {
   const title = document.title;
   document.title = `FirmFinds_${company.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "")}`;
   document.body.classList.add("printing-brief");
-  document.body.dataset.printing = tab;
   window.addEventListener(
     "afterprint",
     () => {
       document.title = title;
       document.body.classList.remove("printing-brief");
-      delete document.body.dataset.printing;
     },
     { once: true },
   );
@@ -69,10 +67,10 @@ function printBrief(company, tab = "prep") {
 
 // The two buttons every prep sheet has: its PDF (the browser's own "Save as PDF";
 // 2026-10-30) and its text for an email or a doc.
-function downloadButton(name, tab) {
+function downloadButton(name) {
   const download = element("button", "primary", "Download PDF");
   download.type = "button";
-  download.addEventListener("click", () => printBrief(name, tab));
+  download.addEventListener("click", () => printBrief(name));
   return download;
 }
 

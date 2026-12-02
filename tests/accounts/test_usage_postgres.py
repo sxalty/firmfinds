@@ -20,15 +20,15 @@ def test_the_queries_count_and_store():
     now = datetime.now(UTC)
     try:
         store.record_start(person, "research", now - timedelta(minutes=90))
-        store.record_start(person, "discover", now - timedelta(minutes=10))
+        store.record_start(person, "lookup", now - timedelta(minutes=10))
 
-        starts = store.starts_since(person, now - timedelta(hours=1), ("research", "discover"))
+        starts = store.starts_since(person, now - timedelta(hours=1), ("research", "lookup"))
 
         assert len(starts) == 1 and abs(starts[0] - (now - timedelta(minutes=10))) < timedelta(
             seconds=1
         )
-        assert store.count_since(now - timedelta(hours=1), ("research", "discover")) >= 1
-        assert store.count_since(now - timedelta(hours=1), ("discover",), guests_only=True) >= 1
+        assert store.count_since(now - timedelta(hours=1), ("research", "lookup")) >= 1
+        assert store.count_since(now - timedelta(hours=1), ("lookup",), guests_only=True) >= 1
     finally:
         store.run("DELETE FROM usage_events WHERE guest_hash = %s", (person.guest_hash,))
 

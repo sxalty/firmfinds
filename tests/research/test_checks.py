@@ -8,7 +8,6 @@ from firmfinds.research.checks import (
     check_financial_summary,
     facts_with_strong_sources,
     lead_with_newest_revenue,
-    missing_headlines,
     move_typed_citations,
     readable_date,
 )
@@ -55,23 +54,6 @@ def test_outdated_and_conflicting_labels_are_kept_anywhere():
 
 
 # ----- Contact details -----
-
-CONTACT_PAGE = Source(
-    id=5,
-    url="https://acme.example/contact",
-    title="Contact",
-    groups=["people"],
-    content="Jane Doe, CEO: jane.doe@acme.example. Partnerships: partners@acme.example. "
-    + "x" * 400
-    + " Press: media@acme.example",
-)
-PROFILE = Source(
-    id=9,
-    url="https://www.linkedin.com/in/janedoe",
-    title="Jane Doe - CEO - Acme | LinkedIn",
-    groups=["people"],
-    content="Jane Doe. CEO at Acme.",
-)
 
 
 def test_writer_text_with_an_email_or_phone_is_removed_but_figures_and_dates_are_not():
@@ -544,19 +526,6 @@ def test_no_financial_summary_from_a_single_figure():
     assert kept.financial_summary == "" and note is None
 
 
-def test_headline_figures_the_writer_left_out_are_named_for_the_run_log():
-    # Regression (3 tuned RAG briefs): free cash flow was found every time, shown never.
-    facts = [
-        Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1]),
-        Fact(section="financials", claim="Free cash flow was $279 million.", source_ids=[1]),
-    ]
-    brief = brief_with(
-        financials=[Bullet(text="Revenue: $1.12 billion in Q2 2026.", tag="reported")]
-    )
-
-    assert missing_headlines(facts, brief) == ["free cash flow"]
-
-
 def test_a_label_typed_into_a_financial_bullet_is_removed():
     # Runs 3 and 6 (2026-10-28): "(reported)" and "Tag: 'reported'" next to the label.
     fact = Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1])
@@ -572,19 +541,6 @@ def test_a_label_typed_into_a_financial_bullet_is_removed():
     assert [b.text for b in cleaned.financials] == [text, text, text]
 
 
-def test_an_older_quarter_shown_instead_of_the_newest_is_named_for_the_run_log():
-    # Datadog (2026-10-28): the facts had Q2 2026, the brief showed Q4 2025.
-    facts = [
-        Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1]),
-        Fact(section="financials", claim="Q4 2025 revenue was $953 million.", source_ids=[1]),
-    ]
-    brief = brief_with(
-        financials=[Bullet(text="Revenue: $953 million in Q4 2025.", tag="reported")]
-    )
-
-    assert missing_headlines(facts, brief) == ["latest quarter (Q2 2026)"]
-
-
 def test_a_summary_figure_matches_the_same_figure_written_with_a_trailing_zero():
     # Regression (Datadog, 2026-10-28): "$5 billion in cash" was removed because the
     # section showed "$5.0 billion".
@@ -597,25 +553,6 @@ def test_a_summary_figure_matches_the_same_figure_written_with_a_trailing_zero()
     kept, note = check_financial_summary(brief)
 
     assert kept.financial_summary == brief.financial_summary and note is None
-
-
-def test_cash_written_with_a_comma_counts_as_shown():
-    facts = [
-        Fact(
-            section="financials",
-            claim="Cash and cash equivalents were $5.0 billion.",
-            source_ids=[1],
-        )
-    ]
-    brief = brief_with(
-        financials=[
-            Bullet(
-                text="Cash: Cash, cash equivalents, and securities: $5.0 billion.", tag="reported"
-            )
-        ]
-    )
-
-    assert missing_headlines(facts, brief) == []
 
 
 # ----- The same amount written in another unit (Datadog, 2026-11-05) -----

@@ -1,5 +1,5 @@
-"""Prep sheets ("prep packs" in the code) saved to an account: one per job, newest first,
-the newest MAX_SAVED kept. The star that pinned one was removed on 2026-11-17."""
+"""Prep sheets ("prep packs" in the code) saved to an account: one per job, newest first.
+The star that pinned one was removed on 2026-11-17."""
 
 from datetime import UTC, datetime, timedelta
 
@@ -7,7 +7,6 @@ import pytest
 
 from firmfinds.accounts.prep_packs import (
     MAX_PACK_BYTES,
-    MAX_SAVED,
     MemoryPacks,
     job_key,
     packs_for,
@@ -72,16 +71,6 @@ def test_newest_first():
     for n in range(4):
         packs.save(ANA, f"https://jobs.example/{n}", pack(f"Role {n}"), now + timedelta(minutes=n))
     assert saved(packs) == ["Role 3", "Role 2", "Role 1", "Role 0"]
-
-
-def test_only_the_newest_are_kept():
-    packs = MemoryPacks()
-    now = datetime(2026, 11, 16, tzinfo=UTC)
-    for n in range(MAX_SAVED + 5):
-        packs.save(ANA, f"https://jobs.example/{n}", pack(f"Role {n}"), now + timedelta(minutes=n))
-    roles = saved(packs)
-    assert len(roles) == MAX_SAVED
-    assert roles[0] == f"Role {MAX_SAVED + 4}" and "Role 4" not in roles and "Role 5" in roles
 
 
 def test_one_account_never_sees_or_deletes_anothers_pack():

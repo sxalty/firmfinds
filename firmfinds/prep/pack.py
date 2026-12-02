@@ -89,7 +89,6 @@ CITATION = re.compile(r"\[(\d+)\]")
 SOURCE_ADDRESS = re.compile(r" — (https://\S+?)(?: · |\s*$)")
 SHARED_CITATION = re.compile(rf"_{ALL_FROM} ((?:\[\d+\])+)_")
 LABEL = re.compile(r"^\*\*([^*]+):\*\*\s*")
-OLD_EMAIL = re.compile(r"\s*·\s*Email:.*$")
 UNAVAILABLE_LABEL = TAG_LABELS["unavailable"]
 
 
@@ -162,8 +161,7 @@ def read_brief(markdown: str) -> BriefParts:
         elif line.startswith("- ") and section == NOTES_TITLE:
             parts.notes.append(line[2:].strip())
         elif line.startswith("- ") and section:
-            # Briefs saved before 2026-11-19 add "· Email: …" to a leader's line.
-            parts.sections[section].append(brief_line(OLD_EMAIL.sub("", line[2:]), shared))
+            parts.sections[section].append(brief_line(line[2:], shared))
     return parts
 
 
@@ -621,7 +619,6 @@ class Talk:
     recruiter_questions: list[TalkLine] = field(default_factory=list)
     manager_questions: list[TalkLine] = field(default_factory=list)
     dropped: list[str] = field(default_factory=list)  # "text (why)", for the run log
-    trimmed: list[str] = field(default_factory=list)  # true, but not for this job; run log
     failed: bool = False  # the AI couldn't be asked
     unchecked: bool = False  # the AI check couldn't run; the code rule still did
 
@@ -642,23 +639,19 @@ def kept_items(
     for item in items:
         text = " ".join(CITATIONS.sub(" ", TYPED_NUMBERS.sub(" ", one_line(item.text))).split())
         text = re.sub(r"\s+([.,;:?!])", r"\1", text)  # "Platforms [5]." -> "Platforms."
-        if len(text) > MAX_ITEM_CHARS:
-            talk.trimmed.append(f"{text[:80]}… (over {MAX_ITEM_CHARS} characters)")
         if not text or len(text) > MAX_ITEM_CHARS:
             continue
         item = PrepItem(text=text, facts=list(dict.fromkeys(item.facts)))
         if why := why_dropped(item, facts, posting, company, question):
             talk.dropped.append(f"{text} ({why})")
-        elif question and (
-            why := why_trimmed(
-                item,
-                facts,
-                company_questions,
-                company_questions_allowed,
-                company if asked_of_you else "",
-            )
+        elif question and why_trimmed(
+            item,
+            facts,
+            company_questions,
+            company_questions_allowed,
+            company if asked_of_you else "",
         ):
-            talk.trimmed.append(f"{text} ({why})")
+            continue  # true, but not for this job
         elif len(kept) < most:
             company_questions += question and draws_on_company(item, facts)
             kept.append(TalkLine(text, tuple(facts[n - 1] for n in item.facts)))
@@ -808,7 +801,7 @@ def write_talk(
             f"kept {len(talk.talking_points)} talking points, {len(talk.likely_questions)} "
             f"likely questions, {len(talk.recruiter_questions)}"
             f" + {len(talk.manager_questions)} questions; dropped {len(talk.dropped)}: "
-            f"{talk.dropped}; trimmed {len(talk.trimmed)}: {talk.trimmed}"
+            f"{talk.dropped}"
         )
     groups = (
         talk.talking_points,

@@ -285,7 +285,7 @@ def connect(model: str, thinking: bool = False) -> LumenLLM:
         api_key,
         budget,
         chat_for=lambda name: make(api_key, name),
-        models={"fast": only, "careful": only, "check": only, "answer": only},
+        models={"fast": only, "careful": only, "check": only},
     )
 
 

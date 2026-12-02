@@ -12,8 +12,8 @@ from hypothesis import settings
 settings.register_profile("firmfinds", deadline=None)
 settings.load_profile("firmfinds")
 
-# Tests run as on a fresh clone, whatever is in .env: the app calls load_dotenv() in many
-# places, and importing firmfinds.web.app builds an app from the environment, which with
+# Tests run as on a fresh clone, whatever is in .env: the app calls load_dotenv() as it
+# starts, and importing firmfinds.web.app builds an app from the environment, which with
 # the real .env meant the production database and the real Tavily key (security review,
 # 2026-10-31). load_dotenv() never replaces a variable that is already set, even to "".
 for name in (

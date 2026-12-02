@@ -415,10 +415,6 @@ class Usage:
         # Checking and recording together, so simultaneous requests can't all pass.
         self.lock = threading.Lock()
 
-    @property
-    def signed_in_allowed(self) -> int:
-        return self.pools["uses"].per_account
-
     def pool_for(self, kind: UseKind) -> Pool:
         return next(pool for pool in self.pools.values() if kind in pool.kinds)
 
@@ -556,7 +552,6 @@ class Usage:
 
 def usage_from_env() -> Usage:
     """The database if DATABASE_URL is set, else memory; Tavily's counter if its key is set."""
-    load_dotenv()
     database_url = os.environ.get("DATABASE_URL", "").strip()
     store: UsageStore = PostgresStore(database_url) if database_url else MemoryStore()
     return Usage(store, TavilyCreditsLeft(os.environ.get("TAVILY_API_KEY")))
@@ -565,5 +560,4 @@ def usage_from_env() -> Usage:
 def guest_salt() -> str:
     """GUEST_SALT from the environment. Without one, a random salt for this run only, so
     guests' counts start over when the server restarts."""
-    load_dotenv()
     return os.environ.get("GUEST_SALT", "").strip() or secrets.token_hex(16)

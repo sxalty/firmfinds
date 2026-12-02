@@ -6,6 +6,7 @@ import pytest
 
 from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
+from firmfinds.core.urls import on_host
 from firmfinds.research.graph import (
     NO_SOURCES,
     PROFILE_PATHS,
@@ -14,7 +15,6 @@ from firmfinds.research.graph import (
     clean_website,
     extract_sources,
     groups_for,
-    is_official,
     latest_results_query,
     run_research,
     select_sources,
@@ -39,8 +39,6 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
         assert f"## {heading}" in markdown
     assert "Acme sells monitoring software. [1]" in markdown
     assert "**Reported:** Revenue: $2.684 billion (fiscal 2025). [1]" in markdown
-    assert "**Not found in sources:** Profitability" in markdown
-    assert "Funding" not in markdown  # only revenue and profitability say "not found"
     assert "Growth potential" not in markdown and "Questions to ask" not in markdown
     assert "[1] Company website — https://acme.example" in markdown
     # Deals had no facts, so the section says so instead of being blank.
@@ -241,7 +239,7 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
     ],
 )
 def test_only_the_company_domain_and_subdomains_are_official(url, official):
-    assert is_official(url, "datadoghq.com") == official
+    assert on_host(url, ("datadoghq.com",)) == official
 
 
 class OfflineSearch(FakeSearch):
@@ -296,10 +294,6 @@ def test_research_refuses_a_website_that_doesnt_mention_the_company(tmp_path):
 
 def selected_sources(tmp_path, results_per_query: dict[str, tuple[str, int, float]]):
     """Run source selection on made-up search results: query -> (group, count, score)."""
-    from types import SimpleNamespace
-
-    from firmfinds.core.models import SearchQuery, SearchResult
-
     queries, results = [], []
     for query, (group, count, score) in results_per_query.items():
         queries.append(SearchQuery(group=group, query=query))
@@ -373,11 +367,10 @@ def test_with_no_time_left_the_ai_steps_are_skipped_not_run_late(tmp_path, monke
     services, _ = fake_services(tmp_path)
     monkeypatch.setattr(services.budget, "time_left", lambda: 5.0)
 
-    state = run_research("Acme", "acme.example", services)
+    run_research("Acme", "acme.example", services)
 
     skipped = [step.name for step in services.log.steps if step.error == "skipped: time limit"]
     assert any(name.startswith("6 analyst") for name in skipped)
-    assert state.get("review") is None
 
 
 def test_long_pages_are_kept_whole_for_retrieval(tmp_path):
@@ -392,15 +385,10 @@ def test_long_pages_are_kept_whole_for_retrieval(tmp_path):
     services, _ = fake_services(tmp_path, search=LongPages())
     source = Source(id=1, url="https://news.example/a", title="A", groups=["overview"])
 
-    update = extract_sources({"sources": [source], "profile_pages": {}}, Runtime(services))
+    update = extract_sources(
+        {"sources": [source], "profile_pages": {}}, SimpleNamespace(context=services)
+    )
 
     [kept] = update["sources"]
     assert len(kept.content) > MAX_SOURCE_CHARS
     assert kept.content.endswith("CFO: Maria Gomez.")
-
-
-class Runtime:
-    """The part of LangGraph's runtime a step uses: the shared services."""
-
-    def __init__(self, context):
-        self.context = context

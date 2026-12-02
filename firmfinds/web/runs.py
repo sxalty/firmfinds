@@ -115,9 +115,6 @@ class RunSlots:
         with self.lock:
             self.running.discard(key)
 
-    def busy(self) -> bool:
-        return bool(self.running)
-
 
 class Held[T]:
     """Values held a while in the server's memory, each under a random token: for
@@ -257,7 +254,6 @@ def stream_run(
     key: str,
     make_services: MakeServices,
     label: str,
-    budget: Budget | None,
     work: Callable[[Services, Callable[[str, dict], None]], None],
     may_start: Callable[[], None],
 ) -> Response:
@@ -280,7 +276,7 @@ def stream_run(
     def worker() -> None:
         try:
             log = RunLog(label, echo=lambda _: None, watch=watch)
-            work(make_services(label, budget, log), emit)
+            work(make_services(label, None, log), emit)
         except Exception as error:
             problem = {"message": friendly_error(error)}
             if isinstance(error, WrongWebsite):
@@ -494,16 +490,15 @@ class PagesReader:
     def __exit__(self, *_) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)
 
-    def start(self) -> None:
+    def start(self) -> Future[CompanyPages]:
         if self.reading is None:
             self.reading = self.pool.submit(
                 company_pages, self.company, self.website, self.services
             )
+        return self.reading
 
     def result(self) -> CompanyPages:
-        if self.reading is None:
-            self.start()
-        return self.reading.result() if self.reading else CompanyPages()
+        return self.start().result()
 
 
 def prep_work(

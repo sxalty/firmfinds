@@ -32,7 +32,7 @@ def latest_runs() -> dict[str, Path]:
     """Company name -> its latest research run log that has analyst results."""
     found: dict[str, Path] = {}
     for log in sorted(RUNS.glob("*.json")):
-        if log.name.endswith("_sources.json") or "discover" in log.name:
+        if log.name.endswith("_sources.json"):
             continue
         brief = log.with_name(f"{log.stem}_brief.md")
         if brief.exists() and log.with_name(f"{log.stem}_sources.json").exists():

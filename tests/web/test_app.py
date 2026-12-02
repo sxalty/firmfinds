@@ -654,7 +654,6 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
 
 
 def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
-    monkeypatch.setattr("firmfinds.accounts.sign_in.load_dotenv", lambda: None)
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
     monkeypatch.setenv("DATABASE_URL", "postgresql://secret")
@@ -766,7 +765,7 @@ def test_a_second_persons_sheet_reuses_the_first_ones_links_until_a_month_passes
         headers = {"Authorization": "Bearer good-token"} if visitor == "account" else {}
         token = read_posting(client, headers)
         search.queries.clear()
-        received = events(build(client, token, headers, full="true"))
+        received = events(build(client, token, headers))
         assert received[-1][0] == "done"
         return list(search.queries)
 
@@ -938,7 +937,7 @@ def test_a_person_can_start_again_while_the_last_run_finishes_behind_it():
     def start_use():
         return lambda credits: None
 
-    stream_run(slots, "pat", make_services, "Acme", None, work, start_use)
+    stream_run(slots, "pat", make_services, "Acme", work, start_use)
     assert review_began.wait(timeout=5)
 
     assert slots.take("pat") is None

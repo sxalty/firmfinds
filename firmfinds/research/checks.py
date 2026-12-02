@@ -25,6 +25,7 @@ from typing import Literal
 from firmfinds.core.models import CITED_SECTIONS, Brief, Bullet, Fact, Source
 from firmfinds.core.text import EMAIL_PATTERN
 from firmfinds.core.urls import is_weak_financial_source
+from firmfinds.research.dates import MONTHS
 from firmfinds.research.evidence import passages
 from firmfinds.research.render import parse_date
 
@@ -479,44 +480,6 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     if note:
         removed.append(note)
     return cleaned, removed
-
-
-# The figures a brief's financials keep (2026-11-19: cash, market cap or funding, outlook
-# and key metric went, as no prep sheet showed them). Free cash flow was found in all 9
-# test briefs and shown in only 5 (2026-10-28).
-HEADLINE_FIGURES = {
-    "revenue": re.compile(r"\brevenues?\b", re.IGNORECASE),
-    "profitability": re.compile(r"operating (?:income|loss|margin)|net (?:income|loss)", re.I),
-    "free cash flow": re.compile(r"free cash flow", re.IGNORECASE),
-}
-
-
-def missing_headlines(facts: list[Fact], brief: Brief) -> list[str]:
-    """Headline figures an analyst reported that the brief's financials leave out, for
-    the run log: how often the writer drops what matters."""
-    reported = " ".join(f.claim for f in facts if f.section == "financials")
-    shown = " ".join(b.text for b in brief.financials if b.tag != "unavailable")
-    missing = [
-        name
-        for name, pattern in HEADLINE_FIGURES.items()
-        if pattern.search(reported) and not pattern.search(shown)
-    ]
-    # Datadog (2026-10-28): the writer showed Q4 2025 though the facts had Q2 2026.
-    if (newest := latest_quarter(reported)) and newest not in quarters_named(shown):
-        missing.append(f"latest quarter ({newest[1]} {newest[0]})")
-    return missing
-
-
-QUARTER = re.compile(r"\b(Q[1-4]) (20\d\d)\b")
-
-
-def quarters_named(text: str) -> set[tuple[str, str]]:
-    """(year, "Q2") for each quarter named like "Q2 2026"."""
-    return {(year, quarter) for quarter, year in QUARTER.findall(text)}
-
-
-def latest_quarter(text: str) -> tuple[str, str] | None:
-    return max(quarters_named(text), default=None)
 
 
 # "(reported)" or "Tag: 'reported'" typed into a bullet next to its label (2026-10-28).
@@ -1031,13 +994,6 @@ def contact_detail_in(text: str) -> str | None:
 
 # ----- The newest revenue figure -----
 
-MONTH_NUMBERS = {
-    name: number
-    for number, name in enumerate(
-        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"),
-        start=1,
-    )
-}
 ISO_MONTH = re.compile(r"\b(20\d\d)-(0[1-9]|1[0-2])\b")
 NAMED_MONTH = re.compile(
     r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?: \d{1,2},?)? (20\d\d)\b",
@@ -1078,7 +1034,7 @@ def facts_with_strong_sources(facts: list[Fact], sources: list[Source]) -> list[
 def months_in(text: str) -> list[tuple[int, int]]:
     """Each (year, month) the text names; a quarter counts as its last month."""
     found = [(int(year), int(month)) for year, month in ISO_MONTH.findall(text)]
-    found += [(int(year), MONTH_NUMBERS[name.lower()]) for name, year in NAMED_MONTH.findall(text)]
+    found += [(int(year), MONTHS[name.lower()]) for name, year in NAMED_MONTH.findall(text)]
     for pattern in (QUARTER_YEAR, YEAR_AFTER_QUARTER):
         found += [(2000 + int(year), int(quarter) * 3) for quarter, year in pattern.findall(text)]
     return found
