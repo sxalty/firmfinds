@@ -43,7 +43,6 @@ SOURCES_TITLE = "Sources"
 NOTES_TITLE = "Reliability notes"
 GENERATED = " · Brief generated "
 ANALYSIS_LABEL = "What this means (analysis)"
-ALL_FROM = "All from"  # "_All from [3]_": every line of a section cites the same source
 REMOVED_NOTE = "Removed by fact check:"
 STEP_PROBLEM = "Step problem:"
 
@@ -110,24 +109,12 @@ def render_bullet(bullet: Bullet, cite: Citer) -> str:
     return f"- {label}{text} {cite(bullet.source_ids)}".rstrip()
 
 
-def shared_sources(bullets: list[Bullet]) -> list[int] | None:
-    """The source ids, if two or more bullets all cite exactly the same ones."""
-    cited = {tuple(b.source_ids) for b in bullets}
-    if len(bullets) >= 2 and len(cited) == 1 and (only := cited.pop()):
-        return list(only)
-    return None
-
-
 def render_section(section: str, brief: Brief, cite: Citer) -> list[str]:
     """One section's lines: its bullets, or a line saying nothing was found."""
     lines: list[str] = []
     bullets = getattr(brief, section)
     if section == "financials" and brief.financial_summary:
         lines += [f"**{ANALYSIS_LABEL}:** {one_line(brief.financial_summary)}", ""]
-    if shared := shared_sources(bullets):
-        # Every item has the same source: cite it once instead of on every line.
-        lines += [f"_{ALL_FROM} {cite(shared)}_", ""]
-        bullets = [b.model_copy(update={"source_ids": []}) for b in bullets]
     for bullet in bullets:
         lines.append(render_bullet(bullet, cite))
     if not bullets:

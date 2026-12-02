@@ -44,7 +44,6 @@ from firmfinds.research.dates import item_date
 from firmfinds.research.evidence import stems
 from firmfinds.research.leaders import OUTDATED
 from firmfinds.research.render import (
-    ALL_FROM,
     ANALYSIS_LABEL,
     GENERATED,
     NOTES_TITLE,
@@ -87,7 +86,6 @@ TYPED_NUMBERS = re.compile(
 CITATION = re.compile(r"\[(\d+)\]")
 # A source line's own address: "Title — https://… · details".
 SOURCE_ADDRESS = re.compile(r" — (https://\S+?)(?: · |\s*$)")
-SHARED_CITATION = re.compile(rf"_{ALL_FROM} ((?:\[\d+\])+)_")
 LABEL = re.compile(r"^\*\*([^*]+):\*\*\s*")
 UNAVAILABLE_LABEL = TAG_LABELS["unavailable"]
 
@@ -118,11 +116,11 @@ class Line:
         return f"The posting: {words}" if self.from_posting else words
 
 
-def brief_line(bullet: str, shared: tuple[int, ...] = ()) -> Line:
+def brief_line(bullet: str) -> Line:
     partly = UNCONFIRMED_MARK in bullet
     words = bullet.replace(f"**{UNCONFIRMED_MARK}**", "")
     cites = tuple(dict.fromkeys(int(n) for n in CITATION.findall(words)))
-    return Line(" ".join(CITATIONS.sub(" ", words).split()), cites or shared, partly)
+    return Line(" ".join(CITATIONS.sub(" ", words).split()), cites, partly)
 
 
 @dataclass
@@ -143,7 +141,7 @@ def read_brief(markdown: str) -> BriefParts:
     for line in sources.splitlines():
         if found := re.match(r"\[(\d+)\] (.+)", line.strip()):
             parts.sources[int(found[1])] = found[2].strip()
-    section, shared = "", ()
+    section = ""
     for line in body.splitlines():
         line = line.rstrip()
         if line.startswith("# ") and not parts.title:
@@ -151,17 +149,15 @@ def read_brief(markdown: str) -> BriefParts:
         elif not section and GENERATED in line:
             parts.website = line.split(" · ")[0].strip()
         elif line.startswith("## "):
-            section, shared = line[3:].strip(), ()
+            section = line[3:].strip()
             parts.sections.setdefault(section, [])
-        elif found := SHARED_CITATION.fullmatch(line):
-            shared = tuple(int(n) for n in CITATION.findall(found[1]))
         elif line.startswith(ANALYSIS_START):
             analysis = line[len(ANALYSIS_START) :].strip()
             parts.analysis = "" if SELLER_WORDS.search(analysis) else analysis
         elif line.startswith("- ") and section == NOTES_TITLE:
             parts.notes.append(line[2:].strip())
         elif line.startswith("- ") and section:
-            parts.sections[section].append(brief_line(line[2:], shared))
+            parts.sections[section].append(brief_line(line[2:]))
     return parts
 
 

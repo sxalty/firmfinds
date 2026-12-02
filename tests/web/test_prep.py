@@ -11,6 +11,7 @@ import pytest
 from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.core.models import Brief, Bullet
 from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import PostingFields
 from firmfinds.web.app import UNREADABLE_REQUEST
@@ -826,3 +827,27 @@ def test_why_this_company_is_judged_against_the_sheets_facts(tmp_path):
 
     assert specific["score"] > generic["score"]
     assert generic["fact_to_use"] == "Acme sells monitoring software for cloud teams."
+
+
+class OnePageTldr(FakeLLM):
+    """The writer's TL;DR: two lines from the same page, the second on how Acme makes money."""
+
+    def structured(self, schema, system, user, step):
+        answer = super().structured(schema, system, user, step)
+        if isinstance(answer, Brief):
+            answer.tldr = [
+                Bullet(text="Acme sells monitoring software.", source_ids=[1]),
+                Bullet(text="Revenue was $2,684 million in 2025.", source_ids=[1]),
+            ]
+            answer.financials = []
+        return answer
+
+
+def test_a_line_keeps_its_hover_quote_when_its_whole_section_cites_one_page(tmp_path):
+    """Regression (2026-12-02): when every line of a section cited the same page, the brief
+    cited it once above them ("All from [1]"), so on the sheet those lines had no quote
+    under their citation; 2 of the 15 briefs since 2026-11-19 did that."""
+    _, client = make_client(tmp_path, llm=OnePageTldr())
+    html = pack_of(build(client, pasted(client)["token"]))["html"]
+    money = html.split("<li>Revenue was", 1)[1].split("</li>", 1)[0]  # amounts show in words
+    assert 'data-quote="Revenue was $2,684 million in 2025."' in money

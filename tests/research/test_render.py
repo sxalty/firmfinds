@@ -4,35 +4,6 @@ from firmfinds.research.render import Citer, render_markdown
 CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
 
 
-def test_a_source_shared_by_every_item_is_cited_once_by_the_heading():
-    brief = Brief(
-        tldr=[
-            Bullet(text="Sells software.", source_ids=[1]),
-            Bullet(text="Since 2010.", source_ids=[2]),
-        ],
-        financials=[],
-        developments=[],
-        deals=[],
-        people=[
-            Bullet(text="Jane Doe, CEO", source_ids=[10]),
-            Bullet(text="Sam Roe, CTO", source_ids=[10]),
-        ],
-    )
-    sources = [
-        Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["people"])
-        for n in (1, 2, 10)
-    ]
-
-    markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [])
-
-    people = markdown.split("## People to know")[1].split("##")[0]
-    assert "_All from [3]_" in people  # source 10, numbered by reading order
-    assert "- Jane Doe, CEO\n" in people  # no [10] on the line
-    assert "[3] S10 — https://s10.example" in markdown  # still in Sources
-    tldr = markdown.split("## TL;DR")[1].split("##")[0]
-    assert "All from" not in tldr and "- Sells software. [1]" in tldr
-
-
 def test_sources_are_numbered_in_reading_order_with_no_gaps():
     # Numbers like [2] [3] [1] [5] [10] … with gaps in the Sources list looked random.
     brief = Brief(

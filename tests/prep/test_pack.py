@@ -163,8 +163,7 @@ def test_a_brief_line_keeps_its_words_sources_and_partly_mark():
     )
 
 
-def test_lines_under_one_shared_source_each_carry_it():
-    """The AMD TL;DR says "All from [1]" once; a pack shows single lines, so each needs it."""
+def test_a_brief_is_read_back_into_its_parts():
     brief = read_brief(AMD_BRIEF)
     assert brief.title == "AMD" and brief.website == "https://amd.com"
     assert all(line.cites == (1,) for line in brief.sections["TL;DR"])
@@ -188,7 +187,7 @@ def test_how_they_make_money_is_not_found_rather_than_guessed():
     assert [line.text for line in does] == ["Acme builds robots."] and money == []
     brief = AMD_BRIEF.replace(
         "- AMD operates as a fabless designer that outsources manufacturing to foundries like TSMC "
-        "and earns revenue from chip sales, semi-custom designs, and IP royalties.\n",
+        "and earns revenue from chip sales, semi-custom designs, and IP royalties. [1]\n",
         "",
     )
     text = pack_parts(pack(brief=brief))["markdown"]
