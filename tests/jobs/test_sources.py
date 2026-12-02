@@ -39,6 +39,7 @@ def test_an_answer_that_is_not_json_is_unavailable(monkeypatch):
         # and twice a month as "a month".
         ({"min_cents": 200000, "max_cents": 240000, "title": "Bi-Weekly Pay"}, "two weeks"),
         ({"min_cents": 250000, "max_cents": 250000, "title": "Semi-Monthly Salary"}, "half month"),
+        ({"min_cents": 9000000, "max_cents": 12000000, "title": "US Base Salary"}, "year"),
     ],
 )
 def test_greenhouse_pay_shows_with_its_own_period(pay, period):
@@ -82,9 +83,3 @@ def test_greenhouse_pay_whose_period_cannot_be_told_is_not_stated(pay):
 )
 def test_each_sources_pay_period_is_understood(words, period):
     assert sources.pay_period(words) == period
-
-
-def test_greenhouse_yearly_pay_is_kept():
-    pay = {"min_cents": 9000000, "max_cents": 12000000, "title": "US Base Salary"}
-
-    assert greenhouse_pay_period(pay) == "year"

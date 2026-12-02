@@ -10,6 +10,11 @@ from tests.e2e.firmfinds_page import FirmFinds
 from tests.fakes import FakeLLM, FakeSearch
 from tests.security.test_xss import ALLOWED_ATTRIBUTES
 
+# Every attribute in the sheet that the page's own HTML doesn't use, as "tag name".
+NOT_ALLOWED = """(brief, allowed) => [...brief.querySelectorAll("*")].flatMap((element) =>
+    element.getAttributeNames().filter((name) => !allowed.includes(name))
+        .map((name) => `${element.tagName.toLowerCase()} ${name}`))"""
+
 PLANTED_LINE = "Acme sells monitoring software to companies around the world href="
 QUOTED_NAME = 'Its product is called "Monitor" onmouseover=alert(document.domain) style=color:red.'
 
@@ -47,13 +52,7 @@ def test_a_page_cannot_put_attributes_of_its_own_on_the_sheet(app: FirmFinds):
 
     quoted = app.pack.locator(f'a.citation[data-quote="{PLANTED_LINE}"]')
     expect(quoted.first).to_be_attached()
-    not_the_briefs_own = app.pack.evaluate(
-        """(brief, allowed) => [...brief.querySelectorAll("*")].flatMap((element) =>
-            element.getAttributeNames().filter((name) => !allowed.includes(name))
-                .map((name) => `${element.tagName.toLowerCase()} ${name}`))""",
-        sorted(ALLOWED_ATTRIBUTES),
-    )
-    assert not_the_briefs_own == []
+    assert app.pack.evaluate(NOT_ALLOWED, sorted(ALLOWED_ATTRIBUTES)) == []
     line = app.pack.get_by_role("listitem").filter(
         has_text=re.compile(r"^Acme sells monitoring software\.")
     )
@@ -89,13 +88,7 @@ def test_a_sheet_saved_with_unsafe_html_is_cleaned_before_it_is_shown(app: FirmF
 
     expect(app.pack).to_contain_text("Acme sells pumps. [1]")
     expect(app.pack).to_contain_text("Book a call today")
-    left = app.pack.evaluate(
-        """(brief, allowed) => [...brief.querySelectorAll("*")].flatMap((element) =>
-            element.getAttributeNames().filter((name) => !allowed.includes(name))
-                .map((name) => `${element.tagName.toLowerCase()} ${name}`))""",
-        sorted(ALLOWED_ATTRIBUTES),
-    )
-    assert left == []
+    assert app.pack.evaluate(NOT_ALLOWED, sorted(ALLOWED_ATTRIBUTES)) == []
     expect(app.pack.locator("script, img, iframe, form, input")).to_have_count(0)
     expect(app.pack.get_by_role("link", name="Book a call")).to_have_attribute("href", "#")
     expect(app.pack.locator("span")).not_to_have_attribute("class", "dashboard-dialog")

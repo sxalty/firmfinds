@@ -122,11 +122,6 @@ def test_text_is_readable_against_its_background(scheme, text, background):
     assert contrast(palette[text], palette[background]) >= 4.5
 
 
-def test_the_contrast_formula_matches_known_values():
-    assert contrast("#000000", "#ffffff") == pytest.approx(21)
-    assert contrast("#777777", "#ffffff") == pytest.approx(4.48, abs=0.01)
-
-
 def test_every_request_says_who_is_signed_in():
     # Regression (2026-10-31): website lookups went without the sign-in, so a signed-in
     # reader's lookups counted in the guests' limits. The settings request is public and

@@ -62,6 +62,11 @@ class FirmFinds:
     def uses_line(self) -> Locator:
         return self.page.locator("#uses")
 
+    @property
+    def home_bar(self) -> Locator:
+        """The box for the job, in the home page's raised box."""
+        return self.page.locator(".home-hero").get_by_label("The job")
+
     # ----- The prep sheet -----
 
     @property

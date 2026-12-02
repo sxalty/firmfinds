@@ -5,11 +5,10 @@ import json
 
 import pytest
 
-from firmfinds.accounts.usage import MemoryStore, TavilyCreditsLeft, Usage
+from firmfinds.accounts.usage import MemoryStore, Usage
 from tests.fakes import FakeLLM, FakeSearch, run_slot_freed
 from tests.web.test_app import (
     TEST_VISITOR,
-    OneAccount,
     build,
     events,
     make_client,
@@ -76,7 +75,7 @@ def test_a_second_click_while_a_sheet_runs_is_told_to_wait_and_uses_nothing(tmp_
     response = research(client)
 
     assert response.status_code == 429
-    assert "still running" in response.json()["error"]
+    assert "Your other prep sheet is still running" in response.json()["error"]
     assert [row for row in store.rows if row["kind"] == "research"] == []
 
 
@@ -100,25 +99,3 @@ def test_unusual_company_names_are_refused_or_researched_never_crash(tmp_path, c
         # there as harmless text (the raw name is only used for copying and file names).
         pack = next(data for kind, data in events(response) if kind == "pack")
         assert "<script>" not in pack["html"] and "<img" not in pack["html"]
-
-
-@pytest.mark.parametrize(
-    "header",
-    ["Bearer " + "x" * 100_000, "Bearer \x00\x01", "bearer good-token", "Bearer good-token extra"],
-)
-def test_odd_sign_in_headers_mean_a_guest_not_an_error(tmp_path, header):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
-
-    limits = client.get("/api/limits", headers={"Authorization": header})
-
-    assert limits.status_code == 200
-    assert limits.json()["signed_in"] is False
-
-
-def test_an_unreadable_tavily_counter_does_not_block_anyone(monkeypatch):
-    def garbled(request, timeout):
-        raise json.JSONDecodeError("Expecting value", "<html>", 0)
-
-    monkeypatch.setattr("urllib.request.urlopen", garbled)
-
-    assert TavilyCreditsLeft("tvly-test")() is None

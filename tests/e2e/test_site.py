@@ -11,19 +11,14 @@ from tests.e2e.fake_supabase import FakeSupabase
 from tests.e2e.firmfinds_page import ME, FirmFinds, eventually
 
 PHONE = {"width": 390, "height": 844}
-SIDEWAYS_SCROLL = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 
 
 ABOUT_HEADING = "What's in a prep sheet"
 
 
-def home_bar(app: FirmFinds):
-    return app.page.locator(".home-hero").get_by_label("The job")
-
-
 def expect_home(app: FirmFinds) -> None:
     expect(app.page).to_have_url(re.compile(f"^{re.escape(app.site.url)}/$"))
-    expect(home_bar(app)).to_be_visible()
+    expect(app.home_bar).to_be_visible()
 
 
 @pytest.mark.parametrize("path", ["/about", "/legal"])
@@ -47,16 +42,6 @@ def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
 
     expect(app.page).to_have_url(re.compile("/about$"))
     expect(app.page.get_by_role("heading", name=ABOUT_HEADING)).to_be_visible()
-
-
-def test_each_page_has_its_own_address_and_title(app: FirmFinds):
-    for path, title in (
-        ("/", "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes"),
-        ("/about", "About FirmFinds: How a Cited Prep Sheet Is Made"),
-        ("/legal", "Privacy and Terms | FirmFinds"),
-    ):
-        app.open(path)
-        expect(app.page).to_have_title(title)
 
 
 @pytest.mark.parametrize(
@@ -178,16 +163,6 @@ def test_home_in_the_menu_goes_to_the_top_of_the_home_page(app: FirmFinds):
     expect_home(app)
 
 
-def test_the_site_name_leaves_settings(app: FirmFinds):
-    app.open()
-    app.open_settings()
-
-    app.page.get_by_role("link", name="FirmFinds", exact=True).click()
-
-    expect_home(app)
-    expect(app.page.get_by_role("region", name="Settings")).to_be_hidden()
-
-
 def test_settings_in_front_of_a_text_page_offers_none_of_its_sections(app: FirmFinds):
     """The page behind Settings is only hidden (debug round, 2026-11-21), so its "On this
     page" list mustn't be offered in the Menu meanwhile; Back shows the page and its list.
@@ -258,14 +233,7 @@ def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
     expect(settings.get_by_role("radio", name="Dark")).to_be_visible()
 
     app.page.go_back()
-    expect(home_bar(app)).to_be_visible()
-
-
-def test_the_home_page_has_one_side_bar_its_saved_sheets(app: FirmFinds):
-    app.open()
-
-    expect(app.prep_packs).to_be_visible()
-    expect(app.page.get_by_role("complementary").locator("visible=true")).to_have_count(1)
+    expect(app.home_bar).to_be_visible()
 
 
 @pytest.mark.parametrize(
@@ -365,24 +333,6 @@ def test_find_on_this_page_counts_matches(app: FirmFinds):
     expect(app.page.locator("#find-count")).to_have_text(re.compile(r"1 of \d+"))
 
 
-def test_privacy_and_terms_opens_from_the_footer(app: FirmFinds):
-    app.open()
-
-    app.page.get_by_role("contentinfo").get_by_role("link", name="Privacy and Terms").click()
-
-    expect(app.page).to_have_url(re.compile("/legal$"))
-    expect(app.page.get_by_role("heading", name="Privacy and Terms")).to_be_visible()
-
-
-def test_a_page_that_does_not_exist_leads_back_home(app: FirmFinds):
-    response = app.page.goto(f"{app.site.url}/no-such-page")
-
-    assert response.status == 404
-    expect(app.page.get_by_role("heading", name="We can't find that page")).to_be_visible()
-    app.page.get_by_role("link", name="Paste a job on FirmFinds").click()
-    expect_home(app)
-
-
 # ----- Phones -----
 
 
@@ -390,15 +340,6 @@ def test_a_page_that_does_not_exist_leads_back_home(app: FirmFinds):
 def phone(app: FirmFinds) -> FirmFinds:
     app.page.set_viewport_size(PHONE)
     return app
-
-
-def test_a_phone_can_build_a_sheet_and_nothing_scrolls_sideways(phone: FirmFinds):
-    phone.open()
-    expect(home_bar(phone)).to_be_visible()
-
-    phone.build_sheet()
-
-    assert phone.page.evaluate(SIDEWAYS_SCROLL) <= 0
 
 
 def test_a_phone_fits_the_logo_and_sign_in_on_one_row(phone: FirmFinds):

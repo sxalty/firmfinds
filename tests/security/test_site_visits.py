@@ -117,7 +117,13 @@ def test_odd_addresses_are_refused_before_any_lookup(monkeypatch, url):
 
 
 @pytest.mark.parametrize(
-    "target", ["https://acme.example:8443/", "https://user:pass@acme.example/", "ftp://x.example/"]
+    "target",
+    [
+        "https://acme.example:8443/",
+        "https://user:pass@acme.example/",
+        "ftp://x.example/",
+        "http://169.254.169.254/latest/meta-data/",  # off https, to the cloud's metadata
+    ],
 )
 def test_a_redirect_to_another_port_or_with_sign_in_details_is_refused(target):
     import http.client

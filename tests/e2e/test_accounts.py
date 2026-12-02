@@ -49,14 +49,18 @@ def open_create_account(app: FirmFinds):
     return app.page.get_by_role("dialog", name="Create an account")
 
 
+def create_account(dialog, confirm: str = PASSWORD) -> None:
+    dialog.get_by_role("textbox", name="Email").fill("new.reader@example.com")
+    dialog.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
+    dialog.get_by_role("textbox", name="Confirm password").fill(confirm)
+    dialog.get_by_role("button", name="Create account").click()
+
+
 def test_creating_an_account_signs_the_reader_in(app: FirmFinds):
     app.open()
     dialog = open_create_account(app)
 
-    dialog.get_by_role("textbox", name="Email").fill("new.reader@example.com")
-    dialog.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
-    dialog.get_by_role("textbox", name="Confirm password").fill(PASSWORD)
-    dialog.get_by_role("button", name="Create account").click()
+    create_account(dialog)
 
     expect(app.button("Log out")).to_be_visible()
     assert "new.reader@example.com" in app.site.auth.accounts
@@ -67,10 +71,7 @@ def test_a_new_account_is_told_to_confirm_its_email_when_required(app: FirmFinds
     app.open()
     dialog = open_create_account(app)
 
-    dialog.get_by_role("textbox", name="Email").fill("new.reader@example.com")
-    dialog.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
-    dialog.get_by_role("textbox", name="Confirm password").fill(PASSWORD)
-    dialog.get_by_role("button", name="Create account").click()
+    create_account(dialog)
 
     expect(dialog.get_by_role("status")).to_contain_text("Check your email")
     expect(app.button("Log out")).to_be_hidden()
@@ -80,10 +81,7 @@ def test_passwords_that_differ_are_caught_before_signing_up(app: FirmFinds):
     app.open()
     dialog = open_create_account(app)
 
-    dialog.get_by_role("textbox", name="Email").fill("new.reader@example.com")
-    dialog.get_by_role("textbox", name="Password", exact=True).fill(PASSWORD)
-    dialog.get_by_role("textbox", name="Confirm password").fill("something-else-1")
-    dialog.get_by_role("button", name="Create account").click()
+    create_account(dialog, confirm="something-else-1")
 
     expect(dialog.get_by_role("status")).to_have_text("The two passwords don't match.")
     assert app.site.auth.accounts == {}

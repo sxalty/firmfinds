@@ -16,12 +16,8 @@ def test_the_code_rule_keeps_every_true_item():
 
 
 def test_the_code_rule_drops_every_planted_figure_date_and_name():
-    by_kind = code_rule_result()["by_kind"]
-    for kind, (dropped, total) in by_kind.items():
+    result = code_rule_result()
+    for kind, (dropped, total) in result["by_kind"].items():
         if kind not in ONLY_THE_AI_CHECK_SEES:
             assert dropped == total, kind
-
-
-def test_the_code_rule_alone_drops_34_of_the_43_planted_errors():
-    result = code_rule_result()
-    assert (result["dropped"], result["planted"]) == (34, 43)
+    assert (result["dropped"], result["planted"]) == (34, 43)  # the AI check sees the rest

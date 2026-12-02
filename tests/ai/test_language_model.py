@@ -35,11 +35,16 @@ def step() -> StepRecord:
         (BudgetExceeded("Tavily credit limit reached"), "Tavily credit limit reached"),
         (Exception("insufficient_quota"), "coins"),
         (Exception("403 consent_required"), "acknowledgement"),
-        (Exception("503 UNAVAILABLE"), "busy"),
+        (Exception("503 UNAVAILABLE. {'error': {'code': 503}}"), "the AI service was busy"),
+        (Exception("429 RESOURCE_EXHAUSTED"), "free requests ran out"),
+        (TimeoutError("The AI timed out"), "it took too long"),
+        (KeyError("x"), "something unexpected went wrong"),
     ],
 )
 def test_errors_are_put_in_plain_words(error, words):
+    # Regression (Rappi, WSO2 briefs): readers saw "503 UNAVAILABLE. {'error': {...}}".
     assert words in plain_error(error)
+    assert "{" not in plain_error(error)
 
 
 def test_an_unreadable_answer_is_an_error_but_its_tokens_still_count():

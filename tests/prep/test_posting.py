@@ -14,7 +14,6 @@ from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.prep.posting import (
     MAX_SKILLS,
     MAX_TEXT_CHARS,
-    MIN_TEXT_CHARS,
     Posting,
     PostingFields,
     PostingUnreadable,
@@ -444,10 +443,6 @@ def test_a_company_and_title_alone_are_too_short_to_be_a_posting():
     with pytest.raises(InvalidInput, match="too short"):
         read(text="Nvidia\nSoftware Engineering Intern", ai=ai)
     assert ai.calls == 0
-
-
-def test_the_pasted_example_is_long_enough_to_be_read():
-    assert len(PASTED) >= MIN_TEXT_CHARS
 
 
 # ----- What is refused -----

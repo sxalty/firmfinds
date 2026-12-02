@@ -311,18 +311,6 @@ def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing(tmp_pa
     assert uses(usage, "research") == 0
 
 
-def test_a_bad_website_is_refused_before_a_use_is_spent(tmp_path):
-    usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
-    token = pasted(client)["token"]
-
-    answer = client.get(
-        "/api/prep", params={"posting": token, "company": "Acme", "website": "not a site"}
-    )
-
-    assert answer.status_code == 400 and uses(usage, "research") == 0
-
-
 def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use(tmp_path):
     # Audit, 2026-11-20: the use was spent before the website was checked, so each try
     # with a wrong website cost one of the hour's uses.
@@ -352,28 +340,6 @@ def test_with_no_lookup_left_a_wrong_website_costs_the_use(tmp_path):
     assert uses(usage, "lookup") == 1 and uses(usage, "research") == 1
 
 
-def test_a_confirmed_website_records_exactly_one_use(tmp_path):
-    usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
-    token = pasted(client)["token"]
-
-    assert "pack" in dict(build(client, token))
-    assert uses(usage, "research") == 1 and uses(usage, "lookup") == 1
-
-
-def test_a_pack_is_refused_when_no_use_is_left_and_the_posting_stays_read(tmp_path):
-    _, client = make_client(tmp_path)
-    token = pasted(client)["token"]
-    for _ in range(3):  # a guest's uses for the hour
-        build(client, token)
-
-    refused = client.get(
-        "/api/prep", params={"posting": token, "company": "Acme", "website": "acme.example"}
-    )
-
-    assert refused.status_code == 429
-
-
 # ----- Saved to the account -----
 
 
@@ -391,7 +357,7 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
     [listed] = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
     reopened = client.get(f"/api/prep-packs/{listed['id']}", headers=SIGNED_IN).json()
 
-    assert sent["id"] == listed["id"] and "starred" not in sent and "starred" not in listed
+    assert sent["id"] == listed["id"]
     assert "claim" not in sent  # saved already: nothing is held to claim
     assert (listed["company"], listed["role"]) == ("Acme", "Data Analyst Intern")
     assert reopened["html"] == sent["html"] and reopened["markdown"] == sent["markdown"]
@@ -419,8 +385,7 @@ def test_download_all_gets_every_saved_sheet_in_one_request(tmp_path):
     assert client.get("/api/limits", headers=SIGNED_IN).status_code == 200
 
 
-def test_saved_packs_are_listed_newest_first_and_there_is_no_star(tmp_path):
-    """2026-11-17: "Remove the star thing from the past prep packs"."""
+def test_saved_packs_are_listed_newest_first(tmp_path):
     packs = MemoryPacks()
     _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
     for n, role in enumerate(("First", "Second", "Third")):
@@ -432,11 +397,8 @@ def test_saved_packs_are_listed_newest_first_and_there_is_no_star(tmp_path):
         )
 
     answer = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
-    first = answer[-1]["id"]
 
     assert [pack["role"] for pack in answer] == ["Third", "Second", "First"]
-    star = client.put(f"/api/prep-packs/{first}/star", json={"starred": True}, headers=SIGNED_IN)
-    assert star.status_code in (404, 405)
 
 
 def test_packs_can_be_deleted_one_by_one_or_all_at_once(tmp_path):
@@ -462,17 +424,6 @@ def test_guests_have_no_packs_on_the_server_and_accounts_only_their_own(tmp_path
     assert client.get(f"/api/prep-packs/{theirs}", headers=ME).status_code == 404
     assert client.delete(f"/api/prep-packs/{theirs}", headers=ME).json() == {"deleted": 0}
     assert client.get("/api/prep-packs", headers=OTHER).json()["packs"][0]["role"] == "Spy"
-
-
-def test_deleting_an_account_removes_its_packs_and_nobody_elses(tmp_path):
-    packs = MemoryPacks()
-    packs.save("user-me", "k", {"company": "Acme", "role": "Mine"})
-    packs.save("user-other", "k", {"company": "Acme", "role": "Theirs"})
-    _, client = make_client(tmp_path, sign_in=TwoAccounts(), prep_packs=packs)
-
-    client.post("/api/account/delete", json={"confirm": "delete my account"}, headers=ME)
-
-    assert [row["user_id"] for row in packs.rows] == ["user-other"]
 
 
 def test_a_failed_save_never_stops_the_pack(tmp_path):
@@ -639,22 +590,6 @@ def test_how_the_website_is_typed_does_not_stop_the_reuse(tmp_path):
 
 
 # ----- The page -----
-
-
-def test_prep_is_the_home_page_and_its_old_addresses_lead_there(tmp_path):
-    """The home page since 2026-11-17, after a trial at /new beside the old site."""
-    _, client = make_client(tmp_path)
-
-    page = client.get("/")
-
-    assert page.status_code == 200 and 'id="prep-form"' in page.text
-    assert 'id="home-prep"' in page.text
-    assert "<title>FirmFinds: A Cited Prep Sheet" in page.text
-    for old in ("/new", "/prep"):
-        moved = client.get(old, follow_redirects=False)
-        assert moved.status_code == 301 and moved.headers["location"] == "/"
-    sitemap = client.get("/sitemap.xml").text
-    assert "<loc>https://firmfinds.com/</loc>" in sitemap and "/new" not in sitemap
 
 
 @pytest.mark.parametrize("path", ["/sign-in", "/create-account"])

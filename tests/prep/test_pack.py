@@ -261,8 +261,8 @@ def test_news_stops_at_five_and_skips_undated_lines():
 def test_leaders_of_the_roles_team_come_first_then_the_ceo():
     built = pack(role="Software Engineering Intern", team="")
     names = [line.text.split(",")[0] for line in built.people]
-    assert names[0] == "Mark Papermaster"  # Chief Technology Officer
-    assert names[1] == "Dr. Lisa Su"
+    # Only these two: a candidate rarely meets the rest of the executives (2026-11-19).
+    assert names == ["Mark Papermaster", "Dr. Lisa Su"]  # the CTO, then the CEO
     assert built.people_fit_team
     assert all(line.cites for line in built.people)
 
@@ -757,14 +757,6 @@ def test_the_questions_they_may_ask_come_with_the_tip_for_answering():
     )
     assert "1. Tell me about a time you debugged a hard problem." in likely
     assert "revenue" not in likely
-
-
-def test_people_to_know_are_the_leader_closest_to_the_team_and_the_ceo():
-    """A candidate rarely meets the rest of the executives (2026-11-19)."""
-    people = [line.plain for line in pack().people]
-
-    assert len(people) <= 2
-    assert any("Chief Executive Officer" in p or "CEO" in p for p in people)
 
 
 # ----- Found in the first real pack (Discord, 2026-11-16) -----

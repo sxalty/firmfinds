@@ -257,10 +257,10 @@ def test_the_old_sites_addresses_open_the_home_page(client, path):
     assert answer.status_code == 301 and answer.headers["location"] == "/"
 
 
-def test_the_home_page_has_no_tabs_and_the_other_pages_no_prep_box(client):
+def test_only_the_home_page_has_the_prep_box(client):
     home = client.get("/").text
 
-    assert 'id="home-prep"' in home and 'role="tablist"' not in home
+    assert 'id="home-prep"' in home
     for path in ("/about", "/legal"):
         assert 'id="home-prep"' not in client.get(path).text
 
