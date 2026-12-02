@@ -306,35 +306,6 @@ def test_a_title_contained_in_another_is_not_repeated():
     assert [b.text for b in cleaned.people] == ["Simón Borrero, CEO and Co-Founder"]
 
 
-def test_developments_and_deals_are_listed_newest_first():
-    # Regression (Foodics brief): June 2026 was listed before August 2026.
-    src = Source(
-        id=1,
-        url="https://acme.example",
-        title="Acme",
-        groups=["news_deals"],
-        content="June 22, 2026 Acme bought Norma. August 24, 2026 Acme renewed B.Laban. "
-        "In 2019 Acme partnered with L'Oréal. July 2018 Acme acquired Lavito.",
-    )
-    brief = brief_with(
-        deals=[
-            Bullet(text="June 22, 2026: Acme bought Norma.", source_ids=[1]),
-            Bullet(text="2019: Acme partnered with L'Oréal.", source_ids=[1]),
-            Bullet(text="August 24, 2026: Acme renewed its B.Laban partnership.", source_ids=[1]),
-            Bullet(text="July 2018: Acme acquired Lavito.", source_ids=[1]),
-        ]
-    )
-
-    cleaned, _ = check_brief(brief, [FACT], [src])
-
-    assert [b.text.split(":")[0] for b in cleaned.deals] == [
-        "August 24, 2026",
-        "June 22, 2026",
-        "2019",
-        "July 2018",
-    ]
-
-
 def test_a_one_word_title_in_capitals_is_an_acronym_and_kept():
     # Regression (Booksy brief): "CPCO" became "Cpco".
     brief = brief_with(people=[Bullet(text="Greg Sheppard, CPCO", source_ids=[1])])
@@ -424,29 +395,6 @@ def test_a_missing_source_does_not_stop_the_date_check_on_the_next_one():
     cleaned, _ = check_brief(brief, [], [SOURCE])
 
     assert len(cleaned.developments) == 1
-
-
-def test_items_in_the_same_year_are_sorted_by_month_then_day():
-    brief = brief_with(
-        developments=[
-            Bullet(text="2025: Acme grew.", source_ids=[1]),
-            Bullet(text="March 2025: Acme hired a CFO.", source_ids=[1]),
-            Bullet(text="Aug 1, 2025: Acme bought Beta.", source_ids=[1]),
-            Bullet(text="August 20, 2025: Acme opened in Austin.", source_ids=[1]),
-        ]
-    )
-    source = SOURCE.model_copy(
-        update={"content": "In March 2025, on Aug 1, 2025, on August 20, 2025, all in 2025."}
-    )
-
-    cleaned, _ = check_brief(brief, [], [source])
-
-    assert [b.text.split(":")[0] for b in cleaned.developments] == [
-        "August 20, 2025",
-        "Aug 1, 2025",
-        "March 2025",
-        "2025",
-    ]
 
 
 def test_the_31st_of_a_month_is_a_day_not_a_year():

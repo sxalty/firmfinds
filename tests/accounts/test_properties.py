@@ -5,8 +5,7 @@ from datetime import UTC, datetime, timedelta
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from firmfinds.accounts.limits import in_words
-from firmfinds.accounts.usage import WINDOW, MemoryStore, Person, Usage, guest
+from firmfinds.accounts.usage import WINDOW, MemoryStore, Person, Usage, guest, in_words
 
 START = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
 ACCOUNT = Person(user_id="user-1")

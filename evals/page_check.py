@@ -14,7 +14,6 @@ the standard automated checker. Screenshots go to runs/page_check/.
 """
 
 import json
-import os
 import socket
 import sys
 import tempfile
@@ -29,7 +28,7 @@ from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result
+from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result, without_limits
 from tests.web.test_app import no_job_board, no_job_page
 
 # name -> (width, height, color scheme); dark mode is checked at phone size for contrast.
@@ -79,23 +78,12 @@ def fake_services(label, budget, log):
 def start_app() -> str:
     """FirmFinds with fakes on a free local port, in a background thread. Uses are
     unlimited here: the checker builds several prep sheets at every size."""
-    for setting in (
-        "USES_PER_HOUR_GUEST",
-        "USES_PER_HOUR_ALL_GUESTS",
-        "USES_PER_HOUR_ALL",
-        "USES_PER_DAY_ALL",
-        "USES_PER_DAY_ALL_GUESTS",
-        "LOOKUPS_PER_HOUR_GUEST",
-        "LOOKUPS_PER_HOUR_ALL_GUESTS",
-        "LOOKUPS_PER_DAY_ALL_GUESTS",
-    ):
-        os.environ[setting] = "1000"
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     app = create_app(
         fake_services,
-        usage=Usage(MemoryStore(), lambda: None),
+        usage=without_limits(Usage(MemoryStore(), lambda: None)),
         sign_in=SignIn(None),
         salt="x",
         # Prep for a job reads careers boards and pages: here none has anything.
@@ -371,7 +359,6 @@ def show_dashboard(page, base: str) -> None:
         " signOut: async () => ({}) } }) };"
     )
     settings = {"supabase_url": "https://auth.example", "supabase_key": "public"}
-    page.route("https://auth.example/**", lambda route: route.fulfill(json={"external": {}}))
     page.route("**/api/settings", lambda route: route.fulfill(json=settings))
     limits = {
         "signed_in": True,

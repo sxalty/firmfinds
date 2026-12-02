@@ -56,7 +56,7 @@ def test_the_cited_pages_are_saved_by_group_but_not_the_companys_own_pages():
 
 def test_a_brief_with_saved_links_searches_only_the_news_and_latest_results(tmp_path):
     search = FakeSearch()
-    services, _ = fake_services(tmp_path, search=search)
+    services = fake_services(tmp_path, search=search)
     start = research_input("Acme", "acme.example")
     start["shared_links"] = [
         link("overview", "https://wiki.example/acme"),

@@ -50,7 +50,7 @@ class FakePages:
 
 
 def read_page(tmp_path, pages: dict[str, str], url: str):
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     services.search = FakePages(pages)
     services.sources.seed([])
     tool = next(
@@ -90,7 +90,7 @@ def test_search_web_with_no_results_says_so(tmp_path):
         def search(self, query, step):
             return []
 
-    services, _ = fake_services(tmp_path)
+    services = fake_services(tmp_path)
     services.search = NoResults()
     tool = next(
         t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "SearchWeb"

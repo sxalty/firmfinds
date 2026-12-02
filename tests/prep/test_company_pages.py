@@ -43,7 +43,7 @@ class SiteSearch:
 
 
 def pages_for(tmp_path, search: SiteSearch, website: str = "https://www.acme.example/"):
-    services, _ = fake_services(tmp_path, search=search, llm=FakeLLM())
+    services = fake_services(tmp_path, search=search, llm=FakeLLM())
     return company_pages("Acme", website, services)
 
 
@@ -136,7 +136,7 @@ class Recording(FakeLLM):
 
 def test_the_ai_sees_the_pages_as_quoted_text_not_instructions(tmp_path):
     llm = Recording()
-    services, _ = fake_services(tmp_path, search=SiteSearch(), llm=llm)
+    services = fake_services(tmp_path, search=SiteSearch(), llm=llm)
     company_pages("Acme", "acme.example", services)
 
     system, user = llm.seen

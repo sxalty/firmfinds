@@ -1,6 +1,7 @@
 import json
 import threading
 import urllib.error
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
@@ -416,13 +417,12 @@ def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
     assert "pack" not in kinds
 
 
-def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path, monkeypatch):
+def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path):
     # 2026-11-04: free answers shouldn't count, and testing had used up the hour's lookups.
-    monkeypatch.setenv("LOOKUPS_PER_HOUR_GUEST", "1")
     store = MemoryStore()
-    _, client = make_client(
-        tmp_path, usage=Usage(store, lambda: None), known_websites=KnownWebsites(ListedAcme())
-    )
+    usage = Usage(store, lambda: None)
+    usage.pools["lookups"] = replace(usage.pools["lookups"], per_guest=1)
+    _, client = make_client(tmp_path, usage=usage, known_websites=KnownWebsites(ListedAcme()))
 
     first = client.get("/api/website", params={"company": "Unlisted Co"})
     refused = client.get("/api/website", params={"company": "Another Co"})
@@ -596,18 +596,6 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
     assert second_in_same_account.status_code == 429
     assert "Your other prep sheet is still running" in second_in_same_account.json()["error"]
     assert other_account[-1][0] == "done"
-
-
-def test_the_cap_on_runs_at_once_is_a_setting(monkeypatch):
-    from firmfinds.web.runs import MAX_RUNS_AT_ONCE, RunSlots
-
-    monkeypatch.setattr("firmfinds.web.runs.load_dotenv", lambda: None)
-    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "8")
-    assert RunSlots().size == 8
-    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "lots")
-    assert RunSlots().size == MAX_RUNS_AT_ONCE
-    monkeypatch.setenv("MAX_RUNS_AT_ONCE", "0")
-    assert RunSlots().size == 1
 
 
 def test_a_signed_in_sheet_uses_one_of_six(tmp_path):

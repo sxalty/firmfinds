@@ -303,22 +303,6 @@ function passwordEntered(input) {
 
 const backHere = () => ({ emailRedirectTo: location.origin });
 
-for (const button of document.querySelectorAll("[data-provider]")) {
-  button.addEventListener("click", () =>
-    tryAuth(() => {
-      try {
-        sessionStorage.setItem(SIGN_IN_STARTED_HERE, "1"); // so coming back isn't questioned
-      } catch {
-        // blocked storage: the page will ask "Continue as…?" on the way back
-      }
-      return auth.auth.signInWithOAuth({
-        provider: button.dataset.provider,
-        options: { redirectTo: location.origin },
-      });
-    }),
-  );
-}
-
 $("#sign-in-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const email = emailEntered();
@@ -392,32 +376,10 @@ $("#new-password-form").addEventListener("submit", async (event) => {
 $("#sign-in-button").addEventListener("click", () => openSignIn());
 $("#sign-out-button").addEventListener("click", () => auth.auth.signOut());
 
-// Only offer Google or GitHub once they're switched on in Supabase, so a button never
-// leads to "provider is not enabled".
-async function showSwitchedOnProviders(settings) {
-  const buttons = [...document.querySelectorAll("[data-provider]")];
-  let switchedOn = {};
-  try {
-    const response = await fetch(`${settings.supabase_url}/auth/v1/settings`, {
-      headers: { apikey: settings.supabase_key },
-    });
-    switchedOn = (await response.json()).external || {};
-  } catch {
-    // Can't tell: hide them rather than offer a button that may fail.
-  }
-  for (const button of buttons) button.hidden = !switchedOn[button.dataset.provider];
-  const anyShown = buttons.some((button) => !button.hidden);
-  $(".provider-buttons").hidden = !anyShown;
-  $(".divider").hidden = !anyShown;
-}
-
-// A sign-in that arrives in the page's address, as email links and Google or GitHub
-// sign-ins do. The page used to accept any it found, so a link made from someone else's
-// account signed the visitor in to it silently, and what they researched next was saved
-// where the link's sender could read it (security cycle 2, 2026-11-11). Now the page asks
-// first, naming the account, unless this browser started the sign-in itself.
-const SIGN_IN_STARTED_HERE = "firmfinds-sign-in-started";
-
+// A sign-in that arrives in the page's address, as email links do. The page used to accept
+// any it found, so a link made from someone else's account signed the visitor in to it
+// silently, and what they researched next was saved where the link's sender could read it
+// (security cycle 2, 2026-11-11). Now the page asks first, naming the account.
 function signInFromAddress() {
   const sent = new URLSearchParams(location.hash.slice(1));
   const [access_token, refresh_token] = [sent.get("access_token"), sent.get("refresh_token")];
@@ -434,16 +396,6 @@ const LINK_FAILED =
 const NEW_PASSWORD_INTRO = $("#new-password-intro").textContent;
 let passwordResetFromLink = null; // the link's sign-in, used only when a new password is saved
 
-function startedHere() {
-  try {
-    const started = sessionStorage.getItem(SIGN_IN_STARTED_HERE);
-    sessionStorage.removeItem(SIGN_IN_STARTED_HERE);
-    return Boolean(started);
-  } catch {
-    return false; // blocked storage: ask, to be safe
-  }
-}
-
 function linkFailed() {
   openSignIn();
   signInMessage(LINK_FAILED, true);
@@ -455,7 +407,6 @@ async function offerSignInFromLink({ failed, access_token, refresh_token, newPas
     const { error } = await auth.auth.setSession({ access_token, refresh_token });
     if (error) throw new Error("That link didn't work. Please sign in with your password.");
   };
-  if (!newPassword && startedHere()) return signIn().catch(linkFailed);
   const { data } = await auth.auth.getUser(access_token);
   const email = data?.user?.email;
   if (!email) return linkFailed();
@@ -489,7 +440,6 @@ async function setUpAccounts() {
     auth = window.supabase.createClient(settings.supabase_url, settings.supabase_key, {
       auth: { detectSessionInUrl: false }, // offerSignInFromLink asks first
     });
-    showSwitchedOnProviders(settings);
     let signedInAs; // whose settings, uses, and briefs are showing (undefined: nobody's yet)
     auth.auth.onAuthStateChange((event, session) => {
       // Fires on page load (twice), sign-in, sign-out, each token refresh, and each time

@@ -39,8 +39,7 @@ firmfinds/
                 display-settings.js, which applies the reader's display settings before
                 the page is drawn; style.css, about.html, legal.html, not-found.html;
                 dashboard.js for admins)
-  accounts/     who is asking (sign_in.py), uses left per person (usage.py), reading a limit
-                from the environment and writing a wait in words (limits.py), and what an
+  accounts/     who is asking (sign_in.py), uses left per person (usage.py), and what an
                 account keeps: the company research behind its sheets (briefs.py), prep
                 sheets ("packs") newest first (prep_packs.py), settings (settings.py)
   research/     the company research workflow (graph.py), the AI's instructions (prompts.py),
@@ -132,7 +131,7 @@ The run log (every step's input, output, time and cost) is saved to `runs/` by
 | When sources name different CEOs | `research/leaders.py` (`review_ceos`) |
 | The capitals in a brief's title | `research/naming.py` (`name_as_written`) |
 | How the brief looks as text | `research/render.py` |
-| Uses per hour and day, and the credit reserve | environment settings (`USES_PER_HOUR_SIGNED_IN`, …); the rules are in `accounts/usage.py` |
+| Uses per hour and day | `POOLS` in `accounts/usage.py`; the credit reserve is one brief's most credits (`core/budget.py`) |
 | The page's wording or layout | `web/static/index.html`, `home.html`, the scripts (`app.js`, the six split from it, `prep.js`, `practice.js`, `home.js`, `band.js`), `style.css` |
 | Privacy and Terms, the page for a missing address | `web/static/legal.html`, `not-found.html` |
 | Each address's title and description, the sitemap, robots.txt | `TOOL_PAGES` in `web/pages.py` |

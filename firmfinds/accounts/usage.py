@@ -37,11 +37,9 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal, LiteralString, Protocol
 
-from dotenv import load_dotenv
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-from firmfinds.accounts.limits import in_words, int_setting
 from firmfinds.core.budget import Budget
 
 UseKind = Literal["research", "lookup", "lookup_search", "practice"]
@@ -100,56 +98,65 @@ class Pool:
     spends_credits: bool  # stops at the Tavily credit reserve
 
 
-def pools_from_env() -> dict[str, Pool]:
-    """The limits; the main ones can be changed in the environment without code."""
-    return {
-        "uses": Pool(
-            "uses",
-            ("research",),
-            per_account=int_setting("USES_PER_HOUR_SIGNED_IN", 6),
-            per_guest=int_setting("USES_PER_HOUR_GUEST", 3),
-            all_guests=int_setting("USES_PER_HOUR_ALL_GUESTS", 6),
-            everyone=int_setting("USES_PER_HOUR_ALL", 20),
-            all_guests_per_day=int_setting("USES_PER_DAY_ALL_GUESTS", 20),
-            everyone_per_day=int_setting("USES_PER_DAY_ALL", 40),
-            spends_credits=True,
-        ),
-        "lookups": Pool(
-            "website lookups",
-            ("lookup",),
-            per_account=int_setting("LOOKUPS_PER_HOUR_SIGNED_IN", 20),
-            per_guest=int_setting("LOOKUPS_PER_HOUR_GUEST", 10),
-            all_guests=int_setting("LOOKUPS_PER_HOUR_ALL_GUESTS", 30),
-            everyone=int_setting("LOOKUPS_PER_HOUR_ALL", 60),
-            all_guests_per_day=int_setting("LOOKUPS_PER_DAY_ALL_GUESTS", 150),
-            everyone_per_day=int_setting("LOOKUPS_PER_DAY_ALL", 300),
-            spends_credits=False,
-        ),
-        # Practice interview answers (2026-11-19): one AI call each and no search credits,
-        # so generous, but bounded so one person can't tie up the shared AI.
-        "practice": Pool(
-            "practice answers",
-            ("practice",),
-            per_account=int_setting("PRACTICE_PER_HOUR_SIGNED_IN", 30),
-            per_guest=int_setting("PRACTICE_PER_HOUR_GUEST", 20),
-            all_guests=int_setting("PRACTICE_PER_HOUR_ALL_GUESTS", 100),
-            everyone=int_setting("PRACTICE_PER_HOUR_ALL", 200),
-            all_guests_per_day=int_setting("PRACTICE_PER_DAY_ALL_GUESTS", 500),
-            everyone_per_day=int_setting("PRACTICE_PER_DAY_ALL", 1000),
-            spends_credits=False,
-        ),
-        "lookup searches": Pool(
-            "website searches",
-            ("lookup_search",),
-            per_account=int_setting("LOOKUP_SEARCHES_PER_HOUR_SIGNED_IN", 3),
-            per_guest=int_setting("LOOKUP_SEARCHES_PER_HOUR_GUEST", 2),
-            all_guests=int_setting("LOOKUP_SEARCHES_PER_HOUR_ALL_GUESTS", 5),
-            everyone=int_setting("LOOKUP_SEARCHES_PER_HOUR_ALL", 10),
-            all_guests_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL_GUESTS", 20),
-            everyone_per_day=int_setting("LOOKUP_SEARCHES_PER_DAY_ALL", 40),
-            spends_credits=True,
-        ),
-    }
+POOLS: dict[str, Pool] = {
+    "uses": Pool(
+        "uses",
+        ("research",),
+        per_account=6,
+        per_guest=3,
+        all_guests=6,
+        everyone=20,
+        all_guests_per_day=20,
+        everyone_per_day=40,
+        spends_credits=True,
+    ),
+    "lookups": Pool(
+        "website lookups",
+        ("lookup",),
+        per_account=20,
+        per_guest=10,
+        all_guests=30,
+        everyone=60,
+        all_guests_per_day=150,
+        everyone_per_day=300,
+        spends_credits=False,
+    ),
+    # Practice interview answers (2026-11-19): one AI call each and no search credits,
+    # so generous, but bounded so one person can't tie up the shared AI.
+    "practice": Pool(
+        "practice answers",
+        ("practice",),
+        per_account=30,
+        per_guest=20,
+        all_guests=100,
+        everyone=200,
+        all_guests_per_day=500,
+        everyone_per_day=1000,
+        spends_credits=False,
+    ),
+    "lookup searches": Pool(
+        "website searches",
+        ("lookup_search",),
+        per_account=3,
+        per_guest=2,
+        all_guests=5,
+        everyone=10,
+        all_guests_per_day=20,
+        everyone_per_day=40,
+        spends_credits=True,
+    ),
+}
+
+
+def in_words(seconds: float) -> str:
+    """A wait as people say it, such as "25 minutes" or "about 5 hours"."""
+    minutes = max(1, round(seconds / 60))
+    if minutes < 60:
+        return "1 minute" if minutes == 1 else f"{minutes} minutes"
+    hours = round(minutes / 60)
+    if hours < 48:
+        return "about 1 hour" if hours == 1 else f"about {hours} hours"
+    return f"about {round(hours / 24)} days"
 
 
 class UsageStore(Protocol):
@@ -405,13 +412,12 @@ class Usage:
         credits_left: Callable[[], int | None],
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ):
-        load_dotenv()
         self.store = store
         self.credits_left = credits_left
         self.clock = clock
-        self.pools = pools_from_env()
+        self.pools = dict(POOLS)  # a copy: changing one Usage's pools leaves the rest alone
         # Fewer credits than one brief can spend means the month's credits are out.
-        self.credit_reserve = int_setting("CREDIT_RESERVE", Budget().max_credits)
+        self.credit_reserve = Budget().max_credits
         # Checking and recording together, so simultaneous requests can't all pass.
         self.lock = threading.Lock()
 

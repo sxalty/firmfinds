@@ -22,8 +22,8 @@ from tests.security.harness import (
     services_factory,
 )
 
-GUEST_ALLOWED = 3  # USES_PER_HOUR_GUEST default
-EVERYONE_ALLOWED = 20  # USES_PER_HOUR_ALL default
+GUEST_ALLOWED = 3  # per_guest of POOLS["uses"]
+EVERYONE_ALLOWED = 20  # everyone of POOLS["uses"]
 
 
 def research(base, headers=None):

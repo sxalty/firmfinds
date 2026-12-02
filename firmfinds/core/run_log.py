@@ -17,9 +17,6 @@ from firmfinds.core.budget import Budget
 
 # ----- Run log -----
 
-# Trace entries that record something other than a tool call.
-NON_TOOL_TURNS = ("finish", "fallback", "no_tool_call")
-
 
 @dataclass
 class StepRecord:
@@ -58,14 +55,12 @@ class RunLog:
         self,
         label: str,
         runs_dir: Path = Path("runs"),
-        echo: Callable = print,
         watch: Callable[[str, StepRecord], None] | None = None,
     ):
         """`watch`, if given, is told ("start" | "finish", step) as steps run (the web page
         uses it to show progress)."""
         self.label = label
         self.runs_dir = runs_dir
-        self.echo = echo
         self.watch = watch
         self.started = datetime.now().astimezone()  # with its time zone (the dashboard)
         self.steps: list[StepRecord] = []
@@ -90,26 +85,8 @@ class RunLog:
             record.seconds = round(time.monotonic() - start, 2)
             with self._lock:
                 self.steps.append(record)
-            self.echo(self._summary_line(record))
             if self.watch:
                 self.watch("finish", record)
-
-    @staticmethod
-    def _summary_line(record: StepRecord) -> str:
-        parts = [f"{record.seconds:5.1f}s"]
-        if record.credits:
-            parts.append(f"{record.credits:g} credits")
-        if record.cache_hits:
-            parts.append(f"{record.cache_hits} cached")
-        if record.llm_calls:
-            parts.append(f"{record.tokens} tokens")
-        if record.retries:
-            parts.append(f"{record.retries} retries")
-        actions = sum(1 for turn in record.trace if turn["action"] not in NON_TOOL_TURNS)
-        if record.trace:
-            parts.append(f"{actions} tool calls")
-        status = f"FAILED {record.error}" if record.error else record.stop_reason or "ok"
-        return f"  {record.name:<28} {', '.join(parts):<40} {status}"
 
     def as_dict(self, budget: Budget) -> dict:
         """The log as saved: label, start, totals, and every step."""

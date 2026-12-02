@@ -4,9 +4,11 @@ import json
 import re
 import time
 import zlib
+from dataclasses import replace
 
 from pydantic import BaseModel
 
+from firmfinds.accounts.usage import Usage
 from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import (
     AnalystFindings,
@@ -426,19 +428,17 @@ def site_result(url: str | None, answer: str | SiteResult) -> SiteResult:
     return answer if isinstance(answer, SiteResult) else SiteResult(status=answer)
 
 
-def fake_services(tmp_path, search=None, llm=None, sites=None) -> tuple[Services, list[str]]:
+def fake_services(tmp_path, search=None, llm=None, sites=None) -> Services:
     """`sites` maps a company name to what visiting its website finds: a status such as
     "blocked", or a full SiteResult (default: confirmed)."""
-    printed: list[str] = []
     sites = sites or {}
-    services = Services(
+    return Services(
         search=search or FakeSearch(),
         llm=llm or FakeLLM(),
         budget=Budget(),
-        log=RunLog("Acme", runs_dir=tmp_path / "runs", echo=printed.append),
+        log=RunLog("Acme", runs_dir=tmp_path / "runs"),
         check_site=lambda url, name: site_result(url, sites.get(name, "confirmed")),
     )
-    return services, printed
 
 
 def run_slot_freed(app, seconds: float = 2) -> bool:
@@ -449,3 +449,21 @@ def run_slot_freed(app, seconds: float = 2) -> bool:
     while app.state.server.runs.running and time.monotonic() < deadline:
         time.sleep(0.01)
     return not app.state.server.runs.running
+
+
+def without_limits(usage: Usage) -> Usage:
+    """`usage` with limits nobody reaches, for a server only the person running it uses."""
+    lots = 10_000_000
+    usage.pools = {
+        key: replace(
+            pool,
+            per_account=lots,
+            per_guest=lots,
+            all_guests=lots,
+            everyone=lots,
+            all_guests_per_day=lots,
+            everyone_per_day=lots,
+        )
+        for key, pool in usage.pools.items()
+    }
+    return usage

@@ -3,10 +3,10 @@
     uv run python -m evals.local_server
 
 The same app and the same Supabase (prep sheets, saved briefs, the website list, the search
-cache), but
-uses are counted in memory: on 2026-11-04, testing on a laptop used up firmfinds.com's
-hourly website lookups, because both counted in one table. Only this file differs, so the
-live site's code has no special case for laptops. Uses start over when this stops.
+cache), but uses are counted in memory: on 2026-11-04, testing on a laptop used up
+firmfinds.com's hourly website lookups, because both counted in one table. Only this file
+differs, so the live site's code has no special case for laptops. Uses start over when this
+stops, and nothing limits them but the floor of Tavily credits.
 """
 
 import os
@@ -26,13 +26,14 @@ from firmfinds.research.run_stats import run_stats_for
 from firmfinds.research.shared_links import links_for
 from firmfinds.services import real_services
 from firmfinds.web.app import create_app
+from tests.fakes import without_limits
 
 
 def local_app(database_url: str, tavily_key: str | None = None) -> FastAPI:
     store = PostgresStore(database_url)
     return create_app(
         partial(real_services, shared_searches=SharedSearches(store)),
-        usage=Usage(MemoryStore(), TavilyCreditsLeft(tavily_key)),
+        usage=without_limits(Usage(MemoryStore(), TavilyCreditsLeft(tavily_key))),
         briefs=briefs_for(store),
         shared_links=links_for(store),
         run_stats=run_stats_for(store),

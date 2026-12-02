@@ -16,7 +16,6 @@ searches come from the 24-hour cache: mostly Lumen tokens, few or no Tavily cred
 """
 
 import json
-import os
 import resource
 import socket
 import sys
@@ -36,7 +35,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.services import Services, real_services
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, site_result
+from tests.fakes import FakeLLM, FakeSearch, site_result, without_limits
 
 # Researched on 2026-10-29, so their searches are cached for a day.
 COMPANIES = (
@@ -96,18 +95,16 @@ def services_for(real: bool, runs_dir: Path):
 
 
 def start_server(real: bool, accounts: int) -> str:
-    for setting in ("USES_PER_HOUR_SIGNED_IN", "USES_PER_HOUR_ALL", "USES_PER_DAY_ALL"):
-        os.environ[setting] = "1000"
-    os.environ.setdefault("MAX_RUNS_AT_ONCE", str(accounts))
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     app = create_app(
         services_for(real, Path(tempfile.mkdtemp())),
-        usage=Usage(MemoryStore(), lambda: None),
+        usage=without_limits(Usage(MemoryStore(), lambda: None)),
         sign_in=PseudoAccounts(),
         salt="parallel",
     )
+    app.state.server.runs.size = accounts  # every account's sheet at once
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
     threading.Thread(target=server.run, daemon=True).start()
     while not server.started:

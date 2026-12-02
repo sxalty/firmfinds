@@ -77,8 +77,8 @@ def test_the_evidence_for_a_claim_does_not_depend_on_text_appended_later(extra):
 
 
 def test_running_the_same_research_twice_gives_the_same_brief(tmp_path):
-    first, _ = fake_services(tmp_path / "1")
-    second, _ = fake_services(tmp_path / "2")
+    first = fake_services(tmp_path / "1")
+    second = fake_services(tmp_path / "2")
 
     one = run_research("Acme", "acme.example", first)
     two = run_research("Acme", "acme.example", second)
@@ -87,8 +87,8 @@ def test_running_the_same_research_twice_gives_the_same_brief(tmp_path):
 
 
 def test_how_the_name_and_website_are_typed_does_not_change_the_research(tmp_path):
-    plain, _ = fake_services(tmp_path / "plain")
-    messy, _ = fake_services(tmp_path / "messy")
+    plain = fake_services(tmp_path / "plain")
+    messy = fake_services(tmp_path / "messy")
 
     one = run_research("Acme", "acme.example", plain)
     two = run_research("  Acme  ", "HTTPS://WWW.ACME.EXAMPLE/", messy)

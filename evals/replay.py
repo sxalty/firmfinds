@@ -93,9 +93,7 @@ def main() -> int:
         state = saved_state(log)
         if state is None:
             continue
-        services = real_services(
-            f"replay {company}", Budget(max_credits=0), RunLog("replay", echo=lambda _: None)
-        )
+        services = real_services(f"replay {company}", Budget(max_credits=0), RunLog("replay"))
         runtime = SimpleNamespace(context=services)
         try:
             for node in (write_brief, check, fact_check, finalize):

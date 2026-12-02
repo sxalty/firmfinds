@@ -22,7 +22,7 @@ from tests.security.harness import (
 )
 
 GUEST_ALLOWED = 3
-WEBSITE_LIMIT = 60  # LOOKUPS_PER_HOUR default
+WEBSITE_LIMIT = 60  # everyone of POOLS["lookups"]
 
 
 # ----- Denial of Wallet via /api/website (Kelly 2021; Dorsett 2025; OWASP LLM10:2025) -----

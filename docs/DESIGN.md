@@ -30,9 +30,8 @@ firmfinds/
                 feedback on practice interview answers (practice)
   ai/           asking the AI (language_model: shared helpers), Lumen (lumen),
                 the ReAct agent loop (react), and its tools
-  accounts/     sign-in tokens (sign_in), uses left per person (usage), reading limits from
-                the environment and waits in words (limits), the research kept behind an
-                account's sheets (briefs), prep sheets (prep_packs), settings
+  accounts/     sign-in tokens (sign_in), uses left per person (usage), the research kept
+                behind an account's sheets (briefs), prep sheets (prep_packs), settings
   web/          the FastAPI server (app) and the page (static/)
 db/             the tables (schema.sql) and the website list (known_websites.sql), run in
                 Supabase
@@ -150,7 +149,7 @@ credits_used, errors        every step
 
 ## Logging (instead of LangSmith)
 
-Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it. After each run the terminal prints one line pointing to it. The terminal prints one line per step. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
+Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
 
 ## Discovery graph (removed 2026-11-17)
 
@@ -225,7 +224,7 @@ Checked in a real browser at phone (390 px, light and dark), tablet, and desktop
 
 ## Accounts and uses left (2026-10-22)
 
-Sign-in happens between the page and Supabase (email and password, password reset; Google and GitHub buttons appear once switched on in Supabase), so the server never sees a password. After sign-in the page sends a token signed by Supabase; `accounts/sign_in.py` checks the signature with Supabase's public keys (ES256), and any missing, expired or unreadable token means a guest, never an error. Guests are known only by a salted hash of their network address.
+Sign-in happens between the page and Supabase (email and password, password reset), so the server never sees a password. After sign-in the page sends a token signed by Supabase; `accounts/sign_in.py` checks the signature with Supabase's public keys (ES256), and any missing, expired or unreadable token means a guest, never an error. Guests are known only by a salted hash of their network address.
 
 `accounts/usage.py` decides whether a brief or company search may start (the owner's rules): each is one use from one pool; accounts get 6 an hour and guests 3; each use comes back 60 minutes after it started; at most 15 an hour for everyone; nothing starts when Tavily has fewer than 100 free credits left this month (read from Tavily's own counter, cached 5 minutes). Uses are rows in Postgres (`db/schema.sql`, plain SQL with psycopg; row-level security on with no rules, so the page's public key can't read them). If the database can't be reached, nothing starts and the page says so, which protects the credits. Emails come from Brevo through Supabase's SMTP settings.
 

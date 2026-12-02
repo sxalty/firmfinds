@@ -470,10 +470,6 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
                 removed.append(reason)
         setattr(cleaned, section, kept)
 
-    for section in DATED_SECTIONS:
-        # Newest first, whatever order the writer used (Foodics: June 2026 before August).
-        setattr(cleaned, section, sorted(getattr(cleaned, section), key=newest_first))
-
     cleaned.people = merge_people(cleaned.people)
     cleaned.financial_summary = TYPED_CITATION.sub("", cleaned.financial_summary).strip()
     cleaned, note = check_financial_summary(cleaned)
@@ -827,43 +823,6 @@ def date_forms(day: datetime, month: bool = False) -> list[str]:
         f"{day:%a}, {day:%d} {day:%b} {day.year}",
     ]
     return forms + [f"{day:%B} {day.year}"] if month else forms
-
-
-QUARTER_PREFIX = re.compile(r"Q([1-4]) (?:FY ?)?(20\d\d)", re.IGNORECASE)
-YEAR_IN_PREFIX = re.compile(r"\b(20\d\d)\b")
-LONGEST_DATE = 25  # longer text before a colon is a sentence, not a date
-
-
-def newest_first(bullet: Bullet) -> tuple[int, int, int]:
-    """Sort key for dated bullets: 'August 24, 2026: …' before 'June 2026: …' before
-    '2019: …'. Undated text sorts last (a bullet without a year was already removed)."""
-    prefix = bullet.text.split(":", 1)[0].split(" (")[0].strip()
-    for pattern, parts in (
-        ("%B %d, %Y", 3),
-        ("%b %d, %Y", 3),
-        ("%B %Y", 2),
-        ("%b %Y", 2),
-        ("%Y-%m-%d", 3),
-        ("%Y-%m", 2),
-        ("%Y", 1),
-    ):
-        try:
-            day = datetime.strptime(prefix, pattern)
-        except ValueError:
-            continue
-        return (-day.year, -day.month if parts > 1 else 0, -day.day if parts > 2 else 0)
-    # "Q4 2026" counts from the quarter's first month, as a month without a day does in
-    # "What changed"; it sorted below 2025 (Datadog, 2026-11-07).
-    if quarter := QUARTER_PREFIX.fullmatch(prefix):
-        return (-int(quarter.group(2)), -(3 * int(quarter.group(1)) - 2), 0)
-    # "2017-2024", "First half of 2025": as the year it ends in.
-    if (
-        ":" in bullet.text
-        and len(prefix) <= LONGEST_DATE
-        and (years := YEAR_IN_PREFIX.findall(prefix))
-    ):
-        return (-int(years[-1]), 0, 0)
-    return (0, 0, 0)
 
 
 def readable_date(text: str) -> str:

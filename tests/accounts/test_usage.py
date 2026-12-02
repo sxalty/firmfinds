@@ -1,12 +1,12 @@
 """Uses left per person (the owner's rules, 2026-10-22), with a fake clock and memory store."""
 
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
 
-from firmfinds.accounts.limits import in_words
 from firmfinds.accounts.usage import (
     SEARCHING_PAUSED,
     MemoryStore,
@@ -16,6 +16,7 @@ from firmfinds.accounts.usage import (
     Usage,
     encrypted,
     guest,
+    in_words,
 )
 
 PAT = Person(user_id="0b6f…")
@@ -31,14 +32,6 @@ class Clock:
 
     def wait(self, minutes: float) -> None:
         self.now += timedelta(minutes=minutes)
-
-
-@pytest.fixture(autouse=True)
-def default_settings(monkeypatch):
-    monkeypatch.setattr("firmfinds.accounts.usage.load_dotenv", lambda: None)
-    for name in ("USES_PER_HOUR_SIGNED_IN", "USES_PER_HOUR_GUEST", "USES_PER_HOUR_ALL"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.delenv("CREDIT_RESERVE", raising=False)
 
 
 @pytest.fixture
@@ -210,9 +203,9 @@ def test_a_first_read_that_fails_is_unknown_until_the_next_try():
 # ----- Aimed at mutants that survived mutation testing -----
 
 
-def test_a_use_exactly_an_hour_old_no_longer_counts_for_everyone(clock, monkeypatch):
-    monkeypatch.setenv("USES_PER_HOUR_ALL", "1")
+def test_a_use_exactly_an_hour_old_no_longer_counts_for_everyone(clock):
     usage = make_usage(clock)
+    usage.pools["uses"] = replace(usage.pools["uses"], everyone=1)
     usage.try_start(GUEST, "research")
 
     clock.wait(60)
@@ -342,6 +335,7 @@ def test_guests_are_not_paused_when_tavilys_counter_cannot_be_read(clock):
         (20, "1 minute"),
         (59 * 60, "59 minutes"),
         (60 * 60, "about 1 hour"),
+        (90 * 60, "about 2 hours"),
         (47 * 3600, "about 47 hours"),
         (48 * 3600, "about 2 days"),
         (57 * 3600, "about 2 days"),

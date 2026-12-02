@@ -66,7 +66,7 @@ def test_no_item_no_article_or_a_stub_gives_nothing():
 
 def brief(tmp_path, find):
     search = FakeSearch()
-    services, _ = fake_services(tmp_path, search=search)
+    services = fake_services(tmp_path, search=search)
     services.find_article = find
     state = build_research_graph().invoke(research_input("Acme", "acme.example"), context=services)
     assert state["markdown"]

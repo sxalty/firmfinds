@@ -12,7 +12,6 @@ each kept a while under a random token.
 import contextlib
 import itertools
 import json
-import os
 import queue
 import secrets
 import threading
@@ -22,7 +21,6 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from dotenv import load_dotenv
 from fastapi.responses import Response, StreamingResponse
 
 from firmfinds.core.budget import Budget, BudgetExceeded
@@ -61,20 +59,10 @@ from firmfinds.web.sheet_html import brief_html, pack_html
 BUSY = "Your other prep sheet is still running. Please wait for it to finish, then try again."
 FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
 # Runs mostly wait on Tavily and the AI, so several at once are light for the server; what
-# they may spend is limited by the uses (accounts/usage.py). MAX_RUNS_AT_ONCE in .env
-# changes it. Measured 2026-10-29 with evals/parallel.py: 5 real briefs at once took 81 s
-# in all (one alone takes 65-95 s) and raised memory from 209 to 286 MB (Render free: 512).
+# they may spend is limited by the uses (accounts/usage.py). Measured 2026-10-29 with
+# evals/parallel.py: 5 real briefs at once took 81 s in all (one alone takes 65-95 s) and
+# raised memory from 209 to 286 MB (Render free: 512).
 MAX_RUNS_AT_ONCE = 5
-
-
-def max_runs_at_once() -> int:
-    """MAX_RUNS_AT_ONCE from the environment (1 to 50), else the default."""
-    load_dotenv()
-    try:
-        configured = int(os.environ.get("MAX_RUNS_AT_ONCE", ""))
-    except ValueError:
-        return MAX_RUNS_AT_ONCE
-    return min(max(configured, 1), 50)
 
 
 class RunSlots:
@@ -84,7 +72,7 @@ class RunSlots:
     test, 2026-10-23): one app-wide lock let a single visitor's run block everyone."""
 
     def __init__(self, size: int | None = None):
-        self.size = size or max_runs_at_once()
+        self.size = size or MAX_RUNS_AT_ONCE
         self.running: set[str] = set()
         self.finishing = itertools.count()
         self.lock = threading.Lock()
@@ -275,7 +263,7 @@ def stream_run(
 
     def worker() -> None:
         try:
-            log = RunLog(label, echo=lambda _: None, watch=watch)
+            log = RunLog(label, watch=watch)
             work(make_services(label, None, log), emit)
         except Exception as error:
             problem = {"message": friendly_error(error)}
@@ -452,14 +440,11 @@ def practice_view(pack: Pack) -> dict:
 def save_sheet_summary(
     pack: Pack, kind: str, found_by: str, services: Services, stats: RunStatsStore | None
 ) -> None:
-    """The sheet's summary for the dashboard (research/run_stats.py). Bookkeeping: the
-    sheet is already shown, so a failure is only logged."""
+    """The sheet's summary for the dashboard (research/run_stats.py)."""
     if stats is None:
         return
-    try:
+    with contextlib.suppress(Exception):  # bookkeeping; the sheet is already shown
         stats.add(sheet_summary(services.log.as_dict(services.budget), pack, found_by, kind))
-    except Exception as error:
-        services.log.echo(f"sheet summary not saved: {type(error).__name__}: {error}")
 
 
 def update_notes(brief: dict) -> list[str]:
@@ -529,8 +514,7 @@ def prep_work(
         def send_pack(brief: dict, notes: list[str], kind: str) -> None:
             try:
                 pack, made = pack_for_page(posting, brief, pages.result(), services, notes)
-            except Exception as error:
-                services.log.echo(f"pack not made: {type(error).__name__}: {error}")
+            except Exception:
                 emit("error", {"message": PACK_FAILED})
                 return
             if save:

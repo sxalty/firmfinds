@@ -3,6 +3,7 @@ in the code), save it, reopen it. Offline: the AI, search, careers boards and we
 fakes."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -338,10 +339,11 @@ def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use(tmp_path):
     assert uses(usage, "lookup") == 2  # reading the posting, then the website refused
 
 
-def test_with_no_lookup_left_a_wrong_website_costs_the_use(tmp_path, monkeypatch):
+def test_with_no_lookup_left_a_wrong_website_costs_the_use(tmp_path):
     # Trying websites is never free: once the hour's lookups are gone, a refusal costs a use.
-    monkeypatch.setenv("LOOKUPS_PER_HOUR_GUEST", "1")  # reading the posting takes it
     usage = Usage(MemoryStore(), lambda: None)
+    # One lookup an hour, which reading the posting takes.
+    usage.pools["lookups"] = replace(usage.pools["lookups"], per_guest=1)
     _, client = make_client(tmp_path, usage=usage, site="name_not_on_page")
     token = pasted(client)["token"]
 
@@ -763,9 +765,9 @@ def test_a_too_short_answer_is_refused_before_a_use_or_an_ai_call(tmp_path):
     assert uses(usage, "practice") == 0
 
 
-def test_practice_has_its_own_hourly_limit(tmp_path, monkeypatch):
-    monkeypatch.setenv("PRACTICE_PER_HOUR_GUEST", "2")
+def test_practice_has_its_own_hourly_limit(tmp_path):
     usage = Usage(MemoryStore(), lambda: None)
+    usage.pools["practice"] = replace(usage.pools["practice"], per_guest=2)
     _, client = make_client(tmp_path, usage=usage)
 
     codes = [

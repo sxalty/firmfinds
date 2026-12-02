@@ -22,12 +22,6 @@ LIVE_SETTINGS = (
     "DATABASE_URL",
 )
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1", "")
-LIMIT_KINDS = {
-    "USES": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
-    "LOOKUPS": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
-    "LOOKUP_SEARCHES": ("SIGNED_IN", "GUEST", "ALL_GUESTS", "ALL"),
-}
-NO_LIMIT = "10000000"
 DATABASE_SECONDS = 0.03  # assumed network time to Supabase; a local database has none
 AI_SECONDS = (5, 13)  # paced so a brief takes about as long as a real one
 SEARCH_SECONDS = (0.4, 1.2)
@@ -72,13 +66,6 @@ def prepare_environment() -> None:
     socket.getaddrinfo = only_this_computer(socket.getaddrinfo)
     for name in LIVE_SETTINGS:
         os.environ[name] = ""  # load_dotenv() never replaces a variable that is already set
-    for kind, groups in LIMIT_KINDS.items():
-        for group in groups:
-            os.environ[f"{kind}_PER_HOUR_{group}"] = NO_LIMIT
-        os.environ[f"{kind}_PER_DAY_ALL"] = NO_LIMIT
-        if "ALL_GUESTS" in groups:
-            os.environ[f"{kind}_PER_DAY_ALL_GUESTS"] = NO_LIMIT
-    os.environ["CREDIT_RESERVE"] = "1"
 
 
 def pause(seconds: tuple[float, float]) -> None:
@@ -152,6 +139,7 @@ def main(port: int, database_url: str) -> None:
     from firmfinds.accounts.sign_in import SignIn
     from firmfinds.accounts.usage import Person, PostgresStore, Usage
     from firmfinds.web.app import create_app
+    from tests.fakes import without_limits
 
     class SlowStore(PostgresStore):
         def run(self, query, values):
@@ -173,7 +161,7 @@ def main(port: int, database_url: str) -> None:
 
     app = create_app(
         slow_services(Path(tempfile.mkdtemp(prefix="firmfinds-load-runs-"))),
-        usage=Usage(SlowStore(database_url), lambda: None),
+        usage=without_limits(Usage(SlowStore(database_url), lambda: None)),
         sign_in=Accounts(),
         salt="load-test",
         admin_user_ids=set(),

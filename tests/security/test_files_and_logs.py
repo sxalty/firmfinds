@@ -29,7 +29,7 @@ from tests.security.harness import SlowLLM, live_server, prep_params, services_f
     ],
 )
 def test_a_run_log_always_lands_in_runs_with_a_plain_name(tmp_path, label):
-    log = RunLog(label, runs_dir=tmp_path / "runs", echo=lambda _: None)
+    log = RunLog(label, runs_dir=tmp_path / "runs")
 
     path = log.save(Budget(), {"brief.md": "text"})
 

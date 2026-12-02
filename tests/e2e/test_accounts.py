@@ -98,7 +98,6 @@ def test_forgot_password_opens_its_own_screen_and_sends_the_email(app: FirmFinds
     dialog.get_by_role("button", name="Forgot password?").click()
     expect(dialog.get_by_role("heading", name="Reset your password")).to_be_visible()
     expect(app.page.locator("#sign-in-password")).to_be_hidden()
-    expect(dialog.get_by_role("button", name="Continue with Google")).to_be_hidden()
     email = app.page.locator("#forgot-email")
     expect(email).to_be_focused()
 

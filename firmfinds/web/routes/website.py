@@ -29,7 +29,7 @@ def website(request: Request, server: ServerDep, company: str = "") -> Response:
         refusal = usage.try_start(visitor, "lookup")
         if refusal:
             return JSONResponse({"error": refusal}, status_code=429)
-        services = server.make_services(name, lookup_budget(), RunLog(name, echo=lambda _: None))
+        services = server.make_services(name, lookup_budget(), RunLog(name))
 
         def may_search() -> bool:
             """The paid fallback search has its own, smaller limits."""
