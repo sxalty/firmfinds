@@ -9,43 +9,10 @@ Approved by the owner on 2026-10-13. This is the plan the code follows; update i
 - **Never invent.** Claims without a source are removed. Financial figures must come from a sourced fact. Missing data is shown as "Not publicly available."
 - **$0 budget.** Tavily free tier (1,000 credits/month) and a free AI: UIUC Lumen's open models (see AI provider). Only public company information is sent to these services.
 
-## Code layout (updated 2026-11-18)
+## Code layout
 
-```
-firmfinds/
-  services.py   wires the real services together: the bundle every step receives
-  core/         shared pieces: data shapes (models), Tavily search (search), run limits
-                (budget), the run log, source numbering (sources), page text (pages),
-                retrieval within a page (chunks), URLs, checks on visitors' text (text)
-  research/     the company research workflow: graph, prompts, code checks, money amounts
-                (amounts), dates, current CEO (leaders), company names' capitals (naming),
-                fact-check, evidence (hover quotes), the Wikipedia article (wikipedia),
-                rendering the brief, reading pages ourselves (page_reader), what a saved
-                brief keeps (history), update mode (update), shared links, and the
-                dashboard's run summaries (run_stats)
-  discovery/    finding a company's website: lookup, the well-known list, website checks
-  jobs/         a posting's careers-board JSON and its pay (sources)
-  prep/         Prep for a job: reading a posting (posting), the prep sheet (pack), the
-                company's values and interview steps from its own pages (company_pages),
-                feedback on practice interview answers (practice)
-  ai/           asking the AI (language_model: shared helpers), Lumen (lumen),
-                the ReAct agent loop (react), and its tools
-  accounts/     sign-in tokens (sign_in), uses left per person (usage), the research kept
-                behind an account's sheets (briefs), prep sheets (prep_packs), settings
-  web/          the FastAPI server (app) and the page (static/)
-db/             the tables (schema.sql) and the website list (known_websites.sql), run in
-                Supabase
-```
-
-`core` uses nothing else in the app and `accounts` only `core`. The rest don't point one
-way: `research` and `discovery` use each other (website visits one way, the search step the
-other), `services.py` and `research` use each other, and `jobs` and `prep` use
-`discovery` and `research`. `docs/OVERVIEW.md` lists who uses whom, walks one prep sheet
-through these folders, and lists where to change what.
-
-The old site's four tools (Research a company, Find companies, Find jobs, Ask your briefs)
-were removed on 2026-11-17 (the site is prep sheets only). Their code, and this file
-as it described them, are on the `archive/old-tools` branch and the `v2-old-tools` tag.
+`docs/OVERVIEW.md` maps the code: what each folder does, who uses whom, how one prep
+sheet travels through the folders, and where to change what.
 
 ## Expert roles (LLM calls)
 
@@ -53,10 +20,8 @@ as it described them, are on the `archive/old-tools` branch and the `v2-old-tool
 |---|---|---|
 | Analyst (ReAct) | Reads one section's sources, searches to fill gaps, returns structured facts | Prototype |
 | Writer | Turns facts into the brief: two TL;DR lines, four financial lines, news, deals, people | Prototype |
-| Discovery Expert | Turned search results into a short list of matching companies | Prototype; removed 2026-11-17 with Find companies |
 | Posting reader | Points at the posting's fields code couldn't read (always the skills); code keeps only what the posting's words contain | Prep for a job (2026-11-16) |
 | Prep writer and checker | Writes talking points and questions from the sheet's numbered facts and the posting's lines; a second call checks them against those facts | Prep for a job (2026-11-16) |
-| Expert reviewer (ReAct) | Critiqued the finished brief as a small startup owner would; log only | Prototype; removed 2026-11-19 (unused, a quarter of each run's tokens) |
 | Fact-checker | Checks each financial and deal claim against its source | Milestone 2 |
 
 ## Research graph
@@ -72,7 +37,7 @@ as it described them, are on the `archive/old-tools` branch and the `v2-old-tool
         │
         ├──► [3] search × 5–6      parallel, Tavily Search (basic)
         │
- [4] select_sources ── code (dedupe, rank, cap at 10)
+ [4] select_sources ── code (dedupe, rank, cap at 11)
         │
  [5] extract_sources ─ code: the app reads each page itself (page_reader)
         │
@@ -80,12 +45,14 @@ as it described them, are on the `archive/old-tools` branch and the `v2-old-tool
         │
  [7] write_brief ───── LLM (Writer)
         │
- [8] check_brief ───── code checks (prototype); + LLM Fact-checker and gap-fill loop (milestone 2)
+ [8] check_brief ───── code checks
+        │
+ [9] fact_check ────── LLM (Fact-checker)
         │
  [10] finalize ─────── code (source list, dates, outdated flags)
 ```
 
-The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** node: each analyst fills its own gaps. Step 11, a hidden expert review, was removed on 2026-11-19: nothing showed its scores.
+The analysts' ReAct loops fill their own gaps, so there is no separate gap-filling step.
 
 ### Nodes
 
@@ -94,7 +61,7 @@ The analysts' ReAct loops replaced the planned milestone 2 **[9] fill_gaps** nod
 | 1 | fetch_profile | No | company, website → homepage and about page | Read by the app (Trafilatura), free |
 | 2 | plan_queries | No | company → 6 queries, or 5 when a Wikipedia article replaces the overview search; news limited to the past year | — |
 | 3 | search | No | one query → results (url, title, snippet, score, date) | Tavily Search |
-| 4 | select_sources | No | all results → ≤10 URLs, preferring official, recent, and varied sources | — |
+| 4 | select_sources | No | all results → ≤11 URLs, preferring official, recent, and varied sources | — |
 | 5 | extract_sources | No | URLs → numbered sources with full text; failures skipped | Read by the app (Trafilatura), never by Tavily |
 | 6 | analyst | Yes (ReAct) | one section's sources → facts: claim, source ids, date, reported/estimate; plus conflicts and unavailable items. May search and read pages to fill gaps (see ReAct agents). | AI tool calls, Tavily Search/Extract |
 | 7 | write_brief | Yes | facts → 5-section brief with [n] citations | AI (careful) |
@@ -116,7 +83,7 @@ Added 2026-10-13. Each agent alternates reasoning, acting (a tool call), and obs
 
 | | Analysts |
 |---|---|
-| Tools | `SearchWeb`, `ReadPage` (1 credit each) |
+| Tools | `SearchWeb` (1 credit), `ReadPage` (free, but only while the pool has a credit) |
 | Max tool calls | 3 |
 | Credit pool per brief | 3: 1 for the People analyst, then 2 shared by all four |
 
@@ -151,19 +118,11 @@ credits_used, errors        every step
 
 Each run writes a log to `runs/` (ignored by git): every step's name, start time, duration, input and output previews, Tavily credits, AI calls and tokens, and errors with retry counts. Full source text goes in a separate file next to it. LangSmith was skipped to avoid another account and any billing risk. It can be enabled later through `.env` without code changes.
 
-## Discovery graph (removed 2026-11-17)
-
-Find companies' workflow (criteria → searches → list pages → the Discovery Expert →
-shortlist → estimates → website checks → up to 12 companies in three groups) was removed
-with the tool. Its design ("the model extracts, code judges"; AI estimates marked ≈; size as
-a preference, not a filter) is in this file on the `archive/old-tools` branch. Website
-lookup and website checks stayed: prep sheets use them (`discovery/`).
-
 ## Web page (prototype step 3; prep sheets only since 2026-11-17)
 
 `firmfinds/web/app.py` (FastAPI; the addresses are in `routes/`, one file per area, and what they share in `server.py`; a run and its streaming are in `runs.py`, the sheet's HTML in `sheet_html.py`, each page's title and the headers in `pages.py`) serves one page (`static/index.html`, `app.js` and the scripts loaded after it, `prep.js`, `style.css`; no build step). The home page (`home.html`) leads with Prep for a job's one big bar; About, Privacy and Terms, Settings and the sign-in pop-up are views of the same page, each at its own address. A sheet's run streams Server-Sent Events: `step` (the run log's steps translated into plain English, e.g. "Checking the finances"), then `pack`, `error`, and `done`. The stream ends as soon as the sheet is sent; the run is saved to `runs/` in the background.
 
-- **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second search gets "Another search is still running", so free credits can't be spent twice.
+- **One run per person** (`RunSlots`): an account across its devices and tabs, a guest by network, and at most `MAX_RUNS_AT_ONCE` (5) for everyone. A second sheet gets "Your other prep sheet is still running", so free credits can't be spent twice.
 - **Untrusted text:** the brief is escaped before Markdown conversion, only `https://` and in-page citation links survive, and images are dropped. The posting's fields are shown with text-only DOM calls, and a sheet's HTML is cleaned again in the browser before it's shown.
 - **Hover previews** (hovering feels faster than opening a tab or scrolling): hover or keyboard focus previews, clicking acts. A citation previews its source (title, site, flags) and the sentence from that source that best supports the claim (`supporting_quote`, word overlap), and clicking opens the source in a new tab (Settings can turn previews off, and open sources in the same tab). Labels (Reported, Estimate, Analysis…) and progress steps explain themselves. Anything with a preview has a dotted underline. On touch screens the first tap previews and the second opens.
 - **Website from the name** (`discovery/lookup.py`, users shouldn't have to go find the link): the company named in the posting is looked up with `/api/website`; a website box shows only when none is found. A well-known company is answered from the `known_websites` table (`discovery/known_websites.py`, 535 checked names, 2026-11-04): the same site every time, with no AI call and no use counted, and the research skips its check that the page mentions the name for that exact company and site, since some big sites show bots a nearly empty page. Otherwise the model suggests up to 3 homepages (1 AI call), code visits each and keeps those that open and mention the name, and only if none do, one search ("{name} official website", 1 credit) gets the same check. One match fills the field with a ✓ note; several (e.g. Mercury: banking, marine, insurance) show as choices; none asks the user to type it. If nothing mentions the typed name but a site mentions the name the model gave instead (a misspelling: "Datadg" → Datadog), the page asks "Did you mean…?" with that company and a "Keep" option for niche companies; keeping the name asks for its website instead of looking it up again. This costs no extra requests and skips the fallback search. The user confirms before research spends ~10 credits, and research itself opens the website first and stops if it doesn't mention the company. Lookups don't take a run slot. A fixed sequence, not an agent: the steps never change.
@@ -178,10 +137,6 @@ Kept from 2026-11-18 on ("Keep this colorscheme from now"; a standing correction
 - **Type:** Atkinson Hyperlegible Next, served from the site (letters that look alike elsewhere stay distinct); text sizes 17, 20 and 24 px.
 - **Shapes:** one corner size, shadow and focus style per kind of thing (`--radius-*`, `--shadow-*`, `--ring`); every page opens with the dotted band, whose dots swell under the cursor like a lens (`band.js`); buttons follow research on signifiers (NN/g, CXL, Parhi et al. 2006).
 - **Emails:** the sign-up and password-reset emails use the same logo and colors (`docs/emails/`, pasted into Supabase).
-
-## How estimates are shown
-
-Sourced facts show their source numbers ("201-500 [2]"); AI estimates start with a quiet "≈" ("≈ 11-50") that explains itself on hover, and one line above the results says what ≈ means. (Written for Find companies' cards, removed 2026-11-17; the previews' rules below apply to prep sheets too.) This replaced an "AI estimate, not from a source" label on every value, which the owner found demotivating for an AI product while keeping every estimate marked. Mouse hovers wait 1 second and close when the mouse leaves; clicking shows a preview at once and pins it open until a click elsewhere, Escape, or scrolling, and never closes it; keyboard focus shows it at once. Previews use the normal pointer cursor, not a "?".
 
 ## Source numbers
 
@@ -201,7 +156,7 @@ Passages reach the model marked as quoted page text, and the instructions say th
 
 The app's AI is UIUC Lumen. It offers two calls (a structured answer, and a ReAct agent loop), described by the `LanguageModel` interface in `ai/language_model.py`, so tests swap in a fake. Lumen (NCSA) has an OpenAI-compatible API and open models; `ai/lumen.py` gives each step a job: **check** for the fact-checker and the talking points' check, **careful** for the writer, the talking points and practice feedback, whose mistakes reach the reader, and **fast** for everything else. Each job has an ordered list of models: a model that is removed, not acknowledged, missing, or whose answer doesn't fit our format is skipped for the next; a busy one is waited for, not skipped. The run log records which model answered each step, and the reader is told when a backup answered: the brief names its own steps' backups when it is written, and a prep sheet adds those of its talking points, their check, and its values and interview steps to the same line (`prep/pack.py`, `with_backup_note`).
 
-Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs; the current lists are in `DEFAULT_MODELS`): check `beam-1.0` (see Fact-checker), careful `qwen3.6-35b-a3b`, fast `qwen3.8-flash`, answer `beam-1.0`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits, reviewer ran.
+Chosen by measurement (`evals/models.py`, then the fact-check set, replays and live briefs; the current lists are in `DEFAULT_MODELS`): check `beam-1.0` (see Fact-checker), careful `qwen3.6-35b-a3b`, fast `qwen3.8-flash`. **Thinking is off**: it made Qwen answers 3x longer and briefs ran past the time limit, with no accuracy gain on the fact-check set. **Answers are schema-enforced** (`json_schema`): through tool calls, a model wrote questions as objects and invented a tag, and the brief was unreadable. A cited bullet can never be tagged "Not found in sources" (code clears it; a model did this to every TL;DR bullet). A Datadog brief on Lumen: 68 s, 18 AI calls, 3 Tavily credits.
 
 ## Abuse and limits (2026-10-23)
 
@@ -209,12 +164,12 @@ A head-to-head review: an attacker (a Claude subagent working in its own copy) w
 
 - **Who is who.** A guest is a salted hash of the visitor's address from CF-Connecting-IP: requests reach Render through Cloudflare, which sets that header and rejects forged ones (checked live: HTTP 403). X-Forwarded-For can't be trusted: uvicorn's "trust the leftmost" let anyone claim a fresh address on every request (confirmed live), and its rightmost entry is one of Render's proxies, which changed between requests. Without CF-Connecting-IP (a laptop, the tests), the rightmost X-Forwarded-For entry or the connection is used. One address written differently (IPv4 in IPv6 form, spaces, one IPv6 /64) is one guest. Because addresses can still be shared or faked, per-guest limits are only for fairness: **all guests share one pool** (6 uses an hour), and guests can never use signed-in people's share.
 - **What anyone may start** (`accounts/usage.py`, one lock around check and record): pools for uses, website lookups, and the lookups' paid fallback search, each per account, per guest, all guests, everyone per hour, all guests per day (half of the day's total), and everyone per day (40 uses), plus a stop for anything that searches once Tavily's month has fewer credits than one brief can spend (15). Since 2026-11-19 no credits are kept from guests ("No need for Tavily limits"). Counted in Postgres, so restarts don't reset them. Answers from the list of well-known websites cost nothing, so they count toward none of these, with their own limit of 60 a minute per visitor. Testing on a laptop uses `evals/local_server.py`, which counts in memory, so it can't use up the live site's limits.
-- **Runs.** One run per person (a double click can't spend twice) and at most 3 at once; a slot is always given back, even when a run fails.
+- **Runs.** One run per person (a double click can't spend twice) and at most 5 at once; a slot is always given back, even when a run fails.
 - **AI work per call and per run.** Every answer stops at 8,000 tokens (Lumen confirmed it stops there); runs keep their credit pools, tool-call limits, 25 AI calls, and 150 seconds, which also bound what instructions hidden in a web page can make the agents do.
 - **Text matching.** Patterns that read web pages are possessive or bounded; a test times every pattern in the app on hostile text.
 - **Cheap routes.** "Uses left" is limited to 30 a minute per visitor (remembering at most 5,000 visitors), and the database uses a shared pool of at most 4 connections, so a flood of cheap requests can't use up Supabase's connections and stop everyone.
 - **Pentest (2026-10-31).** Every finding got a failing test in `tests/security/` first. The brief's HTML holds only the tags the server makes: bare addresses become links only in text, never inside a tag (a Markdown link's address used to become an event handler). Every response carries a strict Content-Security-Policy (scripts only from this site and the hash-pinned Supabase script, no inline script or style), no framing, nosniff, HSTS, and a referrer policy; the API docs pages are off; request bodies over 64 KB are refused. Page visits open only plain `https://host` addresses (port 443, no sign-in details), and each visit has one 15-second limit for all of it, since a site sending a byte every few seconds never tripped the per-read timeout and held a run slot. A token naming the wrong algorithm for Supabase's key, or missing its expiry or account id, is a guest, not a server error. Company names and reports can't hold control or text-direction characters. The page's public database roles get no rights on any table (`db/schema.sql`; row-level security doesn't cover TRUNCATE). Since 2026-12-01 the database also locks accounts' briefs, prep sheets and settings itself: their queries switch to the `firmfinds_account` role with the account's id (`PostgresStore.run_as`), and its row-level security rules show that role only that account's rows, so a query that lost its account filter still can't reach anyone else's (`tests/security/test_account_rows.py`). Tests run as on a fresh clone, never with the real `.env`, and fail if anything calls the real Tavily.
-- **Security cycle (2026-11-09).** The first run of `docs/SECURITY_ROUTINE.md`, on an isolated copy, again with a failing test before each fix. One guest script could take all of a day's uses in 13 hours and the month's credits in 35, so all guests together now get half of each day's uses, and guests can't use the credits kept for accounts (10 for each day left in the month, plus one brief's worth, above the reserve; each midnight UTC releases a day's worth): a test runs a guest script for a month and an account is never refused. Problem reports have a limit for everyone together, since a visitor's own limit goes by an address that can be faked and the free database turns read-only at 500 MB. The script policy names the one Supabase file, not its whole CDN (an injected frame could load any package from there, checked in two browsers). API requests that another website made the browser send (`Sec-Fetch-Site: cross-site`) are refused before they run. API answers are `no-store`, questions to Ask travel in the request's body so they stay out of the server's logs, the database is reached with `sslmode=require`, and a source number inside a link's address no longer breaks the brief's markup.
+- **Security cycle (2026-11-09).** The first run of `docs/SECURITY_ROUTINE.md`, on an isolated copy, again with a failing test before each fix. One guest script could take all of a day's uses in 13 hours and the month's credits in 35, so all guests together now get half of each day's uses. The script policy names the one Supabase file, not its whole CDN (an injected frame could load any package from there, checked in two browsers). API requests that another website made the browser send (`Sec-Fetch-Site: cross-site`) are refused before they run. API answers are `no-store`, the database is reached with `sslmode=require`, and a source number inside a link's address no longer breaks the brief's markup.
 - **Security cycle 2 (2026-11-11).** The areas the first cycle didn't cover. Two accounts and a guest were run against every private route on real SQL and nothing crossed between accounts; private routes also allow only 30 requests a minute per account, which limits guessing ids. Supabase's public keys are fetched with a 5-second wait (the library's 30 seconds would hold every signed-in request behind one fetch if Supabase hung), and a token from an anonymous Supabase sign-in is a guest, so the limits don't depend on that setting staying off.
 - **Accepted risk:** someone creating many real email accounts. Each needs a confirmed email, and the everyone-per-hour and per-day caps bound the total; Supabase can add a free CAPTCHA (Cloudflare Turnstile) to sign-up if it happens.
 
@@ -226,7 +181,7 @@ Checked in a real browser at phone (390 px, light and dark), tablet, and desktop
 
 Sign-in happens between the page and Supabase (email and password, password reset), so the server never sees a password. After sign-in the page sends a token signed by Supabase; `accounts/sign_in.py` checks the signature with Supabase's public keys (ES256), and any missing, expired or unreadable token means a guest, never an error. Guests are known only by a salted hash of their network address.
 
-`accounts/usage.py` decides whether a brief or company search may start (the owner's rules): each is one use from one pool; accounts get 6 an hour and guests 3; each use comes back 60 minutes after it started; at most 15 an hour for everyone; nothing starts when Tavily has fewer than 100 free credits left this month (read from Tavily's own counter, cached 5 minutes). Uses are rows in Postgres (`db/schema.sql`, plain SQL with psycopg; row-level security on with no rules, so the page's public key can't read them). If the database can't be reached, nothing starts and the page says so, which protects the credits. Emails come from Brevo through Supabase's SMTP settings.
+`accounts/usage.py` decides whether a sheet may start (the owner's rules, the numbers in `POOLS`; see Abuse and limits): accounts get 6 uses an hour and guests 3; each use comes back 60 minutes after it started; nothing starts when Tavily's month has fewer credits than one brief can spend (read from Tavily's own counter, cached 5 minutes). Uses are rows in Postgres (`db/schema.sql`, plain SQL with psycopg; row-level security on with no rules, so the page's public key can't read them). If the database can't be reached, nothing starts and the page says so, which protects the credits. Emails come from Brevo through Supabase's SMTP settings.
 
 ## Testing (2026-10-22)
 
@@ -235,19 +190,15 @@ Every test runs offline with fake Tavily and AI services (`tests/fakes.py`), in 
 - **Property-based tests** (Hypothesis; Ravi and Coblenz, OOPSLA 2025, found such tests catch about 50 times more planted bugs than an average unit test): rules that hold for any input, e.g. form input is tidied or refused in plain words, checking a brief only removes and checking twice changes nothing, quotes come from their source, nobody gets more uses an hour than allowed. They found three real bugs: addresses with a stray bracket crashed URL parsing, "0" was accepted as a company size, and a "not found" line in People to know became a fake person.
 - **Metamorphic tests** (Cho, Ruberto and Terragni 2025): where the right brief can't be known, related inputs must give related results: source order, an uncited source, how the name and website are typed, and the order the AI lists companies in must not change the result. They found that "Https://" (as phones capitalize it) was refused.
 - **Fault injection**: every search timing out, an overloaded or garbage-answering AI, the database vanishing mid-run, a second click, 10,000-character, emoji and HTML names, odd sign-in headers. Each ends in plain words with the run slot given back.
-- **Coverage-guided** (CoverUp, FSE 2025) and **mutation-guided** (Meta's ACH, FSE 2025) rounds: untested lines and branches got tests (95% → 98%), and surviving planted bugs (first `mutmut`, now the 55 targeted ones in `evals/mutants.py`) point at assertions to add. Mutation testing also exposed fakes that handed out shared objects, which made results depend on test order.
+- **Coverage-guided** (CoverUp, FSE 2025) and **mutation-guided** (Meta's ACH, FSE 2025) rounds: untested lines and branches got tests (95% → 98%), and surviving planted bugs (first `mutmut`, now the 164 targeted ones in `evals/mutants.py`) point at assertions to add. Mutation testing also exposed fakes that handed out shared objects, which made results depend on test order.
 
 **End-to-end tests** (`tests/e2e/`, 2026-11-08): a real browser on the real page and server, one server and browser profile per test, in the style of Playwright's best practices (locators by role and label, waiting assertions, independent tests). Only outside services are faked; `fake_supabase.py` answers the page's real Supabase script, and the server checks a properly signed token. Any script error or attempt to reach the internet fails the test.
 
 Quality checks kept at zero: ruff (including a complexity limit of 12 decisions per function), pyright (two LangGraph false alarms switched off with reasons), bandit (two reviewed web-address opens), and vulture.
 
-## RAG (part A built 2026-10-27; part B built 2026-10-29, removed 2026-11-17)
+## RAG (built 2026-10-27)
 
-The pipeline already writes only from what it retrieves from the web. (A) Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (a retrieval check since removed, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures). (B) Ask your briefs, which answered questions from an account's saved briefs with word-based retrieval and no embeddings (Lumen lists no embedding model), was removed with the tool on 2026-11-17; its design and measurements are on the `archive/old-tools` branch.
-
-## Agent memory (dropped)
-
-The company notebook was dropped on 2026-11-04 because update mode and shared links already reuse past research, and lessons from reviews on 2026-11-05. See Decisions in `PLAN.md`.
+The pipeline already writes only from what it retrieves from the web. Retrieval within a brief, built without embeddings (add them only if measurements show matches that need meaning): whole pages are kept (up to 100,000 characters) and split into ~800-character chunks along headings (`core/chunks.py`). Analysts read a long page's opening (the first 6,000 characters, as before) plus the best chunk for each of their topic's sub-questions in turn (revenue, profit, cash, guidance…), within 2,500 more characters plus 5% of a longer page's length (up to 5,000). The fact-checker and hover quotes rank a whole page's sentences by BM25; job-title abbreviations match their written-out forms, figures match across units by their first 3 significant digits ("$1.28 billion" and a table's "$1,280"), and emails match exactly. Analyst routing still reads only the opening. Chosen by measurement over MMR diversity, pseudo-relevance feedback, and keeping a page's last chunk (a retrieval check since removed, 14 Datadog and Duolingo facts: analyst 4/14 → 10/14, fact-checker 4/14 → 14/14), and checked with 3 Datadog briefs per version (more leaders and fewer removed claims than the old code, about 23% more AI tokens; other differences within run-to-run noise or the writer's choice of figures).
 
 ## Phases
 

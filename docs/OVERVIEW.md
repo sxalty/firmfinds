@@ -16,9 +16,7 @@ an AI fact-checker remove anything the sources don't support. The brief is never
 its own: code cuts the prep sheet ("pack" in the code) from it, a company snapshot, people
 to know, and talking points and questions that code and an AI check keep to the sheet's own
 facts, plus the company's values and interview steps from its own pages. The interview
-parts come first (2026-11-19). The page shows the sheet with numbered
-citations. The old site's four tools (Research a company, Find companies, Find jobs, Ask
-your briefs) were removed on 2026-11-17; they're on the `archive/old-tools` branch.
+parts come first. The page shows the sheet with numbered citations.
 
 ## Folders
 

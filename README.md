@@ -48,7 +48,7 @@ Evaluations (`evals/`):
 
 | Command | What it checks | Cost |
 | --- | --- | --- |
-| `uv run python -m evals.mutants` | 169 planted bugs, each must be caught (~1¾ h; run alone) | free |
+| `uv run python -m evals.mutants` | 164 planted bugs, each must be caught (~1¾ h; run alone) | free |
 | `uv run --with playwright --with axe-playwright-python python -m evals.page_check` | every screen at phone to desktop sizes, accessibility | free |
 | `uv run python -m evals.replay_checks` | what a change to the code checks does to saved briefs | free |
 | `uv run python -m evals.fact_check 3` | fact-checker on planted hallucinations | Lumen |
