@@ -73,7 +73,7 @@ def sign_in(jwks_fetches) -> SignIn:
 def test_a_real_token_is_still_an_account(sign_in):
     person = sign_in.person(f"Bearer {signed()}")
 
-    assert person is not None and person.email == "pat@example.com"
+    assert person is not None and person.signed_in
 
 
 def public_pem() -> bytes:
@@ -148,12 +148,6 @@ def test_a_forged_or_borrowed_token_is_a_guest_never_an_error(sign_in, kind):
 )
 def test_malformed_headers_are_guests(sign_in, header):
     assert sign_in.person(header) is None
-
-
-def test_an_email_that_is_not_text_is_left_out(sign_in):
-    person = sign_in.person(f"Bearer {signed(email=['a@example.com', 'b@example.com'])}")
-
-    assert person is not None and person.email is None
 
 
 def test_made_up_key_ids_cannot_make_the_server_refetch_keys_on_every_request(

@@ -569,7 +569,7 @@ class OneAccount:
 
     def person(self, authorization):
         if authorization == "Bearer good-token":
-            return Person(user_id="user-1", email="pat@example.com")
+            return Person(user_id="user-1")
         return None
 
 
@@ -619,12 +619,7 @@ def test_a_signed_in_sheet_uses_one_of_six(tmp_path):
     limits = client.get("/api/limits", headers=signed_in).json()
 
     assert received[-1][0] == "done"
-    assert (limits["signed_in"], limits["email"], limits["left"], limits["allowed"]) == (
-        True,
-        "pat@example.com",
-        5,
-        6,
-    )
+    assert (limits["signed_in"], limits["left"], limits["allowed"]) == (True, 5, 6)
     assert limits["next_back_at"]
 
 
@@ -635,7 +630,6 @@ def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
 
     assert limits == {
         "signed_in": False,
-        "email": None,
         "allowed": 3,
         "left": 3,
         "next_back_at": None,

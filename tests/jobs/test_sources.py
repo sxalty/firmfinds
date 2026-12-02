@@ -2,7 +2,6 @@
 the cache, failures, and pay periods. Listing a company's other open roles was removed
 with them from prep sheets (2026-11-19)."""
 
-import io
 import json
 import urllib.error
 
@@ -12,22 +11,14 @@ from firmfinds.jobs import sources
 from firmfinds.jobs.sources import BoardUnavailable, fetch_json, greenhouse_pay_period
 
 
-class Answer(io.BytesIO):
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *_):
-        return False
-
-
 def test_answers_are_kept_for_a_while_so_a_sheet_built_again_asks_nothing_twice(monkeypatch):
     calls = []
 
-    def urlopen(request, timeout):
+    def visit(request, max_bytes):
         calls.append(request.full_url)
-        return Answer(json.dumps({"jobs": []}).encode())
+        return request.full_url, json.dumps({"jobs": []}).encode()
 
-    monkeypatch.setattr(sources, "open_public_page", urlopen)
+    monkeypatch.setattr(sources, "visit", visit)
     monkeypatch.setattr(sources, "cache", {})
 
     fetch_json("https://api.greenhouse.io/v1/boards/kept/jobs")
@@ -41,7 +32,7 @@ def test_a_board_that_refuses_is_unavailable_so_the_page_is_read_instead(monkeyp
     def fail(*_, **__):
         raise urllib.error.HTTPError("https://api.greenhouse.io", code, "no", None, None)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(sources, "open_public_page", fail)
+    monkeypatch.setattr(sources, "visit", fail)
     monkeypatch.setattr(sources, "cache", {})
 
     with pytest.raises(BoardUnavailable):
@@ -49,7 +40,7 @@ def test_a_board_that_refuses_is_unavailable_so_the_page_is_read_instead(monkeyp
 
 
 def test_an_answer_that_is_not_json_is_unavailable_and_not_kept(monkeypatch):
-    monkeypatch.setattr(sources, "open_public_page", lambda request, timeout: Answer(b"<html>"))
+    monkeypatch.setattr(sources, "visit", lambda request, max_bytes: (request.full_url, b"<html>"))
     monkeypatch.setattr(sources, "cache", {})
 
     with pytest.raises(BoardUnavailable):

@@ -18,7 +18,7 @@ from firmfinds.accounts.usage import (
     guest,
 )
 
-PAT = Person(user_id="0b6f…", email="pat@example.com")
+PAT = Person(user_id="0b6f…")
 GUEST = guest("203.0.113.7", salt="test-salt")
 
 
@@ -64,7 +64,6 @@ def test_an_account_gets_6_uses_an_hour_and_sees_when_the_next_comes_back(clock)
 
     assert (allowance.allowed, allowance.left) == (6, 4)
     assert allowance.next_back_at == datetime(2026, 10, 22, 16, 0, tzinfo=UTC)
-    assert allowance.as_json()["email"] == "pat@example.com"
 
 
 def test_each_use_comes_back_an_hour_after_it_started(clock):

@@ -238,3 +238,16 @@ def test_a_trickling_page_read_as_firmfinds_is_given_up_on(trickling_site):
     result = within_seconds(5, lambda: websites.get_text("https://slow.example/careers"))
 
     assert isinstance(result, OSError)
+
+
+@pytest.mark.parametrize(
+    "read", [sources.fetch_json, wikipedia.fetch_json], ids=["a careers board", "Wikipedia"]
+)
+def test_a_trickling_json_answer_is_given_up_on(trickling_site, monkeypatch, read):
+    # Regression (2026-12-02): careers boards and Wikipedia were read without visit()'s
+    # time limit, so an answer sent a byte at a time held the run as long as it lasted.
+    monkeypatch.setattr(sources, "cache", {})
+
+    result = within_seconds(5, lambda: read("https://slow.example/api"))
+
+    assert isinstance(result, BoardUnavailable | TimeoutError)

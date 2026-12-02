@@ -6,7 +6,8 @@ on prep sheets until 2026-11-19, and the old site's Find jobs (archive/old-tools
 were read from here too.
 
 Only fixed https addresses are opened, built from parts of the posting's own link, and only
-on the public internet, redirects included (discovery/websites.py, open_public_page).
+on the public internet, redirects included, within a time limit (discovery/websites.py,
+visit).
 """
 
 import json
@@ -18,12 +19,11 @@ from collections.abc import Callable
 from typing import Any, Literal
 
 from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
-from firmfinds.discovery.websites import open_public_page
+from firmfinds.discovery.websites import visit
 
 # What a posting's pay is stated per (prep/posting.py). "two weeks" and "half month" are
 # bi-weekly and semi-monthly pay, read as "a week" and "a month" until 2026-11-21.
 PayPeriod = Literal["year", "month", "half month", "two weeks", "week", "day", "hour"]
-TIMEOUT_SECONDS = 15
 MAX_RESPONSE_BYTES = 20_000_000  # a large company's careers page with descriptions is ~6 MB
 CACHE_SECONDS = 30 * 60
 MAX_CACHED = 300
@@ -91,9 +91,9 @@ def fetch_json(url: str) -> Any:
     )
     try:
         # As every page FirmFinds reads: plain urllib followed a redirect anywhere, plain
-        # http and this network included (audit, 2026-11-20).
-        with open_public_page(request, TIMEOUT_SECONDS) as response:
-            answer = response.read(MAX_RESPONSE_BYTES)
+        # http and this network included (audit, 2026-11-20), and an answer sent slowly
+        # held the run for as long as it lasted (2026-12-02).
+        _, answer = visit(request, MAX_RESPONSE_BYTES)
         data = json.loads(answer)
     except (OSError, ValueError) as error:  # a refusal (HTTPError) is an OSError too
         raise BoardUnavailable(url) from error
