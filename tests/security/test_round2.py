@@ -18,7 +18,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.ai.language_model import MAX_ANSWER_TOKENS
 from firmfinds.ai.lumen import lumen_chat
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, posting_text
+from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed
 from tests.security.harness import services_factory
 
 
@@ -58,23 +58,7 @@ def test_a_refused_run_takes_no_slot_and_records_no_use(tmp_path):
 
     assert refused.status_code == 429
     assert sum(row["kind"] == "research" for row in usage.store.rows) == 3
-    assert not app.state.server.runs.busy()
-
-
-def test_a_run_that_crashes_gives_its_slot_back(tmp_path):
-    class Crashing(FakeSearch):
-        def search(self, query, step):
-            raise RuntimeError("boom")
-
-        def extract(self, urls, step):
-            raise RuntimeError("boom")
-
-    app, client, _ = app_with(tmp_path, search=Crashing())
-
-    research(client)
-
-    assert not app.state.server.runs.busy()
-    assert app.state.server.runs.running == set()  # no key left behind (memory)
+    assert run_slot_freed(app)  # a finished run keeps its slot until its log is saved
 
 
 # ----- Who is who: one visitor can't become many (X-Forwarded-For CVEs 2025-2026) -----

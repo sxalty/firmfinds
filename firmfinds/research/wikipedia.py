@@ -21,11 +21,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from firmfinds.core.urls import domain_of, site_domain
-from firmfinds.discovery.websites import ROBOT_USER_AGENT, open_public_page
+from firmfinds.discovery.websites import ROBOT_USER_AGENT, visit
 
 WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
-TIMEOUT_SECONDS = 8
 CANDIDATES = 5
 MIN_ARTICLE_CHARS = 300
 MAX_ARTICLE_CHARS = 60_000
@@ -44,10 +43,10 @@ class Article:
 
 def fetch_json(url: str) -> Any:
     """A fixed public API's answer (Wikidata or Wikipedia), asked for as FirmFinds, only
-    on the public internet, as every page FirmFinds reads (audit, 2026-11-20)."""
+    on the public internet and within a time limit, as every page FirmFinds reads (audit,
+    2026-11-20; the time limit since 2026-12-02)."""
     request = urllib.request.Request(url, headers={"User-Agent": ROBOT_USER_AGENT})
-    with open_public_page(request, TIMEOUT_SECONDS) as response:
-        return json.loads(response.read(MAX_ANSWER_BYTES))
+    return json.loads(visit(request, MAX_ANSWER_BYTES)[1])
 
 
 def api(base: str, **params: str) -> str:

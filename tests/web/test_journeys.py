@@ -20,9 +20,9 @@ OTHER = {"Authorization": "Bearer other"}
 class TwoAccounts:
     def person(self, authorization):
         if authorization == "Bearer me":
-            return Person(user_id="user-me", email="me@example.com")
+            return Person(user_id="user-me")
         if authorization == "Bearer other":
-            return Person(user_id="user-other", email="other@example.com")
+            return Person(user_id="user-other")
         return None
 
 

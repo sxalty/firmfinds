@@ -954,14 +954,15 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/jobs/sources.py",
-        "        with open_public_page(request, TIMEOUT_SECONDS) as response:\n",
-        "        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:\n",
+        "        _, answer = visit(request, MAX_RESPONSE_BYTES)\n",
+        "        answer = urllib.request.urlopen(request, timeout=15).read(MAX_RESPONSE_BYTES)\n",
         "a careers board's answer can lead the server into its own network",
     ),
     (
         "firmfinds/research/wikipedia.py",
-        "    with open_public_page(request, TIMEOUT_SECONDS) as response:\n",
-        "    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:\n",
+        "    return json.loads(visit(request, MAX_ANSWER_BYTES)[1])\n",
+        "    return json.loads(urllib.request.urlopen(request, timeout=8)"
+        ".read(MAX_ANSWER_BYTES))\n",
         "Wikipedia's answer can lead the server into its own network",
     ),
     (

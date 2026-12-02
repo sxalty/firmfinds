@@ -68,8 +68,7 @@ class SignIn:
         # could make as many "accounts" as they liked, each with its own uses.
         if claims.get("is_anonymous"):
             return None
-        email = claims.get("email")
-        return Person(user_id=claims["sub"], email=email if isinstance(email, str) else None)
+        return Person(user_id=claims["sub"])
 
 
 def sign_in_from_env() -> SignIn:

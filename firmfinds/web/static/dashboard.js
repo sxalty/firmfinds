@@ -12,13 +12,9 @@
 // dashboards serve monitoring and problem solving (Velcu-Laitinen and Yigitbasioglu,
 // 2012); and a way to copy or download what's shown, since dashboard users mostly take
 // numbers out to share them (Tory et al., 2021).
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
+//
+// It shares the page's scope, so it uses the page's helpers: element, requestJson and
+// OFFLINE (app.js), choice (settings.js) and the dashboard view (accounts.js).
 
 const number = (value, digits = 0) =>
   value === null || value === undefined
@@ -585,7 +581,7 @@ function render(data) {
 // Opens the dashboard as a view of the page, under the top bar and menu (accounts.js,
 // showDashboardView): the site's dotted band with its title and controls, then the
 // sections. Close, Back, the logo, Home or another page leave it.
-export async function openDashboard(headers) {
+export async function openDashboard() {
   const view = element("section", "plain-page dashboard-page");
   view.id = "dashboard-page";
   view.setAttribute("aria-labelledby", "dashboard-title");
@@ -624,33 +620,21 @@ export async function openDashboard(headers) {
   async function load(days) {
     status.textContent = "Loading…";
     content.replaceChildren(status);
-    let response;
     try {
-      response = await fetch(`/api/dashboard?days=${days}`, { headers });
-    } catch {
-      status.textContent = "Couldn't reach FirmFinds. Check your connection, then try again.";
+      // With the sign-in as it is now: Supabase renews it every hour while the page is open.
+      shown = await requestJson(`/api/dashboard?days=${days}`, {}, "Couldn't load the dashboard.");
+    } catch (error) {
+      status.textContent = error.status ? error.message : OFFLINE;
       return;
     }
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      status.textContent = body.error || "Couldn't load the dashboard.";
-      return;
-    }
-    shown = body;
-    content.replaceChildren(...render(body));
+    content.replaceChildren(...render(shown));
   }
 
   for (const days of [7, 14, 30]) {
-    const option = element("label", "segment");
-    const input = element("input");
-    input.type = "radio";
-    input.name = "dashboard-period";
-    input.value = String(days);
-    input.checked = days === 7;
-    input.addEventListener("change", () => load(days));
-    option.append(input, element("span", "", `${days} days`));
-    periods.append(option);
+    periods.append(choice("dashboard-period", String(days), `${days} days`));
   }
+  periods.querySelector("input").checked = true; // 7 days first
+  periods.addEventListener("change", (event) => load(Number(event.target.value)));
   copy.addEventListener("click", async () => {
     if (!shown) return;
     try {

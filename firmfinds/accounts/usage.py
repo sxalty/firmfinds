@@ -55,7 +55,6 @@ class Person:
     """Who is asking: a signed-in account (user_id from Supabase) or a guest."""
 
     user_id: str | None = None
-    email: str | None = None
     guest_hash: str | None = None
 
     @property
@@ -373,7 +372,6 @@ class Allowance:
     """What the page shows: uses left this hour and when the next one comes back."""
 
     signed_in: bool
-    email: str | None
     allowed: int
     used: int
     next_back_at: datetime | None  # when the oldest use this hour comes back
@@ -389,7 +387,6 @@ class Allowance:
     def as_json(self) -> dict:
         return {
             "signed_in": self.signed_in,
-            "email": self.email,
             "allowed": self.allowed,
             "left": self.left,
             "next_back_at": self.next_back_at.isoformat() if self.next_back_at else None,
@@ -432,7 +429,6 @@ class Usage:
         starts = self.store.starts_since(person, now - WINDOW, pool.kinds)
         return Allowance(
             signed_in=person.signed_in,
-            email=person.email,
             allowed=pool.per_account if person.signed_in else pool.per_guest,
             used=len(starts),
             next_back_at=starts[0] + WINDOW if starts else None,

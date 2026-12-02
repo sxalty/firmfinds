@@ -162,7 +162,7 @@ function showDashboardButton() {
   entry.addEventListener("click", async () => {
     if (menuDrawer.open) menuDrawer.close();
     const { openDashboard } = await import("/static/dashboard.js");
-    openDashboard(signedInHeaders());
+    openDashboard();
   });
   inMenu.replaceChildren(entry);
 }

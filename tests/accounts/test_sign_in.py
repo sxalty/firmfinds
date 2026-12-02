@@ -32,7 +32,6 @@ def test_a_signed_token_gives_the_account(sign_in):
     person = sign_in.person(f"Bearer {token()}")
 
     assert person.user_id == "0b6f5e2a-1111-2222-3333-444455556666"
-    assert person.email == "pat@example.com"
     assert person.signed_in
 
 
@@ -70,6 +69,6 @@ def test_without_a_test_key_supabase_public_keys_are_fetched_once_and_reused(mon
     monkeypatch.setattr("jwt.PyJWKClient", FakeKeyClient)
     sign_in = SignIn(URL)
 
-    assert sign_in.person(f"Bearer {token()}").email == "pat@example.com"
+    assert sign_in.person(f"Bearer {token()}").signed_in
     assert sign_in.person(f"Bearer {token()}") is not None
     assert fetched == [f"{URL}/auth/v1/.well-known/jwks.json"]

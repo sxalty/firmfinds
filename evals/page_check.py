@@ -281,7 +281,6 @@ def show_searching_paused(page, base: str) -> None:
     and example are off."""
     limits = {
         "signed_in": False,
-        "email": None,
         "allowed": 3,
         "left": 3,
         "next_back_at": None,
@@ -393,7 +392,6 @@ def show_dashboard(page, base: str) -> None:
     page.route("**/api/settings", lambda route: route.fulfill(json=settings))
     limits = {
         "signed_in": True,
-        "email": "pat@example.com",
         "allowed": 6,
         "left": 6,
         "next_back_at": None,

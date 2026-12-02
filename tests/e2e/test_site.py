@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
 from playwright.sync_api import expect
 
 from tests.e2e.fake_supabase import FakeSupabase
@@ -427,6 +428,26 @@ def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
 
 
 # ----- The admin dashboard -----
+
+
+def test_the_dashboard_still_loads_after_the_sign_in_is_renewed(app: FirmFinds):
+    """Regression (2026-12-02): the dashboard kept the sign-in it was opened with, so once
+    Supabase renewed it (hourly) and the old one expired, a new period was refused."""
+    app.site.admins.add(FakeSupabase.user_id(ME))
+    app.open()
+    app.sign_in()
+    app.open_menu().get_by_role("button", name="Dashboard").click()
+    dashboard = app.page.get_by_role("region", name="Dashboard")
+    expect(dashboard.get_by_role("heading", name="At a glance")).to_be_visible()
+
+    old = app.page.evaluate("accessToken")
+    app.site.auth.private_key = ec.generate_private_key(ec.SECP256R1())  # the old one fails
+    app.page.evaluate("auth.auth.refreshSession().then(() => true)")
+    app.page.wait_for_function("(old) => accessToken !== old", arg=old)
+    dashboard.get_by_role("radio", name="30 days").check()
+
+    signal = dashboard.locator(".signal").filter(has_text="Prep sheets built")
+    expect(signal.locator(".signal-note").last).to_have_text("the 30 days before")
 
 
 def test_an_admin_sees_a_greenhouse_sheet_counted_and_can_take_the_numbers_out(app: FirmFinds):

@@ -24,6 +24,7 @@ from firmfinds.research.page_reader import OwnPageReader
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
 from tests.fakes import FakeLLM, FakeSearch, posting_text, run_tool
+from tests.security import harness
 from tests.security.conftest import connections_made
 from tests.security.harness import services_factory
 from tests.security.test_xss import attributes
@@ -168,6 +169,17 @@ def test_a_pages_planted_contacts_never_show_in_a_hover_quote(tmp_path, monkeypa
     cto_line = re.search(r"<li>Sam Roe, CTO .*?</li>", html).group()
     assert search.landed_on and search.landed_on in cto_line  # it cites the page it read
     assert not any(contact in html for contact in FAKE_CONTACTS), cto_line
+
+
+def test_the_people_analyst_keeps_its_cto_when_the_shared_pool_is_spent(tmp_path, monkeypatch):
+    """The run above, with the other analysts' page reads done first: the People analyst's
+    own read finds the shared pool spent, and like any agent it carries on without it."""
+    spent = {"people": 1, "analysts": 0}
+    monkeypatch.setattr(harness, "Budget", lambda: Budget(pool_credits=dict(spent)))
+
+    response, _, _ = run_injected(tmp_path, monkeypatch, CtoSearchFindsAPageAlreadyRead())
+
+    assert re.search(r"<li>Sam Roe, CTO .*?</li>", brief_events(response)["html"])
 
 
 def test_the_pages_links_cannot_run_script(injected_run):

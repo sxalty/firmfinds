@@ -7,7 +7,7 @@ import zlib
 
 from pydantic import BaseModel
 
-from firmfinds.core.budget import Budget
+from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import (
     AnalystFindings,
     Brief,
@@ -194,9 +194,15 @@ def group_in(system: str) -> str:
 
 
 def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
-    """Call one of the agent's real tools, recording it the way the ReAct loop does."""
+    """Call one of the agent's real tools, recording it the way the ReAct loop does
+    (ai/react.py), which also answers a tool out of credits with a note instead of failing.
+    Regression (2026-12-02): this raised, so when the other analysts' page reads had used
+    up the shared pool, the People analyst failed and lost its CTO (about 1 run in 300)."""
     tool = next(t for t in tools if t.name == name)
-    observation = tool.run(tool.args_schema(**args), step)
+    try:
+        observation = tool.run(tool.args_schema(**args), step)
+    except BudgetExceeded as error:
+        observation = f"Not done: {error}. Work with what you have."
     step.trace.append(
         {
             "turn": len(step.trace) + 1,
@@ -436,8 +442,8 @@ def fake_services(tmp_path, search=None, llm=None, sites=None) -> tuple[Services
 
 
 def run_slot_freed(app, seconds: float = 2) -> bool:
-    """Whether the run gave its slot back. The page gets the brief before the hidden
-    review ends, and the run keeps its slot until then, so this waits a moment.
+    """Whether the run gave its slot back. The page gets the sheet before the run has
+    saved its log, and the run keeps its slot until then, so this waits a moment.
     Regression (2026-10-29): checking at once failed about 1 run in 50."""
     deadline = time.monotonic() + seconds
     while app.state.server.runs.busy() and time.monotonic() < deadline:

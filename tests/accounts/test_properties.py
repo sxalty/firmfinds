@@ -9,7 +9,7 @@ from firmfinds.accounts.limits import in_words
 from firmfinds.accounts.usage import WINDOW, MemoryStore, Person, Usage, guest
 
 START = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
-ACCOUNT = Person(user_id="user-1", email="pat@example.com")
+ACCOUNT = Person(user_id="user-1")
 
 
 class Clock:
