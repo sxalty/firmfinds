@@ -17,6 +17,9 @@ def test_settings_come_in_groups_with_choices_and_switches(app: FirmFinds):
     app.open()
     settings = app.open_settings()
 
+    # Screen readers still hear the title as the view's main heading (not an h1 tag since
+    # 2026-12-03, so search engines count one h1 a page).
+    expect(settings.get_by_role("heading", level=1)).to_have_text("Settings")
     groups = settings.get_by_role("heading", level=2)
     expect(groups).to_have_text(["Appearance", "Motion", "Prep sheets", "Your prep sheets"])
     for name in ("High contrast", "Reduce motion", "Source previews", "Open sources in a new tab"):

@@ -2017,10 +2017,15 @@ dialog.confirm-dialog::backdrop {
   margin: 0 auto;
   padding: 0 16px;
 }
-.page-band h1 {
+.page-band h1,
+#settings-title {
   margin: 0;
   font-size: clamp(2rem, 1.5rem + 1.6vw, 2.6rem);
   line-height: 1.15;
+}
+/* Settings' title isn't an h1 tag (index.html says why), so it takes an h1's weight here. */
+#settings-title {
+  font-weight: bold;
 }
 .page-lead {
   max-width: 40em;

@@ -44,8 +44,8 @@ TOOL_PAGES = {
     # /new beside the old site's four tools).
     "/": ToolPage(
         "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes",
-        "Paste a job link or posting and get a prep sheet in about two minutes: the job's "
-        "details, a cited company snapshot, people to know, talking points, and questions to ask.",
+        "Paste a job and get a prep sheet in about two minutes: the job's details, a cited "
+        "company snapshot, people to know, talking points, and questions to ask.",
         content="home.html",
     ),
     "/settings": ToolPage(

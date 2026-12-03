@@ -222,6 +222,23 @@ def test_a_shared_link_previews_the_page_it_opens(client, path):
 
 
 @pytest.mark.parametrize("path", ["/", "/about", "/legal"])
+def test_search_results_show_each_pages_whole_title_and_description(client, path):
+    """Bing flagged the home page's 169-character description (2026-12-03): search results
+    cut titles past about 60 characters and descriptions past 160."""
+    page = client.get(path).text
+
+    assert len(re.search(r"<title>([^<]+)</title>", page)[1]) <= 60
+    assert len(re.search(r'name="description"\s+content="([^"]+)"', page)[1]) <= 160
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
+def test_each_page_has_one_main_heading_for_search_engines(client, path):
+    """Bing flagged three h1 tags a page (2026-12-03): the logo, the page's own title, and
+    the Settings view that every page carries, which counts even while hidden."""
+    assert client.get(path).text.count("<h1") == 1
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
 def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert client.head(path).status_code == 200
     assert 'name="robots"' not in client.get(path).text

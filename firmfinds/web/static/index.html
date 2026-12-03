@@ -7,7 +7,7 @@
     <link rel="canonical" href="https://firmfinds.com/" />
     <meta
       name="description"
-      content="Paste a job link or posting and get a prep sheet in about two minutes: the job's details, a cited company snapshot, people to know, talking points, and questions to ask."
+      content="Paste a job and get a prep sheet in about two minutes: the job's details, a cited company snapshot, people to know, talking points, and questions to ask."
     />
     <!-- What a link to the site shows when it's pasted into a chat or a post. -->
     <meta property="og:type" content="website" />
@@ -15,7 +15,7 @@
     <meta property="og:title" content="FirmFinds: a cited prep sheet for any job" />
     <meta
       property="og:description"
-      content="Paste a job link or posting and get a prep sheet in about two minutes: the job's details, a cited company snapshot, people to know, talking points, and questions to ask."
+      content="Paste a job and get a prep sheet in about two minutes: the job's details, a cited company snapshot, people to know, talking points, and questions to ask."
     />
     <meta property="og:url" content="https://firmfinds.com/" />
     <!-- The ?v= number goes up with a new picture: chat apps keep an image by its address. -->
@@ -77,13 +77,14 @@
         </svg>
         Menu
       </button>
-      <!-- Back to the home page from any other page; on the home page, back to its top (2026-10-31). -->
-      <h1 class="top-bar-name">
+      <!-- Back to the home page from any other page; on the home page, back to its top (2026-10-31).
+           Not a heading: each page's own title is its one h1, as search engines expect (2026-12-03). -->
+      <div class="top-bar-name">
         <a href="/" id="home-link"
           ><svg class="site-logo" viewBox="0 0 580.38 112.17" role="img" aria-label="FirmFinds">
             <use href="/static/logo.svg#logo" /></svg
         ></a>
-      </h1>
+      </div>
       <div class="top-bar-actions account" id="account">
         <button
           type="button"
@@ -408,7 +409,9 @@
       >
         <header class="page-band">
           <div class="page-band-inner">
-            <h1 id="settings-title">Settings</h1>
+            <!-- Read as the Settings view's main heading, but not an h1 tag: this view is part
+                 of every page, and search engines count it even while hidden (2026-12-03). -->
+            <div id="settings-title" role="heading" aria-level="1">Settings</div>
           </div>
         </header>
         <p class="settings-where" id="settings-guest-note">
