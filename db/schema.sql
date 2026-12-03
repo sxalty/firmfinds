@@ -30,8 +30,7 @@ alter table usage_events enable row level security;
 -- counted too; 2026-10-25: job searches; 2026-10-29: questions to Ask your briefs;
 -- 2026-11-19: practice interview answers).
 -- Dropping and re-adding the rule makes this file safe to run again. 'discover', 'jobs' and
--- 'ask' were the old site's tools (archive/old-tools branch since 2026-11-17); older rows
--- still have them.
+-- 'ask' were the old site's tools; older rows still have them.
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
   check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs', 'ask', 'practice'));

@@ -102,7 +102,7 @@ def build(client, token, headers=None, company="Acme", website="acme.example", *
 
 def research(client, headers=None, company="Acme", website="acme.example", **more):
     """A prep sheet for a pasted posting at `company`: its brief is researched first, as the
-    old site's Research tool did (archive/old-tools branch)."""
+    old site's Research tool did."""
     token = read_posting(client, headers, company)
     return build(client, token, headers, company, website, **more)
 

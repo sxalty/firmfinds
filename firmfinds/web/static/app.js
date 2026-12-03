@@ -21,8 +21,7 @@ function element(tag, className, text) {
 // ----- Pages -----
 // The home page (/), About and Privacy and Terms come from the server with their content
 // in the page (#page-content); Settings is drawn here; the sign-in pop-up's two addresses
-// open over the home page. The old site's four tools, which had tabs here, are on the
-// archive/old-tools branch since 2026-11-17.
+// open over the home page.
 
 const panels = { prep: $("#panel-prep") }; // home.js moves it into the home page
 const contentAddresses = ["/", "/about", "/legal"];

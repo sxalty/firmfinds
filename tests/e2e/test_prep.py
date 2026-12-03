@@ -438,7 +438,7 @@ def test_on_a_phone_the_box_fits_and_the_saved_sheets_are_in_the_menu(app: FirmF
     expect(menu.get_by_role("listitem")).to_have_count(1)
 
 
-# ----- From the old site's Research tool (archive/old-tools branch since 2026-11-17) -----
+# ----- From the old site's Research tool -----
 
 
 def test_download_pdf_prints_the_sheet_under_its_company_and_role(app: FirmFinds):

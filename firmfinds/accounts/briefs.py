@@ -7,7 +7,7 @@ secret build"), one per company (the latest); deleting all prep sheets or the ac
 deletes them too. Guests' aren't kept. Stored in the saved_briefs table (db/schema.sql),
 at most MAX_SAVED per account, when DATABASE_URL is set, else in memory for local runs and
 tests. Until 2026-11-17 the old site listed them as "Your past briefs" and answered
-questions from them (archive/old-tools branch).
+questions from them.
 """
 
 import json

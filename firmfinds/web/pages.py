@@ -41,7 +41,7 @@ class ToolPage:
 
 TOOL_PAGES = {
     # The home page, the one tool: paste a job, get a prep sheet (2026-11-17; tried at
-    # /new beside the old site's four tools, which are kept on the archive/old-tools branch).
+    # /new beside the old site's four tools).
     "/": ToolPage(
         "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes",
         "Paste a job link or posting and get a prep sheet in about two minutes: the job's "
@@ -80,8 +80,8 @@ TOOL_PAGES = {
         content="legal.html",
     ),
 }
-# Addresses of the old site that now open the home page: the old tools (on the
-# archive/old-tools branch since 2026-11-17), Saved, and the home page's trial address.
+# Addresses of the old site that now open the home page: the old tools, Saved, and the home
+# page's trial address.
 MOVED_TO_HOME = ("/new", "/prep", "/companies", "/jobs", "/ask", "/saved")
 
 

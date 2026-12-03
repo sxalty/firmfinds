@@ -1,7 +1,7 @@
 """Dates in a brief's lines: the newest date a line speaks of ("June 3, 2026", "Q2 2026",
 "fiscal 2025"), and when a dated news item happened. Prep sheets keep their news in date
 order with these (prep/pack.py). Until 2026-11-17 they also marked what changed since a
-company's last brief, a feature of the old site's Research tool (archive/old-tools branch).
+company's last brief, a feature of the old site's Research tool.
 """
 
 import re

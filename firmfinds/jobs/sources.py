@@ -1,8 +1,7 @@
 """Reading a job posting from a company's own careers page (prep/posting.py): the JSON
 that Greenhouse, Lever, Ashby and SmartRecruiters (checked 2026-10-26) and Workday publish
 for each job, read with no signup or key, and its pay. The company's other open roles,
-listed on prep sheets until 2026-11-19, and the old site's Find jobs (archive/old-tools
-branch) were read from here too.
+listed on prep sheets until 2026-11-19, and the old site's Find jobs were read from here too.
 
 Only fixed https addresses are opened, built from parts of the posting's own link, and only
 on the public internet, redirects included, within a time limit (discovery/websites.py,
