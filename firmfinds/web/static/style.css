@@ -1,4 +1,4 @@
-/* Design (2026-10-30; "noble, like the monocle", 2026-11-18; see PLAN.md Decisions):
+/* Design (2026-10-30; "noble, like the monocle", 2026-11-18):
    ink navy and antique brass on warm ivory. Navy reads as competent (Labrecque & Milne,
    2012) and darker colors as more powerful (Valdez & Mehrabian, 1994); low saturation
    raises a brand's perceived status (Zhou et al., "The Color of Status"), so the brass is
@@ -741,8 +741,7 @@ li .link-button {
 }
 
 /* Side panels: the prep sheet's sections on the left, saved prep sheets on the right (on
-   2026-10-28). Beside the page on wide screens; on narrower ones
-   both are in the Menu. */
+   2026-10-28). Beside the page on wide screens; on narrower ones both are in the Menu. */
 /* Each address's side panels, set in menu.js (SIDE_PANELS_AT); other pages have none. */
 body:not([data-side="prep"]) > #saved-packs,
 body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {

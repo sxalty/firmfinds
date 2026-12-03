@@ -2,7 +2,7 @@
 
 A map for someone opening the code for the first time: what each folder does, how one
 prep sheet travels through it, and where to change what. The reasons behind each design
-choice are in `DESIGN.md`; the history and plan are in `PLAN.md`.
+choice are in `DESIGN.md`.
 
 ## The app in one paragraph
 
