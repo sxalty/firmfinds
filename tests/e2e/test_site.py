@@ -519,3 +519,30 @@ def test_the_dashboard_is_not_offered_to_other_accounts(app: FirmFinds):
 
     expect(menu.get_by_role("link", name="Settings")).to_be_visible()
     expect(menu.get_by_role("button", name="Dashboard")).to_have_count(0)
+
+
+def test_small_text_grows_with_text_size(app: FirmFinds):
+    """Hints, the footer and the example's sources were sized in rem, so Settings →
+    Text size left them at 14px while the rest of the page grew."""
+    app.open("/")
+    small = "#home-sample-title + .hint, .page-footer, .home-sample .help-sources"
+    sizes = (
+        f"[...document.querySelectorAll({small!r})]"
+        ".map(e => parseFloat(getComputedStyle(e).fontSize))"
+    )
+    before = app.page.evaluate(sizes)
+
+    app.page.evaluate("document.documentElement.dataset.text = 'largest'")
+
+    after = app.page.evaluate(sizes)
+    assert len(before) == 3 and all(size >= 15.9 for size in before)
+    assert all(new > old * 1.3 for old, new in zip(before, after, strict=True))
+
+
+def test_a_section_name_on_two_lines_reads_from_the_left(app: FirmFinds):
+    app.open("/about")
+    entry = app.page.get_by_role("navigation", name="On this page").get_by_role(
+        "button", name="How the company facts are found"
+    )
+
+    assert entry.evaluate("e => getComputedStyle(e).textAlign") in ("left", "start")

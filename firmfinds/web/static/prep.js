@@ -33,12 +33,17 @@ let prepFoundBy = ""; // how: "lookup", "search" (its paid search ran) or "typed
 const prepBox = (name) => $(`#prep-${name}`);
 const prepGiven = () => prepBox("posting").value.trim();
 
-// The box is one big bar for a link, which grows into a large text area when what's in it
-// is more than one link. In the bar, Enter builds, as in any one-line
-// box; in a pasted posting it starts a line.
+// The box is one big bar for a link, which grows into a large text area for a posting: text
+// that isn't a link and has a line break or no longer fits on one line. Typing a link or a few
+// words keeps the bar, so it doesn't jump at the first letter. In the bar, Enter builds, as in
+// any one-line box; in a pasted posting it starts a line.
 function sizePrepBox() {
   const given = prepGiven();
-  prepBox("bar").classList.toggle("posting", given !== "" && !LINK_ONLY.test(given));
+  const bar = prepBox("bar");
+  const box = prepBox("posting");
+  bar.classList.remove("posting"); // measured as the bar, where the text stays on one line
+  if (given === "" || LINK_ONLY.test(given)) return;
+  bar.classList.toggle("posting", given.includes("\n") || box.scrollWidth > box.clientWidth);
 }
 prepBox("posting").addEventListener("input", sizePrepBox);
 prepBox("posting").addEventListener("keydown", (event) => {

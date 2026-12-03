@@ -633,8 +633,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/static/prep.js",
-        'prepBox("bar").classList.toggle("posting", given !== "" && !LINK_ONLY.test(given));',
-        'prepBox("bar").classList.toggle("posting", false);',
+        '"posting", given.includes("\\n") || box.scrollWidth > box.clientWidth',
+        '"posting", false',
         "a pasted posting is squeezed into the home page's one-line bar",
     ),
     # The home page.

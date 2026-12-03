@@ -1,6 +1,10 @@
 # FirmFinds
 
-Paste a job you've picked and get a cited prep sheet in about two minutes. Live at **https://firmfinds.com**. Built with FastAPI, LangGraph, Tavily and UIUC Lumen's open models, on free tiers.
+![FirmFinds: paste a job, get a cited prep sheet in two minutes](firmfinds/web/static/link-preview.png)
+
+A free prep tool for students and job seekers. Paste a job you've picked and get a prep sheet in about two minutes: the job's details, company facts with a source for each, people to know, and questions to practice and to ask. Try it at **https://firmfinds.com**.
+
+Built with FastAPI, LangGraph, Tavily and UIUC Lumen's open models, on free tiers.
 
 ## Setup
 

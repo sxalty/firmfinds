@@ -43,8 +43,8 @@ TOOL_PAGES = {
     # The home page, the one tool: paste a job, get a prep sheet.
     "/": ToolPage(
         "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes",
-        "Paste a job and get a prep sheet in about two minutes: the job's details, a cited "
-        "company snapshot, people to know, talking points, and questions to ask.",
+        "Paste a job and get a cited prep sheet in about two minutes: company facts, people to "
+        "know, talking points and questions to ask. Free, made for students.",
         content="home.html",
     ),
     "/settings": ToolPage(
