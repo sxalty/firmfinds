@@ -175,6 +175,26 @@ def test_the_bar_grows_for_a_posting_and_the_example_fills_it(app: FirmFinds):
     assert (bar.bounding_box() or {}).get("height", 0) < 100
 
 
+def test_typing_keeps_the_bar_until_the_text_outgrows_it(app: FirmFinds):
+    """Regression: the bar grew into the big posting box at the first typed letter, since
+    "h" isn't a link yet, and shrank back once the link was whole."""
+    app.open("/")
+    bar = app.home_bar
+    one_line = (bar.bounding_box() or {}).get("height", 0)
+
+    for typed in ("https://jobs.example/intern", "Acme design intern"):
+        bar.fill("")
+        bar.press_sequentially(typed)
+        assert (bar.bounding_box() or {}).get("height", 0) == one_line, typed
+
+    bar.press_sequentially(" in Chicago, paid hourly, with user research and prototyping" * 2)
+    assert (bar.bounding_box() or {}).get("height", 0) > 200
+    expect(bar).to_be_focused()  # still typing
+
+    bar.fill("Acme design intern")
+    assert (bar.bounding_box() or {}).get("height", 0) == one_line
+
+
 def test_enter_in_the_bar_builds_and_in_a_posting_starts_a_line(app: FirmFinds):
     with_discord(app).open("/")
     bar = app.home_bar
