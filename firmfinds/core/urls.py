@@ -4,8 +4,8 @@ import re
 from urllib.parse import urlsplit
 
 # A public host name like "www.datadoghq.com". The repeat is possessive (++) so it can't
-# backtrack: "a.a.a.…" thousands of times took over 2 seconds with a plain one (abuse
-# review, 2026-10-23). Host names are at most 253 characters (RFC 1035).
+# backtrack: "a.a.a.…" thousands of times took over 2 seconds with a plain one. Host
+# names are at most 253 characters (RFC 1035).
 PUBLIC_HOST = re.compile(r"(?:[a-z0-9-]{1,63}+\.)++[a-z]{2,63}+")
 MAX_HOST_CHARS = 253
 
@@ -28,14 +28,14 @@ def host_of(url: str) -> str:
 
 def secure(url: str) -> str:
     """ "http://investors.duolingo.com/x" -> "https://investors.duolingo.com/x". Search
-    results sometimes give plain http; the brief only links https (debug round,
-    2026-10-27: 5 of Duolingo's 15 sources were dead links)."""
+    results sometimes give plain http; the brief only links https (5 of Duolingo's 15
+    sources were dead links)."""
     return "https://" + url[len("http://") :] if url[:7].lower() == "http://" else url
 
 
 def domain_of(url: str) -> str:
     """The host without a leading "www.", unless that is the whole name: "www.com" is a
-    website of its own (found by the property test, 2026-10-30: the official-page check said
+    website of its own (found by the property test: the official-page check said
     https://www.com/about wasn't www.com's own page)."""
     host = host_of(url)
     without = host.removeprefix("www.")
@@ -49,7 +49,7 @@ def site_domain(website: str) -> str:
 
 
 # Videos and social posts repeat figures in a title or caption, with no report behind them:
-# Datadog's market cap came from a YouTube title (2026-11-05). Not for financial facts.
+# Datadog's market cap came from a YouTube title. Not for financial facts.
 WEAK_FINANCIAL_HOSTS = (
     "facebook.com",
     "instagram.com",

@@ -1,4 +1,4 @@
-"""Uses left per person (the owner's rules, 2026-10-22), with a fake clock and memory store."""
+"""Uses left per person, with a fake clock and memory store."""
 
 import threading
 from dataclasses import replace
@@ -110,9 +110,9 @@ def test_everyone_together_gets_20_an_hour(clock):
 def test_nothing_starts_once_the_months_credits_cannot_pay_for_a_sheet(
     clock, person, credits_left, refusal
 ):
-    # 15 credits is the most one brief can spend; no reserve is held back beyond it
-    # (2026-11-19: "No need for Tavily limits"). Guests stop with accounts, not before:
-    # near the month's end they were paused for days.
+    # 15 credits is the most one brief can spend; no reserve is held back beyond it.
+    # Guests stop with accounts, not before: otherwise they'd be paused for days near the
+    # month's end.
     usage = make_usage(clock, credits_left)
 
     assert usage.try_start(person, "research") == refusal
@@ -130,7 +130,7 @@ def test_a_refused_try_records_nothing(clock):
 
 
 def test_reading_tavilys_count_holds_up_no_one():
-    # Audit, 2026-11-20: the count was read inside the lock (up to 10 seconds when Tavily
+    # Regression: the count was read inside the lock (up to 10 seconds when Tavily
     # is slow), and every lookup and practice answer meanwhile waited for it.
     seen: list[bool] = []
     usage = Usage(MemoryStore(), lambda: seen.append(usage.lock.locked()) or 500)
@@ -163,7 +163,7 @@ def test_whoever_asks_during_a_read_gets_the_last_count_without_a_second_read():
 
 def test_a_failed_read_keeps_the_last_count_and_is_tried_again_soon():
     """One failed read used to make the count unknown for 5 minutes, which switched the
-    credit limits off for that long (seen 2026-11-12, on the laptop)."""
+    credit limits off for that long."""
     now = [0.0]
     answers = iter([514, None, None, 500])
     credits = TavilyCreditsLeft("tvly-test", clock=lambda: now[0])
@@ -218,7 +218,7 @@ def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
     assert TavilyCreditsLeft(None)() is None  # no key: unknown, so nothing is paused
 
 
-# ----- Abuse review (2026-10-23) -----
+# ----- Guests and everyone together -----
 
 
 def test_all_guests_share_one_pool_so_faking_an_address_gains_nothing(clock):
@@ -250,7 +250,7 @@ def test_everyone_together_gets_40_a_day(clock):
     assert started == 40
 
 
-# ----- A guest script against everyone else (security cycle, 2026-11-09) -----
+# ----- A guest script against everyone else -----
 # One anonymous visitor could take all 40 of a day's uses in 13 hours, locking accounts
 # out until the next day, and the month's search credits in about 35 hours, pausing
 # research for everyone until the month ended.
@@ -314,10 +314,9 @@ def test_a_wait_is_said_in_minutes_hours_or_days(seconds, words):
     assert in_words(seconds) == words
 
 
-# ----- What the admin dashboard is told about the limits (2026-11-11) -----
-# Nothing alerted anyone when a limit started refusing people. The owner chose a note on the
-# dashboard over an outside alert service, as a green tick or red cross for each limit
-# (2026-11-14). Hourly limits aren't listed: they clear by themselves within the hour.
+# ----- What the admin dashboard is told about the limits -----
+# A green tick or red cross for each limit, so an admin sees when one starts refusing people.
+# Hourly limits aren't listed: they clear by themselves within the hour.
 
 
 def by_name(usage: Usage) -> dict[str, tuple[bool, str]]:
@@ -431,8 +430,8 @@ def test_paid_lookup_searches_are_few_and_stop_at_the_credit_reserve(clock):
 )
 def test_a_database_elsewhere_is_reached_only_over_an_encrypted_connection(address, mode):
     """Postgres's default only prefers encryption, so someone between the server and the
-    database could make the connection fall back to plain text (security cycle,
-    2026-11-09). An address that states its own mode, or is on this computer, is kept."""
+    database could make the connection fall back to plain text. An address that states
+    its own mode, or is on this computer, is kept."""
     assert conninfo_to_dict(encrypted(address)).get("sslmode") == mode
 
 

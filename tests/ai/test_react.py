@@ -219,7 +219,7 @@ def test_a_tool_call_past_the_limit_is_refused():
 
 
 def test_a_forced_answer_keeps_its_valid_facts_when_one_is_malformed():
-    # Regression (Datadog, 2026-10-27): one fact without its section made the whole
+    # Regression (Datadog): one fact without its section made the whole
     # answer invalid, so 13 good facts were thrown away and the brief had no deals.
     good = {"section": "deals", "claim": "Acme acquired Initech.", "source_ids": [1]}
     bad = {"claim": "Acme spoke at a conference.", "source_ids": [2]}  # no section

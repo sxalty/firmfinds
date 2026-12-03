@@ -1,6 +1,6 @@
-"""A prep pack for one job (2026-11-16; rearranged for interviews 2026-11-19): the
-posting's fields, talking points, the company's values and interview steps, questions
-they may ask and questions to ask, a short company snapshot, and the leaders to know.
+"""A prep pack for one job: the posting's fields, talking points, the company's values and
+interview steps, questions they may ask and questions to ask, a short company snapshot,
+and the leaders to know.
 
 The company facts are not researched here. A pack is cut by code from a finished,
 fact-checked brief (research/graph.py), line for line with the brief's own citations:
@@ -21,11 +21,10 @@ or that shares no words with them, is dropped. A question that states nothing ab
 company may rest on no fact. What the code rule keeps gets one AI check against its own
 facts (`checked_talk`), for claims with nothing to match on: "revenue fell", "the largest".
 
-Questions are about the job, at its level: Nvidia's first pack had an intern asking how
-success is measured "where Q4 fiscal 2026 revenue reached $68.1 billion" (on
-2026-11-17, "too specific for an intern"). So code also leaves out a question about money
-or the company's finances, and keeps at most one question of each kind that draws on
-company news (`why_trimmed`).
+Questions are about the job, at its level: an intern shouldn't ask how success is measured
+"where Q4 fiscal 2026 revenue reached $68.1 billion". So code also leaves out a question
+about money or the company's finances, and keeps at most one question of each kind that
+draws on company news (`why_trimmed`).
 """
 
 import re
@@ -67,7 +66,7 @@ MAX_LIKELY = 6  # questions they may ask you
 ANALYSIS_START = f"**{ANALYSIS_LABEL}:**"
 # The brief was first written for people selling to a company ("likely has budget for new
 # tools"); a prep sheet is for someone applying there, so a line about the company buying
-# is left out, also in research saved before the writer was told so (2026-11-19).
+# is left out, also in research saved before the writer was told so.
 SELLER_WORDS = re.compile(
     r"\b(?:budgets?|afford\w*|pitch\w*|vendors?|partner\w*|buy(?:s|ing)?|purchas\w*|procure\w*)\b",
     re.IGNORECASE,
@@ -169,7 +168,7 @@ MONEY_WORDS = re.compile(
     re.IGNORECASE,
 )
 # The latest revenue and its trend; the outlook and other figures stay in the full brief,
-# since a candidate needs whether the company is growing, not its guidance (2026-11-19).
+# since a candidate needs whether the company is growing, not its guidance.
 GROWTH_LABELS = ("Revenue", "Growth trend")
 
 
@@ -322,7 +321,7 @@ def team_title_words(posting: Posting) -> set[str]:
 def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bool]:
     """(the leaders to show, whether one fits the role's team): the leader whose title is
     closest to the job's team, and the CEO (or else a founder). A candidate rarely meets
-    the rest of the executives (2026-11-19); the full brief lists them."""
+    the rest of the executives; the full brief lists them."""
     words = team_title_words(posting)
 
     def title(line: Line) -> str:
@@ -342,7 +341,7 @@ def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bo
 
 # In order: words that say the level outright come before titles that usually mean
 # experience, so a "New Grad Account Manager" or an "Associate Product Manager" is early
-# career (debug round, 2026-11-21: both read as experienced) and a "Senior Associate" isn't.
+# career and a "Senior Associate" isn't.
 LEVELS = (
     ("intern", re.compile(r"\b(?:intern(?:ship)?s?|co-?op|apprentice(?:ship)?|placement)\b", re.I)),
     ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp)\b", re.I)),
@@ -471,7 +470,7 @@ def talk_request(posting: Posting, company: str, facts: list[Line]) -> str:
         f"Skills the posting asks for: {', '.join(posting.skills) or 'not stated'}",
     ]
     # Two groups, as the system prompt names them: naming the company facts' numbers made
-    # the AI write "as noted in fact 1" (Datadog, 2026-11-17).
+    # the AI write "as noted in fact 1".
     groups = []
     for title, from_posting in (("Company facts", False), ("Lines from the job posting", True)):
         lines = [
@@ -883,8 +882,8 @@ def all_job_rows(posting: Posting) -> list[tuple[str, str, bool]]:
 
 def job_rows(posting: Posting) -> list[tuple[str, str, bool]]:
     """(label, value, copies on click) for the fields the posting states, in order. One
-    "Not found" row per missing field made the section mostly empty boxes (on
-    2026-11-17); `job_footnote` names them once instead."""
+    "Not found" row per missing field made the section mostly empty boxes; `job_footnote`
+    names them once instead."""
     return [row for row in all_job_rows(posting) if row[1]]
 
 
@@ -942,7 +941,7 @@ def page_lines(
     """(values, interview steps, their quotes) as sheet lines, each citing its page. A
     page the brief already cites keeps its number; others get numbers after the brief's,
     added to `sources`. A title goes through `source_title`, so one holding " — https://…"
-    can't point the citation elsewhere (security cycle, 2026-11-15)."""
+    can't point the citation elsewhere."""
     numbers: dict[str, int] = {
         found[1]: number
         for number, line in sources.items()
@@ -964,7 +963,7 @@ def page_lines(
 def with_backup_note(notes: list[str], note: str | None) -> list[str]:
     """The notes with the sheet's own backup-model note joined to the brief's, one line in
     all. The brief's note is written when the brief is, before the talking points and
-    their check run, so a backup model writing those went unsaid (audit, 2026-11-20)."""
+    their check run, so a backup model writing those would go unsaid."""
     if not note:
         return notes
     for n, earlier in enumerate(notes):
@@ -1062,7 +1061,7 @@ def people_note(pack: Pack) -> str:
 def cited_markdown(pack: Pack) -> str:
     """The pack's sections that cite sources, with the brief's own source numbers. What a
     candidate is asked comes first (why this company, values, the interview, the questions
-    both ways), then the company snapshot and its leaders (2026-11-19)."""
+    both ways), then the company snapshot and its leaders."""
     no_talk = "None could be written from this prep sheet's facts."
     talk = pack.talk
     lines = ["## Why this company", "", *numbered(talk.talking_points, no_talk), ""]

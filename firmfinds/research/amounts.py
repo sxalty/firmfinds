@@ -1,6 +1,6 @@
 """Money amounts written one way in the shown brief: a number and a word, "$100 thousand",
 "$1.972 billion", never "$100K", "$1,972mm" or "$100,000". A long run of digits reads as
-if part of it were missing (2026-11-07).
+if part of it were missing.
 
 Only the shown text changes. The checks compare amounts by value, so "$3,427.2 million"
 and "$3.4272 billion" are the same figure to them, and the value is kept exactly: nothing

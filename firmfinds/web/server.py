@@ -1,4 +1,4 @@
-"""What every route shares: the stores, the limits, and who is asking (2026-11-30).
+"""What every route shares: the stores, the limits, and who is asking.
 
 create_app (web/app.py) makes one Server for the app; each route in routes/ is handed it by
 FastAPI (`server: ServerDep`). Until then every route was written inside create_app, which

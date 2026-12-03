@@ -34,7 +34,7 @@ def test_the_queries_count_and_store():
 
 
 def test_dropped_connections_are_replaced_before_anyone_sees_them():
-    """Regression (sweep, 2026-11-06): after the database dropped its connections, the next
+    """Regression: after the database dropped its connections, the next
     requests each failed on a dead one, though the database was fine."""
     store = PostgresStore(DATABASE_URL)
     store.run("SELECT 1", ())

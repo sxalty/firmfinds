@@ -1,5 +1,5 @@
-"""True financial lines the checks used to remove, found by replaying saved briefs
-(2026-11-07): a figure written another way, printed only on the cited page, or sharing a
+"""True financial lines the checks used to remove, found by replaying saved briefs:
+a figure written another way, printed only on the cited page, or sharing a
 line with one wrong number. Invented figures must still go."""
 
 from firmfinds.core.models import Brief, Bullet, Fact, Source

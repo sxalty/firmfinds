@@ -1,7 +1,6 @@
 """Reading a job posting from a company's own careers page (prep/posting.py): the JSON
-that Greenhouse, Lever, Ashby and SmartRecruiters (checked 2026-10-26) and Workday publish
-for each job, read with no signup or key, and its pay. The company's other open roles,
-listed on prep sheets until 2026-11-19, and the old site's Find jobs were read from here too.
+that Greenhouse, Lever, Ashby, SmartRecruiters and Workday publish for each job, read
+with no signup or key, and its pay.
 
 Only fixed https addresses are opened, built from parts of the posting's own link, and only
 on the public internet, redirects included, within a time limit (discovery/websites.py,
@@ -18,10 +17,10 @@ from firmfinds.discovery.websites import ROBOT_USER_AGENT as USER_AGENT
 from firmfinds.discovery.websites import visit
 
 # What a posting's pay is stated per (prep/posting.py). "two weeks" and "half month" are
-# bi-weekly and semi-monthly pay, read as "a week" and "a month" until 2026-11-21.
+# bi-weekly and semi-monthly pay, not "a week" and "a month".
 PayPeriod = Literal["year", "month", "half month", "two weeks", "week", "day", "hour"]
 # A large company's careers page with descriptions is ~6 MB; OpenAI's was 14.5 MB of text
-# and 46 MB in memory (2026-11-06).
+# and 46 MB in memory.
 MAX_RESPONSE_BYTES = 20_000_000
 # Greenhouse states no pay period of its own, only a title for the range ("SF Bay Area
 # Hourly Rate") that many leave plain. No yearly pay is under MIN_YEARLY_PAY. A plain range
@@ -58,15 +57,14 @@ class BoardUnavailable(Exception):
 
 
 def fetch_json(url: str) -> Any:
-    """The JSON at a careers board's fixed address. Its POST searches and their plain-word
-    errors went with the old site's Find jobs."""
+    """The JSON at a careers board's fixed address."""
     request = urllib.request.Request(
         url, headers={"Accept": "application/json", "User-Agent": USER_AGENT}
     )
     try:
-        # As every page FirmFinds reads: plain urllib followed a redirect anywhere, plain
-        # http and this network included (audit, 2026-11-20), and an answer sent slowly
-        # held the run for as long as it lasted (2026-12-02).
+        # As every page FirmFinds reads: plain urllib follows a redirect anywhere, plain
+        # http and this network included, and an answer sent slowly would hold the run for
+        # as long as it lasted.
         _, answer = visit(request, MAX_RESPONSE_BYTES)
         return json.loads(answer)
     except (OSError, ValueError) as error:  # a refusal (HTTPError) is an OSError too
@@ -99,7 +97,7 @@ def pay_period(words: Any) -> PayPeriod | None:
 
 def greenhouse_pay_period(pay: dict) -> PayPeriod | None:
     """What a Greenhouse range is per, or None when it can't be told, so it isn't shown:
-    "$54-$60" an hour was shown as a yearly salary (sweep, 2026-11-06)."""
+    "$54-$60" an hour could otherwise show as a yearly salary."""
     title = text(pay.get("title"))
     amounts = [cents(pay.get("min_cents")), cents(pay.get("max_cents"))]
     stated = [amount for amount in amounts if amount is not None]

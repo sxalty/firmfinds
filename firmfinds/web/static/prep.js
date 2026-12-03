@@ -1,8 +1,8 @@
-// Prep for a job (2026-11-16): paste a job already picked, get a cited prep sheet.
+// Prep for a job: paste a job already picked, get a cited prep sheet.
 // Shown on the home page (home.js moves it there). Loaded after app.js and the scripts
 // split from it, whose helpers it uses ($, element, run, outputs, requestJson, …).
 //
-// One box takes the job's link or the whole posting (2026-11-17). Pressing the button
+// One box takes the job's link or the whole posting. Pressing the button
 // does up to three things, each only when still needed:
 //   1. reads the posting (POST /api/prep/posting): its fields show at once, and the server
 //      keeps them under a token;
@@ -19,7 +19,7 @@ const PACKS_UNREACHABLE = "Couldn't reach your saved prep sheets. Please try aga
 const CLAIM_FAILED =
   "This prep sheet couldn't be saved to your account. Copy or download it to keep it.";
 // The Figma posting a sheet is shown for when "Try an example" is pressed: a real intern
-// posting on Greenhouse (2026-11-17).
+// posting on Greenhouse.
 const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
 // A link alone in the box: one word that starts like an address. Anything else is the
 // posting's text.
@@ -34,7 +34,7 @@ const prepBox = (name) => $(`#prep-${name}`);
 const prepGiven = () => prepBox("posting").value.trim();
 
 // The box is one big bar for a link, which grows into a large text area when what's in it
-// is more than one link (2026-11-17). In the bar, Enter builds, as in any one-line
+// is more than one link. In the bar, Enter builds, as in any one-line
 // box; in a pasted posting it starts a line.
 function sizePrepBox() {
   const given = prepGiven();
@@ -106,11 +106,11 @@ function usePrepCompany(match) {
   prepWebsite = match.website;
 }
 
-// The server opened the website and the company's name wasn't on it (audit, 2026-11-20:
-// a website named by the posting's page left no box to correct it). The box opens with
+// The server opened the website and the company's name wasn't on it (a website named by
+// the posting's page would otherwise leave no box to correct it). The box opens with
 // that website, to correct it, or to clear it so the company's site is looked up. The
 // message goes right under the box, not below the landing where a run's errors go: the
-// reader is looking at the box, and nothing ran (2026-11-20).
+// reader is looking at the box, and nothing ran.
 function askForWebsite(problem) {
   const box = prepBox("website");
   showPrepWebsiteBox(true);
@@ -276,7 +276,7 @@ function resetPrep() {
   prepBox("job").hidden = true;
 }
 
-// ----- A prep sheet on the page ("pack" in the code; renamed for people 2026-11-17) -----
+// ----- A prep sheet on the page ("pack" in the code) -----
 
 // `saved` is set when a sheet is reopened: { savedAt }. A new sheet is kept in this
 // browser for a guest; an account's was saved by the server before it was sent, and one
@@ -354,8 +354,8 @@ function keepPackInBrowser(pack) {
 
 // Signed in while the sheet was being built: the run began as a guest's, so the server
 // held the sheet for a few minutes instead of saving it, and it's saved to the account
-// now. Before 2026-11-30 it was saved nowhere. A sheet that can't be saved says so above
-// it, while it's still on screen to copy or download.
+// now. A sheet that can't be saved says so above it, while it's still on screen to copy
+// or download.
 async function claimPack(claim, result) {
   try {
     await requestJson("/api/prep-packs/claim", {
@@ -401,7 +401,7 @@ const accountPacks = {
       savedAt: pack.saved_at,
     })),
   open: (item) => packsRequest(`/api/prep-packs/${item.key}`),
-  // All in one request: one request per sheet ran into the 30-a-minute limit (audit, 2026-11-20).
+  // All in one request: one request per sheet would run into the 30-a-minute limit.
   texts: async () =>
     (await packsRequest("/api/prep-packs/download")).texts.map((text) => text.trim()),
   remove: (item) => packsRequest(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
@@ -410,7 +410,7 @@ const accountPacks = {
 
 const savedPacks = () => (accessToken ? accountPacks : browserPacks);
 
-// Settings → Download all (2026-11-18): every saved sheet in one Markdown file, newest first.
+// Settings → Download all: every saved sheet in one Markdown file, newest first.
 async function downloadAllPacks() {
   const store = savedPacks();
   const button = $("#settings-download-packs");
@@ -472,7 +472,7 @@ function savedPackItem(place, item) {
       // The Menu closes, as it does for a section, so the sheet isn't hidden behind it.
       if (menuDrawer.open) menuDrawer.close();
       showPack(pack, { savedAt: item.savedAt });
-      // To the sheet's top, not the page's: the job box sits above it (2026-12-01).
+      // To the sheet's top, not the page's: the job box sits above it.
       outputs.prep.scrollToResult();
     } catch (error) {
       $("#saved-packs-empty").textContent = error.message;

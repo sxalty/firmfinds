@@ -1,5 +1,5 @@
-"""Settings in groups (2026-11-18: "looks primitive", "too empty"): Appearance with
-high contrast, Motion, how prep sheets behave, and the reader's prep sheets."""
+"""Settings in groups: Appearance with high contrast, Motion, how prep sheets behave, and the
+reader's prep sheets."""
 
 import re
 from pathlib import Path
@@ -17,8 +17,8 @@ def test_settings_come_in_groups_with_choices_and_switches(app: FirmFinds):
     app.open()
     settings = app.open_settings()
 
-    # Screen readers still hear the title as the view's main heading (not an h1 tag since
-    # 2026-12-03, so search engines count one h1 a page).
+    # Screen readers still hear the title as the view's main heading (not an h1 tag, so
+    # search engines count one h1 a page).
     expect(settings.get_by_role("heading", level=1)).to_have_text("Settings")
     groups = settings.get_by_role("heading", level=2)
     expect(groups).to_have_text(["Appearance", "Motion", "Prep sheets", "Your prep sheets"])
@@ -110,7 +110,7 @@ def test_download_all_gives_one_markdown_file_of_every_sheet(app: FirmFinds):
 
 
 def test_an_account_with_many_sheets_downloads_every_one(app: FirmFinds):
-    # Audit, 2026-11-20: each sheet was its own request, and the 30th was refused.
+    # Regression: each sheet was its own request, and the 30th was refused.
     account = app.site.auth.user_id(ME)
     for n in range(35):
         sheet = {"company": f"Company {n}", "role": "Intern", "markdown": f"# Sheet {n}\n"}
@@ -138,7 +138,7 @@ def test_download_all_with_no_sheets_says_so(app: FirmFinds):
 
 def test_on_a_small_phone_each_choice_row_stays_one_row(app: FirmFinds):
     """On a 375-pixel phone, "Dark" fell onto a second row under "Match my device" and
-    "Light" (seen 2026-11-19); at the largest text size too."""
+    "Light"; at the largest text size too."""
     app.page.set_viewport_size({"width": 375, "height": 740})
     app.open()
     settings = app.open_settings()

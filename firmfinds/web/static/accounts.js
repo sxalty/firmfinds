@@ -21,8 +21,8 @@ function clockTime(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-// The line shows only when it matters: one use left, none, or a problem (2026-11-18:
-// fewer words on the home page). It keeps its text while hidden, for when uses change.
+// The line shows only when it matters: one use left, none, or a problem. It keeps its
+// text while hidden, for when uses change.
 function showUses() {
   const line = $("#uses");
   line.classList.toggle("empty", Boolean(uses && uses.left === 0));
@@ -87,7 +87,7 @@ async function refreshUses() {
 }
 
 // When the month's web searches are used up, the home page says so before anyone tries,
-// and its button is off (2026-10-30); saved prep sheets still open.
+// and its button is off; saved prep sheets still open.
 function showSearchingPaused(paused) {
   const panel = panels.prep.querySelector(".panel");
   panel.querySelector(".searching-paused")?.remove();
@@ -106,10 +106,10 @@ function showSearchingPaused(paused) {
   panel.prepend(note);
 }
 
-// The admin dashboard shows as a view of this page (2026-11-18; it was a full-screen pop-up
-// that hid the top bar and menu): under the top bar, opening with the site's dotted band,
+// The admin dashboard shows as a view of this page, not a pop-up that hides the top bar
+// and menu: under the top bar, opening with the site's dotted band,
 // and in the same styles as every page. It has no address of its own, so none gives it
-// away (2026-10-30): Back, Close, the logo, Home or any page in the menu leave it.
+// away: Back, Close, the logo, Home or any page in the menu leave it.
 let dashboardReturn = null; // the page's title and scroll position under the dashboard
 
 function showDashboardView(view) {
@@ -139,8 +139,8 @@ function closeDashboardView(goBack = true) {
   return true;
 }
 
-// The admin dashboard has no page of its own: admins get a Dashboard entry in the menu
-// (2026-10-30), which the server's "admin" field turns on for them only, and
+// The admin dashboard has no page of its own: admins get a Dashboard entry in the menu,
+// which the server's "admin" field turns on for them only, and
 // dashboard.js loads when it's clicked. A refused or failed check (such as "too many
 // requests" from several open tabs) leaves the entry as it was; signing out hides it.
 function showDashboardButton() {
@@ -188,7 +188,7 @@ const VIEW_TITLES = {
 };
 
 // The dialog's views: signing in, creating an account, asking for a password-reset link
-// (its own screen with only an email box; 2026-11-14), or setting a new password.
+// (its own screen with only an email box), or setting a new password.
 function showView(view) {
   $("#sign-in-choices").hidden = view === "new-password" || view === "forgot-password";
   $("#sign-in-form").hidden = view !== "sign-in";
@@ -350,12 +350,12 @@ $("#forgot-password-form").addEventListener("submit", (event) => {
   );
 });
 
-// Once saved, the screen closes by itself and a note says so (2026-11-14).
+// Once saved, the screen closes by itself and a note says so.
 $("#new-password-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const password = passwordEntered($("#new-password"));
   if (!password) return;
-  // Typed twice, like Create account, so a typo can't lock anyone out (2026-11-14).
+  // Typed twice, like Create account, so a typo can't lock anyone out.
   if ($("#new-password-confirm").value !== password) {
     signInMessage("The two passwords don't match. Please type the new password again.", true);
     $("#new-password-confirm").value = "";
@@ -378,8 +378,8 @@ $("#sign-out-button").addEventListener("click", () => auth.auth.signOut());
 
 // A sign-in that arrives in the page's address, as email links do. The page used to accept
 // any it found, so a link made from someone else's account signed the visitor in to it
-// silently, and what they researched next was saved where the link's sender could read it
-// (security cycle 2, 2026-11-11). Now the page asks first, naming the account.
+// silently, and what they researched next was saved where the link's sender could read it.
+// Now the page asks first, naming the account.
 function signInFromAddress() {
   const sent = new URLSearchParams(location.hash.slice(1));
   const [access_token, refresh_token] = [sent.get("access_token"), sent.get("refresh_token")];

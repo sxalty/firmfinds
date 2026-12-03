@@ -76,8 +76,7 @@ function followAddress() {
   if (contentAddresses.includes(location.pathname) && !ownContent) return location.reload();
   // Settings shows in front of the page's content, which is only hidden meanwhile, with
   // Prep for a job and its run (home.js): coming back shows it as it was. Loading the home
-  // page again lost a prep sheet still being built, and a guest's use with it (debug
-  // round, 2026-11-21).
+  // page again would lose a prep sheet still being built, and a guest's use with it.
   onSettingsPage = location.pathname === "/settings";
   if (contentPage) contentPage.hidden = onSettingsPage;
   placeSidePanels();
@@ -94,8 +93,8 @@ window.addEventListener("popstate", followAddress);
 
 // The side lists (the page's sections, Your prep sheets) start below the band a page opens
 // with (the home page's landing, a text page's title) and move up with the page until they
-// reach the top bar, where they stay (2026-11-18: the home page's headline sat level
-// with the saved sheets beside it).
+// reach the top bar, where they stay, so the home page's headline doesn't sit level
+// with the saved sheets beside it.
 function placeSidePanels() {
   const band = shownContent()?.querySelector(".page-band");
   const underBar = $(".top-bar").getBoundingClientRect().height + 24;
@@ -275,7 +274,7 @@ class RunOutput {
       this.toggle.hidden = false;
       this.showSteps(false);
       // Only now: scrolling while the checklist was open aimed at where the sheet was
-      // before it folded, about 700 px too far (2026-12-01).
+      // before it folded, about 700 px too far.
       if (!this.result.hidden) this.scrollToResult();
     } else {
       this.title.textContent = title;
@@ -427,8 +426,8 @@ async function run(output, form, url, title, doneTitle, handlers) {
   }
 }
 
-// Clear empties the box for the next job; the sheet below stays until the next one (on
-// 2026-11-12). It's off while a sheet is being built.
+// Clear empties the box for the next job; the sheet below stays until the next one.
+// It's off while a sheet is being built.
 function clearForm() {
   if (outputs.prep.running) return;
   formError($("#prep-form"), "");

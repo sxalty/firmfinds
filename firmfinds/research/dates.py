@@ -1,7 +1,6 @@
 """Dates in a brief's lines: the newest date a line speaks of ("June 3, 2026", "Q2 2026",
 "fiscal 2025"), and when a dated news item happened. Prep sheets keep their news in date
-order with these (prep/pack.py). Until 2026-11-17 they also marked what changed since a
-company's last brief, a feature of the old site's Research tool.
+order with these (prep/pack.py).
 """
 
 import re
@@ -47,7 +46,7 @@ def latest_date(text: str, month_start: bool = False) -> date | None:
     found: list[date] = []
 
     def take_day(year: str, month: str, day: str) -> bool:
-        """Note a date, if it's a real one. Regression (test suite, 2026-11-06): "June 31,
+        """Note a date, if it's a real one. Regression: "June 31,
         2026", or "$4.75 Jun 2026" read as day 75, lost the whole brief."""
         try:
             found.append(date(int(year), MONTHS[month.lower()], int(day)))

@@ -1,5 +1,4 @@
-"""Prep sheets ("prep packs" in the code) saved to an account: one per job, newest first.
-The star that pinned one was removed on 2026-11-17."""
+"""Prep sheets ("prep packs" in the code) saved to an account: one per job, newest first."""
 
 from datetime import UTC, datetime, timedelta
 

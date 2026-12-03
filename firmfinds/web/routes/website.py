@@ -20,7 +20,7 @@ def website(request: Request, server: ServerDep, company: str = "") -> Response:
         name = clean_company_name(company)
         visitor = server.person(request)
         if server.known_websites:
-            # Free, so it uses up no lookup (2026-11-04), but each one is a database
+            # Free, so it uses up no lookup, but each one is a database
             # read, so it has its own limit per visitor.
             if not server.known_rate.allow(visitor.key):
                 return JSONResponse({"error": TOO_MANY_REQUESTS}, status_code=429)

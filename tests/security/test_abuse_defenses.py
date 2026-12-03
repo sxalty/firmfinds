@@ -1,6 +1,6 @@
-"""Round 2 of the abuse review: checks aimed at the defenses added in round 1 (shared
-pools, per-person run slots, the visitor address, counted lookups, the answer cap, and
-fast patterns). Each test asserts the safe behaviour, so a failing test is a hole."""
+"""Checks aimed at the abuse defenses (shared pools, per-person run slots, the visitor
+address, counted lookups, the answer cap, and fast patterns). Each test asserts the safe
+behaviour, so a failing test is a hole."""
 
 import concurrent.futures
 import importlib

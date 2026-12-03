@@ -2,7 +2,7 @@
 // Loaded after app.js (see its top for the order of the page's scripts).
 
 // ----- Find on this page -----
-// The top bar's search icon works like Ctrl+F (2026-10-28): every match on the page
+// The top bar's search icon works like Ctrl+F: every match on the page
 // is highlighted, Enter or ↓ goes to the next one, Shift+Enter or ↑ to the previous one.
 // Browsers don't let a page open their own find bar, so this is the page's own.
 

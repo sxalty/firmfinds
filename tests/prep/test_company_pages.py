@@ -94,7 +94,7 @@ def test_job_ads_and_other_sites_are_not_read_for_values(url, read):
 def test_an_unreadable_address_among_the_results_is_skipped_and_the_sheet_keeps_its_values(
     tmp_path,
 ):
-    """Regression (2026-12-01): one search result Python couldn't read made on_site raise,
+    """Regression: one search result Python couldn't read made on_site raise,
     and the whole prep sheet failed after its research had run."""
     search = SiteSearch(urls=("https://acme.example]/careers", VALUES_PAGE))
 

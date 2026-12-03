@@ -1,6 +1,5 @@
 """Reading a careers page's JSON for a posting (jobs/sources.py), with answers faked:
-failures and pay periods. Listing a company's other open roles was removed with them from
-prep sheets (2026-11-19)."""
+failures and pay periods."""
 
 import urllib.error
 
@@ -35,7 +34,7 @@ def test_an_answer_that_is_not_json_is_unavailable(monkeypatch):
         ({"min_cents": 5400, "max_cents": 6000, "title": "Pay", "blurb": "$54 per hour"}, "hour"),
         ({"min_cents": 900000, "max_cents": 1600000, "title": "Base Pay (Monthly)"}, "month"),
         ({"min_cents": 120000, "max_cents": 120000, "title": "Base Pay (Weekly)"}, "week"),
-        # Regression (debug round, 2026-11-21): $2,000 every two weeks showed as "a year",
+        # Regression: $2,000 every two weeks showed as "a year",
         # and twice a month as "a month".
         ({"min_cents": 200000, "max_cents": 240000, "title": "Bi-Weekly Pay"}, "two weeks"),
         ({"min_cents": 250000, "max_cents": 250000, "title": "Semi-Monthly Salary"}, "half month"),
@@ -43,7 +42,7 @@ def test_an_answer_that_is_not_json_is_unavailable(monkeypatch):
     ],
 )
 def test_greenhouse_pay_shows_with_its_own_period(pay, period):
-    """Regression (sweep, 2026-11-06): interns' $54-$60 an hour showed as "a year"."""
+    """Regression: interns' $54-$60 an hour showed as "a year"."""
     assert greenhouse_pay_period(pay) == period
 
 

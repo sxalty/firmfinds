@@ -1,7 +1,6 @@
-"""The home page (2026-11-17; tried at /new, at / since the old tools were removed): the
-same top bar, menu, colors and fonts as the rest of the site, with the headline and one big
-bar in a raised box on a dotted band, and the prep sheet right below the band (2026-11-18).
-The bar is Prep for a job's own box, moved into the page while it shows."""
+"""The home page: the same top bar, menu, colors and fonts as the rest of the site, with the
+headline and one big bar in a raised box on a dotted band, and the prep sheet right below the
+band. The bar is Prep for a job's own box, moved into the page while it shows."""
 
 import re
 
@@ -25,7 +24,7 @@ def test_the_home_page_keeps_the_top_bar_and_menu_and_leads_with_the_big_bar(app
 
     expect(app.page.get_by_role("heading", name=HEADLINE)).to_be_visible()
     expect(app.home_bar).to_be_visible()
-    # Fewer words (2026-11-18): no line under the headline, promises, hints or uses line.
+    # Few words: no line under the headline, promises, hints or uses line.
     hero = app.page.locator(".home-hero")
     for gone in ("A link from a company's", "Every fact links to its source", "Takes about"):
         expect(hero.get_by_text(gone)).to_have_count(0)
@@ -38,13 +37,13 @@ def test_the_home_page_keeps_the_top_bar_and_menu_and_leads_with_the_big_bar(app
 
 
 def test_the_button_sits_inside_the_bar_at_a_normal_size(app: FirmFinds):
-    """The owner's picture (2026-11-17): a big bar with its button inside, not a tall slab."""
+    """A big bar with its button inside, not a tall slab."""
     app.open("/")
     bar = app.page.locator(".home-hero .prep-bar").bounding_box()
     button = app.button("Build prep sheet").bounding_box()
 
     assert bar and button and bar["height"] >= 72
-    assert button["height"] <= 50 and button["width"] <= 200  # slimmed, the owner 2026-11-18
+    assert button["height"] <= 50 and button["width"] <= 200  # slim
     assert bar["x"] < button["x"] and button["x"] + button["width"] < bar["x"] + bar["width"]
     assert bar["y"] < button["y"] and button["y"] + button["height"] < bar["y"] + bar["height"]
 
@@ -61,7 +60,7 @@ def build_on_the_home_page(app: FirmFinds) -> None:
 
 
 def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFinds):
-    """The landing stands apart from the sheet (2026-11-18): the sheet starts below
+    """The landing stands apart from the sheet: the sheet starts below
     the landing's band, not inside it."""
     build_on_the_home_page(app)
 
@@ -74,7 +73,7 @@ def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFin
     assert app.site.uses() == 1
     # Both read at the same moment: the page is still scrolling smoothly to the sheet, and
     # two separate reads caught two points of that scroll, so the sheet seemed to start
-    # inside the landing (failed in 2 of 2 full runs, 2026-11-21; it was 234 px below).
+    # inside the landing (failed in 2 of 2 full runs; it was 234 px below).
     gap = app.page.evaluate(SHEET_BELOW_LANDING)
     assert gap > 0
 
@@ -83,7 +82,7 @@ def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFin
 def test_a_sheet_still_being_built_carries_on_through_a_visit_to_settings(
     app: FirmFinds, way_back: str
 ):
-    """Regression (debug round, 2026-11-21): coming back from Settings loaded the home page
+    """Regression: coming back from Settings loaded the home page
     again, so a sheet still being built never showed up, though its use was spent."""
     writer = app.site.llm = WriterWaits()
     build_on_the_home_page(app)
@@ -137,7 +136,7 @@ def test_coming_back_from_settings_gives_the_home_page_its_own_title_again(app: 
 
 
 def test_the_saved_sheets_start_below_the_landing_then_stay_under_the_top_bar(app: FirmFinds):
-    """2026-11-18: the big headline sat level with the saved sheets beside it."""
+    """Regression: the big headline sat level with the saved sheets beside it."""
     app.open("/")
     landing = app.page.locator(".home-landing").bounding_box()
     saved = app.prep_packs.bounding_box()
@@ -192,7 +191,7 @@ def test_enter_in_the_bar_builds_and_in_a_posting_starts_a_line(app: FirmFinds):
 
 
 def test_a_long_link_stays_on_one_line_in_the_bar(app: FirmFinds):
-    """2026-11-18: a long link wrapped onto a second line the bar cut in half."""
+    """Regression: a long link wrapped onto a second line the bar cut in half."""
     app.open("/")
     bar = app.home_bar
     one_line = (bar.bounding_box() or {}).get("height", 0)
@@ -218,7 +217,7 @@ def hover_the_band(app: FirmFinds) -> None:
 
 
 def test_the_dots_swell_under_the_cursor_like_a_lens(app: FirmFinds):
-    """2026-11-18: "turn it slightly 3D, so the area near your cursor does something"."""
+    """The band is slightly 3D: the dots near the cursor swell, like a lens."""
     app.open("/")
     canvas = app.page.locator(".home-landing canvas.band-dots")
     expect(canvas).to_have_attribute("aria-hidden", "true")
@@ -257,7 +256,7 @@ CanvasRenderingContext2D.prototype.clearRect = function (...args) {
 def test_the_dotted_band_is_not_redrawn_as_the_page_scrolls_but_is_for_a_new_theme(
     app: FirmFinds,
 ):
-    # Audit, 2026-11-20: any change to the page's root element redrew every dot, and
+    # Regression: any change to the page's root element redrew every dot, and
     # scrolling changes a style value there with each step.
     app.page.add_init_script(COUNT_DRAWINGS)
     app.open("/")

@@ -37,15 +37,15 @@ class LanguageModel(Protocol):
 
 
 # Waits between tries when the AI says it is overloaded ("503: high demand") or out of
-# requests for the minute. Two quick tries weren't enough on 2026-10-16: two briefs
-# failed after spending their search credits.
+# requests for the minute. Two quick tries weren't enough: two briefs failed after
+# spending their search credits.
 RETRY_WAITS = (5, 15, 30)
 OVERLOADED = ("503", "UNAVAILABLE", "high demand", "overloaded", "backend unavailable")
 OUT_OF_REQUESTS = ("429", "RESOURCE_EXHAUSTED", "rate_limit_exceeded")
 # Lumen: the account's coins are spent. Waiting a minute won't help; they refill on a
 # schedule, so this is never retried.
 OUT_OF_COINS = ("insufficient_quota",)
-# Lumen: the model itself is down (2026-10-28 outage). Waiting doesn't help; the next model
+# Lumen: the model itself is down. Waiting doesn't help; the next model
 # in the job's list is tried instead (ai/lumen.py).
 MODEL_DOWN = ("No healthy endpoints",)
 MIN_SECONDS_AFTER_WAIT = 20

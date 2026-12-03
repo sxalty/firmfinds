@@ -59,7 +59,7 @@ from firmfinds.web.sheet_html import brief_html, pack_html
 BUSY = "Your other prep sheet is still running. Please wait for it to finish, then try again."
 FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
 # Runs mostly wait on Tavily and the AI, so several at once are light for the server; what
-# they may spend is limited by the uses (accounts/usage.py). Measured 2026-10-29 with
+# they may spend is limited by the uses (accounts/usage.py). Measured with
 # evals/parallel.py: 5 real briefs at once took 81 s in all (one alone takes 65-95 s) and
 # raised memory from 209 to 286 MB (Render free: 512).
 MAX_RUNS_AT_ONCE = 5
@@ -68,8 +68,8 @@ MAX_RUNS_AT_ONCE = 5
 class RunSlots:
     """Who has a prep sheet being built: one run per person (an account across all its
     devices and tabs, a guest by network), so a double click can't spend twice,
-    and at most MAX_RUNS_AT_ONCE for everyone. Regression (attack
-    test, 2026-10-23): one app-wide lock let a single visitor's run block everyone."""
+    and at most MAX_RUNS_AT_ONCE for everyone. Regression: one app-wide lock let a
+    single visitor's run block everyone."""
 
     def __init__(self, size: int | None = None):
         self.size = size or MAX_RUNS_AT_ONCE
@@ -90,9 +90,8 @@ class RunSlots:
     def to_background(self, key: str) -> str:
         """The person's result is shown, so they may start another run, but this one still
         counts towards MAX_RUNS_AT_ONCE while it finishes. Returns what to give back then.
-        Regression (sweep, 2026-11-06): for up to 48 s after a brief appeared, the hidden
-        review (removed 2026-11-19) made the next one answer "Your other search is still
-        running"."""
+        Regression: for up to 48 s after a brief appeared, work it was still finishing
+        made the next one answer "Your other search is still running"."""
         finishing = f"{key} finishing {next(self.finishing)}"
         with self.lock:
             self.running.discard(key)
@@ -162,8 +161,7 @@ class GuestSheets(Held[tuple[str, dict]]):
     it, never in the database. Someone who signs in while their sheet is being built gets it
     saved to the account with that token (POST /api/prep-packs/claim): the run began as a
     guest's, so the server didn't save it, and the page keeps sheets in the browser only for
-    guests. Such a sheet was saved nowhere until 2026-11-30. The page claims a sheet the
-    moment it arrives, so a few minutes is plenty."""
+    guests. The page claims a sheet the moment it arrives, so a few minutes is plenty."""
 
     def __init__(self, most: int = 100, seconds: float = 600, clock=time.monotonic):
         super().__init__(most, seconds, clock)
@@ -333,8 +331,8 @@ def start_research(
     wrong_website: Callable[[], None],
 ) -> None:
     """Check the company's website, and only then record the run's use. A website that
-    isn't the company's raises WrongWebsite after `wrong_website` charges for it: the use
-    used to be spent before the check even ran (audit, 2026-11-20)."""
+    isn't the company's raises WrongWebsite after `wrong_website` charges for it: recording
+    the use first would spend it before the check even ran."""
     try:
         check_unless_listed(start, services, known)
     except WrongWebsite:
@@ -430,7 +428,7 @@ def practice_view(pack: Pack) -> dict:
         "questions": [line.text for line in pack.talk.likely_questions],
         "posting_lines": [line.text for line in job_lines(pack.posting)],
         "values": [line.text for line in pack.values],
-        # "Why do you want to work here?" is judged against these (2026-11-19).
+        # "Why do you want to work here?" is judged against these.
         "company_facts": [
             line.plain for line in (*pack.does, *pack.money, *pack.news, *pack.values)
         ][:MAX_COMPANY_FACTS],
@@ -460,9 +458,8 @@ def update_notes(brief: dict) -> list[str]:
 
 class PagesReader:
     """The company's own pages (prep/company_pages.py), read while the company is
-    researched rather than after it: a sheet waited for both in turn (round check,
-    2026-11-19). Started only once the website has been checked, so a wrong website
-    spends nothing."""
+    researched rather than after it, so a sheet doesn't wait for both in turn. Started only
+    once the website has been checked, so a wrong website spends nothing."""
 
     def __init__(self, company: str, website: str, services: Services):
         self.company, self.website, self.services = company, website, services

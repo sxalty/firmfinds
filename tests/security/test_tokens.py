@@ -1,4 +1,4 @@
-"""Forged, odd, and borrowed sign-in tokens (pentest, 2026-10-31). Whatever the header
+"""Forged, odd, and borrowed sign-in tokens. Whatever the header
 says, a token that Supabase's key didn't sign for this project means a guest: never an
 error, never someone's account. Supabase's real key list is faked (no network)."""
 
@@ -177,15 +177,14 @@ def test_the_app_answers_a_mismatched_token_as_a_guest(tmp_path, jwks_fetches):
 def test_an_anonymous_supabase_sign_in_is_a_guest(sign_in):
     """Anonymous sign-ins are switched off in Supabase. If that setting were ever turned
     on, anyone could make as many as they liked, and each would count as an account with
-    its own uses (security cycle, 2026-11-11). The server no longer relies on the setting."""
+    its own uses. The server doesn't rely on the setting."""
     assert sign_in.person(f"Bearer {signed(is_anonymous=True)}") is None
     assert sign_in.person(f"Bearer {signed(is_anonymous=False)}") is not None
 
 
 def test_supabases_keys_are_fetched_with_a_short_wait(monkeypatch):
     """PyJWT waits up to 30 seconds for the keys and holds every other signed-in request
-    meanwhile, so a Supabase that hung would hang them all (security cycle, 2026-11-11).
-    A failed fetch is a guest, as before."""
+    meanwhile, so a Supabase that hung would hang them all. A failed fetch is a guest."""
     made = {}
 
     class RecordingClient:

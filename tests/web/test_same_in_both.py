@@ -1,4 +1,4 @@
-"""What the page's scripts keep a copy of, the same as the server's (2026-11-30). A script
+"""What the page's scripts keep a copy of, the same as the server's. A script
 can't import from Python, so each keeps its own copy with a note to keep the two alike, and
 nothing checked that they were. A difference shows here instead of on the page: a class the
 server writes that the page's cleaner drops, a progress line with no hover text, or a

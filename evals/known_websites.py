@@ -3,7 +3,7 @@ and is it really that company's?
 
     uv run python -m evals.known_websites
 
-For every row in Supabase (2026-11-04):
+For every row in Supabase:
   1. the name typed four ways gives the row's website (database, free)
   2. the site is visited: opens and mentions the name, refuses visits, redirects, or fails
   3. an AI judge sees the name, the site and the page's own title, and says correct, wrong

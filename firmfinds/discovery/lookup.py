@@ -76,8 +76,8 @@ def checked_sites(
 
 def unchecked_sites(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) -> list[WebsiteMatch]:
     """Sites that refused our visit but hold the typed name in their address: meta.com
-    for "Meta" (2026-11-03: Meta refuses every automated visit, so the model's right
-    answer was dropped and a search offered tavily.com and Wikipedia instead)."""
+    for "Meta" (Meta refuses every automated visit, so the model's right answer was
+    dropped and a search offered tavily.com and Wikipedia instead)."""
     return [
         match
         for match, status in visited
@@ -88,7 +88,7 @@ def unchecked_sites(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) ->
 def best_matches(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) -> list[WebsiteMatch]:
     """The sites to offer, best first. A site named exactly like the company beats one that
     only opens and mentions it, even if it refuses our visit: Metals Focus and Qualcomm
-    mention "Meta", and meta.com refuses automated visits (2026-11-04)."""
+    mention "Meta", and meta.com refuses automated visits."""
     confirmed = [match for match, status in visited if status == "confirmed"]
     exact = [
         match

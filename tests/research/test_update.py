@@ -75,7 +75,7 @@ def test_an_update_searches_only_what_changes_fast_and_only_recently():
 
 
 def test_reused_facts_cite_renumbered_sources_and_old_contacts_are_ignored():
-    """Records saved before 2026-11-19 still hold contact details; they're never reused."""
+    """Older records may hold contact details; they're never reused."""
     sources = reused_sources(record())
     findings = reused_findings(record())
 
@@ -108,7 +108,7 @@ def test_an_update_run_skips_the_site_and_the_slow_analysts(tmp_path):
 
 
 def test_an_update_fact_checks_only_claims_citing_a_new_source(tmp_path):
-    # Regression (Datadog update, 2026-10-28): reused leaders were checked again against
+    # Regression (Datadog update): reused leaders were checked again against
     # their short saved passages, which lacked their titles, and 5 true leaders were removed.
     services = fake_services(tmp_path)
     previous = research_record(
@@ -126,7 +126,7 @@ def test_an_update_fact_checks_only_claims_citing_a_new_source(tmp_path):
 
 
 def test_an_update_of_an_older_record_counts_from_that_records_own_date(tmp_path):
-    # Regression (2026-10-29): a record saved before full_research_at existed made the
+    # Regression: a record saved before full_research_at existed made the
     # update count itself as the last full research.
     services = fake_services(tmp_path)
     previous = research_record(

@@ -36,7 +36,7 @@ from firmfinds.core.run_log import StepRecord
 from firmfinds.core.steps import step_named
 
 # Lumen's answers carry a "metadata" list where OpenAI's carry text, so the openai library
-# warns while reading every answer (debug round, 2026-11-01). FirmFinds never reads that
+# warns while reading every answer. FirmFinds never reads that
 # field; only this one warning is silenced, every other one still shows.
 warnings.filterwarnings(
     "ignore",
@@ -45,20 +45,20 @@ warnings.filterwarnings(
 )
 
 LUMEN_BASE_URL = "https://lumen.ncsa.illinois.edu/v1"
-# Chosen 2026-10-21 by measurement. With thinking off, the fact-check set (2 rounds, 40
+# Chosen by measurement. With thinking off, the fact-check set (2 rounds, 40
 # planted errors, 20 true claims) was perfect for qwen3.6-35b-a3b (9 s), ornith-1.0-35b
 # (16 s), and qwen3.8-27b (17 s); glm-5.3 was perfect but timed out under load (578 s);
 # deepseek-v4.1-flash wrote at about 30 tokens a second, making a brief run past its
 # time limit. The fast list's first model answered a tool call and a structured answer
-# correctly in 1.4 s. Backups measured 2026-10-28: beam-1.0 40/40 and 20/20,
-# deepseek-v4-flash 39/40 and 20/20. Sorted by these results (2026-10-29). Not
+# correctly in 1.4 s. Backups measured the same way: beam-1.0 40/40 and 20/20,
+# deepseek-v4-flash 39/40 and 20/20. Sorted by these results. Not
 # listed: ornith-1.0-35b and nemotron-3-super-120b-a12b, which Lumen's profile page offers
 # no way to acknowledge, so they were always skipped.
 BACKUP_MODELS = ("beam-1.0", "deepseek-v4-flash")
 DEFAULT_MODELS = {
     "fast": ("qwen3.8-flash", "qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     "careful": ("qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
-    # Measured 2026-11-04 on 593 real claims and 109 planted errors from saved briefs, with
+    # Measured on 593 real claims and 109 planted errors from saved briefs, with
     # evals/lumen_pressure.py and a comparison since removed: beam-1.0 caught 327 of 327,
     # removed 4.8% of real claims, flipped keep-or-remove on 2.2%, and got all 21 prompt
     # injections in 8.5 s; qwen3.6-35b-a3b caught 325, removed 7.2%, flipped on 6.4%, got 19
@@ -75,9 +75,9 @@ UNAVAILABLE = (
     "404",
     "unreadable answer",
     # The answer ran out of room, as beam-1.0 did by thinking through all 8,000 tokens
-    # as the writer (2026-10-29): another model may fit it.
+    # as the writer: another model may fit it.
     "length limit was reached",
-    *MODEL_DOWN,  # "No healthy endpoints": the model is down (2026-10-28 outage)
+    *MODEL_DOWN,  # "No healthy endpoints": the model is down
 )
 
 
@@ -215,11 +215,11 @@ class LumenLLM:
 
 
 def lumen_chat(api_key: str, model: str, temperature: float | None = None) -> Any:
-    """A chat connection to one Lumen model, with silent thinking off. Measured 2026-10-21:
+    """A chat connection to one Lumen model, with silent thinking off. Measured:
     for Qwen models, thinking made answers 3x longer and calls up to 3x slower; briefs then
     ran past the time limit. Models that don't think ignore the switch (measured: no errors,
     no change). beam-1.0 ignores it and thinks anyway unless its reasoning is also set to
-    "minimal" (measured 2026-10-29: the writer's answer ran past 8,000 tokens without it,
+    "minimal" (measured: the writer's answer ran past 8,000 tokens without it,
     and fit with it); every listed model accepts that setting. `temperature` None keeps
     each model's own default; 0 makes it pick its most likely words (practice feedback)."""
     from langchain_openai import ChatOpenAI

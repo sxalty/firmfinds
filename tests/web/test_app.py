@@ -101,8 +101,7 @@ def build(client, token, headers=None, company="Acme", website="acme.example", *
 
 
 def research(client, headers=None, company="Acme", website="acme.example", **more):
-    """A prep sheet for a pasted posting at `company`: its brief is researched first, as the
-    old site's Research tool did."""
+    """A prep sheet for a pasted posting at `company`: its brief is researched first."""
     token = read_posting(client, headers, company)
     return build(client, token, headers, company, website, **more)
 
@@ -166,7 +165,7 @@ TEST_VISITOR = guest("testclient", "test-salt")
 
 
 def test_someone_elses_search_does_not_block_mine(tmp_path):
-    # Regression (attack test): one app-wide lock let one visitor's run block everyone.
+    # Regression: one app-wide lock let one visitor's run block everyone.
     app, client = make_client(tmp_path)
     app.state.server.runs.take("guest:someone-else")
 
@@ -281,7 +280,7 @@ def test_labels_explain_themselves_on_hover():
 
 
 def test_a_well_known_company_gets_its_listed_website_with_no_ai_call(tmp_path):
-    # 2026-11-04: "Meta" must give meta.com every time, however the name is typed.
+    # "Meta" must give meta.com every time, however the name is typed.
     class CountingLLM(FakeLLM):
         calls = 0
 
@@ -339,7 +338,7 @@ def research_with_site_hiding_its_name(tmp_path, company, website, known):
 
 
 def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bots(tmp_path):
-    # A test of the list, 2026-11-04: Accenture and Zara were found, then refused.
+    # Regression: Accenture and Zara were found, then refused.
     kinds = research_with_site_hiding_its_name(
         tmp_path, "Acme", "acme.example", KnownWebsites(ListedAcme())
     )
@@ -390,7 +389,7 @@ def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
 
 
 def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path):
-    # 2026-11-04: free answers shouldn't count, and testing had used up the hour's lookups.
+    # Free answers shouldn't count, and work even when the hour's lookups are used up.
     store = MemoryStore()
     usage = Usage(store, lambda: None)
     usage.pools["lookups"] = replace(usage.pools["lookups"], per_guest=1)
@@ -441,7 +440,7 @@ def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
 
 
 def test_signed_in_lookups_count_in_the_accounts_own_limit(tmp_path):
-    # Regression (2026-10-31): the page sent lookups without the sign-in, so a signed-in
+    # Regression: the page sent lookups without the sign-in, so a signed-in
     # reader got a guest's 10 an hour. With it, the account has its own 20, and a guest on
     # the same network keeps theirs.
     _, client = make_client(tmp_path, sign_in=OneAccount())
@@ -555,7 +554,7 @@ class PseudoAccounts:
 
 
 def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
-    # 2026-10-29: many accounts at once, one run at a time per account.
+    # Many accounts at once, one run at a time per account.
     app, client = make_client(tmp_path, sign_in=PseudoAccounts())
     app.state.server.runs.take("user:account-1")  # account 1's sheet is running, on any device
 
@@ -662,7 +661,7 @@ def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
     ],
 )
 def test_the_visitor_address_is_the_one_renders_proxy_added(forwarded, address):
-    # Regression (abuse review): uvicorn's --forwarded-allow-ips "*" used the leftmost
+    # Regression: uvicorn's --forwarded-allow-ips "*" used the leftmost
     # X-Forwarded-For entry, which the visitor controls (cf. CVE-2025-59152).
     from starlette.requests import Request
 
@@ -687,7 +686,7 @@ def test_the_visitor_address_is_the_one_renders_proxy_added(forwarded, address):
     ],
 )
 def test_cloudflares_visitor_address_is_used_first(headers, address):
-    # Regression (live check 2026-10-23): the rightmost X-Forwarded-For entry on Render is
+    # Regression (seen on the live site): the rightmost X-Forwarded-For entry on Render is
     # one of its proxies and changed between requests, so one visitor saw two identities.
     from starlette.requests import Request
 
@@ -762,7 +761,7 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
     run = data["recent"][0]
     assert run["company"] == "Acme" and run["source"] == "the pasted text"
     assert "user" not in json.dumps(run).lower() and "testclient" not in json.dumps(run)
-    # No dashboard address: it answers exactly like one that never existed (2026-10-30).
+    # No dashboard address: it answers exactly like one that never existed.
     missing = client.get("/no-such-page")
     page = client.get("/dashboard")
     assert (page.status_code, page.text) == (missing.status_code, missing.text) == (404, page.text)
@@ -773,7 +772,7 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
 
 
 def test_the_dashboard_says_which_limits_are_stopping_people(tmp_path):
-    """Nothing told the owner when a limit started refusing people (security cycle 1)."""
+    """Regression: nothing told an admin when a limit started refusing people."""
     admin = {"Authorization": "Bearer good-token"}
     credits = [10]
     _, client = make_client(
@@ -838,7 +837,7 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
 
 
 def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
-    # 2026-10-30: visitors should see it before they try, not after.
+    # Visitors should see it before they try, not after.
     usage = Usage(MemoryStore(), lambda: 10)  # 10 credits left: not enough for a sheet
     _, client = make_client(tmp_path, usage=usage)
 
@@ -848,7 +847,7 @@ def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
 
 
 def test_the_next_run_can_start_once_a_result_is_shown():
-    """Regression (sweep, 2026-11-06): the hidden review made the next brief answer "Your
+    """Regression: the hidden review made the next brief answer "Your
     other search is still running" for up to 48 s after a brief appeared."""
     slots = RunSlots(size=2)
     assert slots.take("pat") is None

@@ -1,6 +1,5 @@
 """Build prep sheets for several pseudo accounts at once, to check they run in parallel
-while each account runs one at a time, and to measure the server's memory (on
-2026-10-29; prep sheets in place of the old site's briefs since 2026-11-17).
+while each account runs one at a time, and to measure the server's memory.
 
     uv run python -m evals.parallel [accounts] [--real]
 
@@ -37,7 +36,7 @@ from firmfinds.services import Services, real_services
 from firmfinds.web.app import create_app
 from tests.fakes import FakeLLM, FakeSearch, site_result, without_limits
 
-# Researched on 2026-10-29, so their searches are cached for a day.
+# Research these the same day before a --real run, so their searches come from the cache.
 COMPANIES = (
     ("Datadog", "datadoghq.com"),
     ("Qualcomm", "qualcomm.com"),

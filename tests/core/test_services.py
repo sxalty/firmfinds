@@ -48,7 +48,7 @@ def no_waiting(monkeypatch):
 
 
 def test_plain_http_results_become_https_so_the_brief_can_link_them(tmp_path):
-    # Regression (debug round, 2026-10-27): Duolingo's investor pages came back as
+    # Regression: Duolingo's investor pages came back as
     # http://, and the brief page turns non-https links into dead ones.
     class HttpClient(FakeClient):
         def search(self, **params):
@@ -95,7 +95,7 @@ def test_a_call_over_the_runs_credit_limit_is_refused_before_it_is_made(tmp_path
 
 
 def test_a_busy_ai_is_retried_after_waiting():
-    # Regression (2026-10-16): "503: high demand" made two briefs fail after their search
+    # Regression: "503: high demand" made two briefs fail after their search
     # credits were spent; two quick retries weren't enough.
     from firmfinds.ai.language_model import call_patiently
 

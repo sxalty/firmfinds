@@ -1,4 +1,4 @@
-// Practice interview (2026-11-19): "Why do you want to work here?", then the sheet's
+// Practice interview: "Why do you want to work here?", then the sheet's
 // "Questions they may ask you", one at a time. After each answer, a practice score from 1
 // to 5 and what the answer shows or misses, quoting the person's own words
 // (prep/practice.py), then one follow-up question. An answer can be typed or spoken.
@@ -12,16 +12,14 @@ const MIN_PRACTICE_WORDS = 8;
 const MAX_ANSWER_CHARS = 3000;
 const MAX_EARLIER_CHARS = MAX_ANSWER_CHARS + 500;
 // How long an answer takes to say, at a typical speaking pace, and what's a good length:
-// most interview answers run 1 to 2 minutes (2026-11-19).
+// most interview answers run 1 to 2 minutes.
 const WORDS_PER_MINUTE = 140;
 // An English word with its space is about 6 characters. Counting letters too, the guide
-// moves with every key, and text without spaces isn't taken for one short word (the owner saw
-// "About 1 s" stay put, 2026-11-19).
+// moves with every key, and text without spaces isn't taken for one short word.
 const CHARACTERS_PER_WORD = 6;
 // Shown to the nearest 10 seconds: speaking pace varies so much (about 110 to 290 words a
 // minute in recorded conversations) that seconds would claim a precision the estimate
-// lacks, and a number changing with every key pulls attention from the answer (the owner chose
-// 10 s after the research, 2026-11-19).
+// lacks, and a number changing with every key pulls attention from the answer.
 const TIME_STEP_SECONDS = 10;
 const LENGTHS = [
   { upTo: 45, tone: "short", say: "a bit short: add how it turned out" },
@@ -66,7 +64,7 @@ function practiceItems(pack) {
   return questions;
 }
 
-// A sheet built before 2026-11-19, or one with no questions, has no practice.
+// An older sheet, or one with no questions, has no practice.
 function addPracticeButton(body, pack) {
   const items = practiceItems(pack);
   if (!pack.practice?.questions?.length) return;
@@ -84,7 +82,7 @@ function addPracticeButton(body, pack) {
 
 // What the practice covers, and about how long it takes: "“Why Acme?” and these 3
 // questions, about 10 minutes". It asks why this company first, which the list doesn't
-// show, so "4 questions" over a list of 3 read as one missing (2026-11-20). About 2½
+// show, so "4 questions" over a list of 3 would read as one missing. About 2½
 // minutes a question, the answer and its feedback together.
 const MINUTES_PER_QUESTION = 2.5;
 
@@ -155,7 +153,7 @@ function speakButton(box, problem) {
     heard.onresult = (event) => {
       const words = [...event.results].map((result) => result[0].transcript).join(" ");
       // Typing stops at the box's limit, but text set by script doesn't: a long spoken
-      // answer went over it, and the server refused it (audit, 2026-11-20).
+      // answer could go over it, and the server would refuse it.
       box.value = [before, words.trim()].filter(Boolean).join(" ").slice(0, MAX_ANSWER_CHARS);
       box.dispatchEvent(new Event("input")); // the length guide follows spoken words too
     };
@@ -276,8 +274,8 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
   const label = button.textContent;
   button.textContent = "Reviewing…";
   // Skip, Try again, or closing and starting over moves on while the review is asked for:
-  // a review for a screen no longer showing is dropped. It used to cover the next screen,
-  // which then read "Question 3 of 2" (debug round, 2026-11-21).
+  // a review for a screen no longer showing is dropped. Otherwise it would cover the next
+  // screen, which would then read "Question 3 of 2".
   const screen = practiceScreen;
   try {
     const { pack } = practice;

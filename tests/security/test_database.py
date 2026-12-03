@@ -1,4 +1,4 @@
-"""The database against hostile text and the page's public key (pentest, 2026-10-31).
+"""The database against hostile text and the page's public key.
 
 Runs only when TEST_DATABASE_URL points at a throwaway Postgres or Supabase project built
 from db/schema.sql (never the live one); skipped otherwise. The page's publishable key

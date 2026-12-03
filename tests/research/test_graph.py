@@ -49,7 +49,7 @@ def test_full_run_produces_cited_brief_with_every_section(tmp_path):
 
 @pytest.mark.parametrize("typed", ["acme", "ACME", "aCmE"])
 def test_the_title_uses_the_companys_own_capitals_not_the_typed_ones(tmp_path, typed):
-    # 2026-11-15: typing "nvidia" gave a brief titled "nvidia".
+    # Regression: typing "nvidia" gave a brief titled "nvidia".
     services = fake_services(tmp_path)
 
     state = run_research(typed, "acme.example", services)

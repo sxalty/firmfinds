@@ -1,14 +1,14 @@
 """Tavily search results kept for 24 hours in the database, shared by everyone's runs.
 
-2026-11-03: the 24-hour search cache was a folder on the server's disk, which Render
-wipes when the free server sleeps (after 15 minutes idle). On the live site, researching
-a company twice in a day paid for every search twice. Kept in the search_cache table
-(db/schema.sql), the results survive the server sleeping and restarting.
+Not a folder on the server's disk, which Render wipes when the free server sleeps (after
+15 minutes idle), so researching a company twice in a day would pay for every search
+twice. Kept in the search_cache table (db/schema.sql), the results survive the server
+sleeping and restarting.
 
 Rows hold only what Tavily returned for a query (public web results), never who searched.
 Rows older than a day are deleted when a new one is saved, and when the server starts:
-with no searches for a while, they used to stay well past the day Privacy and Terms
-promises (audit, 2026-11-20).
+otherwise, with no searches for a while, they would stay well past the day Privacy and
+Terms promises.
 """
 
 import json

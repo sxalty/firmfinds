@@ -3,13 +3,12 @@
 // Loaded after app.js (see its top for the order of the page's scripts).
 
 // ----- Side panels: the sheet's sections (left) and saved prep sheets (right) -----
-// (2026-10-28): on wide screens the sheet's section headings
-// sit on the left and the saved prep sheets on the right: a signed-in account's (any
-// device), or this browser's for guests. On narrower screens both are in the Menu.
+// On wide screens the sheet's section headings sit on the left and the saved prep sheets on
+// the right: a signed-in account's (any device), or this browser's for guests. On narrower
+// screens both are in the Menu.
 
-// Which side panels each address has; every other page has none (2026-11-09).
-// About and Privacy and Terms have the left one only, as their table of contents (on
-// 2026-11-15).
+// Which side panels each address has; every other page has none.
+// About and Privacy and Terms have the left one only, as their table of contents.
 const SIDE_PANELS_AT = {
   "/": "prep",
   "/about": "contents",
@@ -70,7 +69,7 @@ function showOutline() {
 
 // The section being read is the last one whose heading has passed the top third of the
 // screen, or the last section once the page is scrolled to its end (the last headings
-// can't reach the top: the owner saw the list stop at Growth potential); it is shown in bold.
+// can't reach the top, so the list would otherwise stop before them); it is shown in bold.
 function markCurrentSection(chosen = null) {
   const sections = outlineSections();
   const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
@@ -113,7 +112,7 @@ function savedDate(iso) {
 }
 
 // "Menu" in the top bar (narrower screens; wide ones show the same beside the page) opens
-// a panel (2026-10-30): the open sheet's sections and the saved prep sheets, then
+// a panel: the open sheet's sections and the saved prep sheets, then
 // Settings and About. The saved sheets' list itself moves into the panel while it's open,
 // so there is one list, and goes back when the panel closes.
 const menuDrawer = $("#menu-drawer");

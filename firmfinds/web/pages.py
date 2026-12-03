@@ -40,8 +40,7 @@ class ToolPage:
 
 
 TOOL_PAGES = {
-    # The home page, the one tool: paste a job, get a prep sheet (2026-11-17; tried at
-    # /new beside the old site's four tools).
+    # The home page, the one tool: paste a job, get a prep sheet.
     "/": ToolPage(
         "FirmFinds: A Cited Prep Sheet for Any Job in Two Minutes",
         "Paste a job and get a prep sheet in about two minutes: the job's details, a cited "
@@ -80,8 +79,7 @@ TOOL_PAGES = {
         content="legal.html",
     ),
 }
-# Addresses of the old site that now open the home page: the old tools, Saved, and the home
-# page's trial address.
+# Addresses the site no longer uses, which open the home page so old links still work.
 MOVED_TO_HOME = ("/new", "/prep", "/companies", "/jobs", "/ask", "/saved")
 
 
@@ -133,9 +131,9 @@ def outside_scripts() -> list[str]:
 
 def content_security_policy() -> str:
     """Scripts only from this site and the pinned Supabase script; no inline script or
-    style, so text that slips into the page's HTML still can't run (pentest, 2026-10-31).
+    style, so text that slips into the page's HTML still can't run.
     The outside script is named by its whole address: naming only its site would let
-    every other file there run too (security cycle, 2026-11-09).
+    every other file there run too.
     The page talks only to this server and the Supabase project it signs in with."""
     supabase = host_of(page_settings()["supabase_url"] or "")
     connect = f"'self' https://{supabase}" if supabase else "'self'"
@@ -148,7 +146,7 @@ def content_security_policy() -> str:
 
 
 # Device features the page never uses, switched off for it and anything it embeds. The
-# microphone is the site's own only: a practice answer can be spoken (2026-11-19).
+# microphone is the site's own only: a practice answer can be spoken.
 UNUSED_FEATURES = (
     "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), "
     "microphone=(self), payment=(), usb=()"
@@ -171,7 +169,7 @@ FROM_ANOTHER_SITE = "This request came from another website, so it wasn't run."
 
 # Every body the page sends (a report, settings, a saved job) is under 3 KB. Starlette reads
 # a whole body into memory, so without a limit a few 100 MB bodies could use up the free
-# server's 512 MB (pentest, 2026-10-31).
+# server's 512 MB.
 MAX_BODY_BYTES = 64_000
 TOO_LARGE = "That request is too large."
 
@@ -211,7 +209,7 @@ def visitor_address(request: Request) -> str:
     try to set it themselves, so that header is used first. X-Forwarded-For can't be
     trusted the same way: its left entries are whatever the visitor sent, and its
     rightmost entry is one of Render's proxies, which changes from request to request
-    (seen live 2026-10-23). Without CF-Connecting-IP (a laptop, the tests), the rightmost
+    (seen live). Without CF-Connecting-IP (a laptop, the tests), the rightmost
     X-Forwarded-For entry or the direct connection is used."""
     cloudflare = request.headers.get("cf-connecting-ip", "").strip()
     if is_ip_address(cloudflare):

@@ -1,4 +1,4 @@
-"""How many people can the site hold at once? (2026-11-06.)
+"""How many people can the site hold at once?
 
     uv run --no-project --python 3.12 --with pgserver --with httpx python evals/load_test.py \\
         [people, default 10,25,50,100,200,400] [seconds per step]
@@ -42,7 +42,7 @@ DEFAULT_SECONDS = 150
 PAGE_FILES = (
     "/static/style.css",
     "/static/display-settings.js",
-    # app.js and the scripts split from it (2026-11-30): the same code, in seven files.
+    # app.js and the scripts split from it: the same code, in seven files.
     *(
         f"/static/{name}.js"
         for name in ("app", "settings", "sheet", "menu", "hover", "find", "accounts")

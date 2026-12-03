@@ -175,7 +175,7 @@ class RecordingChecker(FakeLLM):
 
 
 def test_the_fact_checker_is_told_which_company_the_brief_is_about(tmp_path):
-    # Regression (2026-10-15): VNG AG, a German gas company, appeared in VNG's deals.
+    # Regression: VNG AG, a German gas company, appeared in VNG's deals.
     llm = RecordingChecker()
     services = fake_services(tmp_path, llm=llm)
 

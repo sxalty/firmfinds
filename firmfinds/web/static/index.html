@@ -56,9 +56,9 @@
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to the form</a>
-    <!-- Top bar (2026-10-28). "Menu" is a labeled button, not a
-       bare icon: hidden navigation is found less and slows people down (Nielsen Norman
-       Group; 2026-10-30). Wide screens show its contents beside the page instead. -->
+    <!-- Top bar. "Menu" is a labeled button, not a bare icon: hidden navigation is found
+       less and slows people down (Nielsen Norman Group). Wide screens show its contents
+       beside the page instead. -->
     <header class="top-bar">
       <button
         type="button"
@@ -77,8 +77,8 @@
         </svg>
         Menu
       </button>
-      <!-- Back to the home page from any other page; on the home page, back to its top (2026-10-31).
-           Not a heading: each page's own title is its one h1, as search engines expect (2026-12-03). -->
+      <!-- Back to the home page from any other page; on the home page, back to its top.
+           Not a heading: each page's own title is its one h1, as search engines expect. -->
       <div class="top-bar-name">
         <a href="/" id="home-link"
           ><svg class="site-logo" viewBox="0 0 580.38 112.17" role="img" aria-label="FirmFinds">
@@ -127,7 +127,7 @@
       </form>
     </header>
 
-    <!-- Practice interview (2026-11-19): the sheet's questions one at a time, with
+    <!-- Practice interview: the sheet's questions one at a time, with
        feedback after each answer (practice.js). -->
     <dialog class="practice-dialog" id="practice-dialog" aria-labelledby="practice-title">
       <div class="dialog-close-row">
@@ -139,7 +139,7 @@
       <div id="practice-body"></div>
     </dialog>
 
-    <!-- A confirm screen before anything is deleted (2026-10-30). -->
+    <!-- A confirm screen before anything is deleted. -->
     <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-title">
       <form id="confirm-form">
         <h2 id="confirm-title"></h2>
@@ -156,19 +156,19 @@
       </form>
     </dialog>
 
-    <!-- The menu, on every screen (2026-10-30): Home, Dashboard for admins, Settings,
+    <!-- The menu, on every screen: Home, Dashboard for admins, Settings,
        About. Their icons are Material Design icons (home, assignment, settings, info; Apache
        License 2.0), drawn in the text's color.
        When the screen is too small for the side panels, the page's sections (the open
        sheet's, or a text page's) are here too, and on the home page Your prep sheets,
        each collapsed until opened. -->
     <dialog class="drawer" id="menu-drawer" aria-labelledby="menu-drawer-title">
-      <!-- No Close button (2026-10-31): Escape or a tap on the dimmed page closes it;
+      <!-- No Close button: Escape or a tap on the dimmed page closes it;
          the panel is at most 90% wide, so some of the page always shows. -->
       <div class="dialog-close-row">
         <h2 id="menu-drawer-title">Menu</h2>
       </div>
-      <!-- Home first (2026-11-18), like the logo: the home page, or its top when already there. -->
+      <!-- Home first, like the logo: the home page, or its top when already there. -->
       <section class="menu-section">
         <a class="menu-toggle" id="menu-home-button" href="/">
           <svg
@@ -246,7 +246,7 @@
       </section>
     </dialog>
 
-    <!-- Opens over the current page; the address changes so it can be linked (2026-11-09). -->
+    <!-- Opens over the current page; the address changes so it can be linked. -->
     <dialog class="sign-in" id="sign-in-dialog" aria-labelledby="sign-in-title">
       <svg class="dialog-logo" viewBox="0 0 580.38 112.17" aria-hidden="true">
         <use href="/static/logo.svg#logo" />
@@ -349,17 +349,17 @@
 
     <main id="main" tabindex="-1">
       <!-- page content -->
-      <!-- Prep for a job (2026-11-16): a job already picked, in; a cited prep sheet, out.
+      <!-- Prep for a job: a job already picked, in; a cited prep sheet, out.
          prep.js reads the posting first, shows its fields, then builds the pack. The home
          page shows it: home.js moves it into the page's top section, so the sheet appears
          right below the bar. -->
       <div class="tab-page" id="panel-prep" hidden>
         <section class="panel">
           <form id="prep-form" novalidate>
-            <!-- One big box (2026-11-17): a link or the whole posting; prep.js tells which.
+            <!-- One big box: a link or the whole posting; prep.js tells which.
                One bar with its button inside, which grows into a large text area when a whole
                posting is pasted. The website box shows only when the company's site can't be
-               found. No hint under it (2026-11-18): a link that can't be read, such as
+               found. No hint under it: a link that can't be read, such as
                LinkedIn's, says to paste the posting instead. -->
             <div class="field">
               <label class="visually-hidden" for="prep-posting">The job</label>
@@ -398,9 +398,9 @@
           </form>
         </section>
       </div>
-      <!-- Settings (2026-10-30): display for everyone; prep sheets and account when signed in.
+      <!-- Settings: display for everyone; prep sheets and account when signed in.
        Signed in, choices are kept with the account; guests' stay in their browser. A page with
-       its own address, not a pop-up (2026-11-09). -->
+       its own address, not a pop-up. -->
       <section
         class="plain-page settings-page"
         id="settings-page"
@@ -410,7 +410,7 @@
         <header class="page-band">
           <div class="page-band-inner">
             <!-- Read as the Settings view's main heading, but not an h1 tag: this view is part
-                 of every page, and search engines count it even while hidden (2026-12-03). -->
+                 of every page, and search engines count it even while hidden. -->
             <div id="settings-title" role="heading" aria-level="1">Settings</div>
           </div>
         </header>

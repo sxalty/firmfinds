@@ -1,5 +1,5 @@
 """Reading one job posting into fixed fields: company, role, team, skills, pay with its
-period, location, deadline, link (2026-11-16: "Paste a job, get a cited prep pack").
+period, location, deadline, link.
 
 Where the fields come from, most exact first:
 
@@ -14,10 +14,9 @@ Where the fields come from, most exact first:
    words that say deadline. Pasted text is read the same way.
 
 There is no typing a company and role instead: a pack built from those alone had no job
-to prepare for (2026-11-17, "doesn't show useful information"). A field the posting
-doesn't state stays empty and the pack names it once; nothing is guessed. Only fixed
-board addresses and the link the visitor gave are opened, the link with the same
-public-internet checks as every page FirmFinds reads.
+to prepare for. A field the posting doesn't state stays empty and the pack names it once;
+nothing is guessed. Only fixed board addresses and the link the visitor gave are opened,
+the link with the same public-internet checks as every page FirmFinds reads.
 """
 
 import html
@@ -116,8 +115,7 @@ class Posting:
 
     def __post_init__(self) -> None:
         # A department's internal number, as Stripe files interns under "5112 General
-        # University": questions asked about "the 5112 General University team"
-        # (2026-11-19).
+        # University": questions asked about "the 5112 General University team".
         object.__setattr__(self, "team", DEPARTMENT_CODE.sub("", self.team))
 
 
@@ -523,7 +521,7 @@ def from_job_block(block: dict) -> Posting:
     website = organization.get("sameAs") if isinstance(organization, dict) else ""
     website = next((site for site in as_list(website) if isinstance(site, str)), "")
     # The whole domain or a subdomain of it: "netflix.com" ends with "x.com" too, and Netflix's,
-    # Dropbox's and FedEx's own sites were dropped (debug round, 2026-11-21).
+    # Dropbox's and FedEx's own sites would otherwise be dropped.
     if not (is_plain_https(website) and is_public_host(host_of(website))) or on_host(
         website, NOT_A_COMPANY_SITE
     ):
@@ -715,7 +713,7 @@ PERIOD_AFTER_CHARS = 30  # "… $38 - $45 per hour": the period may follow the q
 
 
 def period_in(words: str) -> PayPeriod | None:
-    """The first rate the words state. Regression (debug round, 2026-11-21): any period word
+    """The first rate the words state. Regression: any period word
     counted, so "$2,000 bi-weekly" read as a week, "semi-monthly" as a month, and "for the
     10-week program" as a week."""
     rate = RATE.search(words.lower())
@@ -742,7 +740,7 @@ def is_range(quote: str, first: tuple[float, int, int], second: tuple[float, int
 
 def pay_bounds(quote: str, amounts: list[tuple[float, int, int]]) -> tuple[float | None, ...]:
     """(lowest, highest) as the words state them; None for a bound they leave open ("Up to
-    $40" states no lowest pay). Regression (debug round, 2026-11-21): "between $110,000 and
+    $40" states no lowest pay). Regression: "between $110,000 and
     $130,000", "$18.50/hr - $22.00/hr" and "Up to $40/hr" showed one amount as the pay."""
     first = amounts[0]
     if len(amounts) > 1 and is_range(quote, first, amounts[1]):

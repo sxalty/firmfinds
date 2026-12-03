@@ -1,6 +1,6 @@
 """Websites of well-known companies, kept in the known_websites table (db/known_websites.sql).
 
-2026-11-04: the AI's website suggestions vary from one lookup to the next, so "Meta"
+The AI's website suggestions vary from one lookup to the next, so "Meta"
 sometimes gave meta.com, sometimes another company, sometimes nothing. Popular companies
 must give the right site every time, so they are answered from this list, with no AI call.
 A failure is never an error: the lookup just goes on to the AI.
@@ -44,7 +44,7 @@ class KnownWebsites:
     def listed(self, name: str, website: str) -> str | None:
         """The list's spelling of this exact company and website, or None when they aren't
         on it. Some big sites show bots a nearly empty page, so the check that a site
-        mentions the company would refuse them (Accenture, Zara; 2026-11-04). The whole
+        mentions the company would refuse them (Accenture, Zara). The whole
         address must match, so no other site can pass as a listed one; if the list can't
         be read, the answer is None."""
         match = self.find(name)

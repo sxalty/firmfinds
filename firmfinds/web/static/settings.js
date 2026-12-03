@@ -3,16 +3,15 @@
 // Loaded after app.js (see its top for the order of the page's scripts).
 
 // ----- Settings -----
-// Display (theme, text size) for everyone; account actions when signed
-// in (2026-10-30). Changes apply at once and are kept in this
-// browser; signed in, also with the account (accounts/settings.py), so devices match.
-// display-settings.js applies the browser's copy before the page is first drawn.
+// Display (theme, text size) for everyone; account actions when signed in. Changes apply at
+// once and are kept in this browser; signed in, also with the account (accounts/settings.py),
+// so devices match. display-settings.js applies the browser's copy before the page is first
+// drawn.
 
-// Settings in groups (2026-11-18: "looks primitive", "too empty"), laid out from
-// research: related settings grouped under headings (Android's settings guidelines), at most
-// about five groups (Microsoft's); a choice of 2 to 5 that applies at once as a segmented
-// control, and an on-off one as a switch named for the setting (NN/g's toggle-switch
-// guidelines); each with a one-line hint; deleting at the end.
+// Settings in groups, laid out from research: related settings grouped under headings
+// (Android's settings guidelines), at most about five groups (Microsoft's); a choice of 2 to 5
+// that applies at once as a segmented control, and an on-off one as a switch named for the
+// setting (NN/g's toggle-switch guidelines); each with a one-line hint; deleting at the end.
 const SETTING_SECTIONS = [
   {
     title: "Appearance",
@@ -97,7 +96,7 @@ const SETTING_DEFAULTS = {
   copy_format: "plain",
 };
 const setting = (name) => readerSettings[name] || SETTING_DEFAULTS[name];
-// Font and spacing were choices until 2026-11-18: a browser may still hold them.
+// Font and spacing were choices once: a browser may still hold them.
 const RETIRED_SETTINGS = ["font", "spacing"];
 let readerSettings = storedSettings();
 let settingsSaveTimer = null;
@@ -232,7 +231,7 @@ $("#menu-settings-button").addEventListener("click", (event) => {
   else goTo("/settings");
 });
 
-// A confirm screen before deleting (2026-10-30). `action` runs on Confirm and may
+// A confirm screen before deleting. `action` runs on Confirm and may
 // throw: its message shows on the screen, which stays open to try again or cancel. With
 // `phrase`, Confirm works only once it's typed. `danger: false` is for a question that
 // deletes nothing.

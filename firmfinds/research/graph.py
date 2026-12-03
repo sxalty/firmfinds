@@ -1,7 +1,7 @@
 """The research graph: company name + website in, cited brief out.
 
-See docs/DESIGN.md for the diagram. Each node reads what it needs from the
-shared state and returns only the fields it changes.
+Each node reads what it needs from the shared state and returns only the fields it
+changes.
 """
 
 import json
@@ -98,8 +98,7 @@ MIN_SOURCES_PER_GROUP = 2
 OFFICIAL_BONUS = 0.3
 MIN_SECONDS_FOR_LLM = 20
 MAX_ANALYST_TOOL_CALLS = 3
-# Pages read from the company's own site in step 1, for every analyst. Its partners and
-# contact pages went with contact details (2026-11-19: no prep sheet showed them).
+# Pages read from the company's own site in step 1, for every analyst.
 PROFILE_PATHS = ("", "about")
 # A page found for one group also goes to another group's analyst when its text mentions
 # that group's topics: Datadog's market cap was on a page found by the overview search,
@@ -221,9 +220,7 @@ def latest_results_query(name: str, this_year: int | None = None) -> SearchQuery
 
 
 def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[2] Build search queries from templates. No LLM needed. Searches for funding,
-    valuation and market cap, and for partnership and sales contacts, went with those
-    parts of the brief (2026-11-19: no prep sheet showed them)."""
+    """[2] Build search queries from templates. No LLM needed."""
     name = state["company"]
     latest_results = latest_results_query(name)
     queries = [
@@ -246,7 +243,7 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         queries = [q for q in queries if q.group not in covered or q == latest_results]
     if not previous and state.get("reference_sources"):
         # The Wikipedia article describes the company: no overview search (1 credit).
-        # Measured 2026-11-03 (Figma, Notion): it kept accuracy and filled the TL;DR.
+        # Measured (Figma, Notion): it kept accuracy and filled the TL;DR.
         queries = [q for q in queries if q.group != "overview"]
     with runtime.context.log.step(PLAN_QUERIES.name, name) as step:
         step.output = "; ".join(q.query for q in queries)
@@ -409,7 +406,7 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
 def groups_for(source: Source) -> list[ResearchGroup]:
     """The source's own groups, plus every group whose topics its opening mentions. Only
     the opening (what analysts always read): routing on whole pages sent long pages to
-    every analyst and raised a Datadog brief's tokens by about a third (RAG, 2026-10-27)."""
+    every analyst and raised a Datadog brief's tokens by about a third."""
     opening = source.content[:MAX_SOURCE_CHARS]
     mentioned = {group for group, words in GROUP_KEYWORDS.items() if words.search(opening)}
     return [
@@ -618,7 +615,7 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # An update checks only claims citing a new source. The rest rest on the last
         # brief's sources, already checked against their whole pages; the short passages
         # kept since often lack a leader's title, so checking again removed 5 true leaders
-        # from a Datadog update (2026-10-28).
+        # from a Datadog update.
         reused = {source.id for source in all_sources(state) if source.reused}
         claims = [
             (section, bullet) for section, bullet in claims if set(bullet.source_ids) - reused

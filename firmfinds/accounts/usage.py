@@ -1,6 +1,6 @@
 """What each person may start, kept in the database so restarts don't reset it.
 
-Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
+Rules:
 - A prep sheet (the research behind it) is one use, from one pool: 6 an hour for an
   account and 3 for a guest; each comes back 60 minutes after it started.
 - All guests together share 6 an hour. A guest is known only by their network address,
@@ -12,12 +12,11 @@ Rules (2026-10-22; tightened 2026-10-23 after an abuse review):
   month than one brief can spend (15): the month's credits are out.
 - Website lookups (one small AI call; reading a posting counts as one) and their paid
   fallback search are counted the same way, with their own, smaller pools, and so are
-  practice interview answers (2026-11-19), with a generous pool of their own.
-- Guests can't take the day from accounts (security cycle, 2026-11-09: one guest script
-  could use all 40 of a day's uses in 13 hours): all guests together get half of each
-  pool's uses a day. No credits are held back from guests or kept in reserve any more
-  (2026-11-19: "No need for Tavily limits"): guests were paused for days at a time
-  near the month's end, so a classmate without an account couldn't try the site.
+  practice interview answers, with a generous pool of their own.
+- Guests can't take the day from accounts (one guest script could otherwise use all 40 of
+  a day's uses in 13 hours): all guests together get half of each pool's uses a day. No
+  credits are held back from guests or kept in reserve: that paused guests for days at a
+  time near the month's end, so someone without an account couldn't try the site.
 
 Checking and recording happen under one lock, so simultaneous requests can't all pass the
 same check (Kettle 2023, race conditions). Without DATABASE_URL (tests, or a laptop
@@ -121,7 +120,7 @@ POOLS: dict[str, Pool] = {
         everyone_per_day=300,
         spends_credits=False,
     ),
-    # Practice interview answers (2026-11-19): one AI call each and no search credits,
+    # Practice interview answers: one AI call each and no search credits,
     # so generous, but bounded so one person can't tie up the shared AI.
     "practice": Pool(
         "practice answers",
@@ -208,7 +207,7 @@ class MemoryStore:
 
 # At most this many open database connections, shared by every request. Opening one per
 # request let a flood of cheap requests use up Supabase's connections, and then nothing
-# could start (abuse review, 2026-10-23; OWASP API4:2023).
+# could start (OWASP API4:2023).
 MAX_DATABASE_CONNECTIONS = 4
 
 
@@ -218,8 +217,8 @@ THIS_COMPUTER = ("localhost", "127.0.0.1", "::1")
 def encrypted(database_url: str) -> str:
     """The database's address, asking for an encrypted connection unless it states its own
     mode. Postgres's default only prefers encryption, so someone between the server and
-    the database could make the connection fall back to plain text (security cycle,
-    2026-11-09). A database on this computer (the tests' temporary one) is left alone:
+    the database could make the connection fall back to plain text. A database on this
+    computer (the tests' temporary one) is left alone:
     there is no network in between."""
     settings = conninfo_to_dict(database_url)
     host = str(settings.get("host") or "")
@@ -248,7 +247,7 @@ class PostgresStore:
                     max_size=MAX_DATABASE_CONNECTIONS,
                     timeout=10,  # waiting longer for a free connection fails plainly
                     # Tested before each use, replacing one the database has dropped.
-                    # Regression (sweep, 2026-11-06): after a drop, the next 4 requests each
+                    # Regression: after a drop, the next 4 requests each
                     # failed on a dead connection, and a brief could fail to save.
                     check=ConnectionPool.check_connection,
                     kwargs={"autocommit": True, "connect_timeout": 10},
@@ -269,7 +268,7 @@ class PostgresStore:
         """A query on one account's rows, run as the firmfinds_account role, which
         row-level security limits to that account (db/schema.sql). The query still names
         the account; this is a second lock, so a query that loses its filter reads or
-        changes nothing of anyone else's (2026-12-01). The role and the account last only
+        changes nothing of anyone else's. The role and the account last only
         until the transaction ends. The setup is one message (the account quoted by
         psycopg), as each trip to the database took about 50 ms from a laptop."""
         setup = sql.SQL(
@@ -320,7 +319,7 @@ class TavilyCreditsLeft:
     """Free search credits left this month, from Tavily's own counter (free to ask), asked
     at most every 5 minutes. A read that fails keeps the last count and is tried again
     after a minute (Tavily refuses reads that come too often): making the count unknown
-    switched the credit limits off for the whole 5 minutes (seen 2026-11-12). None only
+    switched the credit limits off for the whole 5 minutes. None only
     while no read has worked yet: then this check doesn't block, and the per-person and
     hourly limits still apply. One read at a time: anyone asking during a read gets the
     last count rather than a second read (Tavily refuses reads that come too often)."""
@@ -384,7 +383,7 @@ class Allowance:
     next_back_at: datetime | None  # when the oldest use this hour comes back
     signed_in_allowed: int  # shown to guests: "sign in for 6"
     # The month's search credits are out: new prep sheets wait for the reset, so the page
-    # says so before anyone tries (2026-10-30).
+    # says so before anyone tries.
     searching_paused: bool = False
 
     @property
@@ -447,9 +446,8 @@ class Usage:
     def limits(self) -> list[dict]:
         """Each limit that can stop people for more than an hour, for the admin dashboard:
         its name, whether it's fine ("ok": a green tick) or stopping people now (a red
-        cross), and a line with the numbers. Nothing told the owner when a limit began refusing
-        people (security cycle 1), and the owner chose this over an outside alert service; ticks
-        and crosses, the owner 2026-11-14. Hourly limits aren't listed: they clear by themselves
+        cross), and a line with the numbers, so an admin sees when a limit begins refusing
+        people. Hourly limits aren't listed: they clear by themselves
         within the hour. With Tavily's counter unreadable, the credit limits can't be
         applied, so they're crossed too."""
         now = self.clock()
@@ -499,7 +497,7 @@ class Usage:
     def try_start(self, person: Person, kind: UseKind) -> str | None:
         """Record one use, or return why it can't start now (and record nothing). Tavily's
         credit count is read before taking the lock: the read can take seconds, and every
-        other lookup, practice answer and sheet waited behind it (audit, 2026-11-20)."""
+        other lookup, practice answer and sheet would wait behind it."""
         paused = self.pool_for(kind).spends_credits and self.searching_paused()
         with self.lock:
             if refusal := self.refusal(person, kind, paused):

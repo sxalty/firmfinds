@@ -13,7 +13,7 @@ RESEARCH_GROUPS: tuple[ResearchGroup, ...] = ("overview", "financials", "news_de
 
 # What each analyst looks for in long pages, as separate questions so each gets its best
 # chunk (core/chunks.py): one question with every topic let one kind of chunk (cash flow
-# tables) win every place. Measured on a test set since removed (2026-10-27).
+# tables) win every place. Measured on a test set since removed.
 GROUP_QUESTIONS: dict[ResearchGroup, list[str]] = {
     "overview": [
         "what the company does products services",
@@ -161,7 +161,7 @@ Verdict = Literal["supported", "partly", "not_supported", "contradicted"]
 class ClaimCheck(BaseModel):
     """The reason comes before the verdict, so the model decides after explaining: with
     the verdict first it wrote "the passages do not state her current title" and still
-    answered "supported" (fact-check test set, 2026-10-16)."""
+    answered "supported" (fact-check test set)."""
 
     claim_id: int
     reason: str = Field(

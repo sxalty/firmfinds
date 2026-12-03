@@ -14,7 +14,7 @@
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
 - No email address or phone number appears in the writer's text. Prep sheets show no
-  contact details (2026-11-19), so none are collected.
+  contact details, so none are collected.
 """
 
 import re
@@ -102,11 +102,11 @@ CURRENCY_INSIDE = re.compile(CURRENCY_MARK)
 # "Rp149,967 billion": a number right after letters doesn't read as an amount on its own.
 CURRENCY_TOUCHING = re.compile(rf"\b(Rp|RM|{CURRENCY_CODES})(?=\d)")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
-# Bounded repeats keep these fast on long runs of spaces or characters (abuse review,
-# 2026-10-23): a typed citation lists at most 20 numbers of up to 3 digits, and an email
+# Bounded repeats keep these fast on long runs of spaces or characters: a typed citation
+# lists at most 20 numbers of up to 3 digits, and an email
 # has at most 64 characters before the @ and 63 per domain label (RFC 5321).
 TYPED_CITATION = re.compile(r"\s{0,3}\[(\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\]")
-# The same numbers typed in round brackets, "…from idea to ship (5, 9)." (Figma, 2026-11-19).
+# The same numbers typed in round brackets, "…from idea to ship (5, 9)."
 # Removed only when every number is one of the bullet's own sources, so a count such as
 # "(603)" or "(8,100)" stays.
 TYPED_SOURCE_IDS = re.compile(r"\s{0,3}\((\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\)")
@@ -128,7 +128,7 @@ def numbers_in(text: str) -> set[str]:
     zeros removed: '$1,234.50' -> {'1234.5'}, '$5.0 billion' -> {'5'}, '2025-09-08' ->
     {'2025', '9', '8'}. Regressions: a fact dated 2025-09-08 didn't count as support for
     "September 8" (Rappi); a summary's "$5 billion" didn't match "$5.0 billion" shown
-    above it, so a true summary was removed (Datadog, 2026-10-28)."""
+    above it, so a true summary was removed (Datadog)."""
     return {plain_number(match) for match in NUMBER_PATTERN.findall(text)}
 
 
@@ -243,8 +243,8 @@ def in_another_currency(value: str, currency: str | None, known: set[str]) -> bo
 
 def unsupported_numbers(text: str, known: set[str]) -> set[str]:
     """Numbers in `text` that `known` (from figures_in) doesn't back up. An amount must match
-    in value, whatever its unit: "$1,200 million" is "$1.20 billion" (Datadog, 2026-11-05:
-    its true revenue line was removed), but "$1.20 million" isn't, though the digits are the
+    in value, whatever its unit: "$1,200 million" is "$1.20 billion" (Datadog: its true
+    revenue line was removed), but "$1.20 million" isn't, though the digits are the
     same, and "$500K" isn't "$500 million". It must also be in the same currency: "$500
     million" isn't "¥500 million". Only an exact match counts, so the writer can't round:
     "$3.4 billion" is not "$3,427.2 million". A number with no unit just has to appear."""
@@ -259,7 +259,7 @@ def unsupported_numbers(text: str, known: set[str]) -> set[str]:
         for value, currency in written_out
         if in_another_currency(value, currency, known)
     }
-    # "$100,000" is "$100K" (Datadog's customers over $100K were removed twice, 2026-10-29).
+    # "$100,000" is "$100K" (Datadog's customers over $100K were removed twice).
     backed_in_full = {
         value.removeprefix("=")
         for value, currency in written_out
@@ -285,7 +285,7 @@ MAX_ADDED_SOURCES = 2
 
 def digit_runs(text: str) -> set[str]:
     """Each number in a page as bare digits, however it's written, so "82.6" is found in a
-    Vietnamese page's "82,6" and "20,600" in "20.600" (Zalo, 2026-11-06). Lenient on purpose:
+    Vietnamese page's "82,6" and "20,600" in "20.600" (Zalo). Lenient on purpose:
     it only decides that a number is on a page, before a line is removed or a source added."""
     plain = DECIMAL_ZEROS.sub("", text)
     return {*re.findall(r"\d+", plain), *re.findall(r"\d+", DIGIT_SEPARATOR.sub("", plain))}
@@ -298,7 +298,7 @@ def bare_digits(number: str) -> str:
 def invented_numbers(text: str, fact_numbers: set[str], pages: list[Source]) -> set[str]:
     """Numbers in a line that no fact and none of these pages states. Outside financials the
     writer may use a detail from a page it cites, so only a number in neither is invented
-    (Sinch's "EUR 21.5 million" was on no page of its run and reached a brief, 2026-11-06)."""
+    (Sinch's "EUR 21.5 million" was on no page of its run and reached a brief)."""
     text = DATE_IN_TEXT.sub(" ", text)
     unsupported = unsupported_numbers(text, fact_numbers)
     if not unsupported:
@@ -331,7 +331,7 @@ def source_printing(
 
 def add_figure_sources(bullet: Bullet, facts: list[Fact], by_id: dict[int, Source]) -> None:
     """Cites the page a financial figure came from when the pages cited don't print it, so a
-    reader who clicks can find it and the fact-checker reads the right page (2026-11-06: 3%
+    reader who clicks can find it and the fact-checker reads the right page (3%
     of saved lines with a figure, such as Canva's 31.2 million paid users). Only adds: the
     source must be one the analyst gave for that figure, and must print it."""
     cited = {digits for i in bullet.source_ids for digits in digit_runs(by_id[i].content)}
@@ -348,7 +348,7 @@ def add_figure_sources(bullet: Bullet, facts: list[Fact], by_id: dict[int, Sourc
 
 def fact_amounts(facts: list[Fact]) -> list[tuple[Decimal, str, str | None]]:
     """Each amount the facts state plainly, as (its value, as written, its currency).
-    "1,972mm" is shown as "1,972 million" (Nubank, 2026-11-05)."""
+    "1,972mm" is shown as "1,972 million" (Nubank)."""
     found = []
     for fact in facts:
         for match in AMOUNT_PATTERN.finditer(fact.claim):
@@ -379,7 +379,7 @@ def written_out_amounts_in_facts(facts: list[Fact]) -> list[tuple[Decimal, str]]
 
 def rounded_from_written_out(text: str, facts: list[Fact]) -> set[str]:
     """Figures in a line that round, to at least three digits, an amount a fact writes out
-    in full: "$5.07 trillion" from Apple's "$5,065,640,247,296" market cap (2026-10-29). These
+    in full: "$5.07 trillion" from Apple's "$5,065,640,247,296" market cap. These
     stay rounded, since the exact figure would be unreadable; they count as backed up."""
     written_out = written_out_amounts_in_facts(facts)
     accepted: set[str] = set()
@@ -405,8 +405,8 @@ def rounds_to(value: Decimal, written: Decimal, power: int) -> bool:
 
 def restore_rounded_amounts(text: str, facts: list[Fact]) -> str:
     """A rounded amount becomes the exact one it was rounded from: "$3.68 billion" ->
-    "$3,679.9 million". Removing such lines lost true figures (Starbucks' cash, Meta's revenue,
-    2026-11-06); keeping them rounded would lose the rule that a figure matches its source.
+    "$3,679.9 million". Removing such lines lost true figures (Starbucks' cash, Meta's revenue);
+    keeping them rounded would lose the rule that a figure matches its source.
     Only when exactly one sourced amount, in a matching currency, rounds to it, and it shows
     at least two digits: "$4 billion" could be many things. An invented figure matches none."""
     amounts = fact_amounts(facts)
@@ -478,9 +478,9 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     return cleaned, removed
 
 
-# "(reported)" or "Tag: 'reported'" typed into a bullet next to its label (2026-10-28).
+# "(reported)" or "Tag: 'reported'" typed into a bullet next to its label.
 # One optional space, not "\s*": a leading \s* made this slow on long runs of spaces
-# (tests/security/test_round2.py).
+# (tests/security/test_abuse_defenses.py).
 TYPED_TAG = re.compile(
     r" ?\((?:reported|estimated?)\)| ?tag: ['\"]?(?:reported|estimate)['\"]?\.?"
     r"| (?:reported|estimate)\.?$",
@@ -493,7 +493,7 @@ PERCENT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s?%")
 
 def rounded_percents(summary: str, shown: list[str]) -> set[str]:
     """The summary's whole percentages that a percentage shown above rounds to: "Growing
-    14%" from "up 13.7%" (Qualcomm, 2026-10-29). "13%" from "13.66%" is not rounding."""
+    14%" from "up 13.7%" (Qualcomm). "13%" from "13.66%" is not rounding."""
     wholes = {
         str(Decimal(value).quantize(Decimal(1), rounding=ROUND_HALF_UP))
         for text in shown
@@ -504,7 +504,7 @@ def rounded_percents(summary: str, shown: list[str]) -> set[str]:
 
 # "over 30%" for a growth of 33%: the writer rounds a shown percentage down to a round
 # number and says so. Removing the whole line for it cost 3 of 4 sheets their "What this
-# means" on 2026-11-19 (Stripe "over 30%" for 33%, Figma "over 40%" for 43%).
+# means" (Stripe "over 30%" for 33%, Figma "over 40%" for 43%).
 HEDGED_PERCENT = re.compile(
     r"\b(over|more than|above|at least|nearly|almost|about|around|roughly|approximately)\s+"
     r"(\d+)\s?%",
@@ -621,7 +621,7 @@ def page_figures(content: str) -> set[str]:
 def financial_known(bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[str]) -> set[str]:
     """The figures a financial line may use: the facts', and those its strong cited pages
     print. Datadog's "$257 million" non-GAAP operating income and its "$1.01-1.03 billion"
-    guidance were on the page cited and in no fact, so true lines went (2026-10-29)."""
+    guidance were on the page cited and in no fact, so true lines went."""
     known = set(fact_numbers)
     for source_id in bullet.source_ids:
         source = by_id.get(source_id)
@@ -640,8 +640,8 @@ def trim_unsupported_parts(
     """Drop the sentences or "; " parts of a financial line whose numbers aren't backed up,
     when another part is, and return a note for each part dropped. One wrong number took
     the whole line: "Revenue: Q3 2026 was $1.20 billion …; Full-year 2025 was $3.43
-    billion …" lost its true Q3 figure, and the brief said "Revenue: not found" (Datadog,
-    2026-11-05). A line with no part backed up is left whole, for judge_bullet to remove."""
+    billion …" lost its true Q3 figure, and the brief said "Revenue: not found" (Datadog).
+    A line with no part backed up is left whole, for judge_bullet to remove."""
     known = financial_known(bullet, by_id, fact_numbers)
     label_match = LINE_LABEL.match(bullet.text)
     label = label_match.group(0) if label_match else ""
@@ -701,7 +701,7 @@ def judge_bullet(
 
 def is_impossible_date(text: str) -> bool:
     """Whether a bullet opens with a date no calendar has ("June 31, 2026", "31/02/2026").
-    Regression (test suite, 2026-11-06): one such line failed the whole brief after its
+    Regression: one such line failed the whole brief after its
     credits were spent."""
     if numeric := NUMERIC_DATE.match(text):
         return not numeric_date_options(*(int(part) for part in numeric.groups()))
@@ -902,7 +902,7 @@ def merge_people(people: list[Bullet]) -> list[Bullet]:
         name, _, title = (part.strip() for part in bullet.text.partition(","))
         if not any(character.isalpha() for character in name):
             # ", CEO" is a title without a person, and made the CEO review fail the whole
-            # run after its credits were spent (audit, 2026-11-20).
+            # run after its credits were spent.
             continue
         # "key person at VNG Corporation" -> "key person", which is not a title.
         if re.split(r"\s+(?:at|of|in)\s+", title.lower())[0].strip(" .") in VAGUE_TITLES:

@@ -1,10 +1,8 @@
-"""A reader's settings (2026-10-30): how pages look.
+"""A reader's settings: how pages look.
 
 Appearance (theme, text size, contrast), motion, and how prep sheets behave (source
-previews, where sources open, what Copy text copies; 2026-11-18: "too empty"). Font
-and spacing choices were removed, 2026-11-18; a "Save my briefs" switch was planned
-and dropped, 2026-10-30. Signed in, they're
-kept with the account (the user_settings table, db/schema.sql), so every device matches;
+previews, where sources open, what Copy text copies). Signed in, they're kept with the
+account (the user_settings table, db/schema.sql), so every device matches;
 the page also keeps a copy in the browser to look right before it hears from the server.
 Guests' settings stay in their browser only.
 
@@ -29,7 +27,7 @@ CHOICES = {
     "copy_format": ("plain", "markdown"),
 }
 DEFAULTS = {name: options[0] for name, options in CHOICES.items()}
-# Settings that existed once (the owner removed them, 2026-11-18). Accounts and browsers may still
+# Settings that existed once. Accounts and browsers may still
 # hold them, so they're dropped quietly instead of refused.
 RETIRED = ("font", "spacing")
 

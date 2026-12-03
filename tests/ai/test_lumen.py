@@ -68,13 +68,13 @@ def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
     [
         # Lumen: "early access" models may be removed, and some need a one-time acknowledgement.
         Exception("Error code: 404 - model_not_found"),
-        # Regression (2026-10-28, Lumen outage): "No healthy endpoints" was read as busy, so
+        # Regression (a Lumen outage): "No healthy endpoints" was read as busy, so
         # the writer waited 50 s on qwen3.6-35b-a3b, never tried qwen3.8-27b, and failed.
         Exception(
             "Error code: 503 - {'error': {'message': \"No healthy endpoints for model "
             "'qwen3.6-35b-a3b'\", 'type': 'service_unavailable'}}"
         ),
-        # Regression (2026-10-29): beam-1.0 thought through all 8,000 tokens as the writer,
+        # Regression: beam-1.0 thought through all 8,000 tokens as the writer,
         # and the brief failed instead of trying deepseek-v4-flash.
         Exception("Could not parse response content as the length limit was reached"),
         # Regression (Datadog brief on Lumen): one model's answer didn't fit the Brief format.
@@ -142,7 +142,7 @@ def test_models_are_asked_for_minimal_reasoning_and_no_thinking():
 
 
 def test_a_backup_model_is_noted_for_the_brief():
-    # 2026-10-29: say the main model is down and the brief was downgraded.
+    # Say the main model is down and the brief was downgraded.
     llm = lumen({"first": FakeChat([DOWN]), "second": FakeChat()})
 
     assert llm.backup_note() is None
@@ -154,7 +154,7 @@ def test_a_backup_model_is_noted_for_the_brief():
 
 
 def test_the_note_can_name_only_some_steps_by_their_plain_titles():
-    # The brief names its own steps' backups, and a prep sheet its own (audit, 2026-11-20).
+    # The brief names its own steps' backups, and a prep sheet its own.
     llm = lumen({"first": FakeChat([DOWN, DOWN]), "second": FakeChat()})
     llm.structured(ClaimChecks, "system", "user", fact_check_step())
     llm.structured(ClaimChecks, "system", "user", StepRecord("P2 talking_points", "", ""))
@@ -196,8 +196,8 @@ def test_model_lists_can_be_changed_in_env(monkeypatch):
 
 
 def test_practice_feedback_is_steady_and_briefs_keep_each_models_default(monkeypatch):
-    # The same answer gets the same feedback (Ask your briefs, until 2026-11-17: at the
-    # default, "raised money in 2026" found Notion in 9 of 10 runs).
+    # The same answer gets the same feedback (at the default, a question found its line
+    # in only 9 of 10 runs).
     monkeypatch.setattr(services_module, "load_dotenv", lambda: None)
     monkeypatch.setenv("LUMEN_API_KEY", "sk-test")
     monkeypatch.setenv("TAVILY_API_KEY", "tvly-test")

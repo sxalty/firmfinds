@@ -1,6 +1,5 @@
 """Prep sheets (called prep packs in the code) saved to an account, so they open on any
-device without a use (2026-11-16: "saved like past briefs"; no stages, notes or
-deadlines; the star that pinned one to the top was removed on 2026-11-17).
+device without a use (no stages, notes or deadlines).
 
 One per job: its link without tracking parts, or the company and role for a pasted
 posting. Making the same job's sheet again replaces it. The database keeps the newest
@@ -182,8 +181,8 @@ class PostgresPacks:
         return [SavedPack(*row) for row in rows]
 
     def texts(self, user_id: str) -> list[str]:
-        """Every saved pack's text, newest first. One query: Download all opened each pack
-        with its own request and hit the 30-a-minute limit at 30 packs (audit, 2026-11-20)."""
+        """Every saved pack's text, newest first. One query: opening each pack with its own
+        request would hit the 30-a-minute limit at 30 packs."""
         rows = self.store.run_as(
             user_id,
             "SELECT pack->>'markdown' FROM prep_packs WHERE user_id = %s ORDER BY saved_at DESC",

@@ -1,5 +1,5 @@
 """More ways to point the server's own page visits somewhere they shouldn't go, or hold
-them open (pentest, 2026-10-31). The website box, the lookup, careers links, the
+them open. The website box, the lookup, careers links, the
 analysts' ReadPage tool, and the careers boards' and Wikipedia's JSON all end in
 websites.open_public_page."""
 
@@ -53,7 +53,7 @@ def test_loopback_and_metadata_written_oddly_are_never_connected_to(local_listen
 
 
 def test_job_boards_and_wikipedia_are_read_only_on_the_public_internet(monkeypatch, local_listener):
-    # Audit, 2026-11-20: their JSON was read with plain urllib, which follows a redirect
+    # Regression: their JSON was read with plain urllib, which follows a redirect
     # anywhere, plain http and this network included. Their names point at a listener on
     # this laptop here, and nothing may connect to it.
     looked_up = []
@@ -249,7 +249,7 @@ def test_a_trickling_page_read_as_firmfinds_is_given_up_on(trickling_site):
     "read", [sources.fetch_json, wikipedia.fetch_json], ids=["a careers board", "Wikipedia"]
 )
 def test_a_trickling_json_answer_is_given_up_on(trickling_site, read):
-    # Regression (2026-12-02): careers boards and Wikipedia were read without visit()'s
+    # Regression: careers boards and Wikipedia were read without visit()'s
     # time limit, so an answer sent a byte at a time held the run as long as it lasted.
     result = within_seconds(5, lambda: read("https://slow.example/api"))
 

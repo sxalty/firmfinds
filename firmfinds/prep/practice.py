@@ -1,4 +1,4 @@
-"""Practice interview (2026-11-19): answer the sheet's "Questions they may ask you"
+"""Practice interview: answer the sheet's "Questions they may ask you"
 one at a time and get feedback after each answer.
 
 Interview-prep research behind it: coaching on how to structure answers raises interview
@@ -18,7 +18,7 @@ is 1 plus the parts shown (1 to 5), so the same answer always gets the same scor
 question gets at most one follow-up question, never one after a follow-up's answer.
 Answers aren't stored: the page keeps them in the browser.
 
-"Why do you want to work here?" comes first (2026-11-19: the most common company
+"Why do you want to work here?" comes first (the most common company
 question), judged on its own four parts, as career guides put it: something specific to
 this company, why it matters to the person, how it ties to the role, and what they'd bring
 or learn. "Specific" counts only when its quote shares words with one of the sheet's
@@ -200,7 +200,7 @@ def tidy(text: str, limit: int = MAX_NOTE_CHARS) -> str:
 
 
 # The AI sometimes joins two parts of an answer with "…" ("I pulled … and showed the board
-# …"): Stripe's first real practice lost its fit for it (2026-11-19).
+# …"): Stripe's first real practice lost its fit for it.
 ELLIPSIS = re.compile(r"\s*(?:\.{3}|…)\s*")
 
 
@@ -264,7 +264,7 @@ def why_feedback_from(
             part = PartFeedback(name, label, False, WHY_MISSING[name], "")
         parts.append(part)
     # A fact to use only when the answer names none: Stripe's real answer named OpenRouter
-    # and was told to use OpenRouter (2026-11-19).
+    # and was told to use OpenRouter.
     fact = ""
     if not parts[0].shown and facts:
         chosen = review.fact_to_use

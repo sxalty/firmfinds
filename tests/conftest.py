@@ -13,8 +13,8 @@ settings.load_profile("firmfinds")
 
 # Tests run as on a fresh clone, whatever is in .env: the app calls load_dotenv() as it
 # starts, and importing firmfinds.web.app builds an app from the environment, which with
-# the real .env meant the production database and the real Tavily key (security review,
-# 2026-10-31). load_dotenv() never replaces a variable that is already set, even to "".
+# the real .env meant the production database and the real Tavily key.
+# load_dotenv() never replaces a variable that is already set, even to "".
 for name in (
     "DATABASE_URL",
     "TAVILY_API_KEY",

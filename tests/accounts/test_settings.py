@@ -34,7 +34,7 @@ def test_unknown_settings_and_values_are_refused(sent):
 
 
 def test_removed_settings_are_dropped_not_refused():
-    """A browser or account from before 2026-11-18 may still send or hold a font and
+    """An older browser or account may still send or hold a font and
     spacing; saving must not fail over them, and they never come back."""
     assert clean_settings({"theme": "dark", "font": "lato", "spacing": "compact"}) == (
         DEFAULTS | {"theme": "dark"}

@@ -37,7 +37,7 @@ SIZES = {
     "phone-dark": (390, 844, "dark"),
     "tablet": (768, 1024, "light"),
     "desktop": (1280, 900, "light"),
-    # Wide enough for the side panels: sections left, prep sheets right (2026-10-28).
+    # Wide enough for the side panels: sections left, prep sheets right.
     "zoomed laptop": (960, 700, "dark"),
     "wide": (1440, 900, "light"),
 }
@@ -109,7 +109,7 @@ def show_as_pdf(page) -> None:
             raise AssertionError(f"{hidden} shows in the PDF")
     if not page.is_visible("#prep-result .brief"):
         raise AssertionError("the prep sheet is missing from the PDF")
-    # Regression (2026-10-30): copy buttons on screen must stay as text on paper.
+    # Regression: copy buttons on screen must stay as text on paper.
     if not page.is_visible("#prep-result .brief button.copy"):
         raise AssertionError("the job's details are missing from the PDF")
 
@@ -171,7 +171,7 @@ def jump_to_section(page) -> None:
 
 
 def open_settings(page, base: str) -> None:
-    """Settings as a guest (Menu → Settings, a page of its own since 2026-11-09): display
+    """Settings as a guest (Menu → Settings, a page of its own): display
     choices only, kept in this browser."""
     page.goto(base)
     page.click("#menu-button")
@@ -218,8 +218,8 @@ def confirm_delete_sheets(page, base: str) -> None:
 
 
 def open_home(page, base: str) -> None:
-    """The home page (2026-11-17): the job bar first, an example sheet, how it works,
-    and why to trust it; none of the old site's tools."""
+    """The home page: the job bar first, an example sheet, how it works,
+    and why to trust it."""
     page.goto(base)
     page.wait_for_selector(".home-hero #prep-form")
     text = page.inner_text("main")
@@ -383,12 +383,12 @@ def show_dashboard(page, base: str) -> None:
     page.clock.install()
     page.goto(base)
     page.wait_for_selector("#sign-out-button:not([hidden])")
-    # Regression (2026-10-30): a refused check hid Dashboard until the next sign-in; it's
+    # Regression: a refused check hid Dashboard until the next sign-in; it's
     # now asked again 30 seconds later.
     page.wait_for_function("document.querySelector('#uses').textContent.includes('Too many')")
     page.clock.run_for(31_000)
     page.wait_for_selector("#dashboard-button", state="attached")
-    # Regression (2026-10-30): the same sign-in repeats each time the tab comes back into
+    # Regression: the same sign-in repeats each time the tab comes back into
     # view; each repeat asked for "uses left" until it was refused, hiding Dashboard.
     asked = len(limits_asked)
     page.evaluate(
@@ -398,7 +398,7 @@ def show_dashboard(page, base: str) -> None:
     page.wait_for_timeout(300)
     if len(limits_asked) != asked:
         raise AssertionError("a repeated sign-in asked for the uses left again")
-    # Regressions (2026-10-30): signed in, "Log out" wrapped and grew taller than the bar;
+    # Regressions: signed in, "Log out" wrapped and grew taller than the bar;
     # then, at phone width, it was pushed off the right edge.
     bar = page.eval_on_selector(".top-bar", "b => b.offsetHeight")
     tallest = max(page.eval_on_selector_all(".top-bar button", "bs => bs.map(b => b.offsetHeight)"))
@@ -467,7 +467,7 @@ def wait_until_free(page) -> None:
 
 
 def practice_screens(page):
-    """Practice interview (2026-11-19): the question screen, then feedback with a follow-up."""
+    """Practice interview: the question screen, then feedback with a follow-up."""
 
     def practice_question():
         page.click("#prep-result .practice-start button")
@@ -492,7 +492,7 @@ def practice_screens(page):
 
 
 def prep_screens(page, base: str):
-    """Prep for a job (2026-11-16; the home page since 2026-11-17): the form, the box
+    """Prep for a job (the home page): the form, the box
     grown for a pasted posting, the posting as read, the prep sheet below the bar."""
 
     def prep_form():
@@ -541,7 +541,7 @@ def prep_screens(page, base: str):
 
     yield from practice_screens(page)
 
-    # "Download PDF" (2026-10-30): printing shows the sheet alone.
+    # "Download PDF": printing shows the sheet alone.
     yield "prep sheet as pdf", lambda: show_as_pdf(page)
 
 
@@ -621,7 +621,7 @@ def main() -> int:
             page = browser.new_page(
                 viewport={"width": width, "height": height}, color_scheme=scheme
             )
-            # Regression (2026-10-28): a script error on load (past briefs read the sign-in
+            # Regression: a script error on load (past briefs read the sign-in
             # token before it existed) left the page half working.
             script_errors: list[str] = []
             page.on("pageerror", lambda error, found=script_errors: found.append(str(error)))

@@ -1,6 +1,5 @@
 """Update mode: research a company again from its last brief, spending less.
 
-(2026-10-28: "optimize using less tavily and tokens"; full research after 2 weeks).
 When an account's last brief on the company is 1 day to 2 weeks past its last full
 research, a run reuses that brief's research record (research/history.py) for what
 changes slowly and searches only for what changes fast:
@@ -20,7 +19,7 @@ RECORD_VERSION = 1  # of the saved research record (research/history.py)
 UPDATE_AFTER = timedelta(days=1)  # sooner, the page offers the saved brief for free
 FULL_AFTER = timedelta(days=14)
 UPDATED_GROUPS: tuple[ResearchGroup, ...] = ("financials", "news_deals")
-# Measured on Datadog (2026-10-28): with every new page routed to both analysts and 3 extra
+# Measured on Datadog: with every new page routed to both analysts and 3 extra
 # searches each, an update used 174,000 tokens, nearly a full run's. Each analyst now
 # reads only its own searches' pages, at most this many, and may search or read once more.
 UPDATE_SOURCES_PER_GROUP = 4

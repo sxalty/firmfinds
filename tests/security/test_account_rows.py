@@ -1,4 +1,4 @@
-"""The database's own lock on accounts' rows (row-level security, 2026-12-01): a query run
+"""The database's own lock on accounts' rows (row-level security): a query run
 as an account reaches only that account's briefs, prep sheets and settings, even when the
 query forgets to name the account.
 

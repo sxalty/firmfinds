@@ -5,14 +5,14 @@ look for the company's name on the page. Only public https sites are visited, ne
 IP addresses or local hosts, because the URL comes from untrusted web pages.
 
 A public-looking name can still point inside a network ("127.0.0.1.nip.io",
-"metadata.google.internal"), or a public site can redirect there (abuse review,
-2026-10-23). So the name is looked up and only public internet addresses are connected
-to, on every redirect, and redirects must stay on https.
+"metadata.google.internal"), or a public site can redirect there. So the name is looked
+up and only public internet addresses are connected to, on every redirect, and redirects
+must stay on https.
 
 Only plain https addresses are opened: the usual port, and no sign-in details in the
-address. Each visit has one time limit for all of it, connecting, redirects, and reading
-(pentest, 2026-10-31): a site that sends a byte every few seconds never trips a
-per-read timeout, and held a brief's run, and its run slot, for as long as it liked.
+address. Each visit has one time limit for all of it, connecting, redirects, and reading:
+a site that sends a byte every few seconds never trips a per-read timeout, and would hold
+a brief's run, and its run slot, for as long as it liked.
 """
 
 import contextlib
@@ -265,7 +265,7 @@ def verify_website(url: str | None, name: str) -> SiteResult:
         page = body.decode("utf-8", errors="ignore")
     except urllib.error.HTTPError as error:
         # 400/401/403/429: the site exists but refuses automated visits (Meta answers
-        # every automated visit with 400, 2026-11-03).
+        # every automated visit with 400).
         blocked = error.code in (400, 401, 403, 429)
         return SiteResult(status="blocked" if blocked else "unreachable")
     except Exception:

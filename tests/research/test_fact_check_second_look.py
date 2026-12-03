@@ -1,4 +1,4 @@
-"""A claim the fact-checker would remove gets a second look (2026-11-07): it flipped
+"""A claim the fact-checker would remove gets a second look: it flipped
 keep-or-remove on about 2% of real claims, so a true line could go by chance."""
 
 import re

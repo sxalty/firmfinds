@@ -76,8 +76,8 @@ async def refused(request: Request, error: Refused) -> JSONResponse:
 
 async def unreadable(request: Request, error: RequestValidationError) -> JSONResponse:
     """A request in the wrong form gets a plain {"error": …} like every other refusal.
-    FastAPI's own answer has no "error", so the page said FirmFinds "may be waking up"
-    (audit, 2026-11-20: a spoken practice answer over the length limit). The details
+    FastAPI's own answer has no "error", so the page would say FirmFinds "may be waking up"
+    (for example, for a spoken practice answer over the length limit). The details
     stay out: they would only describe the API to whoever sent it."""
     return JSONResponse({"error": UNREADABLE_REQUEST}, status_code=422)
 
@@ -97,8 +97,8 @@ async def browser_rules(request: Request, call_next):
     bottom on a citation click after that had been fixed). The API's answers are
     personal, so nothing may keep a copy of them. An API request that another website
     made the browser send (browsers label these) is refused before it does anything:
-    an image or link on any page could otherwise start a run as its visitor (security
-    cycle, 2026-11-09). Every response also carries the security headers."""
+    an image or link on any page could otherwise start a run as its visitor. Every
+    response also carries the security headers."""
     is_api = request.url.path.startswith("/api/")
     if is_api and request.headers.get("sec-fetch-site") == "cross-site":
         response = JSONResponse({"error": FROM_ANOTHER_SITE}, status_code=403)

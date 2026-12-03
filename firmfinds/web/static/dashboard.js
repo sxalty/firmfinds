@@ -1,7 +1,7 @@
-// The admin dashboard (redone for prep sheets, 2026-11-18): how sheets are doing, from
-// /api/dashboard, which answers only the accounts in ADMIN_USER_IDS (research/run_stats.py).
-// There is no address for it: accounts.js loads this module when an admin clicks Dashboard, and
-// it shows as a view of the page, under the top bar and menu, like Settings.
+// The admin dashboard: how sheets are doing, from /api/dashboard, which answers only the
+// accounts in ADMIN_USER_IDS (research/run_stats.py). There is no address for it: accounts.js
+// loads this module when an admin clicks Dashboard, and it shows as a view of the page, under
+// the top bar and menu, like Settings.
 //
 // Laid out from research on dashboards: the most important numbers on one screen, read at
 // a glance (Few, Information Dashboard Design); overview first, then a period to filter
@@ -313,7 +313,7 @@ function modelsTable(models) {
 }
 
 // Each sheet's details, shown under its row on demand (Shneiderman's details on demand).
-// Tokens are only in the CSV: Lumen is free, so they rarely matter here (2026-11-19).
+// Tokens are only in the CSV: Lumen is free, so they rarely matter here.
 function sheetDetails(sheet) {
   return figures([
     ["Posting read from", `${sourceLabel(sheet.source)}${sheet.site ? ` (${sheet.site})` : ""}`],
@@ -323,7 +323,7 @@ function sheetDetails(sheet) {
     ["Talking points, questions", `${sheet.points}, ${sheet.questions}`],
     ["Left out (no cited fact)", number(sheet.dropped)],
     ["Empty sections", number(sheet.empty_sections)],
-    // Sheets from before 2026-11-19 didn't look for values or interview steps.
+    // Older sheets didn't look for values or interview steps.
     [
       "Values, interview steps found",
       sheet.values === undefined
@@ -401,8 +401,7 @@ function latestSheets(sheets, days) {
 }
 
 // Each limit with a green tick when it's fine or a red cross when it's stopping people now
-// (accounts/usage.py). The owner chose this over an outside alert service (2026-11-11), as ticks
-// and crosses (2026-11-14). The hidden word says the same for screen readers.
+// (accounts/usage.py). The hidden word says the same for screen readers.
 function limitsList(limits) {
   const list = element("ul", "limit-checks");
   for (const { name, ok, detail } of limits) {
@@ -472,7 +471,7 @@ function summaryText(data) {
 
 // ----- The dashboard -----
 
-// Sheets have been counted only since the dashboard began recording them (2026-11-18), so
+// Sheets have been counted only since the dashboard began recording them, so
 // an empty dashboard says why instead of looking broken.
 const COUNTED_SINCE = "November 18, 2026";
 

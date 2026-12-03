@@ -2,9 +2,6 @@
 
 Paste a job you've picked and get a cited prep sheet in about two minutes. Live at **https://firmfinds.com**. Built with FastAPI, LangGraph, Tavily and UIUC Lumen's open models, on free tiers.
 
-- [`docs/OVERVIEW.md`](docs/OVERVIEW.md): map of the code, how one prep sheet flows through it, where to change what.
-- [`docs/DESIGN.md`](docs/DESIGN.md): how the research workflow works.
-
 ## Setup
 
 1. Install [uv](https://docs.astral.sh/uv/), then `uv sync`.

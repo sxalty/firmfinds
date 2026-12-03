@@ -67,7 +67,7 @@ def test_a_web_search_is_the_fallback_when_suggestions_fail():
 
 
 def test_the_search_never_offers_directories_that_mention_the_name():
-    # "Meta" (2026-11-03): tavily.com and wikipedia.org mention every company they list.
+    # "Meta": tavily.com and wikipedia.org mention every company they list.
     matches, _, visited, _ = lookup("Acme", real_sites=["news.example", "acme.example"])
 
     assert [m.website for m in matches] == ["acme.example"]
@@ -76,7 +76,7 @@ def test_the_search_never_offers_directories_that_mention_the_name():
 
 def test_a_site_that_refuses_visits_is_offered_when_named_like_the_company():
     # Meta refuses every automated visit, so meta.com was dropped and a search offered
-    # tavily.com and Wikipedia instead (2026-11-03).
+    # tavily.com and Wikipedia instead.
     matches, searches, _, _ = lookup(
         "Meta", [("Meta Platforms", "https://www.meta.com")], blocking=["meta.com"]
     )
@@ -98,7 +98,7 @@ def test_a_checked_site_is_preferred_over_a_refusing_one_merely_holding_the_name
 
 def test_the_companys_exact_address_comes_first_even_if_it_refuses_visits():
     # Metals Focus and Qualcomm opened and mentioned "Meta", so they beat meta.com, which
-    # refuses automated visits (2026-11-04). Qualcomm's address doesn't hold the name at all.
+    # refuses automated visits. Qualcomm's address doesn't hold the name at all.
     matches, _, _, _ = lookup(
         "Meta",
         [

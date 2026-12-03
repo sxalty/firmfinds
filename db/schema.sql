@@ -26,19 +26,18 @@ create index if not exists usage_events_recent on usage_events (started_at);
 -- this table. Only the server, connected as the database owner, can.
 alter table usage_events enable row level security;
 
--- The kinds of use (2026-10-23: website lookups and their paid fallback search are
--- counted too; 2026-10-25: job searches; 2026-10-29: questions to Ask your briefs;
--- 2026-11-19: practice interview answers).
+-- The kinds of use: prep sheets ('research'), website lookups and their paid fallback search,
+-- and practice interview answers.
 -- Dropping and re-adding the rule makes this file safe to run again. 'discover', 'jobs' and
--- 'ask' were the old site's tools; older rows still have them.
+-- 'ask' were tools the site no longer has; older rows still have them.
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
   check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs', 'ask', 'practice'));
 
--- Company briefs kept for an account (2026-10-28: signed-in briefs are saved automatically,
--- "it is a SaaS not a top secret build"), so a prep sheet for the same company soon
--- after reuses or updates the last one. One row per company per account, the latest; the
--- server keeps at most 50 per account. Deleting all prep sheets deletes them too.
+-- Company briefs kept for an account (signed-in briefs are saved automatically), so a prep
+-- sheet for the same company soon after reuses or updates the last one. One row per company
+-- per account, the latest; the server keeps at most 50 per account. Deleting all prep sheets
+-- deletes them too.
 create table if not exists saved_briefs (
   id bigint generated always as identity primary key,
   -- Deleting the account deletes its briefs.
@@ -57,10 +56,9 @@ create index if not exists saved_briefs_recent on saved_briefs (user_id, saved_a
 -- server, connected as the database owner, can.
 alter table saved_briefs enable row level security;
 
--- Useful links shared by everyone's briefs (2026-10-29, "Reuse everyone's useful
--- links and update it everytime someone run the same company and it is more than a month
--- apart"). One row per company and website: the links its latest brief cited, by search
--- group. Only public web links; never who researched the company.
+-- Useful links shared by everyone's briefs, and updated when someone researches the same
+-- company more than a month later. One row per company and website: the links its latest
+-- brief cited, by search group. Only public web links; never who researched the company.
 create table if not exists shared_links (
   company_key text not null,
   domain text not null,
@@ -72,10 +70,9 @@ create table if not exists shared_links (
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table shared_links enable row level security;
 
--- One summary per research run, for the quality dashboard (2026-10-30): cost (Tavily
--- credits, tokens, time) and quality (claims removed, bullets, backup models, errors,
--- and, until 2026-11-19, the hidden reviewer's scores). The company, never who ran it. Shown only to the
--- accounts in ADMIN_USER_IDS.
+-- One summary per research run, for the quality dashboard: cost (Tavily credits, tokens,
+-- time) and quality (claims removed, bullets, backup models, errors). The company, never
+-- who ran it. Shown only to the accounts in ADMIN_USER_IDS.
 create table if not exists run_stats (
   id bigint generated always as identity primary key,
   started_at timestamptz not null,
@@ -88,8 +85,8 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
 
--- A reader's settings (2026-10-30): theme and text size, so every device looks the same
--- (font and spacing were removed 2026-11-18; old rows keep them, and the server ignores
+-- A reader's settings: theme and text size, so every device looks the same
+-- (font and spacing were removed; old rows keep them, and the server ignores
 -- them). Deleting the account deletes them.
 create table if not exists user_settings (
   user_id uuid primary key references auth.users (id) on delete cascade,
@@ -99,15 +96,15 @@ create table if not exists user_settings (
 alter table user_settings enable row level security;
 
 -- The page's public key (Postgres's anon and authenticated roles) gets no rights on any of
--- these tables (pentest, 2026-10-31). Supabase grants both roles everything on new tables,
+-- these tables. Supabase grants both roles everything on new tables,
 -- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
 -- The server connects as the owner and needs none of these grants.
 revoke all on table usage_events, saved_briefs, shared_links, run_stats, user_settings
   from anon, authenticated;
 
--- Tavily search results for 24 hours, shared by everyone's runs (2026-11-03): the cache
--- was a folder on the server's disk, which Render wipes when the free server sleeps, so a
--- company researched twice in a day paid for every search twice. One row per search (a
+-- Tavily search results for 24 hours, shared by everyone's runs. Kept here rather than on
+-- the server's disk, which Render wipes when the free server sleeps, so a company
+-- researched twice in a day doesn't pay for every search twice. One row per search (a
 -- hash of the query and its settings) holding Tavily's answer: public web results only,
 -- never who searched. Rows older than a day are deleted when a new one is saved and when
 -- the server starts.
@@ -118,7 +115,7 @@ create table if not exists search_cache (
 );
 create index if not exists search_cache_age on search_cache (saved_at);
 alter table search_cache enable row level security;
--- Like the tables above: the page's public roles get no rights (pentest, 2026-10-31).
+-- Like the tables above: the page's public roles get no rights.
 revoke all on table search_cache from anon, authenticated;
 
 -- Websites of well-known companies, so they give the right site every time with no AI
@@ -132,7 +129,7 @@ create table if not exists known_websites (
 alter table known_websites enable row level security;
 revoke all on table known_websites from anon, authenticated;
 
--- Prep sheets ("prep packs" in the code) from "Prep for a job" (2026-11-16), saved like
+-- Prep sheets ("prep packs" in the code) from "Prep for a job", saved like
 -- briefs and reopened free: one row per job per account (job_key: the job's link without
 -- tracking parts, or "company|role" for a pasted posting). The newest 50 are kept.
 -- Deleting the account deletes them.
@@ -151,7 +148,7 @@ create index if not exists prep_packs_recent on prep_packs (user_id, saved_at de
 alter table prep_packs enable row level security;
 revoke all on table prep_packs from anon, authenticated;
 
--- A second lock on what accounts keep (2026-12-01). The server connects as the owner, who
+-- A second lock on what accounts keep. The server connects as the owner, who
 -- skips row-level security, and each query names its account. Queries on an account's
 -- briefs, prep sheets and settings also switch to this role for their transaction, with
 -- the account's id in the setting firmfinds.user_id (PostgresStore.run_as), so a query

@@ -1,6 +1,6 @@
 """Reading web pages ourselves, so page reads never cost Tavily credits.
 
-2026-10-29: Tavily's free plan is 1,000 credits a month, and reading pages cost about
+Tavily's free plan is 1,000 credits a month, and reading pages would cost about
 3 of a brief's 14. Reading a page doesn't need Tavily: with the reader the careers pages
 use (discovery/websites.py), pages are opened as FirmFinds, only on the public internet,
 and only where the site's robots.txt allows it. Pages we can't read (PDFs, sites that
@@ -9,7 +9,7 @@ search snippet; Tavily never reads them ("Sustainability is more important than
 slight improvements"; in 6 briefs, about a quarter of the cited sources were such pages).
 Searching is unchanged: Tavily still searches.
 
-Articles are reduced to their text with Trafilatura (2026-10-29), as Tavily does:
+Articles are reduced to their text with Trafilatura, as Tavily does:
 the first try kept whole pages, sidebars and "related stories" included, and a brief
 then mixed in another company (Notion's brief named Cursor's CEO). A site's homepage and
 about page are kept whole: they aren't articles,

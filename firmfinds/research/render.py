@@ -35,7 +35,7 @@ TAG_LABELS = {
     "outdated": "⚠ May be outdated",
 }
 # After a line's citations, not before it: a bold label opening a line that is nearly all
-# confirmed read as an alarm (2026-11-08; three of Datadog's five TL;DR lines).
+# confirmed read as an alarm (three of Datadog's five TL;DR lines).
 UNCONFIRMED_MARK = "⚠ Partly confirmed"
 # More words the brief's Markdown is read back by (prep/pack.py, web/sheet_html.py),
 # written once so the brief and what reads it can't drift apart.
@@ -51,16 +51,15 @@ STALE_AFTER = timedelta(days=365)
 
 def one_line(text: str) -> str:
     """Text from a web page or the AI, on one line. The brief's Markdown is read line by
-    line (sections, bullets, sources), so a line break inside a title or a bullet added
-    lines of its own: ones the brief never showed and the fact check never saw, which Ask
-    your briefs then read as checked lines (security cycle, 2026-11-15)."""
+    line (sections, bullets, sources), so a line break inside a title or a bullet would add
+    lines of its own: ones the brief never showed and the fact check never saw."""
     return " ".join(text.split())
 
 
 def source_title(title: str) -> str:
     """A page's title for the source list, which reads "[n] Title — https://address". A
     title holding " — https://…" of its own gave its citation that address instead of the
-    page's: a page could show as sec.gov (security cycle, 2026-11-15)."""
+    page's: a page could show as sec.gov."""
     return re.sub(r" — (?=https?://)", " - ", one_line(title), flags=re.IGNORECASE)
 
 

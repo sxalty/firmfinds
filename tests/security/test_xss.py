@@ -1,6 +1,6 @@
-"""Brief text comes from web pages and the AI, so it may carry HTML or script (pentest,
-2026-10-31). The page puts the brief's HTML in with innerHTML, so the server's output may
-hold only the tags it makes itself, and only https:// or in-page links."""
+"""Brief text comes from web pages and the AI, so it may carry HTML or script. The page
+puts the brief's HTML in with innerHTML, so the server's output may hold only the tags it
+makes itself, and only https:// or in-page links."""
 
 from html.parser import HTMLParser
 from pathlib import Path
@@ -92,14 +92,14 @@ HOSTILE_LINES = [
     "`<img src=x onerror=alert(1)>`",
     'a@b.example" onclick="x',
     # A source number inside a link's address or title used to become a citation link
-    # inside the attribute, whose quotes ended it early (security cycle, 2026-11-09).
+    # inside the attribute, whose quotes ended it early.
     '[x](https://a.example "t[1]u")',
     "[x](https://a.example/[1])",
     "[x]([1])",
     # The last step used to rewrite href="…" wherever it found one. After a title ending
     # in "href=", it took the title's closing quotation mark for the start of an address,
     # read on to the next quotation mark in the text, and left the words after that one
-    # as attributes of the link (security cycle, 2026-11-15).
+    # as attributes of the link.
     '[a" onmouseover=alert(1) b](https://evil.example "t href=")',
     '[a](https://evil.example "t href=") said "hello" onmouseover=alert(1) style=color:red',
     'the tag href="x" onmouseover=alert(1)',
@@ -126,9 +126,8 @@ def test_a_page_line_ending_in_href_cannot_turn_the_briefs_text_into_attributes(
     """A citation's hover quote is a sentence from its page. One ending in "href=" made the
     last step read on from the quote's closing mark to the next quotation mark in the
     brief, and the words after that became attributes of the citation link: a hostile page
-    needed no help from the AI but a quoted name in a later line (security cycle,
-    2026-11-15; an onmouseover attribute reached Chromium and Firefox, where only the
-    script policy stopped it)."""
+    needed no help from the AI but a quoted name in a later line (an onmouseover attribute
+    reached Chromium and Firefox, where only the script policy stopped it)."""
     markdown = (
         "## TL;DR\n- Acme sells widgets to large retailers [1]\n"
         '- Its product is called "Widget" onmouseover=alert(1) style=color:red suite [2]\n\n'

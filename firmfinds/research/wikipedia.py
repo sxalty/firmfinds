@@ -1,11 +1,10 @@
 """The company's Wikipedia article, as a steady extra source for the overview (TL;DR).
 
-2026-11-03: "Let's go with Wikipedia as it is more stable". Wikipedia describes most
-well-known companies plainly (what they do, products, customers, business model), where
-the company's own pages praise themselves and search results vary between runs. It's
-free and needs no key. The article goes to the overview analyst only: Wikipedia can be
-months behind on leaders and figures, and one analyst writes both recent developments
-and past deals, so old events could read as recent.
+Wikipedia describes most well-known companies plainly (what they do, products, customers,
+business model), where the company's own pages praise themselves and search results vary
+between runs. It's free and needs no key. The article goes to the overview analyst only:
+Wikipedia can be months behind on leaders and figures, and one analyst writes both recent
+developments and past deals, so old events could read as recent.
 
 The company is found on Wikidata and used only if Wikidata's official website for it is
 the one being researched, so a same-name organization (Meta Department in Colombia, for
@@ -43,8 +42,7 @@ class Article:
 
 def fetch_json(url: str) -> Any:
     """A fixed public API's answer (Wikidata or Wikipedia), asked for as FirmFinds, only
-    on the public internet and within a time limit, as every page FirmFinds reads (audit,
-    2026-11-20; the time limit since 2026-12-02)."""
+    on the public internet and within a time limit, as every page FirmFinds reads."""
     request = urllib.request.Request(url, headers={"User-Agent": ROBOT_USER_AGENT})
     return json.loads(visit(request, MAX_ANSWER_BYTES)[1])
 

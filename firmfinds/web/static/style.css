@@ -1,4 +1,4 @@
-/* Design (2026-10-30; "noble, like the monocle", 2026-11-18):
+/* Design:
    ink navy and antique brass on warm ivory. Navy reads as competent (Labrecque & Milne,
    2012) and darker colors as more powerful (Valdez & Mehrabian, 1994); low saturation
    raises a brand's perceived status (Zhou et al., "The Color of Status"), so the brass is
@@ -70,7 +70,7 @@
   --neutral-text: #3f4754;
   --find-match: #fde68a;
   --find-current: #f59e0b;
-  /* The landing band: a deeper ivory with soft brass dots (2026-11-18). */
+  /* The landing band: a deeper ivory with soft brass dots. */
   --landing-bg: #ede6d6;
   --landing-dot: rgb(122 90 28 / 0.24);
   --bar-height: 60px;
@@ -79,11 +79,10 @@
   --chart-bar: #36548f;
   --gold: #a8843f;
   --gold-text: #7a5a1c;
-  /* One of each, used everywhere (consistency sweep, 2026-11-18): corners small for
-     boxes to type in and list rows, medium for buttons, messages, tiles and floating boxes,
-     large for cards and dialogs, extra large for the landing's raised box; a shadow for
-     buttons, one for floating boxes, one for the raised box; one focus ring for boxes
-     you type in (buttons and links get an outline). */
+  /* One of each, used everywhere: corners small for boxes to type in and list rows, medium
+     for buttons, messages, tiles and floating boxes, large for cards and dialogs, extra large
+     for the landing's raised box; a shadow for buttons, one for floating boxes, one for the
+     raised box; one focus ring for boxes you type in (buttons and links get an outline). */
   --radius-sm: 8px;
   --radius-md: 10px;
   --radius-lg: 16px;
@@ -92,7 +91,7 @@
   --shadow-overlay: 0 8px 24px rgb(15 23 42 / 0.18);
   --shadow-raised: 0 1px 2px rgb(15 23 42 / 0.06), 0 24px 48px -16px rgb(15 23 42 / 0.22);
   /* Focus on a box you type in: a brass glow only, a tight ring and a wide soft halo, with
-     the box's edge left as it is (2026-11-18: the accent edge plus a ring looked off). */
+     the box's edge left as it is (the accent edge plus a ring looked off). */
   --ring: 0 0 0 3px color-mix(in srgb, var(--gold) 40%, transparent),
     0 0 22px 2px color-mix(in srgb, var(--gold) 30%, transparent);
   --message-border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
@@ -161,7 +160,7 @@
   color-scheme: light;
 }
 
-/* Settings → High contrast (data-contrast on <html>; 2026-11-18): gray text and borders
+/* Settings → High contrast (data-contrast on <html>): gray text and borders
    move most of the way to the text's own color, in either theme. */
 :root[data-contrast="more"] {
   --muted: color-mix(in srgb, var(--text) 82%, var(--bg));
@@ -177,7 +176,7 @@
   scroll-behavior: auto !important;
 }
 /* Settings → Text size (data-text on <html>). Steps of about a fifth, big enough to see at
-   a glance (2026-11-18: 17, 19 and 21 px were too close to notice). */
+   a glance (17, 19 and 21 px were too close to notice). */
 :root {
   --text-size: 17px;
   --line-height: 1.6;
@@ -248,7 +247,7 @@ main,
   margin: 0;
   font-size: 1.6rem;
 }
-/* The title is a link home (2026-10-31) that still looks like the title. */
+/* The title is a link home that still looks like the title. */
 #home-link {
   display: inline-flex;
   align-items: center;
@@ -393,7 +392,7 @@ dialog.sign-in {
 dialog.sign-in::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
-/* The logo above the title (2026-11-18), so the pop-up says whose sign-in it is. */
+/* The logo above the title, so the pop-up says whose sign-in it is. */
 .dialog-logo {
   display: block;
   width: auto;
@@ -463,7 +462,7 @@ dialog.sign-in::backdrop {
 #forgot-password {
   margin-left: auto;
 }
-/* The page-not-found page (2026-11-18): the home page's band and raised box. */
+/* The page-not-found page: the home page's band and raised box. */
 main.not-found-page {
   max-width: none;
 }
@@ -555,7 +554,7 @@ input[aria-invalid="true"] {
   gap: 16px;
 }
 
-/* Buttons (2026-11-18), from research: flat buttons with weak signs of being clickable cost
+/* Buttons, from research: flat buttons with weak signs of being clickable cost
    about a quarter more looking (Nielsen Norman Group's eyetracking study), so every button
    is a rounded rectangle with a clear border and a slight lift; outline-only "ghost"
    buttons get fewer clicks (CXL), so secondary ones are filled too; one filled
@@ -612,8 +611,8 @@ button.primary:hover:not(:disabled),
   }
 }
 /* Clear empties a tool's boxes: second to the main button, at the far right so it isn't
-   pressed by accident (2026-11-12). Not red: it deletes nothing. Filled, like every
-   secondary button (2026-11-18). */
+   pressed by accident. Not red: it deletes nothing. Filled, like every
+   secondary button. */
 .actions > button[data-clear] {
   margin-left: auto;
 }
@@ -740,8 +739,8 @@ li .link-button {
   font-weight: 600;
 }
 
-/* Side panels: the prep sheet's sections on the left, saved prep sheets on the right (on
-   2026-10-28). Beside the page on wide screens; on narrower ones both are in the Menu. */
+/* Side panels: the prep sheet's sections on the left, saved prep sheets on the right.
+   Beside the page on wide screens; on narrower ones both are in the Menu. */
 /* Each address's side panels, set in menu.js (SIDE_PANELS_AT); other pages have none. */
 body:not([data-side="prep"]) > #saved-packs,
 body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
@@ -808,8 +807,8 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   font-weight: 700;
   color: var(--accent);
 }
-/* Beside the page from 940 CSS pixels up, so they stay on a zoomed-in laptop (on
-   2026-11-08): the panels narrow to 160px and the page gives up width, down to about 70
+/* Beside the page from 940 CSS pixels up, so they stay on a zoomed-in laptop:
+   the panels narrow to 160px and the page gives up width, down to about 70
    characters a line. Below that they live in the Menu. */
 @media (min-width: 940px) {
   :root {
@@ -833,8 +832,8 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
     padding: 0;
     overflow-y: auto;
   }
-  /* Aligned toward the sheet. No scroll bar (on
-     2026-11-15): a long list still moves with the wheel and follows the page by itself. */
+  /* Aligned toward the sheet. No scroll bar:
+     a long list still moves with the wheel and follows the page by itself. */
   .brief-outline {
     display: block;
     scrollbar-width: none;
@@ -948,7 +947,7 @@ a:where(:visited) {
   dialog.sign-in button.primary {
     width: 100%;
   }
-  /* Forgot password stays beside Sign in on phones too (2026-11-08). */
+  /* Forgot password stays beside Sign in on phones too. */
   dialog.sign-in .actions > button.primary {
     width: auto;
     flex: 1;
@@ -1158,7 +1157,7 @@ button.copy:hover {
 /* "Download PDF": only the prep sheet, in black on white, through the browser's "Save as
    PDF". Links print their addresses, since paper can't be clicked.
    No page margins, so browsers have no room for their own header and footer (the page
-   title, date, and address in the corners; the owner); the brief keeps its margin on every
+   title, date, and address in the corners); the brief keeps its margin on every
    page instead, with box-decoration-break. */
 @page {
   margin: 0;
@@ -1224,10 +1223,9 @@ button.copy:hover {
   }
 }
 
-/* The admin dashboard (dashboard.js; redone for prep sheets, 2026-11-18): a view of the
-   page like Settings, under the top bar and menu, opening with the site's dotted band. The
-   page under it is hidden, not removed; it's wider than a text page (up to 1100px), since
-   it has no side lists and holds tables. */
+/* The admin dashboard (dashboard.js): a view of the page like Settings, under the top bar
+   and menu, opening with the site's dotted band. The page under it is hidden, not removed;
+   it's wider than a text page (up to 1100px), since it has no side lists and holds tables. */
 body.dashboard-open main > :not(#dashboard-page),
 body.dashboard-open .side-panel {
   display: none !important;
@@ -1429,7 +1427,7 @@ body.dashboard-open main {
   background: var(--bg);
 }
 /* Details wrap: the table's own cells stay on one line, but a detail like "Greenhouse
-   (boards.greenhouse.io)" ran into the next box (2026-11-18). */
+   (boards.greenhouse.io)" would run into the next box. */
 .runs-table .sheet-details td {
   white-space: normal;
 }
@@ -1600,7 +1598,7 @@ dialog.drawer .saved-sheets .side-title {
   display: none;
 } /* the menu's own entry names it */
 
-/* One place for saved prep sheets at each size (2026-10-30): beside the page on wide
+/* One place for saved prep sheets at each size: beside the page on wide
    screens; on narrower ones in the menu (collapsed), not at the bottom of the page. The
    menu itself is on every screen, for Settings and Dashboard. */
 @media (min-width: 940px) {
@@ -1658,7 +1656,7 @@ a.menu-toggle {
   }
 }
 
-/* The top bar stays one line (2026-10-30: "Log out" wrapped and grew taller than the
+/* The top bar stays one line (otherwise "Log out" wraps and grows taller than the
    bar): buttons never wrap, and on narrow screens the title moves aside to make room. The
    account's name isn't shown, and Settings and Dashboard are in the menu. */
 .top-bar-actions button {
@@ -1682,9 +1680,9 @@ a.menu-toggle {
   }
 }
 
-/* Settings (a page since 2026-11-09; in groups since 2026-11-18): a card per group, each
-   setting a row with its name and hint on the left and its control on the right, below
-   it on phones. Choices are segmented controls, on-off settings switches. */
+/* Settings: a card per group, each setting a row with its name and hint on the left and its
+   control on the right, below it on phones. Choices are segmented controls, on-off settings
+   switches. */
 .settings-where {
   margin: 20px 0 0;
   color: var(--muted);
@@ -1854,7 +1852,7 @@ button.danger {
   border-color: var(--error-text);
 }
 
-/* The confirm screen before deleting (2026-10-30). */
+/* The confirm screen before deleting. */
 dialog.confirm-dialog {
   width: min(460px, calc(100vw - 32px));
   border: 1px solid var(--border);
@@ -1882,7 +1880,7 @@ dialog.confirm-dialog::backdrop {
   margin-top: 16px;
 }
 
-/* "New prep sheets are paused" above the job box (2026-10-30). */
+/* "New prep sheets are paused" above the job box. */
 .searching-paused p {
   margin: 0;
 }
@@ -1944,7 +1942,7 @@ dialog.confirm-dialog::backdrop {
 }
 
 /* Reading text stays near 70 characters a line, which readers prefer; em follows the
-   reader's text size. Forms and briefs keep the page's width (2026-11-08). */
+   reader's text size. Forms and briefs keep the page's width. */
 
 .page-footer p,
 .plain-page p,
@@ -1953,19 +1951,19 @@ dialog.confirm-dialog::backdrop {
   overflow-wrap: break-word; /* a long email or address wraps on a narrow phone */
 }
 /* About and Privacy and Terms fill the middle column, like the main page's card, so
-   every block ends on the same right edge (2026-11-15). */
+   every block ends on the same right edge. */
 #page-content :is(p, li) {
   max-width: none;
 }
 
-/* After a line's citations, so a mostly confirmed line still reads normally (2026-11-08). */
+/* After a line's citations, so a mostly confirmed line still reads normally. */
 .partly-mark {
   font-size: 0.85em;
   white-space: nowrap;
 }
 
 /* One gap between the blocks stacked in a result, and under a note at the top of a panel,
-   so nothing touches (2026-11-08). */
+   so nothing touches. */
 .result > * + * {
   margin-top: var(--stack);
 }
@@ -1973,7 +1971,7 @@ dialog.confirm-dialog::backdrop {
   margin: 0 0 var(--stack);
 }
 
-/* ----- The new home page at /new (home.html; 2026-11-17) -----
+/* ----- The home page (home.html) -----
    Same colors, type and top bar as the rest of the site. From usability research: one
    task first, under a tagline that says what the site does (NN/g homepage principles); a
    real example of what you get; a simple, familiar layout, few colors, no motion (Tuch et
@@ -1981,7 +1979,7 @@ dialog.confirm-dialog::backdrop {
 .home-page {
   --home-gap: 56px;
 }
-/* The band each page opens with (2026-11-18): the width of the screen, a soft dot grid
+/* The band each page opens with: the width of the screen, a soft dot grid
    that fades toward its bottom edge. Its edge separates it from what follows, and the side
    lists start below it (placeSidePanels in app.js). On the home page it's the landing,
    with the headline and job bar in a raised box in its middle; on the other pages it holds
@@ -2077,8 +2075,7 @@ dialog.confirm-dialog::backdrop {
   line-height: 1.15;
 }
 /* Prep for a job's box (home.js moves it here), as one big bar: a white card with
-   a link icon, large text and its button inside, and the run and sheet below (the owner's
-   picture, 2026-11-17). */
+   a link icon, large text and its button inside, and the run and sheet below. */
 .home-hero #panel-prep {
   text-align: left;
 }
@@ -2115,7 +2112,7 @@ dialog.confirm-dialog::backdrop {
   resize: none;
 }
 /* A link stays on one line, its end running out of sight to the right, instead of wrapping
-   into a second line the bar is too short to show (2026-11-18). */
+   into a second line the bar is too short to show. */
 .home-hero .prep-bar:not(.posting) textarea {
   overflow: hidden;
   white-space: pre;
@@ -2124,7 +2121,7 @@ dialog.confirm-dialog::backdrop {
   outline: none; /* the bar around it glows instead */
   box-shadow: none;
 }
-/* Slim (2026-11-18: "a bit too lengthy"): the same words and less padding. */
+/* Slim: the same words and less padding. */
 .home-hero .prep-bar button {
   align-self: center;
   padding: 10px 18px;
@@ -2157,7 +2154,7 @@ dialog.confirm-dialog::backdrop {
 #home-results > .result {
   scroll-margin-top: calc(var(--bar-height) + 16px);
 }
-/* On a phone the button fills the card's width under the text, as in the owner's picture. */
+/* On a phone the button fills the card's width under the text. */
 @media (max-width: 560px) {
   .home-hero .prep-bar {
     grid-template-columns: auto 1fr;
@@ -2280,7 +2277,7 @@ dialog.confirm-dialog::backdrop {
   }
 }
 
-/* Practice interview (2026-11-19): one question at a time, feedback after each answer. */
+/* Practice interview: one question at a time, feedback after each answer. */
 dialog.practice-dialog {
   width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
@@ -2357,7 +2354,7 @@ dialog.practice-dialog::backdrop {
   padding-top: 14px;
   border-top: 1px solid var(--border);
 }
-/* Speak an answer (2026-11-19): a plain button with the menu's icon style; filled with the
+/* Speak an answer: a plain button with the menu's icon style; filled with the
    accent while it listens. */
 .speak-row {
   display: flex;
@@ -2382,7 +2379,7 @@ dialog.practice-dialog::backdrop {
   background: var(--accent);
   color: var(--accent-text);
 }
-/* How long an answer takes to say (2026-11-19), in the site's own status colors. */
+/* How long an answer takes to say, in the site's own status colors. */
 .length-guide {
   margin: 6px 0 0;
   color: var(--muted);

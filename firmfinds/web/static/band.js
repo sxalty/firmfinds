@@ -1,9 +1,8 @@
-// The dotted bands each page opens with (2026-11-18: "turn it slightly 3D, so the area
-// near your cursor does something cool"). The dots are drawn here instead of by the style
-// sheet, and a lens follows the cursor: dots under it swell, brighten and spread out, like
-// a dome seen through the monocle's glass, and the whole grid drifts a little against the
-// cursor for depth. Still for anyone who asks for less motion (their device's setting or
-// Settings → Motion) and on touch screens; it draws only while something moves.
+// The dotted bands each page opens with, slightly 3D. The dots are drawn here instead of by
+// the style sheet, and a lens follows the cursor: dots under it swell, brighten and spread
+// out, like a dome seen through the monocle's glass, and the whole grid drifts a little
+// against the cursor for depth. Still for anyone who asks for less motion (their device's
+// setting or Settings → Motion) and on touch screens; it draws only while something moves.
 
 (() => {
   const SPACING = 22; // px between dots, as the style sheet's grid had
@@ -147,7 +146,7 @@
     new ResizeObserver(resize).observe(band);
     // The dots' color follows the theme, chosen or the device's. Only the attributes that
     // set colors: app.js rewrites a style value on the root as the page scrolls, and each
-    // change redrew every dot (audit, 2026-11-20).
+    // change would redraw every dot.
     new MutationObserver(readColor).observe(root, {
       attributes: true,
       attributeFilter: ["data-theme", "data-contrast"],

@@ -1,4 +1,4 @@
-"""What visitors' text can do to files, logs, and error messages (pentest, 2026-10-31)."""
+"""What visitors' text can do to files, logs, and error messages."""
 
 import re
 import threading

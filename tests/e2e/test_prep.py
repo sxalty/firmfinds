@@ -21,7 +21,7 @@ DISCORD_API = (
     "https://boards-api.greenhouse.io/v1/boards/discord/jobs/8927168002?pay_transparency=true"
 )
 ROLE = "Account Executive, Mobile Gaming"
-# What a candidate is asked first, then the company snapshot (2026-11-19).
+# What a candidate is asked first, then the company snapshot.
 SECTIONS = [
     "The job",
     "Why this company",
@@ -38,7 +38,7 @@ SECTIONS = [
 
 
 def with_discord(app: FirmFinds) -> FirmFinds:
-    """A site whose Greenhouse has Discord's real posting (saved 2026-11-16)."""
+    """A site whose Greenhouse has a saved copy of Discord's real posting."""
     posting = json.loads((POSTINGS / "greenhouse_discord.json").read_text())
     app.site.job_boards[DISCORD_API] = posting
     app.site.llm.posting_fields = PostingFields(skills=["negotiation", "COBOL"])
@@ -184,7 +184,7 @@ def test_a_guest_reopens_a_sheet_for_free_after_reloading_and_there_is_no_star(
 
     expect(app.pack.get_by_role("heading", level=1)).to_have_text(f"{ROLE} at Discord")
     expect(app.page.get_by_text("Saved prep sheet from")).to_be_visible()
-    # 2026-11-17: "Remove the star thing from the past prep packs".
+    # Saved sheets have no star.
     panel = app.panel
     expect(panel.get_by_role("button", name=re.compile("Star"))).to_have_count(0)
     expect(app.prep_packs.get_by_role("button", name=re.compile("Star"))).to_have_count(0)
@@ -238,7 +238,7 @@ def test_an_accounts_sheets_follow_it_to_another_device(
 def test_a_guest_who_signs_in_while_the_sheet_is_built_finds_it_saved_to_the_account(
     app: FirmFinds, second_device: Callable[[], FirmFinds]
 ):
-    """Regression (2026-11-30): the sheet showed but was saved nowhere. The run began as a
+    """Regression: the sheet showed but was saved nowhere. The run began as a
     guest's, so the server didn't save it, and the page keeps sheets in the browser only
     for guests."""
     writer = app.site.llm = WriterWaits()
@@ -314,7 +314,7 @@ def job_page_naming(website: str) -> str:
 
 def expect_website_refused(app: FirmFinds, box) -> None:
     """The refusal right under the website box, holding the refused site, in view where the
-    reader typed it (2026-11-20: below the landing, it could go unseen), and nothing
+    reader typed it (below the landing, it could go unseen), and nothing
     shown as a run that didn't start."""
     message = app.page.locator("#prep-lookup")
     expect(message).to_contain_text("doesn't mention")
@@ -328,7 +328,7 @@ def expect_website_refused(app: FirmFinds, box) -> None:
 
 @pytest.mark.parametrize("width, height", [(1280, 720), (390, 844)])  # a laptop, a phone
 def test_a_typed_website_that_is_not_the_companys_costs_no_use(app: FirmFinds, width, height):
-    # Audit, 2026-11-20: each try with a wrong website cost one of the hour's uses.
+    # Regression: each try with a wrong website cost one of the hour's uses.
     app.page.set_viewport_size({"width": width, "height": height})
     app.site.wrong_websites.add("wrong.example")
     app.open("/")
@@ -349,7 +349,7 @@ def test_a_typed_website_that_is_not_the_companys_costs_no_use(app: FirmFinds, w
 def test_a_website_named_by_the_posting_can_be_cleared_when_it_is_not_the_companys(
     app: FirmFinds,
 ):
-    # Audit, 2026-11-20: a website from the posting's own page left no box to correct it,
+    # Regression: a website from the posting's own page left no box to correct it,
     # so pressing the button again repeated the refusal.
     app.site.wrong_websites.add("wrong.example")
     app.site.job_pages[JOB_PAGE] = job_page_naming("https://wrong.example")
@@ -366,7 +366,7 @@ def test_a_website_named_by_the_posting_can_be_cleared_when_it_is_not_the_compan
 
 
 def test_an_empty_box_or_a_company_name_alone_is_asked_for_again(app: FirmFinds):
-    """2026-11-17: typing just a company and a role gave a pack with no job in it."""
+    """A company and a role alone would give a pack with no job in it."""
     app.open("/")
 
     app.button("Build prep sheet").click()
@@ -438,7 +438,7 @@ def test_on_a_phone_the_box_fits_and_the_saved_sheets_are_in_the_menu(app: FirmF
     expect(menu.get_by_role("listitem")).to_have_count(1)
 
 
-# ----- From the old site's Research tool -----
+# ----- The PDF, backup notes, step times and source previews -----
 
 
 def test_download_pdf_prints_the_sheet_under_its_company_and_role(app: FirmFinds):
@@ -480,8 +480,8 @@ def test_a_finished_run_keeps_a_time_beside_each_step(app: FirmFinds):
 
 
 def test_a_cited_line_previews_its_source_on_hover(app: FirmFinds):
-    """The sheet's sources fill the preview: until 2026-11-17 a prep sheet's citations
-    showed nothing on hover, since only a brief set the sources the preview reads."""
+    """The sheet's sources fill the preview. Regression: a prep sheet's citations showed
+    nothing on hover, since only a brief set the sources the preview reads."""
     app.open()
     app.build_sheet()
 
@@ -524,7 +524,7 @@ def open_saved(app: FirmFinds, role: str, from_menu: bool = False) -> None:
 
 @pytest.mark.parametrize("size", [{"width": 1280, "height": 800}, {"width": 390, "height": 844}])
 def test_a_saved_sheet_opens_at_its_top_not_the_pages(app: FirmFinds, size):
-    # 2026-12-01: "when opening saved brief it jump to top of page instead of top of brief".
+    # Regression: opening a saved sheet jumped to the top of the page, not of the sheet.
     app.page.set_viewport_size(size)
     phone = size["width"] < 940  # the saved sheets are in the Menu
     app.open("/")

@@ -2,12 +2,10 @@
 cut from the last one, or updates it, instead of researching it all again
 (web/routes/prep.py, account_history).
 
-Signed-in accounts' briefs are kept automatically (2026-10-28: "it is a SaaS not a top
-secret build"), one per company (the latest); deleting all prep sheets or the account
-deletes them too. Guests' aren't kept. Stored in the saved_briefs table (db/schema.sql),
-at most MAX_SAVED per account, when DATABASE_URL is set, else in memory for local runs and
-tests. Until 2026-11-17 the old site listed them as "Your past briefs" and answered
-questions from them.
+Signed-in accounts' briefs are kept automatically, one per company (the latest); deleting
+all prep sheets or the account deletes them too. Guests' aren't kept. Stored in the
+saved_briefs table (db/schema.sql), at most MAX_SAVED per account, when DATABASE_URL is
+set, else in memory for local runs and tests.
 """
 
 import json

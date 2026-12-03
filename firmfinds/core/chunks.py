@@ -1,4 +1,4 @@
-"""Retrieval within a page (RAG part A, 2026-10-27): split a page's clean text into
+"""Retrieval within a page: split a page's clean text into
 chunks and find the ones that matter for a question.
 
 Pages used to be cut at 6,000 characters, which hid 74% of the readable text in our
@@ -24,7 +24,7 @@ matches that need meaning). Job-title abbreviations are expanded, so "CFO" also 
 "$1.28 billion" finds a table's "$1,280" (millions) and "$401.3 million" finds
 "401,305" (thousands); an email matches that exact email.
 
-Chosen by measurement on a test set since removed (2026-10-27), over diversity
+Chosen by measurement on a test set since removed, over diversity
 (MMR), pseudo-relevance feedback, and always keeping a page's last chunk, which did
 worse or no better.
 """

@@ -41,7 +41,7 @@ GRAMMARLY_SOURCES = [
 
 
 def test_the_ceo_with_far_fewer_sources_may_be_outdated():
-    # Grammarly, 2026-11-01: its former CEO stood beside the current one with no sign of it.
+    # Grammarly: its former CEO stood beside the current one with no sign of it.
     assert people_after(
         [
             ("Shishir Mehrotra, CEO of Grammarly", [1, 2, 3]),
@@ -56,7 +56,7 @@ def test_the_ceo_with_far_fewer_sources_may_be_outdated():
 
 
 def test_a_line_with_no_name_is_no_one_to_compare():
-    # Audit, 2026-11-20: a nameless CEO line beside another raised IndexError, and the
+    # Regression: a nameless CEO line beside another raised IndexError, and the
     # brief's last step failed the whole run.
     assert people_after(
         [(", CEO", [1]), ("Jane Roe, CEO of Acme", [2])],
@@ -115,7 +115,7 @@ NOTION_SOURCES = [
 
 
 def test_a_ceo_named_only_beside_a_quote_on_the_companys_site_is_left_out():
-    # A customer quote on Notion's homepage was read as Notion's CEO (2026-11-05).
+    # A customer quote on Notion's homepage was read as Notion's CEO.
     assert people_after(
         [("Ivan Zhao, Co-founder & CEO", [2, 3]), ("Michael Truell, Co-founder & CEO", [1])],
         NOTION_SOURCES,
@@ -266,7 +266,7 @@ def test_the_mark_reaches_the_finished_brief():
 
 def test_the_companys_own_page_naming_its_ceo_is_not_outvoted_two_to_one():
     # A real CEO cited only on the company's site, against news naming someone else twice:
-    # before 2026-11-07 the news won, two sources to one.
+    # without the double count, the news would win, two sources to one.
     people = [
         ("Jane Roe, CEO of Acme", [1]),
         ("John Doe, CEO of Acme", [2, 3]),

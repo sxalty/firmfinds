@@ -198,7 +198,7 @@ FAKE_BUGS = [
 ]
 
 
-# Round 2: limits, ranking, the web page, and the agents (2026-10-16).
+# Limits, ranking, the web page, and the agents.
 FAKE_BUGS += [
     (
         "firmfinds/core/budget.py",
@@ -317,8 +317,7 @@ FAKE_BUGS += [
 ]
 
 
-# Round 3: privacy, limits, failures and the trust rules the first two rounds missed, each one
-# undetected by the tests before the test-suite round of 2026-11-06.
+# Privacy, limits, failures and more trust rules.
 FAKE_BUGS += [
     (
         "firmfinds/accounts/briefs.py",
@@ -496,7 +495,7 @@ FAKE_BUGS += [
     ),
 ]
 
-# The security cycle's fixes (2026-11-09).
+# Security fixes.
 FAKE_BUGS += [
     (
         "firmfinds/accounts/usage.py",
@@ -565,7 +564,7 @@ FAKE_BUGS += [
         "            [],\n",
         "the dashboard never says a limit is stopping people",
     ),
-    # Prep for a job (2026-11-16)
+    # Prep for a job
     (
         "firmfinds/prep/posting.py",
         'return value if len(value) <= MAX_FIELD_CHARS and on_page(value, page) else ""',
@@ -638,7 +637,7 @@ FAKE_BUGS += [
         'prepBox("bar").classList.toggle("posting", false);',
         "a pasted posting is squeezed into the home page's one-line bar",
     ),
-    # The home page (2026-11-17; at / since the old tools were removed).
+    # The home page.
     (
         "firmfinds/web/pages.py",
         'MOVED_TO_HOME = ("/new", "/prep", ',
@@ -675,7 +674,7 @@ FAKE_BUGS += [
         "if previous:",
         "a prep pack is cut from a brief that is weeks old",
     ),
-    # Prep for a job, one box and questions that fit the job (2026-11-17)
+    # Prep for a job, one box and questions that fit the job
     (
         "firmfinds/prep/posting.py",
         "if text and len(text) < MIN_TEXT_CHARS:",
@@ -700,7 +699,7 @@ FAKE_BUGS += [
         "if False:",
         "every question is about company news instead of the job",
     ),
-    # Practice interview (2026-11-19)
+    # Practice interview
     (
         "firmfinds/web/static/practice.js",
         "const TIME_STEP_SECONDS = 10;",
@@ -749,7 +748,7 @@ FAKE_BUGS += [
         "    if False:",
         "a one-word answer uses up a practice answer and an AI call",
     ),
-    # The interview parts (2026-11-19)
+    # The interview parts
     (
         "firmfinds/prep/pack.py",
         "            title = source_title(pages.titles.get(found.url) or found.url)",
@@ -804,7 +803,7 @@ FAKE_BUGS += [
         "talk_facts = list(pack.facts)",
         "the AI never sees the posting, so questions can't be about the job",
     ),
-    # The prep-only site: the four old tools removed (2026-11-17).
+    # Deleting sheets, Settings and the menu.
     (
         "firmfinds/web/routes/saved.py",
         "        deleted = server.packs.delete_all(user_id)\n"
@@ -833,7 +832,7 @@ FAKE_BUGS += [
     ),
 ]
 
-# What the audit of 2026-11-20 fixed.
+# Fixes from a code review.
 FAKE_BUGS += [
     (
         "firmfinds/web/runs.py",
@@ -1063,8 +1062,8 @@ FAKE_BUGS += [
 
 # A fake bug can make a test wait forever (with the one-run lock off, a test waited for a
 # second run): a hang counts as caught. Restoring the file must survive being stopped too.
-# The limit is well above a whole run of the tests (about 170 s with the browser tests on
-# 2026-11-18), so a slow laptop can't pass off a missed fake bug as a hang.
+# The limit is well above a whole run of the tests (about 170 s with the browser tests),
+# so a slow laptop can't pass off a missed fake bug as a hang.
 TEST_TIMEOUT_SECONDS = 600
 
 FAST_TESTS = ["-m", "not e2e"]

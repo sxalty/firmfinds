@@ -73,7 +73,7 @@ def test_unreadable_addresses_give_an_empty_domain_instead_of_crashing():
 
 
 def test_www_alone_is_a_name_not_a_prefix():
-    # Regression (2026-10-30): Hypothesis found that https://www.com/about wasn't counted
+    # Regression: Hypothesis found that https://www.com/about wasn't counted
     # as www.com's own page, since "www." was removed and left only "com".
     assert domain_of("https://www.com/about") == "www.com"
     assert on_host("https://www.com/about", ("www.com",))
