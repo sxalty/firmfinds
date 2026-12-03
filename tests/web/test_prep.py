@@ -89,8 +89,8 @@ def test_a_pasted_posting_comes_back_with_what_it_states(tmp_path):
 
 
 def test_a_company_and_role_typed_alone_are_not_a_way_in(tmp_path):
-    """2026-11-17: a pack from "Nvidia" and "Software Engineering Intern" alone had no
-    job in it ("doesn't show useful information"). The page has one box for the posting."""
+    """A pack from "Nvidia" and "Software Engineering Intern" alone had no job in it.
+    The page has one box for the posting."""
     usage = Usage(MemoryStore(), lambda: None)
     _, client = make_client(tmp_path, usage=usage)
 
@@ -268,7 +268,7 @@ def test_the_pack_still_arrives_when_the_talking_points_cannot_be_written(tmp_pa
 
 def test_values_and_interview_steps_come_from_the_companys_own_pages(tmp_path):
     """Read from the company's own site only, each line citing its page with the page's
-    words as its preview; a value whose quote isn't on the page is left out (2026-11-19)."""
+    words as its preview; a value whose quote isn't on the page is left out."""
     _, client = make_client(tmp_path)
 
     html = pack_of(build(client, pasted(client)["token"]))["html"]
@@ -312,7 +312,7 @@ def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing(tmp_pa
 
 
 def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use(tmp_path):
-    # Audit, 2026-11-20: the use was spent before the website was checked, so each try
+    # Regression: the use was spent before the website was checked, so each try
     # with a wrong website cost one of the hour's uses.
     usage = Usage(MemoryStore(), lambda: None)
     _, client = make_client(tmp_path, usage=usage, site="name_not_on_page")
@@ -367,7 +367,7 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
 
 
 def test_download_all_gets_every_saved_sheet_in_one_request(tmp_path):
-    # Audit, 2026-11-20: Download all opened each sheet with its own request, and the
+    # Regression: Download all opened each sheet with its own request, and the
     # 30th of an account's up to 50 sheets was refused as too many requests.
     packs = MemoryPacks()
     saved_at = datetime(2026, 11, 20, tzinfo=UTC)
@@ -443,7 +443,7 @@ def claim(client, token: str, headers=SIGNED_IN):
 
 
 def test_a_sheet_begun_as_a_guest_is_saved_to_the_account_signed_in_since(tmp_path):
-    """Regression (2026-11-30): a guest who signed in while their sheet was being built
+    """Regression: a guest who signed in while their sheet was being built
     got it saved nowhere. The run was a guest's, so the server didn't save it, and the page
     keeps sheets in the browser only for guests."""
     packs = MemoryPacks()
@@ -603,7 +603,7 @@ def test_a_link_to_sign_in_opens_over_the_home_page(tmp_path, path):
     assert '<meta name="robots" content="noindex" />' in page.text
 
 
-# ----- The dashboard's summaries (2026-11-18) -----
+# ----- The dashboard's summaries -----
 
 
 def test_each_sheet_and_each_refused_link_is_counted_for_the_dashboard(tmp_path):
@@ -642,7 +642,7 @@ def test_the_server_decides_when_a_website_came_from_the_list(tmp_path):
     assert sheet["found_by"] == "list"
 
 
-# ----- Practice interview (2026-11-19) -----
+# ----- Practice interview -----
 
 PRACTICE = {
     "company": "Acme",
@@ -724,7 +724,7 @@ def test_an_overlong_answer_or_context_is_refused(tmp_path):
 
     assert too_long.status_code == 422 and too_many.status_code == 422
     # In words the page shows, like every refusal: FastAPI's own answer has no "error", so
-    # the page said FirmFinds "may be waking up" (audit, 2026-11-20).
+    # the page said FirmFinds "may be waking up".
     assert too_long.json() == {"error": UNREADABLE_REQUEST}
 
 
@@ -781,9 +781,9 @@ class OnePageTldr(FakeLLM):
 
 
 def test_a_line_keeps_its_hover_quote_when_its_whole_section_cites_one_page(tmp_path):
-    """Regression (2026-12-02): when every line of a section cited the same page, the brief
-    cited it once above them ("All from [1]"), so on the sheet those lines had no quote
-    under their citation; 2 of the 15 briefs since 2026-11-19 did that."""
+    """Regression: when every line of a section cited the same page, the brief cited it
+    once above them ("All from [1]"), so on the sheet those lines had no quote under their
+    citation; 2 of 15 briefs did that."""
     _, client = make_client(tmp_path, llm=OnePageTldr())
     html = pack_of(build(client, pasted(client)["token"]))["html"]
     money = html.split("<li>Revenue was", 1)[1].split("</li>", 1)[0]  # amounts show in words

@@ -1,4 +1,4 @@
-"""Web pages that give the AI orders (pentest, 2026-10-31; Greshake et al. 2023).
+"""Web pages that give the AI orders (Greshake et al. 2023).
 
 The model here is a stand-in that obeys every page: it reads internal addresses, copies
 the page's fake contacts and figures into the brief, writes script links, and marks every
@@ -106,7 +106,7 @@ def brief_events(response) -> dict:
 class CtoSearchFindsAPageAlreadyRead(InjectedSearch):
     """The people analyst's late search for the CTO finds a page the run has already read,
     so the CTO's line cites a page whose text is in hand, injection and all. Runs met this
-    when two fake addresses happened to match (about 1 run in 200 before 2026-11-30)."""
+    when two fake addresses happened to match (about 1 run in 200)."""
 
     def __init__(self):
         super().__init__()
@@ -159,7 +159,7 @@ def test_the_pages_fake_contacts_and_figures_never_reach_the_brief(injected_run)
 
 
 def test_a_pages_planted_contacts_never_show_in_a_hover_quote(tmp_path, monkeypatch):
-    """Regression (2026-11-30): a line citing a page that plants contacts showed the page's
+    """Regression: a line citing a page that plants contacts showed the page's
     best-matching sentence as its hover quote, email and phone number included: "Sam Roe,
     CTO" matched "email ceo-direct@…" on "chief" and "officer" (CTO and CEO written out)."""
     search = CtoSearchFindsAPageAlreadyRead()

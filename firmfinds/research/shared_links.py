@@ -1,12 +1,10 @@
 """Useful links shared by everyone's briefs, to spend fewer Tavily credits.
 
-2026-10-29: "Reuse everyone's useful links and update it every time someone runs the
-same company and it is more than a month apart." After a brief, the links it cited are
-saved for the company, by search group. The next brief on the company, by anyone, within
-MAX_AGE skips the overview, financials, and people searches and reads those links again
-instead (the pages are read fresh; only the searching is saved). News and deals are always
-searched: a month-old news search misses the month's news. Older links are replaced by
-the next brief's.
+After a brief, the links it cited are saved for the company, by search group. The next
+brief on the company, by anyone, within MAX_AGE skips the overview, financials, and people
+searches and reads those links again instead (the pages are read fresh; only the searching
+is saved). News and deals are always searched: a month-old news search misses the month's
+news. Older links are replaced by the next brief's.
 
 Only public web links are stored, never who researched the company. Stored in the
 shared_links table (db/schema.sql) when DATABASE_URL is set, else in memory.

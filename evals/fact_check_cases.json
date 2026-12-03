@@ -1,5 +1,5 @@
 {
- "about": "Real Datadog sources with true claims and planted hallucinations, for measuring the fact-checker, plus three made-up TEST PAGES (ids 20–22) for traps no real source has: a same-name company and a date without a year, and a dated article that never writes its own date (2026-11-01). expect: keep = the source supports it; catch = must be removed or flagged.",
+ "about": "Real Datadog sources with true claims and planted hallucinations, for measuring the fact-checker, plus three made-up TEST PAGES (ids 20–22) for traps no real source has: a same-name company and a date without a year, and a dated article that never writes its own date. expect: keep = the source supports it; catch = must be removed or flagged.",
  "sources": [
   {
    "id": 4,

@@ -4,7 +4,7 @@ Extracted pages start with navigation menus, which would fill the analysts'
 reading limit before the article begins. Menus are short lines of links, so
 we keep sentences, headings, and number tables, and drop the rest. Links become their
 words. Emails, phone numbers and profile links aren't kept on short lines since prep
-sheets show no contact details (2026-11-19).
+sheets show no contact details.
 
 The whole clean page is kept (up to MAX_PAGE_CHARS); readers see the part that matters
 to them through core/chunks.py. Repeated paragraphs are dropped: Datadog's About page
@@ -22,14 +22,14 @@ from urllib.parse import urljoin
 
 # Each repeat has a limit and gives nothing back: without them a page of "![![![…" was read
 # again from every "![", 32 seconds for 400,000 characters, with the server answering
-# nobody meanwhile (security cycle, 2026-11-15).
+# nobody meanwhile.
 IMAGE = re.compile(r"!\[[^\]\n]{0,500}+\]\([^)\n]{0,2000}+\)")
 # A link's URL may contain one level of parentheses, e.g. Wikipedia's ".../Mercury_(planet)".
 # Possessive repeats (*+, ++) never backtrack: with plain ones, "[a](" followed by about 40
 # characters and no ")" took minutes, so one planted web page could hang a brief
-# (attack test, 2026-10-23; SoK: ReDoS, 2024).
+# (SoK: ReDoS, 2024).
 # The words of a link hold no "[" and are at most 2,000 characters: read to the page's end
-# from every "[", a page of "[[[[…" took two minutes (security cycle, 2026-11-15).
+# from every "[", a page of "[[[[…" took two minutes.
 LINK = re.compile(r"\[([^\]\[]{0,2000}+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
 MIN_WORDS_PER_LINE = 8
 LIST_MARKERS = ("*", "-", "+", "#", "|", "[")

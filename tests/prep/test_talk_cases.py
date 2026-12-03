@@ -5,7 +5,7 @@ with the real model by `uv run python -m evals.prep_talk check`."""
 from evals.prep_talk import code_rule_result
 
 # Planted claims with nothing for code to match on: no figure, date or name. The AI
-# check is what catches them (43 of 43 with it, 2026-11-16).
+# check is what catches them (43 of 43 with it).
 ONLY_THE_AI_CHECK_SEES = {"contradiction", "exaggeration", "invented event, no specifics"}
 
 

@@ -68,7 +68,7 @@ def run_round(brief: Brief, sources: dict[int, Source]) -> dict[str, str]:
 
 def round_with_retries(brief: Brief, sources: dict[int, Source], attempts: int = 3) -> dict:
     """One round, retried after a pause when the model is overloaded ("503: high
-    demand"), which on 2026-10-16 stopped every run on its first round."""
+    demand"), which can otherwise stop every run on its first round."""
     for attempt in range(1, attempts + 1):
         try:
             return run_round(brief, sources)

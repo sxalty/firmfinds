@@ -1,6 +1,6 @@
 # FirmFinds' account emails
 
-The two emails Supabase sends for FirmFinds, in the site's logo and colors (2026-11-18). They live in Supabase's settings, not in the code, so a change here has to be pasted there by hand. The logo they show is `firmfinds/web/static/email-logo.png`, served from the live site, so deploy before pasting.
+The two emails Supabase sends for FirmFinds, in the site's logo and colors. They live in Supabase's settings, not in the code, so a change here has to be pasted there by hand. The logo they show is `firmfinds/web/static/email-logo.png`, served from the live site, so deploy before pasting.
 
 | Supabase template | Subject | File |
 |---|---|---|

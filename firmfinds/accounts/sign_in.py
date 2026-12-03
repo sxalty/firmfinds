@@ -39,7 +39,7 @@ class SignIn:
         if self._keys is None:
             # Supabase publishes its public keys here; they are cached for an hour. A short
             # wait: the library's 30 seconds would hold every signed-in request behind one
-            # fetch if Supabase hung (security cycle, 2026-11-11).
+            # fetch if Supabase hung.
             self._keys = jwt.PyJWKClient(
                 f"{self.issuer}/.well-known/jwks.json", lifespan=3600, timeout=KEYS_TIMEOUT
             )
@@ -60,7 +60,7 @@ class SignIn:
                 options={"require": ["exp", "sub"]},
             )
         # TypeError: a header naming RSA for Supabase's EC key, which anyone can write
-        # (pentest, 2026-10-31: it was a server error on every page, not a guest).
+        # (otherwise a server error on every page, not a guest).
         except (jwt.PyJWTError, TypeError, ValueError):
             return None
         # Anonymous sign-ins are off in Supabase; if they were ever switched on, anyone

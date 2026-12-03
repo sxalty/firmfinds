@@ -1,4 +1,4 @@
-"""Every step of a run, named once (2026-11-30): the name the run log records, which AI
+"""Every step of a run, named once: the name the run log records, which AI
 models answer it (`job`, ai/lumen.py), the progress line the page shows while it runs
 (`stage`, web/runs.py), and how a note about a backup AI model names it when its name
 doesn't read well (`title`).

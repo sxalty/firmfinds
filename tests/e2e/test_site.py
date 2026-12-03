@@ -23,7 +23,7 @@ def expect_home(app: FirmFinds) -> None:
 
 @pytest.mark.parametrize("path", ["/about", "/legal"])
 def test_text_pages_open_with_a_band_and_their_contents_start_below_it(app: FirmFinds, path):
-    """Every page opens with the home page's dotted band (2026-11-18), the title in it."""
+    """Every page opens with the home page's dotted band, the title in it."""
     app.open(path)
     band = app.page.locator("#page-content > .page-band")
     expect(band.get_by_role("heading", level=1)).to_be_visible()
@@ -69,7 +69,7 @@ def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path
 def test_a_text_page_lists_its_sections_on_the_left(
     app: FirmFinds, path: str, section: str, heading: str
 ):
-    # 2026-11-15: three columns like the main page, with a table of contents.
+    # Three columns like the main page, with a table of contents.
     app.open(path)
     contents = app.page.get_by_role("navigation", name="On this page")
 
@@ -137,7 +137,7 @@ def test_the_site_name_leaves_a_text_page(app: FirmFinds):
 
 
 def test_the_menu_has_home_first_and_it_leads_home_from_any_page(app: FirmFinds):
-    """Home in the menu (2026-11-18), above everything else in it."""
+    """Home in the menu, above everything else in it."""
     app.open("/about")
     menu = app.open_menu()
     expect(menu.get_by_role("link").first).to_have_text("Home")
@@ -164,7 +164,7 @@ def test_home_in_the_menu_goes_to_the_top_of_the_home_page(app: FirmFinds):
 
 
 def test_settings_in_front_of_a_text_page_offers_none_of_its_sections(app: FirmFinds):
-    """The page behind Settings is only hidden (debug round, 2026-11-21), so its "On this
+    """The page behind Settings is only hidden, so its "On this
     page" list mustn't be offered in the Menu meanwhile; Back shows the page and its list.
     On a phone, where the list is in the Menu rather than beside the page."""
     app.page.set_viewport_size(PHONE)
@@ -198,8 +198,8 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
 
 
 def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: FirmFinds):
-    """Font and spacing were removed and the text steps made bigger (2026-11-18): 17,
-    19 and 21 px were too close to notice. A font kept by an older visit does nothing."""
+    """No font or spacing choices, and text steps big enough to see: 17, 19 and 21 px
+    were too close to notice. A font kept by an older visit does nothing."""
     app.open()
     old = {"font": "lato", "spacing": "compact"}
     app.page.evaluate("old => localStorage.setItem('firmfinds-settings', JSON.stringify(old))", old)
@@ -372,7 +372,7 @@ def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
 
 
 def test_the_dashboard_still_loads_after_the_sign_in_is_renewed(app: FirmFinds):
-    """Regression (2026-12-02): the dashboard kept the sign-in it was opened with, so once
+    """Regression: the dashboard kept the sign-in it was opened with, so once
     Supabase renewed it (hourly) and the old one expired, a new period was refused."""
     app.site.admins.add(FakeSupabase.user_id(ME))
     app.open()
@@ -392,7 +392,7 @@ def test_the_dashboard_still_loads_after_the_sign_in_is_renewed(app: FirmFinds):
 
 
 def test_an_admin_sees_a_greenhouse_sheet_counted_and_can_take_the_numbers_out(app: FirmFinds):
-    """The finish line the owner agreed (2026-11-18): the four signals, a period switch, where
+    """The dashboard's parts: the four signals, a period switch, where
     postings come from, how the website was found, details on demand, and the CSV."""
     from tests.e2e.test_prep import DISCORD_LINK, with_discord
 
@@ -420,7 +420,7 @@ def test_an_admin_sees_a_greenhouse_sheet_counted_and_can_take_the_numbers_out(a
     dashboard.get_by_role("button", name="Details").first.click()
     details = dashboard.locator(".sheet-details:not([hidden])")
     expect(details).to_contain_text("Greenhouse")
-    expect(details).not_to_contain_text("Tokens")  # kept in the CSV only (2026-11-19)
+    expect(details).not_to_contain_text("Tokens")  # kept in the CSV only
 
     with app.page.expect_download() as download:
         dashboard.get_by_role("button", name="Download CSV").click()
@@ -449,7 +449,7 @@ def open_dashboard(app: FirmFinds, credits_left: int):
 
 
 def test_the_dashboard_is_a_page_under_the_top_bar_and_menu(app: FirmFinds):
-    """2026-11-18: as a full-screen pop-up it hid the menu, didn't match the rest of
+    """Regression: as a full-screen pop-up it hid the menu, didn't match the rest of
     the site, and its dots had no lens. Close, Back and Home leave it."""
     dashboard = open_dashboard(app, credits_left=900)
 
@@ -487,7 +487,7 @@ def test_the_dashboard_is_a_page_under_the_top_bar_and_menu(app: FirmFinds):
 
 
 def test_an_empty_dashboard_says_why_it_is_empty(app: FirmFinds):
-    """The owner saw 0 sheets after building one before the dashboard began counting."""
+    """Regression: a sheet built before the dashboard began counting showed as 0 sheets."""
     dashboard = open_dashboard(app, credits_left=900)
 
     expect(dashboard.locator(".dashboard-empty")).to_contain_text("No prep sheets counted yet")

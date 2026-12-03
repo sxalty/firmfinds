@@ -1,5 +1,5 @@
 """A prep sheet's "What they value" and "How they interview", read from the company's own
-website (2026-11-19).
+website.
 
 Interview-prep research found these two missing from the sheet: behavioral rounds are often
 built on a company's stated values (Amazon's Leadership Principles), and candidates look up
@@ -104,7 +104,7 @@ class CompanyPages:
 
 
 # A single job ad on the company's careers site ("…/detail/8129799/?gh_jid=…"): its
-# boilerplate isn't the company's stated values (Datadog's first sheet, 2026-11-19). Only
+# boilerplate isn't the company's stated values. Only
 # an address with a job's number: Stripe keeps its culture pages under stripe.com/jobs/.
 JOB_AD = re.compile(
     r"[?&]gh_jid=|/(?:jobs?|detail|positions?|openings?|req|postings?|listing)/[^?#]*\d{4}",
@@ -123,9 +123,9 @@ OTHERS_WRITE_PATH = re.compile(
 
 
 def on_site(url: str, domain: str) -> bool:
-    """A page the company wrote on its own site, other than a single job ad. Regression
-    (2026-12-01): an address Python can't read ("https://acme.example]/careers") raised
-    here, and the whole sheet failed after its research had run."""
+    """A page the company wrote on its own site, other than a single job ad. Regression:
+    an address Python can't read ("https://acme.example]/careers") raised here, and the
+    whole sheet failed after its research had run."""
     try:
         parts = urlsplit(url)
     except ValueError:

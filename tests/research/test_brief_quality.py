@@ -1,4 +1,4 @@
-"""A brief that reads finished: quiet marks on partly confirmed lines (2026-11-08)."""
+"""A brief that reads finished: quiet marks on partly confirmed lines."""
 
 from firmfinds.core.models import Bullet
 from firmfinds.research.render import Citer, render_bullet

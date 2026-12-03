@@ -1,4 +1,4 @@
-"""Practice interview in a real browser (2026-11-19): the sheet's questions one at a
+"""Practice interview in a real browser: the sheet's questions one at a
 time, a practice score and feedback after each answer, one follow-up, a summary."""
 
 import math
@@ -60,7 +60,7 @@ window.SpeechRecognition = class {
 
 
 def test_a_long_spoken_answer_is_kept_to_the_limit_and_still_reviewed(app: FirmFinds):
-    # Audit, 2026-11-20: typing stops at 3,000 characters, but speech filled the box by
+    # Regression: typing stops at 3,000 characters, but speech filled the box by
     # script past it; the server refused the answer and the page said FirmFinds "may be
     # waking up".
     app.page.add_init_script(SPEECH)
@@ -99,7 +99,7 @@ THREE_QUESTIONS = PrepTalk(
 def test_the_practice_hint_counts_the_listed_questions_and_names_why_this_company(
     app: FirmFinds, talk, these
 ):
-    # 2026-11-20: "4 questions" over a list of 3 read as one missing. The fourth was
+    # Regression: "4 questions" over a list of 3 read as one missing. The fourth was
     # "Why do you want to work at …?", which the practice asks first.
     if talk:
         app.site.llm.prep_talk = talk
@@ -165,7 +165,7 @@ class ReviewWaits(FakeLLM):
 
 
 def test_a_review_that_comes_back_after_skip_stays_off_the_next_screen(app: FirmFinds):
-    """Regression (debug round, 2026-11-21): Skip stays clickable while an answer is being
+    """Regression: Skip stays clickable while an answer is being
     reviewed, and the review that came back afterwards covered the next screen, which
     then read "Question 3 of 2"."""
     ai = app.site.llm = ReviewWaits()
@@ -256,7 +256,7 @@ def test_a_browser_without_speech_to_text_shows_no_speak_button(app: FirmFinds):
 
 def test_the_answer_shows_how_long_it_takes_to_say_as_it_is_typed(app: FirmFinds):
     """Manual check: a two-line answer is "a bit short", a long paste "too long"; most
-    interview answers run 1 to 2 minutes (2026-11-19)."""
+    interview answers run 1 to 2 minutes."""
     dialog = open_practice(app)
     guide = dialog.locator(".length-guide")
     box = dialog.get_by_label("Your answer")
@@ -275,7 +275,7 @@ def test_the_answer_shows_how_long_it_takes_to_say_as_it_is_typed(app: FirmFinds
 
 
 def test_the_length_moves_with_every_key_even_without_spaces(app: FirmFinds):
-    """The owner typed letters without spaces and the guide stayed at "About 1 s" (2026-11-19)."""
+    """Regression: letters typed without spaces left the guide at "About 1 s"."""
     dialog = open_practice(app)
     guide = dialog.locator(".length-guide")
     box = dialog.get_by_label("Your answer")
@@ -288,8 +288,8 @@ def test_the_length_moves_with_every_key_even_without_spaces(app: FirmFinds):
 
 
 def test_the_time_moves_in_10_second_steps_not_with_every_word(app: FirmFinds):
-    """The owner chose 10-second steps after research on speaking pace, false precision, and
-    numbers that change with every key (2026-11-19)."""
+    """10-second steps, from research on speaking pace, false precision, and numbers that
+    change with every key."""
     dialog = open_practice(app)
     guide = dialog.locator(".length-guide")
     box = dialog.get_by_label("Your answer")

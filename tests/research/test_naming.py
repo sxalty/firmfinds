@@ -8,7 +8,7 @@ PAGE = "Datadog is a monitoring service. Customers use Datadog daily. Email hell
 @pytest.mark.parametrize(
     ("typed", "texts", "written"),
     [
-        # 2026-11-15: a brief's title copied the typed name, capitals and all.
+        # Regression: a brief's title copied the typed name, capitals and all.
         ("datadog", [PAGE], "Datadog"),
         ("DATADOG", [PAGE], "Datadog"),
         ("openai", ["OpenAI builds models.", "About OpenAI. OPENAI"], "OpenAI"),

@@ -14,7 +14,7 @@ DIRECTION_OVERRIDES = set("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u206
 
 def has_control_characters(text: str) -> bool:
     """Terminal codes (ESC), NUL (Postgres can't store it), other control characters, and
-    direction overrides (pentest, 2026-10-31). Tabs and newlines are tidied into spaces
+    direction overrides. Tabs and newlines are tidied into spaces
     before this is asked, so they don't count."""
     return any(
         unicodedata.category(character) == "Cc" or character in DIRECTION_OVERRIDES

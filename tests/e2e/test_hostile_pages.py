@@ -40,7 +40,7 @@ class QuotingLLM(FakeLLM):
 
 
 def test_a_page_cannot_put_attributes_of_its_own_on_the_sheet(app: FirmFinds):
-    """Regression (security cycle, 2026-11-15): with a hover quote ending in "href=", the
+    """Regression: with a hover quote ending in "href=", the
     words after the next quotation mark in the brief became attributes of the citation
     link. Chromium and Firefox both built the link with an onmouseover handler, and only
     the script policy kept it from running."""
@@ -73,7 +73,7 @@ OLD_BRIEF = (
 def test_a_sheet_saved_with_unsafe_html_is_cleaned_before_it_is_shown(app: FirmFinds):
     """A saved sheet keeps the HTML made when it was saved, in the account or in this
     browser, so a fix to the server's HTML step never reached it. The page cleans every
-    sheet itself (security cycle, 2026-11-15)."""
+    sheet itself."""
     app.open()
     app.page.evaluate(
         """html => localStorage.setItem("firmfinds.prepPacks", JSON.stringify([{

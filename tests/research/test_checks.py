@@ -113,7 +113,7 @@ def test_people_without_a_real_title_are_left_out():
 
 
 def test_a_people_line_with_no_name_is_left_out():
-    # Audit, 2026-11-20: ", CEO" beside another CEO line made the CEO review fail the whole
+    # Regression: ", CEO" beside another CEO line made the CEO review fail the whole
     # run, after its search credits were spent.
     brief = brief_with(
         people=[
@@ -348,7 +348,7 @@ def test_a_typed_citation_is_added_to_the_sources_already_cited():
 
 
 def test_a_lines_own_sources_typed_in_round_brackets_are_removed():
-    """A Figma sheet, 2026-11-19: "…from idea to ship (5, 9)." beside its links [1][2]."""
+    """A Figma sheet: "…from idea to ship (5, 9)." beside its links [1][2]."""
     brief = brief_with(
         tldr=[
             Bullet(
@@ -454,7 +454,7 @@ def test_a_financial_summary_with_a_figure_not_shown_is_removed_and_explained():
     ],
 )
 def test_a_hedged_round_percentage_near_a_shown_one_keeps_the_summary(summary, kept):
-    """Three of four sheets lost "What this means" to "over 40%" for 43% (2026-11-19)."""
+    """Three of four sheets lost "What this means" to "over 40%" for 43%."""
     figures = [
         Bullet(text="Revenue: $391.4 million in Q3 2026, up 43%.", source_ids=[1]),
         Bullet(text="Free cash flow: $41.5 million in Q3 2026.", source_ids=[1]),
@@ -475,7 +475,7 @@ def test_no_financial_summary_from_a_single_figure():
 
 
 def test_a_label_typed_into_a_financial_bullet_is_removed():
-    # Runs 3 and 6 (2026-10-28): "(reported)" and "Tag: 'reported'" next to the label.
+    # Regression: "(reported)" and "Tag: 'reported'" next to the label.
     fact = Fact(section="financials", claim="Q2 2026 revenue was $1.12 billion.", source_ids=[1])
     text = "Revenue: $1.12 billion in Q2 2026."
     typed = [
@@ -490,7 +490,7 @@ def test_a_label_typed_into_a_financial_bullet_is_removed():
 
 
 def test_a_summary_figure_matches_the_same_figure_written_with_a_trailing_zero():
-    # Regression (Datadog, 2026-10-28): "$5 billion in cash" was removed because the
+    # Regression (Datadog): "$5 billion in cash" was removed because the
     # section showed "$5.0 billion".
     shown = [
         Bullet(text="Revenue: $1.12 billion in Q2 2026, up 36%.", tag="reported"),
@@ -503,7 +503,7 @@ def test_a_summary_figure_matches_the_same_figure_written_with_a_trailing_zero()
     assert kept.financial_summary == brief.financial_summary and note is None
 
 
-# ----- The same amount written in another unit (Datadog, 2026-11-05) -----
+# ----- The same amount written in another unit (Datadog) -----
 
 
 def financials_after_check(claim: str, text: str) -> list[str]:
@@ -553,7 +553,7 @@ def test_an_amount_in_another_unit_is_the_same_figure(claim, text):
         ("Revenue was $1.20 billion.", "Revenue: $1,300 million."),
         ("Revenue was $3.43 billion.", "Revenue: $3,427.2 million."),
         ("Revenue was $1.20 billion.", "Revenue: $1,200 billion."),
-        # The right digits in the wrong unit: 1,000 times off (2026-11-05).
+        # The right digits in the wrong unit: 1,000 times off.
         ("Revenue was $1.20 billion.", "Revenue: $1.20 million."),
         ("Revenue was $500 million.", "Revenue: $500 billion."),
         ("Revenue was $1,200 million.", "Revenue: $1,200 billion."),

@@ -38,7 +38,7 @@ TAG_TIPS = {
 }
 # The color of each label, by what it means: green confirmed, blue information, amber caution,
 # red a problem, gray neutral, purple the AI's own view. Every label also says it in words, so
-# color is never the only signal (WCAG 1.4.1; 2026-11-09).
+# color is never the only signal (WCAG 1.4.1).
 TAG_TONES = {
     TAG_LABELS["reported"]: "tone-confirmed",
     TAG_LABELS["estimate"]: "tone-info",
@@ -74,7 +74,7 @@ def outside_links(fragment: str, change: Callable[[str], str]) -> str:
 
 
 def link_addresses(fragment: str) -> str:
-    """Bare https:// addresses in the text become links. Regression (pentest, 2026-10-31):
+    """Bare https:// addresses in the text become links. Regression:
     linking the whole HTML also rewrote addresses inside a Markdown link's href and title,
     so the inner link's quote ended the attribute and the rest of the address became an
     event handler."""
@@ -170,12 +170,12 @@ def only_safe_html(fragment: str) -> str:
     this is what stands between a web page's text and the reader's browser, whatever a
     step before it got wrong.
 
-    Regression (security cycle, 2026-11-15): the last step used to be two replacements over
+    Regression: the last step used to be two replacements over
     the whole HTML, and one rewrote href="…" wherever it found it. A hover quote or a
     link's title ending in "href=" made it read on from that attribute's closing quotation
     mark to the next one in the text, and the words after it became attributes of the
     link: onmouseover reached the browser, where only the script policy stopped it. It was
-    the third bug of this kind (2026-10-31, 2026-11-09), so nothing is patched in place
+    the third bug of this kind, so nothing is patched in place
     any more: the HTML is read, and only what is allowed is written out again."""
     parser = SafeHtml()
     parser.feed(fragment)
@@ -223,7 +223,7 @@ def brief_html(
         url = sources[number]["url"]
         quote = quote_of(claim, url) if quote_of else supporting_quote(claim, contents.get(url, ""))
         if quote and contact_detail_in(quote):
-            quote = None  # a page can plant an email or phone number (2026-11-30)
+            quote = None  # a page can plant an email or phone number
         quote_attribute = f' data-quote="{html.escape(quote, quote=True)}"' if quote else ""
         return (
             f'<a class="citation" href="{html.escape(sources[number]["url"], quote=True)}" '
@@ -232,9 +232,8 @@ def brief_html(
         )
 
     def cite_block(match: re.Match) -> str:
-        """Source numbers in a line's text become citation links. Regression (security
-        cycle, 2026-11-09): a number inside a link's address or title became one too, and
-        its quotes ended that attribute early."""
+        """Source numbers in a line's text become citation links. Regression: a number inside
+        a link's address or title became one too, and its quotes ended that attribute early."""
         claim = html.unescape(TAG.sub("", match.group(2)))
         inner = outside_links(
             match.group(2),
@@ -340,9 +339,8 @@ def copy_button(value: str, label: str | None = None) -> str:
 
 
 def job_html(pack: Pack) -> str:
-    """The fields the posting states. Company, role, pay, deadline and link copy on click
-    (2026-11-16); the ones it doesn't state are named once underneath (on
-    2026-11-17)."""
+    """The fields the posting states. Company, role, pay, deadline and link copy on click;
+    the ones it doesn't state are named once underneath."""
     items = []
     for label, value, copies in job_rows(pack.posting):
         if label == "Link" and copies:

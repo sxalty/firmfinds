@@ -1,7 +1,6 @@
 """A brief is kept as Markdown and read back line by line: sections, bullets, and the
 source list ("[n] Title — https://address"). Page titles and the AI's text go into those
-lines, so neither may add a line or change which address a source has (security cycle,
-2026-11-15)."""
+lines, so neither may add a line or change which address a source has."""
 
 import pytest
 

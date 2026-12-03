@@ -120,7 +120,7 @@ def test_a_saved_prep_pack_belongs_to_the_account_and_only_its_own_old_packs_are
     assert insert.startswith("INSERT INTO prep_packs (user_id,") and insert_values[0] == ME
     assert "ON CONFLICT (user_id, job_key)" in insert
     assert_only_this_account(trim, trim_values)
-    assert "starred" not in insert + trim  # the star was removed (2026-11-17)
+    assert "starred" not in insert + trim  # sheets have no star
     assert database.ran_as == [ME, ME]
 
 

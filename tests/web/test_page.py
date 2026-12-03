@@ -11,7 +11,7 @@ from firmfinds.web.pages import STATIC_DIR
 
 PAGE = (STATIC_DIR / "index.html").read_text()
 CSS = (STATIC_DIR / "style.css").read_text()
-# Every script the page loads from this site (app.js was split by job on 2026-11-30).
+# Every script the page loads from this site.
 SCRIPT = "".join(
     (STATIC_DIR / name).read_text() for name in re.findall(r'src="/static/([\w-]+\.js)"', PAGE)
 )
@@ -123,7 +123,7 @@ def test_text_is_readable_against_its_background(scheme, text, background):
 
 
 def test_every_request_says_who_is_signed_in():
-    # Regression (2026-10-31): website lookups went without the sign-in, so a signed-in
+    # Regression: website lookups went without the sign-in, so a signed-in
     # reader's lookups counted in the guests' limits. The settings request is public and
     # comes before sign-in.
     calls = re.findall(r"fetch\(([^;]*?)\);", SCRIPT, re.DOTALL)

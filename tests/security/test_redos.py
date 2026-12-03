@@ -39,12 +39,11 @@ def completes_within(target, args, seconds: float) -> bool:
     return True
 
 
-# ----- Whole pages built to be slow (security cycle, 2026-11-15) -----
+# ----- Whole pages built to be slow -----
 # A page may be 1 MB of anything. Patterns that start again from every "<a", "[" or letter
 # took seconds on a few thousand characters and from minutes to an hour on a full page, and
 # nothing else is answered while a pattern runs. Research cleans every page it reads
-# (core/pages.py); the careers-site reader these tests also covered went with prep
-# sheets' open roles (2026-11-19).
+# (core/pages.py).
 
 PAGE_CHARS = 1_000_000
 SLOW_PAGE_SECONDS = 20.0  # each set takes about 2 s here; the old patterns never finished

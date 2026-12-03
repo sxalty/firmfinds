@@ -40,7 +40,7 @@ def test_a_fake_bug_the_tests_miss_fails_the_check(monkeypatch, tmp_path):
 
 
 def test_every_fake_bug_names_todays_code_once_so_none_is_skipped():
-    """Regression (2026-12-01): the database lock rewrote a line that a fake bug named, listed
+    """Regression: the database lock rewrote a line that a fake bug named, listed
     twice, and only the 1¾-hour run would have shown both skipped."""
     named = [(file, original) for file, original, _, _ in mutants.FAKE_BUGS]
     assert len(set(named)) == len(named), "a fake bug is listed twice"

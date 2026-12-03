@@ -3,8 +3,8 @@
     uv run python -m evals.local_server
 
 The same app and the same Supabase (prep sheets, saved briefs, the website list, the search
-cache), but uses are counted in memory: on 2026-11-04, testing on a laptop used up
-firmfinds.com's hourly website lookups, because both counted in one table. Only this file
+cache), but uses are counted in memory: testing on a laptop would otherwise use up
+firmfinds.com's hourly website lookups, because both count in one table. Only this file
 differs, so the live site's code has no special case for laptops. Uses start over when this
 stops, and nothing limits them but the floor of Tavily credits.
 """

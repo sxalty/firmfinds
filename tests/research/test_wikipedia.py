@@ -1,5 +1,5 @@
 """The company's Wikipedia article: found only when Wikidata's official website matches,
-and given to the overview analyst only (2026-11-03). No network: a fake API."""
+and given to the overview analyst only. No network: a fake API."""
 
 from firmfinds.research.graph import build_research_graph, research_input
 from firmfinds.research.wikipedia import Article, find_article

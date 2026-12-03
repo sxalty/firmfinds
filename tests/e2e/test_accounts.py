@@ -88,7 +88,7 @@ def test_passwords_that_differ_are_caught_before_signing_up(app: FirmFinds):
 
 
 def test_forgot_password_opens_its_own_screen_and_sends_the_email(app: FirmFinds):
-    """Its own screen with only an email box and a button (2026-11-14)."""
+    """Its own screen with only an email box and a button."""
     app.open()
     app.open_sign_in()
     dialog = app.page.locator("#sign-in-dialog")  # its name follows the screen's title
@@ -150,7 +150,7 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     assert app.site.briefs.rows == []
 
 
-# ----- A sign-in that arrives by link (security cycle 2, 2026-11-11) -----
+# ----- A sign-in that arrives by link -----
 # Email links come back with a sign-in in the page's address, and the page used to accept
 # any it found. So a link made from someone else's account signed the visitor in to it
 # silently, and whatever they prepared next was saved where its sender could read it.
@@ -204,7 +204,7 @@ def test_a_password_reset_link_opens_its_own_screen_naming_the_account(app: Firm
     app.page.fill("#new-password-confirm", "a-new-password")
     app.button("Save new password").click()
 
-    # The screen closes by itself, and a note says so (2026-11-14).
+    # The screen closes by itself, and a note says so.
     expect(form).to_be_hidden()
     expect(app.page.locator("#sign-in-dialog")).not_to_be_visible()
     expect(app.page.locator("#toast")).to_have_text("Your new password is saved. You're signed in.")
@@ -212,7 +212,7 @@ def test_a_password_reset_link_opens_its_own_screen_naming_the_account(app: Firm
 
 
 def test_a_new_password_typed_differently_twice_must_be_typed_again(app: FirmFinds):
-    """Typed twice and compared, so a typo can't lock anyone out (2026-11-14)."""
+    """Typed twice and compared, so a typo can't lock anyone out."""
     app.open(link_signing_in_as(app, ME, kind="recovery"))
     app.page.fill("#new-password", "a-new-password")
     app.page.fill("#new-password-confirm", "a-new-pasword")
@@ -243,7 +243,7 @@ def test_closing_the_reset_screen_signs_nobody_in(app: FirmFinds):
 
 
 def test_an_expired_or_used_email_link_says_so(app: FirmFinds):
-    """The page used to open as if nothing had happened (2026-11-11)."""
+    """Regression: the page opened as if nothing had happened."""
     app.open(
         "/#error=access_denied&error_code=otp_expired"
         "&error_description=Email+link+is+invalid+or+has+expired"

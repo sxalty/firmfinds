@@ -11,9 +11,9 @@ sources; one model call judges every claim from those passages only.
     contradicted   remove, and say what the source says instead
 
 A claim marked for removal gets a second look in a second call. Given the same input the
-checker flipped keep-or-remove on about 2% of real claims (2026-11-05), so a true claim could
+checker flipped keep-or-remove on about 2% of real claims, so a true claim could
 go by chance. It goes only if the second look agrees; otherwise it stays, labeled "⚠ Partly
-confirmed", since the checker doubted it once (2026-11-07).
+confirmed", since the checker doubted it once.
 """
 
 import re
@@ -68,8 +68,7 @@ def clean_passage(passage: str) -> str:
 def published_on(source: Source) -> str:
     """ ", published 11 March 2026" when the search gave the page's date. The analysts see
     it and date news by it, so the checker must too: without it, 5 of 31 removals in the
-    latest briefs were true developments whose article never wrote its own date
-    (debug round, 2026-11-01)."""
+    latest briefs were true developments whose article never wrote its own date."""
     published = parse_date(source.published_date)
     return f", published {published.day} {published:%B %Y}" if published else ""
 

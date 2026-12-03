@@ -1,5 +1,5 @@
 -- Websites of well-known companies (firmfinds/discovery/known_websites.py). Run after
--- schema.sql; safe to run again. Built 2026-11-04: the S&P 500 list on Wikipedia, kept
+-- schema.sql; safe to run again. Built from the S&P 500 list on Wikipedia, kept
 -- where Wikidata's official website and the AI's own answer agree, plus popular companies
 -- added by hand and checked by visiting them and against Wikidata. Edit a row to correct it.
 insert into known_websites (name_key, company, website) values

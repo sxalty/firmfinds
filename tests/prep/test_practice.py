@@ -124,7 +124,7 @@ def test_a_quote_joined_with_an_ellipsis_counts_when_each_piece_is_the_answers(q
     assert fit.shown == credited
 
 
-# ----- "Why do you want to work here?" (2026-11-19) -----
+# ----- "Why do you want to work here?" -----
 
 FACTS = (
     "Acme sells monitoring software for cloud teams.",

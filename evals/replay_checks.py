@@ -4,7 +4,7 @@
 
 Runs the checks (research/checks.py) from your working copy and from the reference on
 every saved brief in runs/, and lists each line that one keeps and the other doesn't. Read
-those lines: a test passes only on cases someone thought of (2026-11-05: a unit fix passed
+those lines: a test passes only on cases someone thought of (a unit fix once passed
 every test but would have removed 13 true lines). Free: no AI calls, no Tavily credits.
 """
 

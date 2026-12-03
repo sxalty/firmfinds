@@ -1,4 +1,4 @@
-"""Money amounts shown as a number and a word (2026-11-07): "$100 thousand", never
+"""Money amounts shown as a number and a word: "$100 thousand", never
 "$100K" or "$100,000". The value never changes."""
 
 import pytest

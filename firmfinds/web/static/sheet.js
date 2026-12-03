@@ -5,7 +5,7 @@
 // ----- A sheet's tools -----
 
 // When a backup AI model wrote part of the brief, say so at its top, not only in the
-// Reliability notes at its end (2026-10-30). A warning with an icon, a signal word,
+// Reliability notes at its end. A warning with an icon, a signal word,
 // and a warning color is noticed far more (Ebert et al. 2022: about 65% more protective
 // action); it shows only when it happened, which is rare, so people don't learn to skip it.
 const BACKUP_NOTE = "The main AI model was down";
@@ -29,7 +29,7 @@ function showBackupNote(brief) {
   brief.insertBefore(note, firstSection);
 }
 
-// The brief as readable text for an email or a doc: no "**" or "##" (2026-10-30).
+// The brief as readable text for an email or a doc: no "**" or "##".
 // Headings stay on lines of their own, bullets become "•", citations [1] and the source
 // list stay, so every fact can still be checked.
 function briefAsText(markdown) {
@@ -65,8 +65,8 @@ function printBrief(company) {
   window.print();
 }
 
-// The two buttons every prep sheet has: its PDF (the browser's own "Save as PDF";
-// 2026-10-30) and its text for an email or a doc.
+// The two buttons every prep sheet has: its PDF (the browser's own "Save as PDF")
+// and its text for an email or a doc.
 function downloadButton(name) {
   const download = element("button", "primary", "Download PDF");
   download.type = "button";
@@ -95,7 +95,7 @@ function copyTextButton(markdown) {
 // (SAFE_TAGS and SAFE_CLASSES in web/sheet_html.py; tests/web/test_same_in_both.py checks
 // they match). The server already sends only these, but a saved brief keeps the HTML made
 // the day it was saved, in the account or in this browser, so a later fix on the server
-// never reached it (security cycle, 2026-11-15). Every brief is cleaned here too, just
+// never reaches it. Every brief is cleaned here too, just
 // before it is shown.
 const BRIEF_TAGS = {
   A: ["href", "target", "rel", "class", "title", "data-source", "data-quote"],

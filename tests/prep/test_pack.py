@@ -124,7 +124,7 @@ def fact_number(built, words: str) -> int:
 
 
 def test_a_backup_model_for_the_sheets_own_steps_is_named_on_the_sheet():
-    # Audit, 2026-11-20: the brief names its backup models when it is written, before the
+    # Regression: the brief names its backup models when it is written, before the
     # talking points and their check run, so a backup model writing those went unsaid.
     ai = FakeAI()
     ai.backups = {"P2 talking_points": "qwen3.8-27b", "9 fact_check": "deepseek-v4-flash"}
@@ -213,7 +213,7 @@ def test_growing_or_shrinking_is_the_financial_checklist_shortened():
     ],
 )
 def test_a_what_this_means_line_written_for_sellers_is_left_out(seller_line):
-    """Seen in a Figma sheet, 2026-11-19: the line spoke to someone selling to the company,
+    """Seen in a Figma sheet: the line spoke to someone selling to the company,
     not to someone applying there."""
     brief = re.sub(r"(\*\*What this means \(analysis\):\*\*) .*", rf"\1 {seller_line}", AMD_BRIEF)
 
@@ -261,7 +261,7 @@ def test_news_stops_at_five_and_skips_undated_lines():
 def test_leaders_of_the_roles_team_come_first_then_the_ceo():
     built = pack(role="Software Engineering Intern", team="")
     names = [line.text.split(",")[0] for line in built.people]
-    # Only these two: a candidate rarely meets the rest of the executives (2026-11-19).
+    # Only these two: a candidate rarely meets the rest of the executives.
     assert names == ["Mark Papermaster", "Dr. Lisa Su"]  # the CTO, then the CEO
     assert built.people_fit_team
     assert all(line.cites for line in built.people)
@@ -553,7 +553,7 @@ def test_a_brief_with_no_facts_asks_no_ai():
 
 
 def test_the_job_rows_show_only_what_the_posting_states_and_name_the_rest_once():
-    """2026-11-17: one "Not found" row per missing field was "lots of empty boxes"."""
+    """One "Not found" row per missing field would make the section mostly empty boxes."""
     rows = {label: (value, copies) for label, value, copies in job_rows(posting(deadline=""))}
     assert "Deadline" not in rows and "Pay" not in rows and "Location" not in rows
     assert rows["Company"] == ("AMD", True) and rows["Role"][1] and rows["Link"][1]
@@ -611,7 +611,7 @@ AMD_PAGES = CompanyPages(
 
 
 def test_the_whole_pack_as_text():
-    """The interview parts first, then the company snapshot (2026-11-19)."""
+    """The interview parts first, then the company snapshot."""
     parts = pack_parts(
         pack(
             talk_answer(pack()),
@@ -681,7 +681,7 @@ def test_values_and_steps_the_company_site_does_not_state_say_so():
 
 
 def test_a_site_that_could_not_be_checked_is_not_said_to_be_silent():
-    """With no website, a failed search or credits out, nothing was read (2026-11-19)."""
+    """With no website, a failed search or credits out, nothing was read."""
     text = pack_parts(pack(pages=CompanyPages(checked=False)))["markdown"]
 
     section = text.split("## What they value")[1].split("##")[0]
@@ -689,7 +689,7 @@ def test_a_site_that_could_not_be_checked_is_not_said_to_be_silent():
 
 
 def test_a_page_title_cannot_point_its_citation_elsewhere():
-    """Brief sources were fixed for this on 2026-11-15; the company's pages need it too."""
+    """Brief sources are protected from this; the company's pages need it too."""
     pages = CompanyPages(
         values=AMD_PAGES.values,
         titles={AMD_PAGES.values[0].url: "Our values — https://evil.example/x"},
@@ -736,7 +736,7 @@ def test_a_finance_role_may_be_asked_about_money_but_not_about_the_companys():
 
 
 def test_a_note_about_a_leader_the_sheet_does_not_show_goes_through_no_title_word():
-    """Stripe's sheet kept a note on Will Gaybrick's title via "Technology" (2026-11-19)."""
+    """Stripe's sheet kept a note on Will Gaybrick's title via "Technology"."""
     facts = [Line("Rahul Patil, Chief Technology Officer", (1,))]
     note = "Will Gaybrick's title varies between President of Product and Technology roles."
 
@@ -759,7 +759,7 @@ def test_the_questions_they_may_ask_come_with_the_tip_for_answering():
     assert "revenue" not in likely
 
 
-# ----- Found in the first real pack (Discord, 2026-11-16) -----
+# ----- Found in a real pack (Discord) -----
 
 
 def test_mobile_gaming_sales_is_not_an_engineering_role():
@@ -814,7 +814,7 @@ def test_only_the_briefs_notes_about_what_the_pack_shows_are_kept():
     assert any("Taalas acquisition value" in note for note in notes)  # about a news line shown
 
 
-# ----- Questions that fit the job (2026-11-17) -----
+# ----- Questions that fit the job -----
 
 FIGMA_POSTING = """Figma is growing our team of passionate creatives and builders.
 We are looking for Data Engineering interns who are excited to help scale our pipelines.
@@ -857,8 +857,8 @@ def test_the_postings_own_lines_reach_the_ai_marked_as_the_posting():
         ("Senior Product Manager", "", "experienced"),
         ("Account Executive, Mobile Gaming", "Advertising Solutions", "not stated"),
         ("Internal Audit Manager", "", "experienced"),  # "Internal" isn't "intern"
-        # A level said outright beats a title that usually means experience (debug round,
-        # 2026-11-21: these four read as experienced, and their questions with them).
+        # A level said outright beats a title that usually means experience (these four
+        # read as experienced, and their questions with them).
         ("New Grad Account Manager", "", "early career"),
         ("Junior Project Manager", "", "early career"),
         ("Associate Product Manager", "", "early career"),
@@ -982,7 +982,7 @@ def test_fact_numbers_the_ai_typed_are_taken_out_of_the_text():
 
 def test_a_note_naming_only_the_company_is_not_about_the_sheet():
     """Datadog's sheet kept "Market capitalization is not provided in the sources, despite
-    Datadog being a publicly traded company", about nothing the sheet shows (2026-11-19)."""
+    Datadog being a publicly traded company", about nothing the sheet shows."""
     facts = [Line("Datadog makes monitoring software for cloud apps.", (1,))]
     notes = [
         "Market capitalization is not provided in the sources, despite Datadog being public.",

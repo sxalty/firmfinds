@@ -1,20 +1,20 @@
 """When sources name different CEOs: who is current, and what about the others.
 
 Pages disagree because leaders change and because of who a page quotes: Grammarly's old
-press page named its former CEO beside the current one (2026-11-01), and a customer's
-quote on Notion's homepage, "Michael Truell, Co-founder & CEO", read as Notion's CEO
-(2026-11-05). An instruction to the analysts helps but isn't reliable: with it, 8 of 12
-runs still claimed him. So code decides, from what the sources show. Who is current:
+press page named its former CEO beside the current one, and a customer's quote on
+Notion's homepage, "Michael Truell, Co-founder & CEO", read as Notion's CEO. An
+instruction to the analysts helps but isn't reliable: with it, 8 of 12 runs still
+claimed him. So code decides, from what the sources show. Who is current:
 
     1. An acting or interim CEO: they are there because the last one left.
     2. Otherwise whoever Wikipedia names as CEO.
     3. Otherwise whoever has clearly the most sources. A page on the company's own site that
        names them its CEO ("Acme's CEO Jane Roe") counts twice, so a real CEO cited only
-       there isn't outvoted by news about someone else (2026-11-07). Not more than that:
+       there isn't outvoted by news about someone else. Not more than that:
        an old press release on the site may name a former CEO.
 
 With none of these, nothing changes: the code doesn't guess. The others are marked "may
-be outdated" (2026-11-05: a mark rather than removal, as the code can't be sure), or
+be outdated" (a mark rather than removal, as the code can't be sure), or
 left out if they appear only on the company's own site with no company named, as a quote's
 signature does; a warning about such a person goes too.
 """

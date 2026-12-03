@@ -1,7 +1,7 @@
 """Every step a prep sheet runs is one the step table names (core/steps.py), so each gets
 the AI models and the progress line meant for it. Step names were typed where each step ran
 and matched as text elsewhere: renaming the writer's step would have moved it to the fast
-models, with every test still passing (refactor survey, 2026-11-30)."""
+models, with every test still passing."""
 
 import json
 

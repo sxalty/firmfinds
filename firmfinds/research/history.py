@@ -1,12 +1,11 @@
 """What a saved brief keeps so later research on the same company can reuse it.
 
-(2026-10-28: "optimize using less tavily and tokens"): researching a company again
-should reuse what is still fresh. Saved with each signed-in brief, this record holds the
-analysts' facts with a short passage from each fact's sources (so a reused fact can show
-its quote and be checked again), and the cited sources without their full pages. Records
-saved before 2026-11-19 also hold contact details, which are no longer read. A later
-run on the company updates only what goes stale quickly (research/update.py). Guests'
-briefs, kept in their browser, have none.
+Researching a company again should reuse what is still fresh, to use fewer Tavily credits
+and tokens. Saved with each signed-in brief, this record holds the analysts' facts with a
+short passage from each fact's sources (so a reused fact can show its quote and be checked
+again), and the cited sources without their full pages. Older records may also hold
+contact details, which are no longer read. A later run on the company updates only what
+goes stale quickly (research/update.py). Guests' briefs, kept in their browser, have none.
 """
 
 from datetime import UTC, datetime

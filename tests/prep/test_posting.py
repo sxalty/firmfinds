@@ -1,4 +1,4 @@
-"""Reading a job posting into fixed fields, from real postings saved on 2026-11-16
+"""Reading a job posting into fixed fields, from saved copies of real postings
 (tests/prep/postings/). Nothing here reaches the internet: careers boards and pages are
 faked with the saved answers, and the AI with a canned answer that also invents things, so
 the tests show the code keeps only what the page states."""
@@ -277,7 +277,7 @@ def test_a_job_block_without_pay_or_deadline_leaves_them_empty():
     ],
 )
 def test_a_job_block_keeps_the_employers_own_site_but_not_a_social_page(named, kept):
-    """Regression (debug round, 2026-11-21): any site ending in "x.com" was taken for x.com,
+    """Regression: any site ending in "x.com" was taken for x.com,
     so Netflix's, Dropbox's and FedEx's own sites were dropped and looked up instead."""
     block = {
         "@type": "JobPosting",
@@ -437,8 +437,8 @@ def test_pasted_text_keeps_the_link_given_with_it():
 
 
 def test_a_company_and_title_alone_are_too_short_to_be_a_posting():
-    # 2026-11-17: a pack from "Nvidia, Software Engineering Intern" alone had no job
-    # in it. Typing those isn't a way in any more, and pasting them isn't either.
+    # A pack from "Nvidia, Software Engineering Intern" alone had no job in it. Typing
+    # those isn't a way in, and pasting them isn't either.
     ai = FakeAI()
     with pytest.raises(InvalidInput, match="too short"):
         read(text="Nvidia\nSoftware Engineering Intern", ai=ai)
@@ -516,7 +516,7 @@ def test_pay_is_worked_out_from_the_quoted_words_by_code(quote, expected):
     ],
 )
 def test_pay_is_per_the_rate_the_posting_writes_not_a_length_of_time(quote, period, shown):
-    """Regression (debug round, 2026-11-21): any period word counted, so "$2,000 bi-weekly"
+    """Regression: any period word counted, so "$2,000 bi-weekly"
     showed as "$2,000 a week" (half the real time), "semi-monthly" as "a month", and a
     10-week internship's $8,000 stipend as "$8,000 a week"."""
     low, high, currency, found = pay_stated(quote, page=quote)
@@ -540,7 +540,7 @@ def test_pay_is_per_the_rate_the_posting_writes_not_a_length_of_time(quote, peri
     ],
 )
 def test_a_range_or_a_limit_shows_as_the_posting_states_it(quote, shown):
-    """Regression (debug round, 2026-11-21): only "-" or "to" with nothing else between the
+    """Regression: only "-" or "to" with nothing else between the
     two amounts made a range, so "between $110,000 and $130,000" and "$18.50/hr - $22.00/hr"
     showed their lowest pay as if it were the exact pay, and "Up to $40/hr" as "$40"."""
     low, high, currency, period = pay_stated(quote, page=quote)
@@ -597,7 +597,7 @@ def test_a_skill_must_be_a_whole_word_on_the_page():
 @pytest.mark.parametrize(
     "team, shown",
     [
-        ("5112 General University", "General University"),  # Stripe, 2026-11-19
+        ("5112 General University", "General University"),  # Stripe
         ("R-102 Data Platform", "Data Platform"),
         ("2027 Interns", "2027 Interns"),  # a year is part of the name
         ("Early Career", "Early Career"),

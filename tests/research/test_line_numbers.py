@@ -1,6 +1,6 @@
 """Numbers outside the financial check, and citations a reader can follow: a number on no
 page of the run goes, however the page wrote it, and a financial figure cites a page that
-prints it. Measured on saved briefs (2026-11-06), so true lines must stay."""
+prints it. Measured on saved briefs, so true lines must stay."""
 
 import pytest
 

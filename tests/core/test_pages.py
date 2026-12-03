@@ -26,7 +26,7 @@ def test_menu_only_page_becomes_empty():
 
 
 def test_contact_details_on_short_lines_are_dropped_like_menus():
-    """Prep sheets show no contact details (2026-11-19), so the analysts aren't given any."""
+    """Prep sheets show no contact details, so the analysts aren't given any."""
     page = (
         "* [Pricing](/pricing)\n"
         "Adam Blitzer, COO [LinkedIn](https://www.linkedin.com/in/adamblitzer)\n"

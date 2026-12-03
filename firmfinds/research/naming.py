@@ -1,6 +1,6 @@
 """The company's name with the capitals the company itself uses.
 
-2026-11-15: a brief's title copied the typed name, so "nvidia" stayed "nvidia". Only
+A brief's title shouldn't just copy the typed name, leaving "nvidia" as "nvidia". Only
 capitals are corrected, never the letters: the name is looked for on the company's own
 pages and its Wikipedia article, and the spelling written there most often wins ("openai"
 -> "OpenAI", "ebay" -> "eBay"). No AI call and no search.

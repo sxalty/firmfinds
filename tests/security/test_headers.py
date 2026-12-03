@@ -1,7 +1,7 @@
-"""What every response tells the browser, and what the server accepts (pentest,
-2026-10-31): a strict Content-Security-Policy (so even a slip in the brief's HTML can't
-run script), no framing, no MIME sniffing, no API docs for visitors, no cross-site reads,
-and no request body large enough to fill the server's memory."""
+"""What every response tells the browser, and what the server accepts: a strict
+Content-Security-Policy (so even a slip in the brief's HTML can't run script), no framing,
+no MIME sniffing, no API docs for visitors, no cross-site reads, and no request body large
+enough to fill the server's memory."""
 
 import asyncio
 import json
@@ -58,7 +58,7 @@ def test_every_response_carries_the_security_headers(client, path):
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert response.headers["strict-transport-security"].startswith("max-age=31536000")
     assert "camera=()" in response.headers["permissions-policy"]
-    # The microphone only for the site itself, to speak a practice answer (2026-11-19).
+    # The microphone only for the site itself, to speak a practice answer.
     assert "microphone=(self)" in response.headers["permissions-policy"]
     csp = policy(response)
     assert csp["default-src"] == "'self'"
@@ -77,8 +77,8 @@ def test_the_page_may_talk_only_to_itself_and_its_supabase_project(client):
 
 def test_only_the_pinned_script_may_load_from_another_site(client):
     """Naming the whole CDN let every package on it run, so HTML that slipped into the
-    page could still load a script of its choice (security cycle, 2026-11-09: checked in
-    Chromium and Firefox). The policy names the exact files index.html loads."""
+    page could still load a script of its choice (checked in Chromium and Firefox). The
+    policy names the exact files index.html loads."""
     external = [s["src"] for s in page_parts().scripts if (s.get("src") or "").startswith("http")]
 
     sources = policy(client.get("/"))["script-src"].split()
@@ -97,8 +97,8 @@ def test_only_the_pinned_script_may_load_from_another_site(client):
 )
 def test_a_request_another_website_made_the_browser_send_is_refused(client, path):
     """Another site could make a visitor's browser start a run (an image or a link is
-    enough), spending that visitor's uses and the shared credits from many addresses
-    (security cycle, 2026-11-09). Browsers label such requests."""
+    enough), spending that visitor's uses and the shared credits from many addresses.
+    Browsers label such requests."""
     response = client.get(path, headers={"Sec-Fetch-Site": "cross-site"})
 
     assert response.status_code == 403

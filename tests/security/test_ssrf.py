@@ -1,4 +1,4 @@
-"""The server's own website visit can't be pointed inside a network (abuse review 2).
+"""The server's own website visit can't be pointed inside a network.
 
 The website box, the lookup and the Discovery Expert all hand verify_website a host name.
 A name that merely looks public ("127.0.0.1.nip.io", "metadata.google.internal") used to

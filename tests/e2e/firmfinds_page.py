@@ -72,7 +72,7 @@ class FirmFinds:
     @property
     def panel(self) -> Locator:
         """Prep for a job on the home page: its box in the landing, and the run's progress
-        and the sheet below the landing (2026-11-18)."""
+        and the sheet below the landing."""
         return self.page.locator(".home-page")
 
     @property
@@ -112,7 +112,7 @@ class FirmFinds:
         lookup finds `company.example` by itself."""
         site = f"https://{company.lower()}.example"
         self.site.llm.website_options.setdefault(company, [(company, site)])
-        # A sheet already shown stays until the new run starts. Regression (2026-12-02):
+        # A sheet already shown stays until the new run starts. Regression:
         # with a slow posting read the last sheet passed for this one, and a test that went
         # on lost the new sheet; so only a sheet that wasn't there before counts.
         self.pack.evaluate_all("sheets => sheets.forEach((sheet) => (sheet.dataset.old = ''))")

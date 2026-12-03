@@ -63,7 +63,7 @@ def test_the_dashboard_carries_the_limits_it_is_given():
     assert dashboard_data(stats, NOW, 50, 0, limits=[row])["limits"] == [row]
 
 
-# ----- Prep sheets (2026-11-18) -----
+# ----- Prep sheets -----
 
 
 def pack(**changes) -> Pack:
@@ -167,7 +167,7 @@ def test_the_dashboard_compares_a_period_with_the_one_before():
     stats.add(sheet(0.5, errors=2))
     stats.add(refused_summary("https://www.linkedin.com/jobs/view/1", NOW - timedelta(hours=2)))
     stats.add({"started_at": NOW.isoformat(), "company": "Acme", "mode": "full"})  # an old
-    # brief summary (saved until 2026-11-20) isn't a sheet
+    # brief summary isn't a sheet
 
     data = dashboard_data(stats, NOW, credits_left=476, credit_reserve=100)
 

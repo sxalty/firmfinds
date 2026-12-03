@@ -1,5 +1,5 @@
 """What makes the site read as finished: a Privacy and Terms page, a footer that reaches
-them, a real page for a mistyped address, and an icon and link preview (2026-11-08)."""
+them, a real page for a mistyped address, and an icon and link preview."""
 
 import re
 import struct
@@ -132,7 +132,7 @@ def test_about_explains_when_a_line_may_be_outdated(client):
 
     assert "More than 12 months old" in page
     assert "former CEO" in page
-    assert "Market caps" not in page  # no longer marked or shown (2026-11-19)
+    assert "Market caps" not in page  # not marked or shown
 
 
 def test_about_has_one_key_for_every_label_in_its_real_color(client):
@@ -155,7 +155,7 @@ def test_a_shared_link_shows_a_wide_preview_image(client):
 
     assert image_address, "the page names no preview image on the site"
     # Chat apps keep a preview image by its address, so a new picture needs a new ?v= number
-    # (Discord kept showing the old one, 2026-11-19).
+    # (Discord kept showing the old one).
     assert re.search(r"\?v=\d+$", image_address[1])
     image = client.get(image_address[1])
     assert image.status_code == 200
@@ -189,7 +189,7 @@ def test_the_phone_address_bar_takes_the_top_bars_color_in_each_theme(client):
     assert f'light: "{light}", dark: "{dark}"' in script
 
 
-# ----- Addresses and what search engines read (2026-11-08) -----
+# ----- Addresses and what search engines read -----
 
 CANONICAL = re.compile(r'rel="canonical" href="([^"]+)"')
 
@@ -222,6 +222,23 @@ def test_a_shared_link_previews_the_page_it_opens(client, path):
 
 
 @pytest.mark.parametrize("path", ["/", "/about", "/legal"])
+def test_search_results_show_each_pages_whole_title_and_description(client, path):
+    """Bing flagged the home page's 169-character description: search results
+    cut titles past about 60 characters and descriptions past 160."""
+    page = client.get(path).text
+
+    assert len(re.search(r"<title>([^<]+)</title>", page)[1]) <= 60
+    assert len(re.search(r'name="description"\s+content="([^"]+)"', page)[1]) <= 160
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
+def test_each_page_has_one_main_heading_for_search_engines(client, path):
+    """Bing flagged three h1 tags a page: the logo, the page's own title, and
+    the Settings view that every page carries, which counts even while hidden."""
+    assert client.get(path).text.count("<h1") == 1
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
 def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert client.head(path).status_code == 200
     assert 'name="robots"' not in client.get(path).text
@@ -250,8 +267,7 @@ def test_the_sitemap_lists_only_the_real_public_addresses(client):
 
 @pytest.mark.parametrize("path", ["/new", "/prep", "/companies", "/jobs", "/ask", "/saved"])
 def test_the_old_sites_addresses_open_the_home_page(client, path):
-    """The old site's four tools and Saved are on the archive/old-tools branch since
-    2026-11-17; /new was the home page's trial address. Old links still work."""
+    """/new was the home page's trial address. Old links still work."""
     answer = client.get(path, follow_redirects=False)
 
     assert answer.status_code == 301 and answer.headers["location"] == "/"
@@ -267,7 +283,7 @@ def test_only_the_home_page_has_the_prep_box(client):
 
 @pytest.mark.parametrize("name", ["confirm-signup", "reset-password"])
 def test_the_account_emails_keep_supabases_link_and_show_the_logo(client, name):
-    """docs/emails/ is pasted into Supabase (2026-11-18): its placeholders must survive
+    """docs/emails/ is pasted into Supabase: its placeholders must survive
     formatting, and the logo it shows must be on the site."""
     email = (Path("docs/emails") / f"{name}.html").read_text()
 

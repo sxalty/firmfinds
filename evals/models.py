@@ -11,8 +11,8 @@ models by default, or the ones named) two tiny trials, costing very few coins:
 
 The best candidates then go through the real fact-check set with
     LUMEN_CHECK_MODELS=<model> uv run python -m evals.fact_check 3
-A model that needs a one-time acknowledgement is reported; acknowledging is the owner's choice,
-made in the Lumen profile, never by this script.
+A model that needs a one-time acknowledgement is reported; acknowledging is your choice,
+made in your Lumen profile, never by this script.
 """
 
 import json

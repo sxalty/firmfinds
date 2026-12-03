@@ -79,7 +79,7 @@ def test_a_search_is_free_after_the_server_restarts(tmp_path, monkeypatch):
 
 
 def test_a_result_gone_from_the_database_is_searched_again():
-    # 2026-11-04: Supabase is the only cache, so emptying it really empties it.
+    # Supabase is the only cache, so emptying it really empties it.
     client, table = FakeClient(), FakeTable()
     service = server(client, table)
     service.search(QUERY, step())
@@ -186,7 +186,7 @@ def test_a_failed_cleanup_is_only_logged(caplog):
 
 
 def test_the_server_deletes_old_results_when_it_starts(monkeypatch):
-    # Audit, 2026-11-20: only a new search deleted them, so with no searches for a while
+    # Regression: only a new search deleted them, so with no searches for a while
     # they stayed well past the day Privacy and Terms promises.
     started = threading.Event()
     monkeypatch.setattr(SharedSearches, "forget_old", lambda self: started.set())

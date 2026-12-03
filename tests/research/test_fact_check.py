@@ -257,7 +257,7 @@ def test_a_figure_in_billions_finds_its_row_in_a_table_in_millions():
 
 
 def test_the_checker_sees_when_each_source_was_published():
-    # Debug round (2026-11-01): the analysts date news by its publication date, but the
+    # Regression: the analysts date news by its publication date, but the
     # checker never saw it, so 5 of 31 removals were true developments.
     article = Source(
         id=3,
@@ -277,7 +277,7 @@ def test_the_checker_sees_when_each_source_was_published():
 
 
 def test_each_detail_of_a_claim_reaches_the_checker():
-    # 2026-11-04 (structured query): a passage about the claim's other words filled
+    # Regression: a passage about the claim's other words filled
     # every slot, so the year's figure never reached the checker and a true claim was at risk.
     page = (
         "Acme reports revenue every quarter. Acme revenue grew in every region. "
