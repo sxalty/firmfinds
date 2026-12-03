@@ -450,11 +450,12 @@ dialog.sign-in::backdrop {
   box-shadow: var(--shadow-overlay);
 }
 
+/* Small text in em, not rem, so it grows with Settings → Text size like the rest. */
 .page-footer {
   padding-top: 32px;
   padding-bottom: 32px;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.94em;
 }
 .field-hint.agree-note {
   margin: 0 0 20px;
@@ -535,7 +536,7 @@ a:focus-visible {
 .hint {
   margin: 6px 0 0;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.94em;
 }
 .form-error {
   color: var(--error-text);
@@ -615,6 +616,13 @@ button.primary:hover:not(:disabled),
    secondary button. */
 .actions > button[data-clear] {
   margin-left: auto;
+}
+/* Hidden while there is nothing to clear; it keeps its room, so nothing shifts when it shows. */
+#prep-form:has(#prep-posting:placeholder-shown):has(#prep-job[hidden]):has(
+    #prep-website-field[hidden]
+  )
+  [data-clear] {
+  visibility: hidden;
 }
 /* The example takes the room between the main button and Clear, and a long one wraps
    onto two lines there rather than pushing Clear down a row. */
@@ -764,7 +772,7 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
 .side-note {
   margin: 0 0 8px;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.94em;
 }
 .side-list {
   list-style: none;
@@ -803,6 +811,9 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   padding: 0;
   color: var(--muted);
 }
+.brief-outline .link-button {
+  text-align: left;
+}
 .brief-outline .link-button[aria-current="true"] {
   font-weight: 700;
   color: var(--accent);
@@ -832,16 +843,12 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
     padding: 0;
     overflow-y: auto;
   }
-  /* Aligned toward the sheet. No scroll bar:
-     a long list still moves with the wheel and follows the page by itself. */
+  /* Left-aligned, so a section name that wraps onto two lines still reads as one item.
+     No scroll bar: a long list still moves with the wheel and follows the page by itself. */
   .brief-outline {
     display: block;
     scrollbar-width: none;
     left: calc(50% - var(--main-width) / 2 - var(--side-width) - var(--side-gap));
-    text-align: right;
-  }
-  .brief-outline .link-button {
-    text-align: right;
   }
   .saved-sheets {
     left: calc(50% + var(--main-width) / 2 + var(--side-gap));
@@ -2213,7 +2220,7 @@ dialog.confirm-dialog::backdrop {
   padding-left: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.94em;
 }
 
 /* Three steps side by side, numbered; one column on a phone. */

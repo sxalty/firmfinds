@@ -273,3 +273,17 @@ def test_the_dotted_band_is_not_redrawn_as_the_page_scrolls_but_is_for_a_new_the
 
     app.page.evaluate("document.documentElement.setAttribute('data-theme', 'dark')")
     app.page.wait_for_function(f"window.bandDrawings > {before}")
+
+
+def test_clear_shows_only_when_there_is_something_to_clear(app: FirmFinds):
+    """An empty bar has nothing to clear, so its Clear button stays out of sight."""
+    app.open("/")
+    clear = app.panel.get_by_role("button", name="Clear")
+    expect(clear).to_be_hidden()
+
+    app.home_bar.fill("https://jobs.example/intern")
+    expect(clear).to_be_visible()
+
+    clear.click()
+    expect(app.home_bar).to_have_value("")
+    expect(clear).to_be_hidden()
