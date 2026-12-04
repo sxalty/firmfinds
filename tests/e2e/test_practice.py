@@ -254,6 +254,18 @@ def test_a_browser_without_speech_to_text_shows_no_speak_button(app: FirmFinds):
     expect(dialog.get_by_role("button", name="Speak")).to_have_count(0)
 
 
+def test_the_answer_box_looks_like_the_sites_other_boxes(app: FirmFinds):
+    """The same font, padding and border as the sign-in boxes, not the browser's own."""
+    dialog = open_practice(app)
+    looks = """box => {
+        const style = getComputedStyle(box);
+        return [style.fontFamily, style.padding, style.borderTopWidth, style.borderRadius];
+    }"""
+
+    answer_box = dialog.get_by_label("Your answer").evaluate(looks)
+    assert answer_box == app.page.locator("#sign-in-email").evaluate(looks)
+
+
 def test_the_answer_shows_how_long_it_takes_to_say_as_it_is_typed(app: FirmFinds):
     """Manual check: a two-line answer is "a bit short", a long paste "too long"; most
     interview answers run 1 to 2 minutes."""
