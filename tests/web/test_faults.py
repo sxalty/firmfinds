@@ -64,7 +64,8 @@ def test_a_sheet_whose_services_all_fail_ends_in_plain_words(tmp_path, broken):
     received = events(research(client))
 
     assert_ends_cleanly(app, received)
-    assert any(kind in ("error", "pack") for kind, _ in received)
+    kinds = [kind for kind, _ in received]
+    assert "error" in kinds and "pack" not in kinds
 
 
 def test_a_second_click_while_a_sheet_runs_is_told_to_wait_and_uses_nothing(tmp_path):

@@ -601,7 +601,7 @@ def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
 
 def test_when_the_database_is_down_nothing_starts(tmp_path):
     class BrokenStore(MemoryStore):
-        def starts_since(self, person, since):
+        def starts_since(self, person, since, kinds):
             raise ConnectionError("database paused")
 
     app, client = make_client(tmp_path, usage=Usage(BrokenStore(), lambda: None))
