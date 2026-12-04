@@ -47,8 +47,7 @@ TAG_TONES = {
     TAG_LABELS["outdated"]: "tone-caution",
 }
 # Skips whole tags first, so a note quoted inside a hover's attribute is left alone.
-# "date not stated; " is in briefs saved before it was dropped.
-TAG_OR_OUTDATED_NOTE = re.compile(rf"<[^>]+>|\((?:date not stated; )?{OUTDATED}\)")
+TAG_OR_OUTDATED_NOTE = re.compile(rf"<[^>]+>|\({OUTDATED}\)")
 UNCONFIRMED_TIP = (
     "The fact-checker found the main point in the cited source, but not every detail (such "
     "as a date or figure). Check the source."

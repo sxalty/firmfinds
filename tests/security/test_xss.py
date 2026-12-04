@@ -212,7 +212,7 @@ acme.example · Brief generated 2026-11-15
 **What this means (analysis):** Revenue is growing.
 
 - **Reported:** Revenue: $1.2 billion in 2025 [1]
-- **Estimate:** Valuation: $9 billion (date not stated; may be outdated) [2]
+- **Estimate:** Valuation: $9 billion (may be outdated) [2]
 - **Not found in sources:** Funding: not found in the sources checked
 - **⚠ Sources conflict:** Profitability: two figures [1][2]
 - **⚠ May be outdated:** Cash: $3 billion [2]

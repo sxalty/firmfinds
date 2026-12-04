@@ -126,19 +126,6 @@ def test_a_sheet_is_summed_up_with_where_its_posting_and_website_came_from():
     assert "user" not in summary  # never who built it
 
 
-def test_sheets_from_before_values_were_looked_for_do_not_lower_their_share():
-    old = sheet(days_ago=1) | {"values": None, "interview_steps": None}
-    for key in ("values", "interview_steps"):
-        old.pop(key)
-    store = MemoryRunStats()
-    for row in (old, sheet()):
-        store.add(row)
-
-    quality = dashboard_data(store, NOW, credits_left=476, credit_reserve=15)["quality"]
-
-    assert quality["values_share"] == 1.0  # the one sheet that looked found values
-
-
 def test_unknown_values_from_the_page_are_not_kept_as_they_came():
     """`found_by` comes from the page, so only the known answers are kept."""
     odd = sheet_summary(log(NOW), pack(), "<script>", "weird")

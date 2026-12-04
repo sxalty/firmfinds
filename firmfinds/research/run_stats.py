@@ -83,7 +83,7 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
     )
     return {
         "kind": "sheet",
-        "started_at": started({"started_at": log["started"]}).isoformat(),
+        "started_at": log["started"],
         "company": pack.company,
         "role": posting.role,
         "source": posting.read_from,
@@ -174,10 +174,8 @@ def run_stats_for(usage_store: object) -> RunStatsStore:
 
 
 def started(summary: dict) -> datetime:
-    """When the run started. Older logs have no time zone: they were
-    written in the machine's local time (a run at 10:19 showed as 5:19 taken as UTC)."""
-    when = datetime.fromisoformat(summary["started_at"])
-    return when if when.tzinfo else when.astimezone()
+    """When the run started, with its time zone."""
+    return datetime.fromisoformat(summary["started_at"])
 
 
 def average(rows: list[dict], key: str) -> float | None:
@@ -258,7 +256,6 @@ def dashboard_data(
     new_research = [r for r in sheets if r.get("brief") == "new"]
     per_sheet = average(new_research, "tavily_credits") or CREDITS_PER_NEW_SHEET
     found = Counter(r.get("found_by") for r in sheets)
-    looked = [r for r in sheets if "values" in r]  # sheets that read the company's pages
     return {
         "days": days,
         "periods": list(PERIODS),
@@ -299,10 +296,8 @@ def dashboard_data(
             "questions": average(sheets, "questions"),
             "dropped": average(sheets, "dropped"),
             "empty_share": share(sheets, lambda r: r.get("empty_sections", 0) > 0),
-            # Only sheets that looked: older ones didn't, and counting
-            # them as none would read low for weeks.
-            "values_share": share(looked, lambda r: bool(r.get("values"))),
-            "interview_share": share(looked, lambda r: bool(r.get("interview_steps"))),
+            "values_share": share(sheets, lambda r: bool(r.get("values"))),
+            "interview_share": share(sheets, lambda r: bool(r.get("interview_steps"))),
             "backup_share": share(sheets, lambda r: bool(r.get("backup_models"))),
         },
         "cost": [

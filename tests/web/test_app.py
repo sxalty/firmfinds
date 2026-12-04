@@ -254,7 +254,7 @@ def test_every_label_has_a_color_with_one_meaning():
 
 def test_outdated_notes_are_colored_but_never_inside_a_hover():
     markdown_brief = (
-        "- Market cap: $9 billion (date not stated; may be outdated) [1]\n"
+        "- Market cap: $9 billion (may be outdated) [1]\n"
         "- Jane Doe, former CEO (may be outdated) [1]\n\n"
         "## Sources\n[1] Page — https://acme.example/a\n"
     )
@@ -262,8 +262,7 @@ def test_outdated_notes_are_colored_but_never_inside_a_hover():
 
     page = brief_html(markdown_brief, contents)["html"]
 
-    assert '<span class="tag tone-caution">(date not stated; may be outdated)</span>' in page
-    assert '<span class="tag tone-caution">(may be outdated)</span>' in page
+    assert page.count('<span class="tag tone-caution">(may be outdated)</span>') == 2
     assert 'data-quote="<span' not in page and '(may be outdated)</span>"' not in page
 
 

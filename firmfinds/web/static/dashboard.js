@@ -323,13 +323,7 @@ function sheetDetails(sheet) {
     ["Talking points, questions", `${sheet.points}, ${sheet.questions}`],
     ["Left out (no cited fact)", number(sheet.dropped)],
     ["Empty sections", number(sheet.empty_sections)],
-    // Older sheets didn't look for values or interview steps.
-    [
-      "Values, interview steps found",
-      sheet.values === undefined
-        ? "not looked for"
-        : `${number(sheet.values)}, ${number(sheet.interview_steps)}`,
-    ],
+    ["Values, interview steps found", `${number(sheet.values)}, ${number(sheet.interview_steps)}`],
     ["Backup models", sheet.backup_models.join(", ") || "none"],
     ["Steps that failed", number(sheet.errors)],
   ]);
