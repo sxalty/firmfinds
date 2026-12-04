@@ -153,6 +153,13 @@ def test_about_has_one_key_for_every_label_in_its_real_color(client):
         assert f'<dt><span class="tag {tone}">{label}</span></dt>' in page
 
 
+@pytest.mark.parametrize("path", ["/", "/about", "/legal", "/settings", "/no-such-page"])
+def test_screen_reader_labels_sit_on_elements_that_can_carry_them(client, path):
+    """Screen readers skip aria-label on a plain div or span: it needs a role."""
+    for tag in re.findall(r"<(?:div|span)\b[^>]*>", client.get(path).text):
+        assert "aria-label=" not in tag or "role=" in tag, tag
+
+
 def test_visited_links_cannot_outrank_a_menu_entrys_own_color(client):
     # Browsers hide visited styling from scripts, so this reads the rule itself.
     css = client.get("/static/style.css").text
