@@ -153,9 +153,10 @@ def test_the_same_page_found_twice_keeps_one_number_both_groups_and_the_longer_t
 class RecordingClient(FakeClient):
     """Remembers what was sent to Tavily and answers like Tavily, with gaps."""
 
-    def __init__(self):
+    def __init__(self, credits: int = 1):
         super().__init__()
         self.sent: list[dict] = []
+        self.credits = credits
 
     def search(self, **params):
         self.sent.append(params)
@@ -170,16 +171,17 @@ class RecordingClient(FakeClient):
                 },
                 {"url": "https://b.example"},  # no title, content, score, or date
             ],
-            "usage": {"credits": 1},
+            "usage": {"credits": self.credits},
         }
 
 
 def test_searches_ask_for_the_cheap_basic_depth_and_report_their_real_cost(tmp_path):
     # "advanced" depth costs 2 credits a search; the real cost is read from "usage".
-    client = RecordingClient()
+    client = RecordingClient(credits=2)
     query = SearchQuery(group="news_deals", query="Acme deals", topic="news", time_range="year")
+    budget, searched = Budget(), step()
 
-    tavily(tmp_path, client).search(query, step())
+    tavily(tmp_path, client, budget).search(query, searched)
 
     assert client.sent == [
         {
@@ -191,6 +193,7 @@ def test_searches_ask_for_the_cheap_basic_depth_and_report_their_real_cost(tmp_p
             "time_range": "year",
         }
     ]
+    assert budget.credits_used == searched.credits == 2
 
 
 def test_search_results_fill_gaps_with_sensible_values(tmp_path):

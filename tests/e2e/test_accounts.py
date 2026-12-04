@@ -87,6 +87,19 @@ def test_passwords_that_differ_are_caught_before_signing_up(app: FirmFinds):
     assert app.site.auth.accounts == {}
 
 
+def test_creating_an_account_while_sign_in_is_down_says_so(app: FirmFinds):
+    """The sign-in service's script didn't load, so no account can be made."""
+    app.page.route("https://cdn.jsdelivr.net/**", lambda route: route.abort())
+    app.open("/create-account")
+    dialog = app.page.get_by_role("dialog", name="Create an account")
+
+    create_account(dialog)
+
+    expect(dialog.get_by_role("status")).to_have_text(
+        "Accounts aren't available right now. You can keep using FirmFinds without one."
+    )
+
+
 def test_forgot_password_opens_its_own_screen_and_sends_the_email(app: FirmFinds):
     """Its own screen with only an email box and a button."""
     app.open()

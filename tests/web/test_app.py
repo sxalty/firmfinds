@@ -487,6 +487,8 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
     kinds = [kind for kind, _ in received]
     assert "pack" not in kinds
     assert ("error", {"message": NOTHING_WRITTEN}) in received
+    # A retry can still spend credits: the analysts may search again.
+    assert "no more search credits" not in NOTHING_WRITTEN
 
 
 def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):
@@ -599,7 +601,7 @@ def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
 
 def test_when_the_database_is_down_nothing_starts(tmp_path):
     class BrokenStore(MemoryStore):
-        def starts_since(self, person, since):
+        def starts_since(self, person, since, kinds):
             raise ConnectionError("database paused")
 
     app, client = make_client(tmp_path, usage=Usage(BrokenStore(), lambda: None))

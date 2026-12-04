@@ -6,7 +6,13 @@ from collections.abc import Callable
 from functools import partial
 
 from fastapi import APIRouter
-from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
 
 from firmfinds.accounts.sign_in import page_settings
 from firmfinds.web.pages import (
@@ -39,23 +45,11 @@ for path in MOVED_TO_HOME:
 add_page("/robots.txt", partial(PlainTextResponse, ROBOTS))
 add_page("/sitemap.xml", partial(Response, sitemap(), media_type="application/xml"))
 add_page("/.well-known/security.txt", partial(PlainTextResponse, SECURITY_TXT))
-
-
-# Browsers and search engines ask for this address on their own.
-@router.get("/favicon.ico")
-def favicon() -> FileResponse:
-    return FileResponse(STATIC_DIR / "favicon.ico")
-
-
-@router.get("/apple-touch-icon.png")
-def home_screen_icon() -> FileResponse:
-    return FileResponse(STATIC_DIR / "apple-touch-icon.png")
-
-
-@router.get("/health")
-def health() -> dict:
-    """Render checks this to know the app is up."""
-    return {"status": "ok"}
+# Browsers and search engines ask for these icons on their own.
+add_page("/favicon.ico", partial(FileResponse, STATIC_DIR / "favicon.ico"))
+add_page("/apple-touch-icon.png", partial(FileResponse, STATIC_DIR / "apple-touch-icon.png"))
+# Render checks this to know the app is up.
+add_page("/health", partial(JSONResponse, {"status": "ok"}))
 
 
 @router.get("/api/settings")

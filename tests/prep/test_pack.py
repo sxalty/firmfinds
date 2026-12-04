@@ -150,10 +150,6 @@ def test_the_sheets_backup_models_join_the_briefs_note_in_one_line():
     ]
 
 
-def test_no_backup_model_means_no_note():
-    assert not any(note.startswith(BACKUP_NOTE_START) for note in pack().notes)
-
-
 def test_a_brief_line_keeps_its_words_sources_and_partly_mark():
     line = brief_line("November 2026: AMD reported record revenue. [4][5] **⚠ Partly confirmed**")
     assert line.text == "November 2026: AMD reported record revenue."

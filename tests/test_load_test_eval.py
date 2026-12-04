@@ -1,9 +1,15 @@
 """The load test's own rules: it can't reach a live service, and it counts fairly."""
 
-import pytest
+import re
 
-from evals.load_test import Results, percentile
+import pytest
+from fastapi.testclient import TestClient
+
+from evals.load_test import PAGE_FILES, Results, percentile
 from evals.load_test_server import only_this_computer
+from firmfinds.accounts.sign_in import SignIn
+from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.web.app import create_app
 
 
 def test_only_this_computer_is_reachable():
@@ -33,3 +39,13 @@ def test_a_full_house_is_a_refusal_but_a_timeout_or_server_error_is_a_failure():
     assert results.refused("prep") == "1/2"
     assert results.total() == 4
     assert not any(problem.startswith("prep") for problem in results.unexpected)
+
+
+def test_a_visit_fetches_every_stylesheet_and_script_the_home_page_loads():
+    app = create_app(
+        lambda *_: None, usage=Usage(MemoryStore(), lambda: None), sign_in=SignIn(None), salt="t"
+    )
+    page = TestClient(app).get("/").text
+
+    loaded = re.findall(r'(?:href|src)="(/static/[^"?]+\.(?:css|js))', page)
+    assert loaded and sorted(PAGE_FILES) == sorted(set(loaded))

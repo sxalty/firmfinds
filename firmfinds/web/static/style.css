@@ -511,7 +511,8 @@ label {
   font-weight: 600;
   margin-bottom: 6px;
 }
-input {
+input,
+.practice-field textarea {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--border);
@@ -2320,7 +2321,6 @@ dialog.practice-dialog::backdrop {
   font-weight: 600;
 }
 .practice-field textarea {
-  width: 100%;
   min-height: 9rem;
   resize: vertical;
 }

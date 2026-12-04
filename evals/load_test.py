@@ -21,6 +21,7 @@ import collections
 import math
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -39,14 +40,12 @@ UNIT = "firmfinds-load"
 ROOT = Path(__file__).parent.parent
 DEFAULT_PEOPLE = "10,25,50,100,200,400"
 DEFAULT_SECONDS = 150
-PAGE_FILES = (
-    "/static/style.css",
-    "/static/display-settings.js",
-    # app.js and the scripts split from it: the same code, in seven files.
-    *(
-        f"/static/{name}.js"
-        for name in ("app", "settings", "sheet", "menu", "hover", "find", "accounts")
-    ),
+# Every stylesheet and script a visit loads, as index.html names them.
+PAGE_FILES = tuple(
+    re.findall(
+        r'(?:href|src)="(/static/[\w.-]+\.(?:css|js))"',
+        (ROOT / "firmfinds/web/static/index.html").read_text(),
+    )
 )
 SIGNED_IN_SHARE = 0.6
 TOO_MANY_FAILURES = 0.25

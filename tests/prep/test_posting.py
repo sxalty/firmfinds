@@ -377,8 +377,10 @@ def test_a_page_built_in_the_browser_is_unreadable_and_asks_no_ai():
 
 
 def test_a_board_posting_that_is_gone_or_unreachable_falls_back_to_the_page_then_says_so():
+    fetch, get = board({}), site({})
     with pytest.raises(PostingUnreadable):
-        read(DISCORD_LINK)
+        read(DISCORD_LINK, fetch=fetch, get=get)
+    assert fetch.asked and DISCORD_LINK in get.asked
 
 
 def test_fields_read_by_code_win_over_the_ai():

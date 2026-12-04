@@ -55,7 +55,7 @@ Evaluations (`evals/`):
 | `uv run python -m evals.replay 15` | re-runs the last steps of saved briefs | Lumen |
 | `uv run python -m evals.lumen_pressure load\|hard 3` | Lumen under load and on trick cases | Lumen |
 | `uv run python -m evals.models` | compares Lumen's models | Lumen |
-| `uv run python -m evals.parallel [accounts] [--real]` | several accounts at once, times and memory | free / Tavily |
+| `uv run python -m evals.parallel [accounts] [--real]` | several accounts at once, times and memory | free / ~11 Tavily credits a sheet |
 | `uv run python -m evals.shared_links "Notion" notion.so` | credits saved by shared links | ~13 Tavily credits |
 | `uv run python -m evals.known_websites` | the well-known websites list | Lumen + Tavily |
 | `uv run --no-project --python 3.12 --with pgserver --with httpx python evals/load_test.py 10,25,50` | people at once on Render-sized limits | free |

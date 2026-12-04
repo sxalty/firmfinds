@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.research.graph import PROFILE_PATHS
 from firmfinds.web.app import create_app
 from firmfinds.web.sheet_html import TAG_TONES
 
@@ -135,11 +136,28 @@ def test_about_explains_when_a_line_may_be_outdated(client):
     assert "Market caps" not in page  # not marked or shown
 
 
+def test_about_names_the_pages_read_and_the_pdf_name_as_the_code_does(client):
+    page = " ".join(client.get("/about").text.split())
+    prep = Path("firmfinds/web/static/prep.js").read_text()
+
+    assert PROFILE_PATHS == ("", "about")
+    assert "then the company's homepage and about page." in page
+    assert "downloadButton(`${pack.company}_${pack.role" in prep
+    assert "named after the company and role." in page
+
+
 def test_about_has_one_key_for_every_label_in_its_real_color(client):
     page = client.get("/about").text
 
     for label, tone in TAG_TONES.items():
         assert f'<dt><span class="tag {tone}">{label}</span></dt>' in page
+
+
+@pytest.mark.parametrize("path", ["/", "/about", "/legal", "/settings", "/no-such-page"])
+def test_screen_reader_labels_sit_on_elements_that_can_carry_them(client, path):
+    """Screen readers skip aria-label on a plain div or span: it needs a role."""
+    for tag in re.findall(r"<(?:div|span)\b[^>]*>", client.get(path).text):
+        assert "aria-label=" not in tag or "role=" in tag, tag
 
 
 def test_visited_links_cannot_outrank_a_menu_entrys_own_color(client):
@@ -242,6 +260,22 @@ def test_each_page_has_one_main_heading_for_search_engines(client, path):
 def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert client.head(path).status_code == 200
     assert 'name="robots"' not in client.get(path).text
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/favicon.ico",
+        "/apple-touch-icon.png",
+        "/health",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/.well-known/security.txt",
+    ],
+)
+def test_files_machines_ask_for_answer_head_requests_too(client, path):
+    """Link checkers and uptime monitors ask with HEAD."""
+    assert client.head(path).status_code == 200
 
 
 @pytest.mark.parametrize("path", ["/settings", "/sign-in", "/create-account"])
