@@ -98,18 +98,9 @@ const SETTING_DEFAULTS = {
 const setting = (name) => readerSettings[name] || SETTING_DEFAULTS[name];
 // Font and spacing were choices once: a browser may still hold them.
 const RETIRED_SETTINGS = ["font", "spacing"];
-let readerSettings = storedSettings();
+let readerSettings = { ...storedSettings }; // as display-settings.js read them
+for (const name of RETIRED_SETTINGS) delete readerSettings[name];
 let settingsSaveTimer = null;
-
-function storedSettings() {
-  try {
-    const stored = JSON.parse(localStorage.getItem("firmfinds-settings") || "{}");
-    for (const name of RETIRED_SETTINGS) delete stored[name];
-    return stored;
-  } catch {
-    return {};
-  }
-}
 
 function keepSettings() {
   try {
@@ -225,7 +216,7 @@ function showSettingsAccount() {
 
 $("#menu-settings-button").addEventListener("click", (event) => {
   event.preventDefault();
-  if (menuDrawer.open) menuDrawer.close();
+  menuDrawer.close();
   if (closeDashboardView() && onSettingsPage) return;
   if (onSettingsPage) window.scrollTo({ top: 0 });
   else goTo("/settings");

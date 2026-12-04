@@ -28,8 +28,11 @@ function applyDisplaySettings(settings) {
   }
 }
 
+// The settings this browser keeps; settings.js starts from them.
+let storedSettings = {};
 try {
-  applyDisplaySettings(JSON.parse(localStorage.getItem("firmfinds-settings") || "{}"));
+  storedSettings = JSON.parse(localStorage.getItem("firmfinds-settings") || "{}");
+  applyDisplaySettings(storedSettings);
 } catch {
   // Private windows and blocked storage: the standard display.
 }

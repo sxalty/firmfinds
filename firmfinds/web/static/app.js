@@ -115,7 +115,7 @@ window.addEventListener("resize", placeSidePanels);
 for (const homeLink of [$("#home-link"), $("#menu-home-button")]) {
   homeLink.addEventListener("click", (event) => {
     event.preventDefault();
-    if (menuDrawer.open) menuDrawer.close();
+    menuDrawer.close();
     if (closeDashboardView() && currentPageAddress() === "/") return;
     if (currentPageAddress() !== "/") goTo("/");
     else window.scrollTo({ top: 0, behavior: scrollMotion() });

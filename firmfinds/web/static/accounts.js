@@ -116,7 +116,6 @@ function showDashboardView(view) {
   closeDashboardView(false);
   dashboardReturn = { title: document.title, scroll: window.scrollY };
   document.body.classList.add("dashboard-open");
-  document.body.dataset.side = ""; // no side lists beside it
   $("#main").append(view);
   history.pushState({ dashboard: true }, "", location.href); // so Back leaves it
   document.title = "Dashboard · FirmFinds";
@@ -160,7 +159,7 @@ function showDashboardButton() {
   entry.type = "button";
   entry.id = "dashboard-button";
   entry.addEventListener("click", async () => {
-    if (menuDrawer.open) menuDrawer.close();
+    menuDrawer.close();
     const { openDashboard } = await import("/static/dashboard.js");
     openDashboard();
   });
@@ -227,7 +226,7 @@ function showSignInPopup() {
 }
 
 function openSignIn(view = "sign-in") {
-  if (menuDrawer.open) menuDrawer.close();
+  menuDrawer.close();
   settingNewPassword = view === "new-password";
   if (!atSignInAddress()) {
     signInOver = currentPageAddress();
