@@ -124,11 +124,10 @@ class Site:
         return url, self.job_pages[url]
 
 
-def _serve(site: Site, runs_dir: Path) -> uvicorn.Server:
+def _serve(site: Site) -> uvicorn.Server:
     def make_services(label, budget, log):
         if site.fail_with and label != "posting":  # the posting is read; the run fails
             raise site.fail_with
-        log.runs_dir = runs_dir
         return Services(
             search=site.search,
             llm=site.llm,
@@ -171,7 +170,7 @@ def site(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Site]:
     monkeypatch.setenv("SUPABASE_URL", AUTH_URL)
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", PUBLISHABLE_KEY)
     running = Site()
-    server = _serve(running, tmp_path / "runs")
+    server = _serve(running)
     yield running
     server.should_exit = True
 

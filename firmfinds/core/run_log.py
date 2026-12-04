@@ -1,14 +1,12 @@
-"""The run log: every step's input, output, timing, and errors, saved to runs/."""
+"""The run log: each step of a run as it happens, for the page's progress and the dashboard."""
 
 import json
-import re
 import threading
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
@@ -49,18 +47,13 @@ def preview(value: Any, limit: int = 600) -> str:
 
 
 class RunLog:
-    """Records every step of a run and saves it to runs/ for debugging."""
+    """Records every step of a run: the page shows them as progress, and the dashboard
+    reads the run's totals and each step's errors and models."""
 
-    def __init__(
-        self,
-        label: str,
-        runs_dir: Path = Path("runs"),
-        watch: Callable[[str, StepRecord], None] | None = None,
-    ):
+    def __init__(self, label: str, watch: Callable[[str, StepRecord], None] | None = None):
         """`watch`, if given, is told ("start" | "finish", step) as steps run (the web page
         uses it to show progress)."""
         self.label = label
-        self.runs_dir = runs_dir
         self.watch = watch
         self.started = datetime.now().astimezone()  # with its time zone (the dashboard)
         self.steps: list[StepRecord] = []
@@ -89,7 +82,7 @@ class RunLog:
                 self.watch("finish", record)
 
     def as_dict(self, budget: Budget) -> dict:
-        """The log as saved: label, start, totals, and every step."""
+        """The run as the dashboard reads it: label, start, totals, and every step."""
         return {
             "label": self.label,
             "started": self.started.isoformat(timespec="seconds"),
@@ -101,14 +94,3 @@ class RunLog:
             },
             "steps": [asdict(step) for step in self.steps],
         }
-
-    def save(self, budget: Budget, extra_files: dict[str, str]) -> Path:
-        """Write the log as JSON, plus extra files (sources, brief) next to it."""
-        self.runs_dir.mkdir(parents=True, exist_ok=True)
-        slug = re.sub(r"[^a-z0-9]+", "-", self.label.lower()).strip("-")[:40] or "run"
-        stem = f"{self.started:%Y-%m-%d_%H-%M-%S}_{slug}"
-        log_path = self.runs_dir / f"{stem}.json"
-        log_path.write_text(json.dumps(self.as_dict(budget), indent=2))
-        for suffix, content in extra_files.items():
-            (self.runs_dir / f"{stem}_{suffix}").write_text(content)
-        return log_path

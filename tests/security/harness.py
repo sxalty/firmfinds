@@ -51,7 +51,6 @@ def services_factory(
     shared_llm = llm or FakeLLM()
 
     def make_services(label: str, budget: Budget | None, log: RunLog) -> Services:
-        log.runs_dir = tmp_path / "runs"
         return Services(
             search=shared_search,
             llm=shared_llm,

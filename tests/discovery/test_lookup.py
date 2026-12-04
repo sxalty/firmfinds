@@ -194,7 +194,7 @@ def test_when_the_ai_fails_the_lookup_still_searches(tmp_path):
         search=search,
         llm=BrokenLLM(),
         budget=Budget(),
-        log=RunLog("lookup", runs_dir=tmp_path),
+        log=RunLog("lookup"),
         check_site=lambda url, name: SiteResult(status="confirmed"),
     )
 

@@ -16,7 +16,6 @@ the standard automated checker. Screenshots go to runs/page_check/.
 import json
 import socket
 import sys
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -65,7 +64,6 @@ OVERFLOW = "() => document.documentElement.scrollWidth - document.documentElemen
 
 
 def fake_services(label, budget, log):
-    log.runs_dir = Path(tempfile.mkdtemp())
     return Services(
         search=FakeSearch(),
         llm=FakeLLM(),

@@ -19,13 +19,11 @@ import json
 import resource
 import socket
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from pathlib import Path
 from typing import Any
 
 import uvicorn
@@ -78,9 +76,8 @@ class SlowFakeLLM(FakeLLM):
         return super().run_agent(*args, **kwargs)
 
 
-def services_for(real: bool, runs_dir: Path):
+def services_for(real: bool):
     def make(label, budget, log):
-        log.runs_dir = runs_dir
         if real:
             return real_services(label, budget, log)
         return Services(
@@ -99,7 +96,7 @@ def start_server(real: bool, accounts: int) -> str:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     app = create_app(
-        services_for(real, Path(tempfile.mkdtemp())),
+        services_for(real),
         usage=without_limits(Usage(MemoryStore(), lambda: None)),
         sign_in=PseudoAccounts(),
         salt="parallel",

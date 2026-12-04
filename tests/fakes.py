@@ -436,15 +436,14 @@ def fake_services(tmp_path, search=None, llm=None, sites=None) -> Services:
         search=search or FakeSearch(),
         llm=llm or FakeLLM(),
         budget=Budget(),
-        log=RunLog("Acme", runs_dir=tmp_path / "runs"),
+        log=RunLog("Acme"),
         check_site=lambda url, name: site_result(url, sites.get(name, "confirmed")),
     )
 
 
 def run_slot_freed(app, seconds: float = 2) -> bool:
-    """Whether the run gave its slot back. The page gets the sheet before the run has
-    saved its log, and the run keeps its slot until then, so this waits a moment.
-    Regression: checking at once failed about 1 run in 50."""
+    """Whether the run gave its slot back. The page gets the sheet before the run ends,
+    and the run keeps its slot until then, so this waits a moment."""
     deadline = time.monotonic() + seconds
     while app.state.server.runs.running and time.monotonic() < deadline:
         time.sleep(0.01)

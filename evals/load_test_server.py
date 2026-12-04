@@ -9,9 +9,7 @@ import os
 import random
 import socket
 import sys
-import tempfile
 import time
-from pathlib import Path
 
 LIVE_SETTINGS = (
     "TAVILY_API_KEY",
@@ -72,7 +70,7 @@ def pause(seconds: tuple[float, float]) -> None:
     time.sleep(random.uniform(*seconds))
 
 
-def slow_services(runs_dir: Path):
+def slow_services():
     """What the app calls for a run: fake search and AI, at the real ones' pace."""
     import trafilatura
 
@@ -111,7 +109,6 @@ def slow_services(runs_dir: Path):
         return site_result(url, "confirmed")
 
     def services(label, budget, log):
-        log.runs_dir = runs_dir
         return Services(
             search=SlowSearch(),
             llm=SlowLLM(),
@@ -160,7 +157,7 @@ def main(port: int, database_url: str) -> None:
             return None
 
     app = create_app(
-        slow_services(Path(tempfile.mkdtemp(prefix="firmfinds-load-runs-"))),
+        slow_services(),
         usage=without_limits(Usage(SlowStore(database_url), lambda: None)),
         sign_in=Accounts(),
         salt="load-test",

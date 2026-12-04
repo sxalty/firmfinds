@@ -1,16 +1,14 @@
 """Running a prep sheet: one run per person, its progress streamed to the page.
 
-The run streams Server-Sent Events to the page: "step" (progress in plain English), then
-"pack" (the result), "error", and finally "done". The stream ends as soon as the sheet is
-sent; saving the run's records finishes in the background.
-Each person has one run at a time until its result is shown, and at most
-MAX_RUNS_AT_ONCE run in all (RunSlots), so a second click can't spend the free credits
-twice. A posting read a moment ago (ReadPostings) and a guest's new sheet (GuestSheets) are
-each kept a while under a random token.
+The run streams Server-Sent Events to the page: "plan" (the steps to come), "step"
+(progress in plain English), then "pack" (the result), "error", and finally "done".
+Each person has one run at a time, and at most MAX_RUNS_AT_ONCE run in all (RunSlots), so
+a second click can't spend the free credits twice. A posting read a moment ago
+(ReadPostings) and a guest's new sheet (GuestSheets) are each kept a while under a random
+token.
 """
 
 import contextlib
-import itertools
 import json
 import queue
 import secrets
@@ -47,7 +45,6 @@ from firmfinds.research.graph import (
     brief_problem,
     build_research_graph,
     check_website_belongs,
-    save_research_run,
 )
 from firmfinds.research.history import research_record
 from firmfinds.research.naming import same_letters
@@ -74,7 +71,6 @@ class RunSlots:
     def __init__(self, size: int | None = None):
         self.size = size or MAX_RUNS_AT_ONCE
         self.running: set[str] = set()
-        self.finishing = itertools.count()
         self.lock = threading.Lock()
 
     def take(self, key: str) -> str | None:
@@ -86,17 +82,6 @@ class RunSlots:
                 return FULL
             self.running.add(key)
             return None
-
-    def to_background(self, key: str) -> str:
-        """The person's result is shown, so they may start another run, but this one still
-        counts towards MAX_RUNS_AT_ONCE while it finishes. Returns what to give back then.
-        Regression: for up to 48 s after a brief appeared, work it was still finishing
-        made the next one answer "Your other search is still running"."""
-        finishing = f"{key} finishing {next(self.finishing)}"
-        with self.lock:
-            self.running.discard(key)
-            self.running.add(finishing)
-        return finishing
 
     def give_back(self, key: str) -> None:
         with self.lock:
@@ -247,12 +232,8 @@ def stream_run(
     within the usage limits. `may_start` raises Refused when the person can't start now."""
     begin_run(slots, key, may_start)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
-    held = key
 
     def emit(kind: str, data: dict) -> None:
-        nonlocal held
-        if kind == "finished":  # before the page hears, so it can start another at once
-            held = slots.to_background(key)
         events.put((kind, data))
 
     def watch(phase: str, step: StepRecord) -> None:
@@ -269,7 +250,7 @@ def stream_run(
                 problem["field"] = "website"  # the page opens the website box to fix it
             emit("error", problem)
         finally:
-            slots.give_back(held)
+            slots.give_back(key)
             emit("done", {})
 
     threading.Thread(target=worker, daemon=True).start()
@@ -277,8 +258,8 @@ def stream_run(
     def stream() -> Iterator[str]:
         while True:
             kind, data = events.get()
-            yield sse("done" if kind == "finished" else kind, data)
-            if kind in ("done", "finished"):
+            yield sse(kind, data)
+            if kind == "done":
                 return
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -361,14 +342,12 @@ def research_work(
         emit("plan", {"steps": UPDATE_STEPS if start.get("previous") else BRIEF_STEPS})
         if shared and not start.get("previous"):  # an update reuses even more
             reuse_shared_links(start, shared, services)
-        state: ResearchState = start
         sent = False
         for update in build_research_graph().stream(start, context=services, stream_mode="values"):
             state = cast(ResearchState, update)
             # Show the brief as soon as it exists.
             if not sent and state.get("markdown") and (problem := brief_problem(state)):
                 emit("error", {"message": problem})
-                emit("finished", {})
                 sent = True
             elif not sent and state.get("markdown"):
                 contents = {source.url: source.content for source in all_sources(state)}
@@ -390,11 +369,9 @@ def research_work(
                         except Exception as error:
                             step.error = f"{type(error).__name__}: {error}"
                 emit("brief", brief)
-                emit("finished", {})
                 sent = True
         if not sent:
             emit("error", {"message": "The brief couldn't be written. Please try again."})
-        save_research_run(state, services)
 
     return work
 
@@ -538,9 +515,6 @@ def prep_work(
                 ],
                 "reused",
             )
-            emit("finished", {})
-            with contextlib.suppress(Exception):  # bookkeeping; the pack is already shown
-                services.log.save(services.budget, {})
             return
 
         def relay(kind: str, data: dict) -> None:

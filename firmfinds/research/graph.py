@@ -8,7 +8,6 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
-from pathlib import Path
 from typing import TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
@@ -743,10 +742,3 @@ def run_research(company: str, website: str, services: Services) -> ResearchStat
     start = research_input(company, website)
     check_website_belongs(start, services)
     return cast(ResearchState, build_research_graph().invoke(start, context=services))
-
-
-def save_research_run(state: ResearchState, services: Services) -> Path:
-    """Save the run log, brief, and sources to runs/; returns the log path."""
-    sources = [source.model_dump() for source in all_sources(state)]
-    files = {"brief.md": state["markdown"], "sources.json": json.dumps(sources, indent=2)}
-    return services.log.save(services.budget, files)

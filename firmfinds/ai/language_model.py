@@ -74,7 +74,7 @@ def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord)
 
 
 def plain_error(error: Exception) -> str:
-    """What went wrong, in words a reader understands; the details stay in the run log."""
+    """What went wrong, in words a reader understands."""
     text = str(error)
     if isinstance(error, BudgetExceeded):
         return text

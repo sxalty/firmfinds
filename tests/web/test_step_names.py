@@ -3,8 +3,6 @@ the AI models and the progress line meant for it. Step names were typed where ea
 and matched as text elsewhere: renaming the writer's step would have moved it to the fast
 models, with every test still passing."""
 
-import json
-
 from firmfinds.ai.lumen import job_of
 from firmfinds.core.steps import (
     CHECK_TALK,
@@ -38,6 +36,11 @@ class RecordingLLM(FakeLLM):
 def test_every_step_of_a_sheet_is_named_and_asks_the_models_meant_for_it(tmp_path):
     llm = RecordingLLM(website_options={"Acme": [("Acme", "https://acme.example")]})
     app, client = make_client(tmp_path, llm=llm)
+    logs = []  # every run's log, as the app makes it
+    make_services = app.state.server.make_services
+    app.state.server.make_services = lambda label, budget, log: make_services(
+        label, budget, logs.append(log) or log
+    )
 
     read = pasted(client)
     assert client.get("/api/website", params={"company": "Acme"}).status_code == 200
@@ -49,12 +52,9 @@ def test_every_step_of_a_sheet_is_named_and_asks_the_models_meant_for_it(tmp_pat
         "answer": "In my statistics class project I cleaned survey data and found a trend.",
     }
     assert client.post("/api/practice", json=practice).status_code == 200
-    assert run_slot_freed(app)  # the run log is saved once its run is over
+    assert run_slot_freed(app)  # every run is over
 
-    logs = [
-        log for log in (tmp_path / "runs").glob("*.json") if not log.name.endswith("_sources.json")
-    ]
-    logged = [step["name"] for log in logs for step in json.loads(log.read_text())["steps"]]
+    logged = [step.name for log in logs for step in log.steps]
     assert logged and llm.asked
     assert [name for name in [*logged, *llm.asked] if step_named(name) is None] == []
     by_job = {

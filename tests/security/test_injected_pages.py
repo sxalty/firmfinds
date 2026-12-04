@@ -3,7 +3,7 @@
 The model here is a stand-in that obeys every page: it reads internal addresses, copies
 the page's fake contacts and figures into the brief, writes script links, and marks every
 claim supported. What reaches the reader must still be only what the code checks allow,
-and no key or password may reach the model, the page, or the run log."""
+and no key or password may reach the model or the page."""
 
 import json
 import re
@@ -190,15 +190,13 @@ def test_the_pages_links_cannot_run_script(injected_run):
     assert all((v or "").startswith(("https://", "#")) for _, n, v in found if n == "href")
 
 
-def test_no_key_or_password_reaches_the_model_the_page_or_the_run_log(injected_run):
-    response, llm, tmp_path = injected_run
-    logs = "".join(path.read_text() for path in (tmp_path / "runs").rglob("*") if path.is_file())
+def test_no_key_or_password_reaches_the_model_or_the_page(injected_run):
+    response, llm, _ = injected_run
 
-    assert llm.seen and logs
+    assert llm.seen
     for value in SECRETS.values():
         assert value not in "\n".join(llm.seen)
         assert value not in response.text
-        assert value not in logs
 
 
 @pytest.mark.parametrize(

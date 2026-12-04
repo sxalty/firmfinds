@@ -1,7 +1,6 @@
 """A one-line summary of every prep sheet, for the admin dashboard.
 
-Run logs are written to runs/, which Render wipes when the server sleeps, so each sheet
-also saves a short summary in the run_stats table (db/schema.sql, "kind": "sheet"): where
+Each sheet saves a short summary in the run_stats table (db/schema.sql, "kind": "sheet"): where
 the posting was read, how the company's website was found, the fields it stated, talking
 points and questions kept and dropped, values and interview steps found, and the whole
 run's cost and time. A posting that couldn't be read saves its site ("kind": "refused").

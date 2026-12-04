@@ -1,4 +1,3 @@
-import json
 import re
 from types import SimpleNamespace
 
@@ -102,20 +101,6 @@ def test_sources_are_deduplicated_capped_and_cover_every_group(tmp_path):
     assert press.official and len(press.groups) == 4
 
 
-def test_run_log_is_saved_with_each_steps_details(tmp_path):
-    services = fake_services(tmp_path)
-    state = run_research("Acme", "acme.example", services)
-
-    log_path = services.log.save(services.budget, {"brief.md": state["markdown"]})
-
-    log = json.loads(log_path.read_text())
-    names = [step["name"] for step in log["steps"]]
-    assert names[0] == "1 fetch_profile" and names[-1] == "10 finalize"
-    analyst_step = next(s for s in log["steps"] if s["name"] == "6 analyst (overview)")
-    assert analyst_step["llm_calls"] == 1 and analyst_step["tokens"] == 100
-    assert log_path.with_name(log_path.stem + "_brief.md").exists()
-
-
 @pytest.mark.parametrize(
     "raw, expected",
     [
@@ -197,7 +182,6 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
     services = fake_services(tmp_path)
 
     state = run_research("Acme", "acme.example", services)
-    log_path = services.log.save(services.budget, {})
 
     cto = next(b for b in state["brief"].people if "Sam Roe" in b.text)
     new_source = next(s for s in state["extra_sources"] if s.id == cto.source_ids[0])
@@ -205,27 +189,20 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
     assert f"[{shown}] {new_source.title} — {new_source.url}" in state["markdown"]
     # The People analyst's search came from its own credit, leaving the shared pool whole.
     assert services.budget.pool_credits == {"people": 0, "analysts": 2}
-    people_step = next(
-        s for s in json.loads(log_path.read_text())["steps"] if s["name"] == "6 analyst (people)"
-    )
-    assert people_step["stop_reason"] == "finished"
-    assert people_step["trace"][0]["action"] == "SearchWeb"
-    assert people_step["trace"][0]["reason"] == "Only the CEO is in my sources."
+    people_step = next(s for s in services.log.steps if s.name == "6 analyst (people)")
+    assert people_step.stop_reason == "finished"
+    assert people_step.trace[0]["action"] == "SearchWeb"
+    assert people_step.trace[0]["reason"] == "Only the CEO is in my sources."
 
 
 def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
     services = fake_services(tmp_path, llm=FakeLLM(agent_failing_groups=("financials",)))
 
     state = run_research("Acme", "acme.example", services)
-    log_path = services.log.save(services.budget, {})
 
     assert "Revenue: $2.684 billion" in state["markdown"]
-    financials = next(
-        s
-        for s in json.loads(log_path.read_text())["steps"]
-        if s["name"] == "6 analyst (financials)"
-    )
-    assert financials["stop_reason"].startswith("agent failed (TimeoutError)")
+    financials = next(s for s in services.log.steps if s.name == "6 analyst (financials)")
+    assert financials.stop_reason.startswith("agent failed (TimeoutError)")
 
 
 @pytest.mark.parametrize(

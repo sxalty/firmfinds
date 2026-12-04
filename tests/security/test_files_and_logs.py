@@ -1,6 +1,6 @@
-"""What visitors' text can do to files, logs, and error messages."""
+"""What a visitor's text or early exit can do: control characters in names, error
+messages, and run slots."""
 
-import re
 import threading
 
 import httpx
@@ -9,33 +9,10 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
-from firmfinds.core.budget import Budget
-from firmfinds.core.run_log import RunLog
 from firmfinds.research.graph import InvalidInput, clean_company_name
 from firmfinds.web.app import create_app
 from tests.fakes import run_slot_freed
 from tests.security.harness import SlowLLM, live_server, prep_params, services_factory
-
-
-@pytest.mark.parametrize(
-    "label",
-    [
-        "../../../tmp/owned",
-        "..\\..\\windows",
-        "/etc/passwd",
-        "Acme\n\x1b[31mERROR",
-        "\x00",
-        "x" * 500,
-    ],
-)
-def test_a_run_log_always_lands_in_runs_with_a_plain_name(tmp_path, label):
-    log = RunLog(label, runs_dir=tmp_path / "runs")
-
-    path = log.save(Budget(), {"brief.md": "text"})
-
-    assert path.parent == tmp_path / "runs"
-    assert re.fullmatch(r"[0-9_-]+_[a-z0-9-]{1,40}\.json|[0-9_-]+_run\.json", path.name)
-    assert sorted(p.parent for p in (tmp_path / "runs").iterdir()) == [tmp_path / "runs"] * 2
 
 
 @pytest.mark.parametrize(

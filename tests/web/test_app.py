@@ -1,8 +1,6 @@
 import json
-import threading
 import urllib.error
 from dataclasses import replace
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -16,7 +14,6 @@ from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
-from firmfinds.web.runs import BUSY, FULL, RunSlots, stream_run
 from firmfinds.web.sheet_html import TAG_TIPS, TAG_TONES, brief_html
 from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed, site_result
 
@@ -42,7 +39,6 @@ def make_client(
     def make_services(label, budget, log):
         if fail_with and label != "posting":  # the posting is read; the run fails
             raise fail_with
-        log.runs_dir = tmp_path / "runs"
         return Services(
             search=search or FakeSearch(),
             llm=llm or FakeLLM(),
@@ -494,13 +490,14 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
 def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):
     # Regression: after one brief, a new company name was researched with the old
     # company's website, giving correct-looking facts about the wrong company.
-    _, client = make_client(tmp_path, site="name_not_on_page")
+    search = FakeSearch()
+    _, client = make_client(tmp_path, site="name_not_on_page", search=search)
 
     received = events(research(client))
 
     assert [kind for kind, _ in received] == ["error", "done"]
     assert received[0][1]["message"].startswith("acme.example doesn't mention “Acme”")
-    assert not (tmp_path / "runs").exists()  # nothing ran, so no credits were spent
+    assert search.queries == []  # nothing was searched, so no credits were spent
 
 
 def test_a_website_that_blocks_visits_is_still_researched(tmp_path):
@@ -846,53 +843,3 @@ def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
     assert client.get("/api/limits").json()["searching_paused"] is True
     refused = research(client)
     assert refused.status_code == 429 and "New research is paused" in refused.json()["error"]
-
-
-def test_the_next_run_can_start_once_a_result_is_shown():
-    """Regression: the hidden review made the next brief answer "Your
-    other search is still running" for up to 48 s after a brief appeared."""
-    slots = RunSlots(size=2)
-    assert slots.take("pat") is None
-
-    finishing = slots.to_background("pat")
-
-    assert slots.take("pat") is None
-    slots.give_back(finishing)
-    assert slots.take("pat") == BUSY
-
-
-def test_a_run_finishing_in_the_background_still_counts_towards_the_limit():
-    slots = RunSlots(size=1)
-    slots.take("pat")
-
-    finishing = slots.to_background("pat")
-
-    assert slots.take("sam") == FULL
-    slots.give_back(finishing)
-    assert slots.take("sam") is None
-
-
-def test_a_person_can_start_again_while_the_last_run_finishes_behind_it():
-    slots = RunSlots(size=2)
-    finish_review, review_began = threading.Event(), threading.Event()
-
-    def work(services, emit):
-        emit("brief", {"company": "Acme"})
-        emit("finished", {})
-        review_began.set()
-        finish_review.wait(timeout=5)
-
-    def make_services(label, budget, log):
-        return SimpleNamespace(budget=SimpleNamespace(credits_used=0))
-
-    def start_use():
-        return lambda credits: None
-
-    stream_run(slots, "pat", make_services, "Acme", work, start_use)
-    assert review_began.wait(timeout=5)
-
-    assert slots.take("pat") is None
-    assert len(slots.running) == 2
-
-    slots.give_back("pat")
-    finish_review.set()

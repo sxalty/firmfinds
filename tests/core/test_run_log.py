@@ -12,8 +12,8 @@ def test_previews_show_pydantic_objects_and_lists_of_them_as_plain_data():
     assert preview("x" * 1000, limit=10).startswith("x" * 10)
 
 
-def test_a_step_that_crashes_is_recorded_with_its_error(tmp_path):
-    log = RunLog("Acme", runs_dir=tmp_path)
+def test_a_step_that_crashes_is_recorded_with_its_error():
+    log = RunLog("Acme")
 
     with pytest.raises(RuntimeError), log.step("3 search", "query"):
         raise RuntimeError("socket closed")
