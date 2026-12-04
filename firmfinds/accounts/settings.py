@@ -27,13 +27,6 @@ CHOICES = {
     "copy_format": ("plain", "markdown"),
 }
 DEFAULTS = {name: options[0] for name, options in CHOICES.items()}
-# Settings that existed once. Accounts and browsers may still
-# hold them, so they're dropped quietly instead of refused.
-RETIRED = ("font", "spacing")
-
-
-def without_retired(settings: dict) -> dict:
-    return {name: value for name, value in settings.items() if name not in RETIRED}
 
 
 class BadSettings(ValueError):
@@ -41,15 +34,14 @@ class BadSettings(ValueError):
 
 
 def clean_settings(sent: dict) -> dict:
-    """Only known settings with allowed values; anything missing keeps its default."""
+    """Only known settings with allowed values; anything missing keeps its default, and a
+    name that isn't a setting is left out, never saved."""
     settings = dict(DEFAULTS)
-    for name, value in without_retired(sent).items():
+    for name, value in sent.items():
         if name in CHOICES:
             if value not in CHOICES[name]:
                 raise BadSettings(f"{name} can't be {value!r}.")
             settings[name] = value
-        else:
-            raise BadSettings(f"There's no setting called {name!r}.")
     return settings
 
 
@@ -70,7 +62,7 @@ class MemorySettings:
 
     def get(self, user_id: str) -> dict:
         with self.lock:
-            return dict(DEFAULTS) | without_retired(self.rows.get(user_id, {}))
+            return dict(DEFAULTS) | self.rows.get(user_id, {})
 
     def save(self, user_id: str, settings: dict) -> None:
         with self.lock:
@@ -93,7 +85,7 @@ class PostgresSettings:
         rows = self.store.run_as(
             user_id, "SELECT settings FROM user_settings WHERE user_id = %s", (user_id,)
         )
-        return dict(DEFAULTS) | without_retired(rows[0][0] if rows else {})
+        return dict(DEFAULTS) | (rows[0][0] if rows else {})
 
     def save(self, user_id: str, settings: dict) -> None:
         self.store.run_as(

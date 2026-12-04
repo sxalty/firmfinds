@@ -96,10 +96,7 @@ const SETTING_DEFAULTS = {
   copy_format: "plain",
 };
 const setting = (name) => readerSettings[name] || SETTING_DEFAULTS[name];
-// Font and spacing were choices once: a browser may still hold them.
-const RETIRED_SETTINGS = ["font", "spacing"];
 let readerSettings = { ...storedSettings }; // as display-settings.js read them
-for (const name of RETIRED_SETTINGS) delete readerSettings[name];
 let settingsSaveTimer = null;
 
 function keepSettings() {

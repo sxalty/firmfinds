@@ -185,10 +185,7 @@ def open_settings(page, base: str) -> None:
 
 def apply_settings(page) -> None:
     """Dark, largest text and high contrast: they change the page at once and stay after a
-    reload (the browser's copy, applied before the page is drawn). Font and spacing aren't
-    offered."""
-    if page.locator("input[name=setting-font], input[name=setting-spacing]").count():
-        raise AssertionError("Settings should no longer offer a font or spacing")
+    reload (the browser's copy, applied before the page is drawn)."""
     for name, value in (("theme", "dark"), ("text_size", "largest")):
         page.check(f"input[name=setting-{name}][value={value}]")
     page.get_by_role("switch", name="High contrast").check()

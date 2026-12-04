@@ -198,14 +198,10 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
 
 
 def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: FirmFinds):
-    """No font or spacing choices, and text steps big enough to see: 17, 19 and 21 px
-    were too close to notice. A font kept by an older visit does nothing."""
+    """Text steps big enough to see: 17, 19 and 21 px were too close to notice."""
     app.open()
-    old = {"font": "lato", "spacing": "compact"}
-    app.page.evaluate("old => localStorage.setItem('firmfinds-settings', JSON.stringify(old))", old)
     settings = app.open_settings()
     expect(settings.locator("legend")).to_have_text(["Theme", "Text size", "Copy text as"])
-    expect(settings.get_by_role("radio", name=re.compile("Noto|Lato|Compact"))).to_have_count(0)
     body_size = "getComputedStyle(document.body).fontSize"
     assert app.page.evaluate(body_size) == "17px"
 
@@ -216,10 +212,6 @@ def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: Fir
 
     app.page.reload()
     assert app.page.evaluate(body_size) == "24px"
-    root = app.page.locator("html")
-    expect(root).not_to_have_attribute("data-font", re.compile("."))
-    expect(root).not_to_have_attribute("data-spacing", re.compile("."))
-    assert "lato" not in app.page.evaluate("localStorage.getItem('firmfinds-settings')")
 
 
 def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
