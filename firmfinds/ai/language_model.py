@@ -81,14 +81,14 @@ def plain_error(error: Exception) -> str:
     if any(word in text for word in OUT_OF_COINS):
         return "the AI's coins for this account ran out (they refill on a schedule)"
     if "consent_required" in text:
-        return "an AI model needs a one-time acknowledgement in your Lumen profile"
+        return "an AI model needs a one-time acknowledgement before FirmFinds can use it"
     if any(word in text for word in OVERLOADED):
         return "the AI service was busy"
     if any(word in text for word in OUT_OF_REQUESTS):
         return "the AI's free requests ran out for the moment"
     if isinstance(error, TimeoutError) or "timed out" in text.lower():
         return "it took too long"
-    return "something unexpected went wrong (details in the run log)"
+    return "something unexpected went wrong"
 
 
 def ask_structured[T: BaseModel](

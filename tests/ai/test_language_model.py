@@ -45,6 +45,8 @@ def test_errors_are_put_in_plain_words(error, words):
     # Regression (Rappi, WSO2 briefs): readers saw "503 UNAVAILABLE. {'error': {...}}".
     assert words in plain_error(error)
     assert "{" not in plain_error(error)
+    # Readers have no run log or Lumen profile to look in.
+    assert "run log" not in plain_error(error) and "profile" not in plain_error(error)
 
 
 def test_an_unreadable_answer_is_an_error_but_its_tokens_still_count():
