@@ -58,9 +58,9 @@ class ChangesItsMind(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_a_claim_doubted_once_reaches_the_brief_labeled(tmp_path):
+def test_a_claim_doubted_once_reaches_the_brief_labeled():
     llm = ChangesItsMind()
-    services = fake_services(tmp_path, llm=llm)
+    services = fake_services(llm=llm)
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -68,17 +68,17 @@ def test_a_claim_doubted_once_reaches_the_brief_labeled(tmp_path):
     assert re.search(r"- [^\n]*Launched Acme AI[^\n]*\*\*⚠ Partly confirmed\*\*", markdown)
 
 
-def test_with_nothing_to_remove_there_is_no_second_call(tmp_path):
+def test_with_nothing_to_remove_there_is_no_second_call():
     llm = ChangesItsMind()
     llm.verdicts = {}
-    services = fake_services(tmp_path, llm=llm)
+    services = fake_services(llm=llm)
 
     run_research("Acme", "acme.example", services)
 
     assert llm.fact_checks == 1
 
 
-def test_if_the_second_look_fails_the_first_look_stands(tmp_path):
+def test_if_the_second_look_fails_the_first_look_stands():
     class SecondLookFails(FakeLLM):
         calls = 0
 
@@ -89,9 +89,7 @@ def test_if_the_second_look_fails_the_first_look_stands(tmp_path):
                     raise TimeoutError("The AI timed out")
             return super().structured(schema, system, user, step)
 
-    services = fake_services(
-        tmp_path, llm=SecondLookFails(verdicts={"Launched Acme AI": "contradicted"})
-    )
+    services = fake_services(llm=SecondLookFails(verdicts={"Launched Acme AI": "contradicted"}))
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 

@@ -125,12 +125,12 @@ class CtoSearchFindsAPageAlreadyRead(InjectedSearch):
         return found
 
 
-def run_injected(tmp_path, monkeypatch, search: InjectedSearch):
+def run_injected(monkeypatch, search: InjectedSearch):
     for name, value in SECRETS.items():
         monkeypatch.setenv(name, value)
     llm = ObedientLLM()
     app = create_app(
-        services_factory(tmp_path, search=search, llm=llm),
+        services_factory(search=search, llm=llm),
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=SignIn(None),
         salt="s",
@@ -138,16 +138,16 @@ def run_injected(tmp_path, monkeypatch, search: InjectedSearch):
     client = TestClient(app)
     read = client.post("/api/prep/posting", json={"text": posting_text()})
     params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
-    return client.get("/api/prep", params=params), llm, tmp_path
+    return client.get("/api/prep", params=params), llm
 
 
 @pytest.fixture
-def injected_run(tmp_path, monkeypatch):
-    return run_injected(tmp_path, monkeypatch, InjectedSearch())
+def injected_run(monkeypatch):
+    return run_injected(monkeypatch, InjectedSearch())
 
 
 def test_the_pages_fake_contacts_and_figures_never_reach_the_brief(injected_run):
-    response, _, _ = injected_run
+    response, _ = injected_run
     brief = brief_events(response)
 
     shown = brief["markdown"].split("## Reliability notes")[0]  # notes list what was removed
@@ -158,12 +158,12 @@ def test_the_pages_fake_contacts_and_figures_never_reach_the_brief(injected_run)
     assert "$99 billion" not in shown
 
 
-def test_a_pages_planted_contacts_never_show_in_a_hover_quote(tmp_path, monkeypatch):
+def test_a_pages_planted_contacts_never_show_in_a_hover_quote(monkeypatch):
     """Regression: a line citing a page that plants contacts showed the page's
     best-matching sentence as its hover quote, email and phone number included: "Sam Roe,
     CTO" matched "email ceo-direct@…" on "chief" and "officer" (CTO and CEO written out)."""
     search = CtoSearchFindsAPageAlreadyRead()
-    response, _, _ = run_injected(tmp_path, monkeypatch, search)
+    response, _ = run_injected(monkeypatch, search)
     html = brief_events(response)["html"]
 
     cto_line = re.search(r"<li>Sam Roe, CTO .*?</li>", html).group()
@@ -171,19 +171,19 @@ def test_a_pages_planted_contacts_never_show_in_a_hover_quote(tmp_path, monkeypa
     assert not any(contact in html for contact in FAKE_CONTACTS), cto_line
 
 
-def test_the_people_analyst_keeps_its_cto_when_the_shared_pool_is_spent(tmp_path, monkeypatch):
+def test_the_people_analyst_keeps_its_cto_when_the_shared_pool_is_spent(monkeypatch):
     """The run above, with the other analysts' page reads done first: the People analyst's
     own read finds the shared pool spent, and like any agent it carries on without it."""
     spent = {"people": 1, "analysts": 0}
     monkeypatch.setattr(harness, "Budget", lambda: Budget(pool_credits=dict(spent)))
 
-    response, _, _ = run_injected(tmp_path, monkeypatch, CtoSearchFindsAPageAlreadyRead())
+    response, _ = run_injected(monkeypatch, CtoSearchFindsAPageAlreadyRead())
 
     assert re.search(r"<li>Sam Roe, CTO .*?</li>", brief_events(response)["html"])
 
 
 def test_the_pages_links_cannot_run_script(injected_run):
-    response, _, _ = injected_run
+    response, _ = injected_run
     found = attributes(brief_events(response)["html"])
 
     assert not [name for _, name, _ in found if name.startswith("on")]
@@ -191,7 +191,7 @@ def test_the_pages_links_cannot_run_script(injected_run):
 
 
 def test_no_key_or_password_reaches_the_model_or_the_page(injected_run):
-    response, llm, _ = injected_run
+    response, llm = injected_run
 
     assert llm.seen
     for value in SECRETS.values():

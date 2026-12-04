@@ -415,7 +415,7 @@ def site_result(url: str | None, answer: str | SiteResult) -> SiteResult:
     return answer if isinstance(answer, SiteResult) else SiteResult(status=answer)
 
 
-def fake_services(tmp_path, search=None, llm=None, sites=None) -> Services:
+def fake_services(search=None, llm=None, sites=None) -> Services:
     """`sites` maps a company name to what visiting its website finds: a status such as
     "blocked", or a full SiteResult (default: confirmed)."""
     sites = sites or {}

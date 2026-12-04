@@ -38,13 +38,13 @@ def test_ordinary_names_from_any_language_still_work():
 SECRET = "sk-SENTINEL-in-an-error-0001"
 
 
-def test_an_unexpected_crash_is_a_plain_500(tmp_path):
+def test_an_unexpected_crash_is_a_plain_500():
     class BrokenSignIn(SignIn):
         def person(self, authorization):
             raise RuntimeError(f"secret {SECRET} at /home/app/firmfinds/accounts/sign_in.py")
 
     app = create_app(
-        services_factory(tmp_path),
+        services_factory(),
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=BrokenSignIn(None),
         salt="s",
@@ -56,11 +56,11 @@ def test_an_unexpected_crash_is_a_plain_500(tmp_path):
     assert response.text == "Internal Server Error"
 
 
-def test_a_reader_who_leaves_mid_run_gives_the_run_slot_back(tmp_path):
+def test_a_reader_who_leaves_mid_run_gives_the_run_slot_back():
     """Closing the tab during a brief must not keep the slot (and the one-run-per-person
     lock) taken: the run finishes in the background and gives both back."""
     app = create_app(
-        services_factory(tmp_path, llm=SlowLLM(delay=0.05)),
+        services_factory(llm=SlowLLM(delay=0.05)),
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=SignIn(None),
         salt="s",

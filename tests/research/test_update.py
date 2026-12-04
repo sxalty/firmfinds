@@ -85,13 +85,13 @@ def test_reused_facts_cite_renumbered_sources_and_old_contacts_are_ignored():
     assert findings.facts[0].source_ids == [1]
 
 
-def test_an_update_run_skips_the_site_and_the_slow_analysts(tmp_path):
-    services = fake_services(tmp_path)
+def test_an_update_run_skips_the_site_and_the_slow_analysts():
+    services = fake_services()
     first = run_research("Acme", "acme.example", services)
     previous = research_record(first, now=NOW - timedelta(days=3))
 
     search = FakeSearch()
-    services = fake_services(tmp_path, search=search)
+    services = fake_services(search=search)
     start = research_input("Acme", "acme.example") | {"previous": previous}
     state = build_research_graph().invoke(start, context=services)
     steps = {step.name: step for step in services.log.steps}
@@ -107,15 +107,15 @@ def test_an_update_run_skips_the_site_and_the_slow_analysts(tmp_path):
     assert research_record(state)["full_research_at"] == previous["full_research_at"]
 
 
-def test_an_update_fact_checks_only_claims_citing_a_new_source(tmp_path):
+def test_an_update_fact_checks_only_claims_citing_a_new_source():
     # Regression (Datadog update): reused leaders were checked again against
     # their short saved passages, which lacked their titles, and 5 true leaders were removed.
-    services = fake_services(tmp_path)
+    services = fake_services()
     previous = research_record(
         run_research("Acme", "acme.example", services), now=NOW - timedelta(days=3)
     )
     # This checker rejects the leader, as the real one did from the short passage.
-    services = fake_services(tmp_path, llm=FakeLLM(verdicts={"Jane Doe": "not_supported"}))
+    services = fake_services(llm=FakeLLM(verdicts={"Jane Doe": "not_supported"}))
 
     state = build_research_graph().invoke(
         research_input("Acme", "acme.example") | {"previous": previous}, context=services
@@ -125,15 +125,15 @@ def test_an_update_fact_checks_only_claims_citing_a_new_source(tmp_path):
     assert not any("Jane Doe" in removed for removed in state.get("removed_claims", []))
 
 
-def test_an_update_of_an_older_record_counts_from_that_records_own_date(tmp_path):
+def test_an_update_of_an_older_record_counts_from_that_records_own_date():
     # Regression: a record saved before full_research_at existed made the
     # update count itself as the last full research.
-    services = fake_services(tmp_path)
+    services = fake_services()
     previous = research_record(
         run_research("Acme", "acme.example", services), now=NOW - timedelta(days=3)
     )
     del previous["full_research_at"]
-    services = fake_services(tmp_path)
+    services = fake_services()
 
     state = build_research_graph().invoke(
         research_input("Acme", "acme.example") | {"previous": previous}, context=services

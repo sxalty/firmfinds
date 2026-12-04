@@ -28,7 +28,7 @@ class FakeClient:
         }
 
 
-def tavily(tmp_path, client, budget=None) -> TavilyService:
+def tavily(client, budget=None) -> TavilyService:
     """No cache: the shared cache is tested in test_shared_searches.py."""
     service = TavilyService("tvly-test", budget or Budget())
     service.client = client
@@ -47,7 +47,7 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
-def test_plain_http_results_become_https_so_the_brief_can_link_them(tmp_path):
+def test_plain_http_results_become_https_so_the_brief_can_link_them():
     # Regression: Duolingo's investor pages came back as
     # http://, and the brief page turns non-https links into dead ones.
     class HttpClient(FakeClient):
@@ -56,14 +56,14 @@ def test_plain_http_results_become_https_so_the_brief_can_link_them(tmp_path):
             answer["results"][0]["url"] = "http://investors.acme.example/q2"
             return answer
 
-    [result] = tavily(tmp_path, HttpClient()).search(QUERY, step())
+    [result] = tavily(HttpClient()).search(QUERY, step())
 
     assert result.url == "https://investors.acme.example/q2"
 
 
-def test_temporary_failures_are_retried(tmp_path):
+def test_temporary_failures_are_retried():
     client = FakeClient(failures=[TimeoutError("slow"), ConnectionError("reset")])
-    service = tavily(tmp_path, client)
+    service = tavily(client)
     record = step()
 
     service.search(QUERY, record)
@@ -71,9 +71,9 @@ def test_temporary_failures_are_retried(tmp_path):
     assert client.calls == 3
 
 
-def test_used_up_credits_are_not_retried_and_nothing_is_charged(tmp_path):
+def test_used_up_credits_are_not_retried_and_nothing_is_charged():
     client = FakeClient(failures=[UsageLimitExceededError("plan limit")])
-    service = tavily(tmp_path, client)
+    service = tavily(client)
 
     with pytest.raises(UsageLimitExceededError):
         service.search(QUERY, step())
@@ -82,9 +82,9 @@ def test_used_up_credits_are_not_retried_and_nothing_is_charged(tmp_path):
     assert service.budget.credits_used == 0  # the reservation was refunded
 
 
-def test_a_call_over_the_runs_credit_limit_is_refused_before_it_is_made(tmp_path):
+def test_a_call_over_the_runs_credit_limit_is_refused_before_it_is_made():
     client = FakeClient()
-    service = tavily(tmp_path, client, budget=Budget(max_credits=1))
+    service = tavily(client, budget=Budget(max_credits=1))
     service.search(QUERY, step())
 
     with pytest.raises(BudgetExceeded):
@@ -173,13 +173,13 @@ class RecordingClient(FakeClient):
         }
 
 
-def test_searches_ask_for_the_cheap_basic_depth_and_report_their_real_cost(tmp_path):
+def test_searches_ask_for_the_cheap_basic_depth_and_report_their_real_cost():
     # "advanced" depth costs 2 credits a search; the real cost is read from "usage".
     client = RecordingClient(credits=2)
     query = SearchQuery(group="news_deals", query="Acme deals", topic="news", time_range="year")
     budget, searched = Budget(), step()
 
-    tavily(tmp_path, client, budget).search(query, searched)
+    tavily(client, budget).search(query, searched)
 
     assert client.sent == [
         {
@@ -194,8 +194,8 @@ def test_searches_ask_for_the_cheap_basic_depth_and_report_their_real_cost(tmp_p
     assert budget.credits_used == searched.credits == 2
 
 
-def test_search_results_fill_gaps_with_sensible_values(tmp_path):
-    results = tavily(tmp_path, RecordingClient()).search(QUERY, step())
+def test_search_results_fill_gaps_with_sensible_values():
+    results = tavily(RecordingClient()).search(QUERY, step())
 
     first, second = results
     assert (first.title, first.snippet, first.score, first.published_date) == (
@@ -215,23 +215,23 @@ def test_search_results_fill_gaps_with_sensible_values(tmp_path):
 @pytest.mark.parametrize(
     "name", ["InvalidAPIKeyError", "MissingAPIKeyError", "BadRequestError", "ForbiddenError"]
 )
-def test_errors_that_retrying_cannot_fix_are_not_retried(tmp_path, name):
+def test_errors_that_retrying_cannot_fix_are_not_retried(name):
     permanent = type(name, (Exception,), {})
     client = FakeClient([permanent("no")])
 
     with pytest.raises(permanent):
-        tavily(tmp_path, client).search(QUERY, step())
+        tavily(client).search(QUERY, step())
 
     assert client.calls == 1
 
 
-def test_temporary_failures_are_tried_three_times_with_growing_waits(tmp_path, monkeypatch):
+def test_temporary_failures_are_tried_three_times_with_growing_waits(monkeypatch):
     waits = []
     monkeypatch.setattr("time.sleep", waits.append)
     client = FakeClient([ConnectionError("reset")] * 3)
 
     with pytest.raises(ConnectionError):
-        tavily(tmp_path, client).search(QUERY, step())
+        tavily(client).search(QUERY, step())
 
     assert client.calls == 3
     assert waits == [1, 2]

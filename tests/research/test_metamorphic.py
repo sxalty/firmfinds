@@ -76,9 +76,9 @@ def test_the_evidence_for_a_claim_does_not_depend_on_text_appended_later(extra):
     assert passages(claim, content + " " + extra, count=3)[0].startswith("Acme reported")
 
 
-def test_running_the_same_research_twice_gives_the_same_brief(tmp_path):
-    first = fake_services(tmp_path / "1")
-    second = fake_services(tmp_path / "2")
+def test_running_the_same_research_twice_gives_the_same_brief():
+    first = fake_services()
+    second = fake_services()
 
     one = run_research("Acme", "acme.example", first)
     two = run_research("Acme", "acme.example", second)
@@ -86,9 +86,9 @@ def test_running_the_same_research_twice_gives_the_same_brief(tmp_path):
     assert one["markdown"] == two["markdown"]
 
 
-def test_how_the_name_and_website_are_typed_does_not_change_the_research(tmp_path):
-    plain = fake_services(tmp_path / "plain")
-    messy = fake_services(tmp_path / "messy")
+def test_how_the_name_and_website_are_typed_does_not_change_the_research():
+    plain = fake_services()
+    messy = fake_services()
 
     one = run_research("Acme", "acme.example", plain)
     two = run_research("  Acme  ", "HTTPS://WWW.ACME.EXAMPLE/", messy)

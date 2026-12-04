@@ -160,9 +160,9 @@ def test_made_up_key_ids_cannot_make_the_server_refetch_keys_on_every_request(
     assert len(jwks_fetches) <= 2
 
 
-def test_the_app_answers_a_mismatched_token_as_a_guest(tmp_path, jwks_fetches):
+def test_the_app_answers_a_mismatched_token_as_a_guest(jwks_fetches):
     app = create_app(
-        services_factory(tmp_path),
+        services_factory(),
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=SignIn(URL),
         salt="s",

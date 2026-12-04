@@ -30,11 +30,9 @@ class Clock:
         return self.now
 
 
-def app_with(tmp_path, store=None, **factory):
+def app_with(store=None, **factory):
     usage = Usage(store or MemoryStore(), lambda: None)
-    app = create_app(
-        services_factory(tmp_path, **factory), usage=usage, sign_in=SignIn(None), salt="s"
-    )
+    app = create_app(services_factory(**factory), usage=usage, sign_in=SignIn(None), salt="s")
     return app, TestClient(app), usage
 
 
@@ -49,8 +47,8 @@ def research(client, **headers):
 # ----- Run slots: refused or failed runs give everything back (OWASP API4:2023) -----
 
 
-def test_a_refused_run_takes_no_slot_and_records_no_use(tmp_path):
-    app, client, usage = app_with(tmp_path)
+def test_a_refused_run_takes_no_slot_and_records_no_use():
+    app, client, usage = app_with()
     for _ in range(3):
         research(client)
 
@@ -78,8 +76,8 @@ def test_one_address_written_differently_is_one_guest(first, second):
     assert guest(first, "s") == guest(second, "s")
 
 
-def test_a_huge_or_garbled_forwarded_header_is_a_plain_guest_not_an_error(tmp_path):
-    _, client, _ = app_with(tmp_path)
+def test_a_huge_or_garbled_forwarded_header_is_a_plain_guest_not_an_error():
+    _, client, _ = app_with()
 
     for value in ("," * 5000, "x" * 60_000, "1.2.3.4,,, ,", "\t\x00", "[::1]:80, ;;"):
         response = client.get("/api/limits", headers={"X-Forwarded-For": value})
@@ -90,13 +88,13 @@ def test_a_huge_or_garbled_forwarded_header_is_a_plain_guest_not_an_error(tmp_pa
 # ----- Website lookups (Denial of Wallet, Kelly et al. 2021) -----
 
 
-def test_simultaneous_lookups_from_one_guest_stay_within_the_pool(tmp_path):
+def test_simultaneous_lookups_from_one_guest_stay_within_the_pool():
     class NeverFound(FakeLLM):
         def structured(self, schema, system, user, step):
             raise RuntimeError("no suggestions")  # forces the paid fallback every time
 
     search = FakeSearch()
-    _, client, usage = app_with(tmp_path, search=search, llm=NeverFound(), site="name_not_on_page")
+    _, client, usage = app_with(search=search, llm=NeverFound(), site="name_not_on_page")
 
     def lookup(n):
         return client.get("/api/website", params={"company": f"Nope {n}"}).status_code
@@ -111,11 +109,11 @@ def test_simultaneous_lookups_from_one_guest_stay_within_the_pool(tmp_path):
     assert 500 not in codes
 
 
-def test_paid_lookup_searches_stop_at_the_credit_reserve(tmp_path):
+def test_paid_lookup_searches_stop_at_the_credit_reserve():
     search = FakeSearch()
     usage = Usage(MemoryStore(), lambda: 10)  # Tavily nearly used up this month
     app = create_app(
-        services_factory(tmp_path, search=search, site="name_not_on_page"),
+        services_factory(search=search, site="name_not_on_page"),
         usage=usage,
         sign_in=SignIn(None),
         salt="s",
@@ -169,8 +167,8 @@ def test_the_answer_cap_reaches_the_ai_connection():
         "/api/prep?posting=x&company=Acme&website=https://" + "a." * 3000 + "com",
     ],
 )
-def test_odd_query_values_get_a_plain_answer_never_a_server_error(tmp_path, path):
-    _, client, _ = app_with(tmp_path)
+def test_odd_query_values_get_a_plain_answer_never_a_server_error(path):
+    _, client, _ = app_with()
 
     assert client.get(path).status_code < 500
 
@@ -224,7 +222,7 @@ def test_no_pattern_in_the_app_is_slow_on_hostile_text():
 # ----- Cheap routes can't be used to flood the database (OWASP API4:2023) -----
 
 
-def test_asking_for_uses_left_in_a_loop_is_slowed_without_reading_the_database(tmp_path):
+def test_asking_for_uses_left_in_a_loop_is_slowed_without_reading_the_database():
     class CountingStore(MemoryStore):
         reads = 0
 
@@ -232,7 +230,7 @@ def test_asking_for_uses_left_in_a_loop_is_slowed_without_reading_the_database(t
             CountingStore.reads += 1
             return super().starts_since(person, since, kinds)
 
-    _, client, _ = app_with(tmp_path, store=CountingStore())
+    _, client, _ = app_with(store=CountingStore())
 
     codes = [client.get("/api/limits").status_code for _ in range(100)]
 

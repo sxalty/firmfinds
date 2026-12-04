@@ -38,8 +38,8 @@ class FakePages:
         return {url: self.pages[url] for url in urls if url in self.pages}
 
 
-def read_page(tmp_path, pages: dict[str, str], url: str):
-    services = fake_services(tmp_path)
+def read_page(pages: dict[str, str], url: str):
+    services = fake_services()
     services.search = FakePages(pages)
     services.sources.seed([])
     tool = next(
@@ -49,37 +49,35 @@ def read_page(tmp_path, pages: dict[str, str], url: str):
     return tool.run(ReadPage(url=url, reason="r"), step), services
 
 
-def test_read_page_refuses_unsafe_addresses_without_spending_credits(tmp_path):
-    answer, services = read_page(tmp_path, {}, "http://localhost:8000")
+def test_read_page_refuses_unsafe_addresses_without_spending_credits():
+    answer, services = read_page({}, "http://localhost:8000")
 
     assert answer == "Refused: give a full https:// URL."
     assert services.budget.pool_credits["analysts"] == 2
 
 
-def test_read_page_says_when_a_page_cant_be_read(tmp_path):
-    answer, _ = read_page(
-        tmp_path, {"https://acme.example/app": "* [Menu](/)"}, "https://acme.example/app"
-    )
+def test_read_page_says_when_a_page_cant_be_read():
+    answer, _ = read_page({"https://acme.example/app": "* [Menu](/)"}, "https://acme.example/app")
 
     assert answer.startswith("Could not read that page")
 
 
-def test_read_page_numbers_a_readable_page_as_a_new_source(tmp_path):
+def test_read_page_numbers_a_readable_page_as_a_new_source():
     url = "https://acme.example/about"
     page = "Acme was founded in 2010 and sells monitoring software to banks."
 
-    answer, services = read_page(tmp_path, {url: page}, url)
+    answer, services = read_page({url: page}, url)
 
     assert answer.startswith("[1]") and "founded in 2010" in answer
     assert services.sources.add(url, url, page, "overview").id == 1  # already numbered
 
 
-def test_search_web_with_no_results_says_so(tmp_path):
+def test_search_web_with_no_results_says_so():
     class NoResults:
         def search(self, query, step):
             return []
 
-    services = fake_services(tmp_path)
+    services = fake_services()
     services.search = NoResults()
     tool = next(
         t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "SearchWeb"

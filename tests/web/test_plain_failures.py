@@ -29,8 +29,8 @@ class DatabaseDown:
         return fail
 
 
-def client_with(tmp_path, **stores) -> TestClient:
-    _, client = make_client(tmp_path, sign_in=OneAccount(), **stores)
+def client_with(**stores) -> TestClient:
+    _, client = make_client(sign_in=OneAccount(), **stores)
     return TestClient(client.app, raise_server_exceptions=False)
 
 
@@ -71,16 +71,15 @@ ROUTES_NEEDING_THE_DATABASE = {
     ROUTES_NEEDING_THE_DATABASE.values(),
     ids=ROUTES_NEEDING_THE_DATABASE.keys(),
 )
-def test_a_database_failure_is_a_plain_message(tmp_path, store, method, path, body):
-    client = client_with(tmp_path, **{store: DatabaseDown()})
+def test_a_database_failure_is_a_plain_message(store, method, path, body):
+    client = client_with(**{store: DatabaseDown()})
 
     assert_plain(client.request(method, path, json=body, headers=SIGNED_IN))
 
 
 @pytest.mark.parametrize("broken", ["run_stats"])
-def test_the_dashboard_says_so_when_its_data_cannot_be_read(tmp_path, broken):
+def test_the_dashboard_says_so_when_its_data_cannot_be_read(broken):
     _, app_client = make_client(
-        tmp_path,
         sign_in=OneAccount(),
         admin_user_ids={"user-1"},
         **{broken: DatabaseDown()},
@@ -90,7 +89,7 @@ def test_the_dashboard_says_so_when_its_data_cannot_be_read(tmp_path, broken):
     assert_plain(client.get("/api/dashboard", headers=SIGNED_IN))
 
 
-def test_a_failed_account_deletion_can_be_tried_again(tmp_path):
+def test_a_failed_account_deletion_can_be_tried_again():
     class FailsOnce(MemorySettings):
         failed = False
 
@@ -101,7 +100,7 @@ def test_a_failed_account_deletion_can_be_tried_again(tmp_path):
             super().delete_account(user_id)
 
     preferences = FailsOnce()
-    client = client_with(tmp_path, preferences=preferences)
+    client = client_with(preferences=preferences)
     confirm = {"confirm": "delete my account"}
 
     assert_plain(client.post("/api/account/delete", json=confirm, headers=SIGNED_IN))
@@ -158,8 +157,8 @@ class TavilyOutOfCredits(FakeSearch):
     ],
     ids=["Lumen out of coins", "out of coins at the writer", "time limit", "Tavily out of credits"],
 )
-def test_a_sheet_that_cannot_finish_says_so_without_leaking_details(tmp_path, broken):
-    _, client = make_client(tmp_path, **broken)
+def test_a_sheet_that_cannot_finish_says_so_without_leaking_details(broken):
+    _, client = make_client(**broken)
 
     received = events(research(client))
     kinds = [kind for kind, _ in received]
@@ -178,8 +177,8 @@ class CheckerOutOfCoins(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_a_sheet_the_fact_checker_could_not_check_says_why_in_plain_words(tmp_path):
-    _, client = make_client(tmp_path, llm=CheckerOutOfCoins())
+def test_a_sheet_the_fact_checker_could_not_check_says_why_in_plain_words():
+    _, client = make_client(llm=CheckerOutOfCoins())
 
     pack = dict(events(research(client)))["pack"]
 
@@ -187,9 +186,9 @@ def test_a_sheet_the_fact_checker_could_not_check_says_why_in_plain_words(tmp_pa
     assert "sk-secret" not in json.dumps(pack)
 
 
-def test_the_kept_briefs_being_down_still_gives_the_sheet_for_its_one_use(tmp_path):
+def test_the_kept_briefs_being_down_still_gives_the_sheet_for_its_one_use():
     usage = Usage(MemoryStore(), lambda: None)
-    client = client_with(tmp_path, usage=usage, briefs=DatabaseDown())
+    client = client_with(usage=usage, briefs=DatabaseDown())
 
     received = dict(events(research(client, headers=SIGNED_IN)))
 

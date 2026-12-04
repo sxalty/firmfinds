@@ -33,9 +33,9 @@ class RecordingLLM(FakeLLM):
         return super().run_agent(system, user, tools, finish, step, max_tool_calls)
 
 
-def test_every_step_of_a_sheet_is_named_and_asks_the_models_meant_for_it(tmp_path):
+def test_every_step_of_a_sheet_is_named_and_asks_the_models_meant_for_it():
     llm = RecordingLLM(website_options={"Acme": [("Acme", "https://acme.example")]})
-    app, client = make_client(tmp_path, llm=llm)
+    app, client = make_client(llm=llm)
     logs = []  # every run's log, as the app makes it
     make_services = app.state.server.make_services
     app.state.server.make_services = lambda label, budget, log: make_services(

@@ -31,10 +31,10 @@ def run_alone(coroutine: Coroutine) -> None:
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
+def client(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.example")
     app = create_app(
-        services_factory(tmp_path),
+        services_factory(),
         usage=Usage(MemoryStore(), lambda: None),
         sign_in=SignIn(None),
         salt="s",

@@ -184,7 +184,7 @@ def test_a_correct_name_is_never_offered_as_a_correction():
     assert searches == ["Tiny Startup official website"]
 
 
-def test_when_the_ai_fails_the_lookup_still_searches(tmp_path):
+def test_when_the_ai_fails_the_lookup_still_searches():
     class BrokenLLM(FakeLLM):
         def structured(self, schema, system, user, step):
             raise RuntimeError("503 UNAVAILABLE")

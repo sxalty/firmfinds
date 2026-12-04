@@ -10,7 +10,6 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import httpx
 import uvicorn
@@ -40,7 +39,6 @@ class SlowLLM(FakeLLM):
 
 
 def services_factory(
-    tmp_path: Path,
     search: FakeSearch | None = None,
     llm: FakeLLM | None = None,
     site: str = "confirmed",

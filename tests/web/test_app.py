@@ -19,7 +19,6 @@ from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed, site_
 
 
 def make_client(
-    tmp_path,
     llm=None,
     fail_with=None,
     site="confirmed",
@@ -102,8 +101,8 @@ def research(client, headers=None, company="Acme", website="acme.example", **mor
     return build(client, token, headers, company, website, **more)
 
 
-def test_the_home_page_is_prep_for_a_job(tmp_path):
-    _, client = make_client(tmp_path)
+def test_the_home_page_is_prep_for_a_job():
+    _, client = make_client()
 
     page = client.get("/").text
 
@@ -112,8 +111,8 @@ def test_the_home_page_is_prep_for_a_job(tmp_path):
     assert client.get("/static/app.js").status_code == 200
 
 
-def test_a_sheet_streams_plain_progress_then_the_sheet(tmp_path):
-    _, client = make_client(tmp_path)
+def test_a_sheet_streams_plain_progress_then_the_sheet():
+    _, client = make_client()
 
     received = events(research(client))
 
@@ -146,8 +145,8 @@ def test_a_sheet_streams_plain_progress_then_the_sheet(tmp_path):
         ("http://[oops", "doesn't look like a website"),
     ],
 )
-def test_bad_input_is_explained_before_anything_runs(tmp_path, website, message):
-    _, client = make_client(tmp_path)
+def test_bad_input_is_explained_before_anything_runs(website, message):
+    _, client = make_client()
 
     response = research(client, website=website)
 
@@ -160,16 +159,16 @@ def test_bad_input_is_explained_before_anything_runs(tmp_path, website, message)
 TEST_VISITOR = guest("testclient", "test-salt")
 
 
-def test_someone_elses_search_does_not_block_mine(tmp_path):
+def test_someone_elses_search_does_not_block_mine():
     # Regression: one app-wide lock let one visitor's run block everyone.
-    app, client = make_client(tmp_path)
+    app, client = make_client()
     app.state.server.runs.take("guest:someone-else")
 
     assert events(research(client))[-1][0] == "done"
 
 
-def test_when_the_most_searches_are_running_another_waits(tmp_path):
-    app, client = make_client(tmp_path)
+def test_when_the_most_searches_are_running_another_waits():
+    app, client = make_client()
     for n in range(app.state.server.runs.size):
         app.state.server.runs.take(f"guest:other-{n}")
 
@@ -179,8 +178,8 @@ def test_when_the_most_searches_are_running_another_waits(tmp_path):
     assert "busy with other people's prep sheets" in response.json()["error"]
 
 
-def test_missing_api_keys_are_reported_in_plain_words(tmp_path):
-    _, client = make_client(tmp_path, fail_with=MissingKeyError("TAVILY_API_KEY is not set."))
+def test_missing_api_keys_are_reported_in_plain_words():
+    _, client = make_client(fail_with=MissingKeyError("TAVILY_API_KEY is not set."))
 
     received = events(research(client))
 
@@ -275,7 +274,7 @@ def test_labels_explain_themselves_on_hover():
     assert f'{tag}data-tip="Officially reported by the company' in html
 
 
-def test_a_well_known_company_gets_its_listed_website_with_no_ai_call(tmp_path):
+def test_a_well_known_company_gets_its_listed_website_with_no_ai_call():
     # "Meta" must give meta.com every time, however the name is typed.
     class CountingLLM(FakeLLM):
         calls = 0
@@ -289,7 +288,7 @@ def test_a_well_known_company_gets_its_listed_website_with_no_ai_call(tmp_path):
             assert values == ("meta",)
             return [("Meta", "meta.com")]
 
-    _, client = make_client(tmp_path, llm=CountingLLM(), known_websites=KnownWebsites(OneRow()))
+    _, client = make_client(llm=CountingLLM(), known_websites=KnownWebsites(OneRow()))
 
     for typed in ("Meta", "meta", "  META, Inc. "):
         response = client.get("/api/website", params={"company": typed})
@@ -315,41 +314,35 @@ class UnreadableList:
     ("company", "website", "table"),
     [("Other Co", "other.example", ListedAcme()), ("Acme", "acme.example", UnreadableList())],
 )
-def test_an_unlisted_company_or_an_unreadable_list_goes_to_the_ai_lookup(
-    tmp_path, company, website, table
-):
+def test_an_unlisted_company_or_an_unreadable_list_goes_to_the_ai_lookup(company, website, table):
     llm = FakeLLM(website_options={company: [(company, f"https://{website}")]})
-    _, client = make_client(tmp_path, llm=llm, known_websites=KnownWebsites(table))
+    _, client = make_client(llm=llm, known_websites=KnownWebsites(table))
 
     response = client.get("/api/website", params={"company": company})
 
     assert response.json()["matches"] == [{"company": company, "website": website}]
 
 
-def research_with_site_hiding_its_name(tmp_path, company, website, known):
+def research_with_site_hiding_its_name(company, website, known):
     """A sheet where the site opens but doesn't mention the name, as big sites do for bots."""
-    _, client = make_client(tmp_path, site="name_not_on_page", known_websites=known)
+    _, client = make_client(site="name_not_on_page", known_websites=known)
     response = research(client, company=company, website=website)
     return [kind for kind, _ in events(response)]
 
 
-def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bots(tmp_path):
+def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bots():
     # Regression: Accenture and Zara were found, then refused.
-    kinds = research_with_site_hiding_its_name(
-        tmp_path, "Acme", "acme.example", KnownWebsites(ListedAcme())
-    )
+    kinds = research_with_site_hiding_its_name("Acme", "acme.example", KnownWebsites(ListedAcme()))
 
     assert "pack" in kinds
 
 
-def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_name(tmp_path):
+def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_name():
     class NamelessPages(FakeSearch):
         def extract(self, urls, step):
             return dict.fromkeys(urls, "Welcome. Revenue was $2,684 million in 2025.")
 
-    _, client = make_client(
-        tmp_path, search=NamelessPages(), known_websites=KnownWebsites(ListedAcme())
-    )
+    _, client = make_client(search=NamelessPages(), known_websites=KnownWebsites(ListedAcme()))
 
     response = research(client, company="ACME", website="acme.example")
 
@@ -368,28 +361,26 @@ def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_n
         ("Acme", "https://acme.example@evil.example"),  # looks listed, goes elsewhere
     ],
 )
-def test_only_the_exact_listed_company_and_site_skip_the_check(tmp_path, company, website):
+def test_only_the_exact_listed_company_and_site_skip_the_check(company, website):
+    kinds = research_with_site_hiding_its_name(company, website, KnownWebsites(ListedAcme()))
+
+    assert "pack" not in kinds
+
+
+def test_the_check_still_runs_when_the_list_cannot_be_read():
     kinds = research_with_site_hiding_its_name(
-        tmp_path, company, website, KnownWebsites(ListedAcme())
+        "Acme", "acme.example", KnownWebsites(UnreadableList())
     )
 
     assert "pack" not in kinds
 
 
-def test_the_check_still_runs_when_the_list_cannot_be_read(tmp_path):
-    kinds = research_with_site_hiding_its_name(
-        tmp_path, "Acme", "acme.example", KnownWebsites(UnreadableList())
-    )
-
-    assert "pack" not in kinds
-
-
-def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_path):
+def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up():
     # Free answers shouldn't count, and work even when the hour's lookups are used up.
     store = MemoryStore()
     usage = Usage(store, lambda: None)
     usage.pools["lookups"] = replace(usage.pools["lookups"], per_guest=1)
-    _, client = make_client(tmp_path, usage=usage, known_websites=KnownWebsites(ListedAcme()))
+    _, client = make_client(usage=usage, known_websites=KnownWebsites(ListedAcme()))
 
     first = client.get("/api/website", params={"company": "Unlisted Co"})
     refused = client.get("/api/website", params={"company": "Another Co"})
@@ -402,8 +393,8 @@ def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up(tmp_pa
     assert len(lookups) == 1  # only the unlisted company's lookup was counted
 
 
-def test_listed_lookups_have_their_own_limit_per_visitor(tmp_path):
-    app, client = make_client(tmp_path, known_websites=KnownWebsites(ListedAcme()))
+def test_listed_lookups_have_their_own_limit_per_visitor():
+    app, client = make_client(known_websites=KnownWebsites(ListedAcme()))
     app.state.server.known_rate.per_minute = 2
 
     answers = [client.get("/api/website", params={"company": "Acme"}) for _ in range(3)]
@@ -420,9 +411,9 @@ def test_the_laptop_app_counts_uses_in_memory_and_reads_everything_else_from_the
     assert not isinstance(app.state.server.briefs, MemoryBriefs)
 
 
-def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
+def test_website_lookup_suggests_a_checked_site_even_during_a_brief():
     llm = FakeLLM(website_options={"Acme": [("Acme Corp", "https://www.acme.example/home")]})
-    app, client = make_client(tmp_path, llm=llm)
+    app, client = make_client(llm=llm)
     app.state.server.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
 
     response = client.get("/api/website", params={"company": "Acme"})
@@ -435,11 +426,11 @@ def test_website_lookup_suggests_a_checked_site_even_during_a_brief(tmp_path):
     }
 
 
-def test_signed_in_lookups_count_in_the_accounts_own_limit(tmp_path):
+def test_signed_in_lookups_count_in_the_accounts_own_limit():
     # Regression: the page sent lookups without the sign-in, so a signed-in
     # reader got a guest's 10 an hour. With it, the account has its own 20, and a guest on
     # the same network keeps theirs.
-    _, client = make_client(tmp_path, sign_in=OneAccount())
+    _, client = make_client(sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
 
     def look_up(headers=None):
@@ -452,8 +443,8 @@ def test_signed_in_lookups_count_in_the_accounts_own_limit(tmp_path):
     assert guest == [200] * 10 + [429]
 
 
-def test_website_lookup_needs_a_name(tmp_path):
-    _, client = make_client(tmp_path)
+def test_website_lookup_needs_a_name():
+    _, client = make_client()
 
     response = client.get("/api/website", params={"company": "  "})
 
@@ -461,14 +452,14 @@ def test_website_lookup_needs_a_name(tmp_path):
     assert response.json()["error"] == "Enter a company name."
 
 
-def test_page_and_script_are_never_served_from_an_old_cached_copy(tmp_path):
-    _, client = make_client(tmp_path)
+def test_page_and_script_are_never_served_from_an_old_cached_copy():
+    _, client = make_client()
 
     for path in ("/", "/static/app.js", "/static/style.css"):
         assert client.get(path).headers["cache-control"] == "no-cache"
 
 
-def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
+def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief():
     class BrokenAI(FakeLLM):
         def run_agent(self, *args, **kwargs):
             raise RuntimeError("over the limit")
@@ -476,7 +467,7 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
         def structured(self, *args, **kwargs):
             raise RuntimeError("over the limit")
 
-    _, client = make_client(tmp_path, llm=BrokenAI())
+    _, client = make_client(llm=BrokenAI())
 
     received = events(research(client))
 
@@ -487,11 +478,11 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
     assert "no more search credits" not in NOTHING_WRITTEN
 
 
-def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):
+def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits():
     # Regression: after one brief, a new company name was researched with the old
     # company's website, giving correct-looking facts about the wrong company.
     search = FakeSearch()
-    _, client = make_client(tmp_path, site="name_not_on_page", search=search)
+    _, client = make_client(site="name_not_on_page", search=search)
 
     received = events(research(client))
 
@@ -500,19 +491,19 @@ def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits
     assert search.queries == []  # nothing was searched, so no credits were spent
 
 
-def test_a_website_that_blocks_visits_is_still_researched(tmp_path):
-    _, client = make_client(tmp_path, site="blocked")
+def test_a_website_that_blocks_visits_is_still_researched():
+    _, client = make_client(site="blocked")
 
     assert [kind for kind, _ in events(research(client))][-2:] == ["pack", "done"]
 
 
-def test_render_can_check_the_app_is_up(tmp_path):
-    _, client = make_client(tmp_path)
+def test_render_can_check_the_app_is_up():
+    _, client = make_client()
 
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_a_guest_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
+def test_a_guest_over_the_limit_is_told_why_and_nothing_runs():
     class CountingLLM(FakeLLM):
         calls = 0
 
@@ -520,7 +511,7 @@ def test_a_guest_over_the_limit_is_told_why_and_nothing_runs(tmp_path):
             CountingLLM.calls += 1
             return super().structured(*args, **kwargs)
 
-    app, client = make_client(tmp_path, llm=CountingLLM())
+    app, client = make_client(llm=CountingLLM())
     for _ in range(3):
         assert events(research(client))[-1][0] == "done"
     token = read_posting(client)  # reading a posting is a website lookup, not a use
@@ -552,9 +543,9 @@ class PseudoAccounts:
         return None
 
 
-def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
+def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
     # Many accounts at once, one run at a time per account.
-    app, client = make_client(tmp_path, sign_in=PseudoAccounts())
+    app, client = make_client(sign_in=PseudoAccounts())
     app.state.server.runs.take("user:account-1")  # account 1's sheet is running, on any device
 
     def research_as(account):
@@ -568,9 +559,9 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time(tmp_path):
     assert other_account[-1][0] == "done"
 
 
-def test_a_signed_in_sheet_uses_one_of_six(tmp_path):
+def test_a_signed_in_sheet_uses_one_of_six():
     store = MemoryStore()
-    _, client = make_client(tmp_path, usage=Usage(store, lambda: None), sign_in=OneAccount())
+    _, client = make_client(usage=Usage(store, lambda: None), sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
 
     received = events(research(client, headers=signed_in))
@@ -581,8 +572,8 @@ def test_a_signed_in_sheet_uses_one_of_six(tmp_path):
     assert limits["next_back_at"]
 
 
-def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
+def test_a_guest_sees_three_and_a_bad_token_is_a_guest():
+    _, client = make_client(sign_in=OneAccount())
 
     limits = client.get("/api/limits", headers={"Authorization": "Bearer expired"}).json()
 
@@ -596,12 +587,12 @@ def test_a_guest_sees_three_and_a_bad_token_is_a_guest(tmp_path):
     }
 
 
-def test_when_the_database_is_down_nothing_starts(tmp_path):
+def test_when_the_database_is_down_nothing_starts():
     class BrokenStore(MemoryStore):
         def starts_since(self, person, since, kinds):
             raise ConnectionError("database paused")
 
-    app, client = make_client(tmp_path, usage=Usage(BrokenStore(), lambda: None))
+    app, client = make_client(usage=Usage(BrokenStore(), lambda: None))
 
     response = client.post("/api/prep/posting", json={"text": posting_text()})
 
@@ -611,11 +602,11 @@ def test_when_the_database_is_down_nothing_starts(tmp_path):
     assert run_slot_freed(app)
 
 
-def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
+def test_the_page_gets_only_public_sign_in_settings(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://project.supabase.co")
     monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
     monkeypatch.setenv("DATABASE_URL", "postgresql://secret")
-    _, client = make_client(tmp_path)
+    _, client = make_client()
 
     settings = client.get("/api/settings").json()
 
@@ -625,8 +616,8 @@ def test_the_page_gets_only_public_sign_in_settings(tmp_path, monkeypatch):
     }
 
 
-def test_an_unexpected_lookup_failure_is_a_plain_message(tmp_path):
-    _, client = make_client(tmp_path, fail_with=RuntimeError("boom"))
+def test_an_unexpected_lookup_failure_is_a_plain_message():
+    _, client = make_client(fail_with=RuntimeError("boom"))
 
     response = client.get("/api/website", params={"company": "Acme"})
 
@@ -634,7 +625,7 @@ def test_an_unexpected_lookup_failure_is_a_plain_message(tmp_path):
     assert "boom" not in response.json()["error"]
 
 
-def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
+def test_a_run_that_never_writes_a_brief_says_so(monkeypatch):
     monkeypatch.setattr("firmfinds.web.runs.brief_problem", lambda state: None)
 
     class NoMarkdown:
@@ -642,7 +633,7 @@ def test_a_run_that_never_writes_a_brief_says_so(tmp_path, monkeypatch):
             yield start
 
     monkeypatch.setattr("firmfinds.web.runs.build_research_graph", lambda: NoMarkdown())
-    app, client = make_client(tmp_path)
+    app, client = make_client()
 
     received = events(research(client))
 
@@ -699,14 +690,14 @@ def test_cloudflares_visitor_address_is_used_first(headers, address):
     assert visitor_address(request) == address
 
 
-def test_a_second_persons_sheet_reuses_the_first_ones_links_until_a_month_passes(tmp_path):
+def test_a_second_persons_sheet_reuses_the_first_ones_links_until_a_month_passes():
     from datetime import UTC, datetime, timedelta
 
     from firmfinds.research.shared_links import MemoryLinks, SavedLinks, key_of
 
     shared = MemoryLinks()
     search = FakeSearch()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), search=search, shared_links=shared)
+    _, client = make_client(sign_in=OneAccount(), search=search, shared_links=shared)
 
     def brief_by(visitor):
         search.queries.clear()
@@ -739,20 +730,18 @@ def test_a_second_persons_sheet_reuses_the_first_ones_links_until_a_month_passes
 # ----- Quality dashboard -----
 
 
-def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
+def test_the_dashboard_answers_only_its_admins_with_each_runs_summary():
     from firmfinds.research.run_stats import MemoryRunStats
 
     stats = MemoryRunStats()
-    _, client = make_client(
-        tmp_path, sign_in=OneAccount(), run_stats=stats, admin_user_ids={"user-1"}
-    )
+    _, client = make_client(sign_in=OneAccount(), run_stats=stats, admin_user_ids={"user-1"})
     from tests.web.test_prep import build, pasted
 
     build(client, pasted(client)["token"])  # a guest's sheet: its summary, without who built it
     admin = {"Authorization": "Bearer good-token"}
 
     assert client.get("/api/dashboard").status_code == 404  # a guest
-    _, other = make_client(tmp_path, sign_in=OneAccount(), run_stats=stats)
+    _, other = make_client(sign_in=OneAccount(), run_stats=stats)
     assert other.get("/api/dashboard", headers=admin).status_code == 404  # not an admin
     data = client.get("/api/dashboard", headers=admin).json()
 
@@ -770,12 +759,11 @@ def test_the_dashboard_answers_only_its_admins_with_each_runs_summary(tmp_path):
     assert "admin" not in other.get("/api/limits", headers=admin).json()
 
 
-def test_the_dashboard_says_which_limits_are_stopping_people(tmp_path):
+def test_the_dashboard_says_which_limits_are_stopping_people():
     """Regression: nothing told an admin when a limit started refusing people."""
     admin = {"Authorization": "Bearer good-token"}
     credits = [10]
     _, client = make_client(
-        tmp_path,
         usage=Usage(MemoryStore(), lambda: credits[0]),
         sign_in=OneAccount(),
         admin_user_ids={"user-1"},
@@ -797,8 +785,8 @@ def test_the_dashboard_says_which_limits_are_stopping_people(tmp_path):
 # ----- Problem reports -----
 
 
-def test_settings_belong_to_the_signed_in_account(tmp_path):
-    _, client = make_client(tmp_path, sign_in=OneAccount())
+def test_settings_belong_to_the_signed_in_account():
+    _, client = make_client(sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
 
     assert client.get("/api/account/settings").status_code == 401  # guests: browser only
@@ -812,14 +800,14 @@ def test_settings_belong_to_the_signed_in_account(tmp_path):
     assert (settings["theme"], settings["text_size"]) == ("dark", "largest")
 
 
-def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
+def test_an_account_is_deleted_only_after_typing_the_confirmation():
     from firmfinds.accounts.briefs import MemoryBriefs
     from firmfinds.accounts.settings import MemorySettings
 
     briefs, preferences = MemoryBriefs(), MemorySettings()
     briefs.save("user-1", "Acme", {"company": "Acme", "markdown": "# Acme"})
     preferences.save("user-1", {"theme": "dark"})
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs, preferences=preferences)
+    _, client = make_client(sign_in=OneAccount(), briefs=briefs, preferences=preferences)
     signed_in = {"Authorization": "Bearer good-token"}
 
     refused = client.post("/api/account/delete", json={"confirm": "delete"}, headers=signed_in)
@@ -835,10 +823,10 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation(tmp_path):
     assert "user-1" not in preferences.rows
 
 
-def test_the_page_is_told_when_searching_is_paused_for_the_month(tmp_path):
+def test_the_page_is_told_when_searching_is_paused_for_the_month():
     # Visitors should see it before they try, not after.
     usage = Usage(MemoryStore(), lambda: 10)  # 10 credits left: not enough for a sheet
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     assert client.get("/api/limits").json()["searching_paused"] is True
     refused = research(client)

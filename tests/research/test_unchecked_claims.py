@@ -67,8 +67,8 @@ class SilentChecker(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_an_empty_answer_from_the_fact_checker_is_told_to_the_reader(tmp_path):
-    services = fake_services(tmp_path, llm=SilentChecker())
+def test_an_empty_answer_from_the_fact_checker_is_told_to_the_reader():
+    services = fake_services(llm=SilentChecker())
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -76,8 +76,8 @@ def test_an_empty_answer_from_the_fact_checker_is_told_to_the_reader(tmp_path):
     assert "The fact check gave no verdict on" in markdown
 
 
-def test_a_full_answer_from_the_fact_checker_adds_no_warning(tmp_path):
-    services = fake_services(tmp_path)
+def test_a_full_answer_from_the_fact_checker_adds_no_warning():
+    services = fake_services()
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
@@ -139,17 +139,17 @@ class WriterWithSummary(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_the_summary_shows_when_its_figures_survive_the_fact_check(tmp_path):
-    services = fake_services(tmp_path, llm=WriterWithSummary())
+def test_the_summary_shows_when_its_figures_survive_the_fact_check():
+    services = fake_services(llm=WriterWithSummary())
 
     markdown = run_research("Acme", "a.example", services)["markdown"]
 
     assert "What this means" in markdown and "$40 billion valuation" in markdown
 
 
-def test_the_summary_goes_when_the_fact_checker_removes_a_figure_it_relies_on(tmp_path):
+def test_the_summary_goes_when_the_fact_checker_removes_a_figure_it_relies_on():
     llm = WriterWithSummary(verdicts={"$40 billion": "contradicted"})
-    services = fake_services(tmp_path, llm=llm)
+    services = fake_services(llm=llm)
 
     markdown = run_research("Acme", "a.example", services)["markdown"]
 
@@ -174,10 +174,10 @@ class RecordingChecker(FakeLLM):
         return answer
 
 
-def test_the_fact_checker_is_told_which_company_the_brief_is_about(tmp_path):
+def test_the_fact_checker_is_told_which_company_the_brief_is_about():
     # Regression: VNG AG, a German gas company, appeared in VNG's deals.
     llm = RecordingChecker()
-    services = fake_services(tmp_path, llm=llm)
+    services = fake_services(llm=llm)
 
     run_research("Acme", "acme.example", services)
 
@@ -185,9 +185,9 @@ def test_the_fact_checker_is_told_which_company_the_brief_is_about(tmp_path):
     assert llm.told.startswith(f"The brief is about Acme (https://acme.example): {first_line}\n")
 
 
-def test_a_brief_with_no_summary_lines_is_still_fact_checked(tmp_path):
+def test_a_brief_with_no_summary_lines_is_still_fact_checked():
     llm = RecordingChecker(without_summary=True)
-    services = fake_services(tmp_path, llm=llm)
+    services = fake_services(llm=llm)
 
     run_research("Acme", "acme.example", services)
 
@@ -201,16 +201,16 @@ class BackupWriter(FakeLLM):
         return "The writing step used a backup AI model."
 
 
-def test_the_reader_is_told_when_a_backup_model_was_used(tmp_path):
-    services = fake_services(tmp_path, llm=BackupWriter())
+def test_the_reader_is_told_when_a_backup_model_was_used():
+    services = fake_services(llm=BackupWriter())
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 
     assert "The writing step used a backup AI model." in markdown
 
 
-def test_no_backup_note_when_none_was_used(tmp_path):
-    services = fake_services(tmp_path)
+def test_no_backup_note_when_none_was_used():
+    services = fake_services()
 
     markdown = run_research("Acme", "acme.example", services)["markdown"]
 

@@ -54,9 +54,9 @@ def test_the_cited_pages_are_saved_by_group_but_not_the_companys_own_pages():
     assert sum(x.group == "overview" for x in links) == MAX_LINKS_PER_GROUP
 
 
-def test_a_brief_with_saved_links_searches_only_the_news_and_latest_results(tmp_path):
+def test_a_brief_with_saved_links_searches_only_the_news_and_latest_results():
     search = FakeSearch()
-    services = fake_services(tmp_path, search=search)
+    services = fake_services(search=search)
     start = research_input("Acme", "acme.example")
     start["shared_links"] = [
         link("overview", "https://wiki.example/acme"),
