@@ -21,7 +21,7 @@ from firmfinds.prep.posting import cleaned as check_posting_input
 from firmfinds.research.graph import InvalidInput, research_input
 from firmfinds.research.run_stats import refused_summary
 from firmfinds.research.update import UPDATE_AFTER, can_update, same_website
-from firmfinds.web.runs import prep_work, research_work, stream_run
+from firmfinds.web.runs import prep_work, stream_run
 from firmfinds.web.server import Server, ServerDep
 
 POSTING_GONE = "That posting needs to be read again. Please press the button once more."
@@ -148,18 +148,6 @@ def prep(
     def record_use() -> None:
         server.use(visitor, "research")
 
-    research = (
-        None
-        if recent
-        else research_work(
-            start,
-            save_brief,
-            server.shared_links,
-            known_websites,
-            record_use=record_use,
-            wrong_website=partial(server.charge_wrong_website, visitor),
-        )
-    )
     # How the website was found, for the dashboard: the server checks the posting and
     # the list itself; the page says whether its lookup searched, or it was typed.
     if read.website and host_of(read.website) == host_of(start["website"]):
@@ -173,13 +161,16 @@ def prep(
         start["company"],
         prep_work(
             job,
-            start["website"],
-            research,
+            start,
             recent,
             partial(save_pack, user_id) if user_id else hold_guest_pack,
             server.run_stats,
             found_by,
             record_use=record_use,
+            save_brief=save_brief,
+            shared=server.shared_links,
+            known=known_websites,
+            wrong_website=partial(server.charge_wrong_website, visitor),
         ),
         partial(server.allowed, visitor, "research"),
     )

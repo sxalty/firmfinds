@@ -625,19 +625,25 @@ def test_an_unexpected_lookup_failure_is_a_plain_message():
     assert "boom" not in response.json()["error"]
 
 
-def test_a_run_that_never_writes_a_brief_says_so(monkeypatch):
+def test_a_run_that_never_writes_a_brief_ends_with_a_plain_error(monkeypatch):
     monkeypatch.setattr("firmfinds.web.runs.brief_problem", lambda state: None)
 
     class NoMarkdown:
-        def stream(self, start, context, stream_mode):
-            yield start
+        def invoke(self, start, context):
+            return start
 
     monkeypatch.setattr("firmfinds.web.runs.build_research_graph", lambda: NoMarkdown())
     app, client = make_client()
 
     received = events(research(client))
 
-    assert ("error", {"message": "The brief couldn't be written. Please try again."}) in received
+    assert received[-2:] == [
+        (
+            "error",
+            {"message": "Something went wrong while searching. Please try again in a minute."},
+        ),
+        ("done", {}),
+    ]
     assert run_slot_freed(app)
 
 
