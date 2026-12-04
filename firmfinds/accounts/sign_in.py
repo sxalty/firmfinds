@@ -29,10 +29,6 @@ class SignIn:
         self._key_for_token = key_for_token
         self._keys: jwt.PyJWKClient | None = None
 
-    @property
-    def enabled(self) -> bool:
-        return bool(self.supabase_url)
-
     def key_for_token(self, token: str) -> Any:
         if self._key_for_token:
             return self._key_for_token(token)
@@ -47,7 +43,7 @@ class SignIn:
 
     def person(self, authorization: str | None) -> Person | None:
         """The signed-in account in an "Authorization: Bearer <token>" header, or None."""
-        if not self.enabled or not authorization or not authorization.startswith("Bearer "):
+        if not self.supabase_url or not authorization or not authorization.startswith("Bearer "):
             return None
         token = authorization.removeprefix("Bearer ").strip()
         try:

@@ -91,21 +91,12 @@ class Server:
         signed_in = self.sign_in.person(request.headers.get("authorization"))
         return signed_in or guest(visitor_address(request), self.salt)
 
-    def use(self, visitor: Person, kind: UseKind) -> None:
-        """Record one use. Refused when the counts can't be read (503) or no use is left
-        (429)."""
+    def use(self, visitor: Person, kind: UseKind, record: bool = True) -> None:
+        """Record one use; with `record` False, only check that one is left (a run records
+        its use once it really starts). Refused when the counts can't be read (503) or no
+        use is left (429)."""
         try:
-            refusal = self.usage.try_start(visitor, kind)
-        except Exception:
-            raise Refused(USAGE_UNAVAILABLE, 503) from None
-        if refusal:
-            raise Refused(refusal, 429)
-
-    def allowed(self, visitor: Person, kind: UseKind) -> None:
-        """Like `use`, refused when no use is left or the counts can't be read, but
-        records nothing: the run records its use once it really starts."""
-        try:
-            refusal = self.usage.refusal(visitor, kind)
+            refusal = (self.usage.try_start if record else self.usage.refusal)(visitor, kind)
         except Exception:
             raise Refused(USAGE_UNAVAILABLE, 503) from None
         if refusal:

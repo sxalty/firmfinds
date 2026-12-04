@@ -16,7 +16,7 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import READ_POSTING
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.lookup import lookup_budget
-from firmfinds.prep.posting import NOTHING_GIVEN, PostingUnreadable, posting_view, read_posting
+from firmfinds.prep.posting import PostingUnreadable, posting_view, read_posting
 from firmfinds.prep.posting import cleaned as check_posting_input
 from firmfinds.research.graph import InvalidInput, research_input
 from firmfinds.research.run_stats import refused_summary
@@ -70,8 +70,6 @@ def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Re
     """A job posting's fixed fields, and a token to build its pack with. Quick, so it
     takes no run slot and no use; it counts as a website lookup (one small AI call)."""
     visitor = server.person(request)
-    if not (sent.link.strip() or sent.text.strip()):
-        return JSONResponse({"error": NOTHING_GIVEN}, status_code=400)
     try:
         # Checked before the lookup is counted, so a typing mistake costs nothing.
         check_posting_input(sent.link, sent.text)
@@ -90,8 +88,6 @@ def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Re
                 fetch=server.job_boards,
                 get=server.job_pages,
             )
-    except InvalidInput as error:
-        return JSONResponse({"error": str(error)}, status_code=400)
     except PostingUnreadable as error:
         note_refused(server, sent.link)
         return JSONResponse({"error": str(error)}, status_code=422)
@@ -172,5 +168,5 @@ def prep(
             known=known_websites,
             wrong_website=partial(server.charge_wrong_website, visitor),
         ),
-        partial(server.allowed, visitor, "research"),
+        partial(server.use, visitor, "research", record=False),
     )

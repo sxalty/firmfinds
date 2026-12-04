@@ -570,7 +570,7 @@ def test_a_pasted_posting_has_no_link_and_does_not_say_it_lacks_one():
 def test_a_posting_that_states_everything_needs_no_footnote_list():
     stated = {"location": "Austin, TX", "deadline": "May 1, 2027", "pay_min": 40.0}
     assert job_footnote(posting(**stated, pay_period="hour")) == "Read from Greenhouse."
-    assert "_Read from Greenhouse._" in pack_parts(pack(**stated, pay_period="hour"))["job"]
+    assert "_Read from Greenhouse._" in pack_parts(pack(**stated, pay_period="hour"))["markdown"]
 
 
 def test_source_numbers_run_in_reading_order_and_only_cited_sources_are_listed():

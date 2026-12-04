@@ -1109,8 +1109,8 @@ def renumbered(body: str, sources: dict[int, str]) -> tuple[str, str]:
 
 
 def pack_parts(pack: Pack) -> dict[str, str]:
-    """The pack's Markdown in the parts the page builds its HTML from: `head`, `job`,
-    `cited` (with `sources`) and `notes`; `markdown` is all of them in order."""
+    """The pack's Markdown in the parts the page builds its HTML from: `head`, `cited`
+    (with `sources`) and `notes`; `markdown` is the whole pack, the job's block included."""
     cited, sources = renumbered(cited_markdown(pack), pack.sources)
     head = (
         f"# {one_line(pack.title)}\n\n"
@@ -1124,7 +1124,6 @@ def pack_parts(pack: Pack) -> dict[str, str]:
     whole = "\n".join(part for part in (head, job, cited, notes, sources_text) if part)
     return {
         "head": head,
-        "job": job,
         "cited": cited,
         "notes": notes,
         "sources": sources_text,

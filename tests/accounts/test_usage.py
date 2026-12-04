@@ -303,14 +303,9 @@ def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
         (20, "1 minute"),
         (59 * 60, "59 minutes"),
         (60 * 60, "about 1 hour"),
-        (90 * 60, "about 2 hours"),
-        (47 * 3600, "about 47 hours"),
-        (48 * 3600, "about 2 days"),
-        (57 * 3600, "about 2 days"),
-        (61 * 3600, "about 3 days"),
     ],
 )
-def test_a_wait_is_said_in_minutes_hours_or_days(seconds, words):
+def test_a_wait_is_said_in_minutes_or_as_about_an_hour(seconds, words):
     assert in_words(seconds) == words
 
 

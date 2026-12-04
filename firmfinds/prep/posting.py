@@ -244,8 +244,8 @@ WORKDAY_PATH = re.compile(
 BoardReader = Callable[[Any, str, str], "Posting | None"]
 
 
-def board_address(link: str) -> tuple[str, list[str], str, BoardReader] | None:
-    """(board, its JSON addresses to try, the posting's id, reader) for a link to one of
+def board_address(link: str) -> tuple[str, str, str, BoardReader] | None:
+    """(board, its JSON address, the posting's id, reader) for a link to one of
     the five boards, or None. Addresses are built only from letters, digits, hyphens and
     the board's own fixed host, matched on the link's real host and path, so a board's
     name elsewhere in a link (or "..") never chooses what is asked."""
@@ -255,7 +255,7 @@ def board_address(link: str) -> tuple[str, list[str], str, BoardReader] | None:
         return None
     host, path = (address.hostname or "").lower(), address.path
     if host in GREENHOUSE_HOSTS and (found := GREENHOUSE_PATH.fullmatch(path)):
-        return "Greenhouse", [greenhouse_api(found[1].lower(), found[2])], found[2], greenhouse
+        return "Greenhouse", greenhouse_api(found[1].lower(), found[2]), found[2], greenhouse
     job_numbers = parse_qs(address.query).get("gh_jid", [])
     if job_numbers and JOB_NUMBER.fullmatch(job_numbers[0]):
         # On the company's own site (stripe.com/jobs/search?gh_jid=…): its board is
@@ -263,23 +263,23 @@ def board_address(link: str) -> tuple[str, list[str], str, BoardReader] | None:
         slug = domain_of(link).split(".")[0]
         if re.fullmatch(SLUG_PART, slug):
             api = greenhouse_api(slug, job_numbers[0])
-            return "Greenhouse", [api], job_numbers[0], greenhouse
+            return "Greenhouse", api, job_numbers[0], greenhouse
     if host == "jobs.lever.co" and (found := LEVER_PATH.fullmatch(path)):
         api = f"https://api.lever.co/v0/postings/{found[1].lower()}/{found[2]}"
-        return "Lever", [api], found[2], lever
+        return "Lever", api, found[2], lever
     if host == "jobs.ashbyhq.com" and (found := ASHBY_PATH.fullmatch(path)):
         api = f"https://api.ashbyhq.com/posting-api/job-board/{found[1]}?includeCompensation=true"
-        return "Ashby", [api], found[2], ashby
+        return "Ashby", api, found[2], ashby
     if host == "jobs.smartrecruiters.com" and (found := SMARTRECRUITERS_PATH.fullmatch(path)):
         api = f"https://api.smartrecruiters.com/v1/companies/{found[1]}/postings/{found[2]}"
-        return "SmartRecruiters", [api], found[2], smartrecruiters
+        return "SmartRecruiters", api, found[2], smartrecruiters
     site, found = WORKDAY_HOST.fullmatch(host), WORKDAY_PATH.fullmatch(path)
     if site and found and ".." not in (found[1], *found[2].split("/")):
         api = (
             f"https://{site[1]}.{site[2]}.myworkdayjobs.com/wday/cxs/{site[1]}/"
             f"{found[1]}/job/{found[2]}"
         )
-        return "Workday", [api], site[1], workday
+        return "Workday", api, site[1], workday
     return None
 
 
@@ -295,14 +295,13 @@ def board_posting(link: str, fetch: FetchJson) -> Posting | None:
     found = board_address(link)
     if found is None:
         return None
-    board, addresses, posting_id, reader = found
-    for address in addresses:
-        try:
-            posting = reader(fetch(address), address, posting_id)
-        except BoardUnavailable:
-            continue
-        if posting and posting.role:
-            return replace(posting, link=link, read_from=board)
+    board, address, posting_id, reader = found
+    try:
+        posting = reader(fetch(address), address, posting_id)
+    except BoardUnavailable:
+        return None
+    if posting and posting.role:
+        return replace(posting, link=link, read_from=board)
     return None
 
 

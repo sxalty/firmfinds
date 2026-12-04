@@ -36,7 +36,6 @@ class MemoryBriefs:
 
     rows: list[dict[str, Any]] = field(default_factory=list)
     lock: threading.Lock = field(default_factory=threading.Lock)
-    next_id: int = 1
 
     def save(self, user_id: str, company: str, brief: dict) -> None:
         if not fits(brief):
@@ -53,14 +52,12 @@ class MemoryBriefs:
         """Adds a row; the caller holds the lock. Only the database keeps a limit."""
         self.rows.append(
             {
-                "id": self.next_id,
                 "user_id": user_id,
                 "company": company,
                 "brief": brief,
                 "saved_at": saved_at,
             }
         )
-        self.next_id += 1
 
     def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None:
         """The account's saved brief on this company and when it was saved."""

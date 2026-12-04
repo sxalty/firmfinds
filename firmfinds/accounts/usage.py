@@ -148,14 +148,11 @@ POOLS: dict[str, Pool] = {
 
 
 def in_words(seconds: float) -> str:
-    """A wait as people say it, such as "25 minutes" or "about 5 hours"."""
+    """A wait within the hour (WINDOW) as people say it, such as "25 minutes"."""
     minutes = max(1, round(seconds / 60))
-    if minutes < 60:
-        return "1 minute" if minutes == 1 else f"{minutes} minutes"
-    hours = round(minutes / 60)
-    if hours < 48:
-        return "about 1 hour" if hours == 1 else f"about {hours} hours"
-    return f"about {round(hours / 24)} days"
+    if minutes >= 60:
+        return "about 1 hour"
+    return "1 minute" if minutes == 1 else f"{minutes} minutes"
 
 
 class UsageStore(Protocol):

@@ -57,8 +57,8 @@ def test_guests_are_hashed_the_same_way_every_time(address, salt):
     assert len(first.guest_hash) == 64 and first.guest_hash != address  # a scramble
 
 
-@given(st.floats(min_value=0, max_value=10**7, allow_nan=False))
-def test_waits_are_always_said_in_minutes_hours_or_days(seconds):
+@given(st.floats(min_value=0, max_value=WINDOW.total_seconds()))
+def test_waits_within_the_hour_are_always_said_in_minutes_or_as_an_hour(seconds):
     words = in_words(seconds)
 
-    assert words.endswith(("minute", "minutes", "hour", "hours", "days"))
+    assert words.endswith(("minute", "minutes", "hour"))
