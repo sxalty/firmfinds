@@ -96,7 +96,7 @@ def read(link="", text="", fetch=None, get=None, ai=None) -> Posting:
         link=link,
         text=text,
         llm=ai or FakeAI(),
-        step=StepRecord(name="P1 read_posting", started_at="", input=link),
+        step=StepRecord(name="P1 read_posting"),
         fetch=fetch or board({}),
         get=get or site({}),
     )

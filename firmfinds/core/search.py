@@ -38,7 +38,7 @@ def _is_retryable(error: Exception) -> bool:
     return type(error).__name__ not in permanent
 
 
-def call_with_retries(action: Callable[[], Any], step: StepRecord, attempts: int = 3) -> Any:
+def call_with_retries(action: Callable[[], Any], attempts: int = 3) -> Any:
     """Run action, retrying temporary failures with growing waits (1s, then 2s)."""
     for attempt in range(attempts):
         try:
@@ -46,7 +46,6 @@ def call_with_retries(action: Callable[[], Any], step: StepRecord, attempts: int
         except Exception as error:
             if attempt == attempts - 1 or not _is_retryable(error):
                 raise
-            step.retries += 1
             time.sleep(2**attempt)
     raise AssertionError("unreachable")
 
@@ -102,13 +101,12 @@ class TavilyService:
             json.dumps(["search", params], sort_keys=True).encode()
         ).hexdigest()
         if self.shared and (saved := self.shared.get(cache_key, self.cache_seconds)) is not None:
-            step.cache_hits += 1
             return saved
 
         estimated_credits = 1  # a basic search; Tavily's answer says what it really cost
         self.budget.reserve_credits(estimated_credits)
         try:
-            response = call_with_retries(lambda: self.client.search(**params), step)
+            response = call_with_retries(lambda: self.client.search(**params))
         except Exception:
             self.budget.settle_credits(estimated_credits, 0)
             raise

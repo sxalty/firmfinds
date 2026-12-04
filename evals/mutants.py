@@ -664,8 +664,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/routes/prep.py",
-        '    server.use(visitor, "lookup")\n    try:\n        log = RunLog("posting"',
-        '    try:\n        log = RunLog("posting"',
+        '    server.use(visitor, "lookup")\n    try:\n        log = RunLog()',
+        "    try:\n        log = RunLog()",
         "reading job postings (an AI call each) has no limit",
     ),
     (

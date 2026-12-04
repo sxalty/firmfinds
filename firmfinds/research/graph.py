@@ -33,7 +33,7 @@ from firmfinds.core.models import (
     reading_questions,
 )
 from firmfinds.core.pages import MAX_PAGE_CHARS, MAX_SOURCE_CHARS, readable_text
-from firmfinds.core.run_log import StepRecord, preview
+from firmfinds.core.run_log import StepRecord
 from firmfinds.core.steps import (
     ANALYSTS,
     CHECK_BRIEF,
@@ -152,9 +152,8 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
     Meanwhile, look up its Wikipedia article for the overview (research/wikipedia.py)."""
     services = runtime.context
     urls = [f"{state['website']}/{path}".rstrip("/") for path in PROFILE_PATHS]
-    with services.log.step(FETCH_PROFILE.name, urls) as step:
+    with services.log.step(FETCH_PROFILE.name) as step:
         if state.get("previous"):
-            step.output = "skipped: updating the last brief"
             return {"profile_pages": {}, "company": name_as_written(state["company"], [])}
         with ThreadPoolExecutor(max_workers=1) as pool:
             article = pool.submit(wikipedia_source, state, services)
@@ -172,12 +171,7 @@ def fetch_profile(state: ResearchState, runtime: Runtime[Services]) -> dict:
             references = article.result()
         pages = {url: readable_text(text, MAX_PAGE_CHARS) for url, text in pages.items()}
         pages = {url: text for url, text in pages.items() if text}
-        step.output = f"{len(pages)} pages read: {list(pages)}"
-        if references:
-            step.output += f"; Wikipedia: {references[0].url}"
         company = company_as_written(state["company"], pages, references)
-        if company != state["company"]:
-            step.output += f"; name written as {company}"
     return {"profile_pages": pages, "reference_sources": references, "company": company}
 
 
@@ -191,13 +185,12 @@ def wikipedia_source(state: ResearchState, services: Services) -> list[Source]:
     A failed lookup never stops a brief: it is researched as before."""
     if services.find_article is None:
         return []
-    with services.log.step(WIKIPEDIA.name, state["company"]) as step:
+    with services.log.step(WIKIPEDIA.name) as step:
         try:
             article = services.find_article(state["company"], state["website"])
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
             return []
-        step.output = article.url if article else "no matching article"
     if article is None:
         return []
     return [
@@ -244,10 +237,8 @@ def plan_queries(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # The Wikipedia article describes the company: no overview search (1 credit).
         # Measured (Figma, Notion): it kept accuracy and filled the TL;DR.
         queries = [q for q in queries if q.group != "overview"]
-    with runtime.context.log.step(PLAN_QUERIES.name, name) as step:
-        step.output = "; ".join(q.query for q in queries)
-        if shared and not previous:
-            step.output += f"; reused {len(shared)} saved links for {sorted(covered)}"
+    with runtime.context.log.step(PLAN_QUERIES.name):
+        pass  # the planning above takes no time; the step is its line in the page's progress
     if previous:
         return {"queries": queries, "findings": [reused_findings(previous)]}
     if shared:
@@ -268,18 +259,13 @@ def search(task: SearchTask, runtime: Runtime[Services]) -> dict:
     """[3] One Tavily search. A failure is recorded and the brief continues without it."""
     services = runtime.context
     query = task["query"]
-    with services.log.step(SEARCH.of(query.group), query.query) as step:
+    with services.log.step(SEARCH.of(query.group)) as step:
         try:
             results = services.search.search(query, step)
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
             return {"errors": [f"Search “{query.query}” failed: {plain_error(error)}"]}
-        step.output = preview_urls(results)
     return {"search_results": results}
-
-
-def preview_urls(results: list[SearchResult]) -> str:
-    return f"{len(results)} results: " + ", ".join(r.url for r in results[:6])
 
 
 def ranking_score(result: SearchResult, official_domain: str) -> float:
@@ -363,8 +349,8 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 content=result.snippet,
             )
         )
-    with runtime.context.log.step(SELECT_SOURCES.name, f"{len(merged)} unique URLs") as step:
-        step.output = "; ".join(f"[{s.id}] {s.url} {s.groups}" for s in sources)
+    with runtime.context.log.step(SELECT_SOURCES.name):
+        pass  # the choosing above takes no time; the step is its line in the page's progress
     return {"sources": sources}
 
 
@@ -379,7 +365,7 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     already_read = set(state.get("profile_pages", {}))
     already_read |= {s.url for s in state.get("reference_sources", [])}
     to_fetch = [s.url for s in fresh if s.url not in already_read]
-    with services.log.step(EXTRACT_SOURCES.name, to_fetch) as step:
+    with services.log.step(EXTRACT_SOURCES.name) as step:
         try:
             texts = services.search.extract(to_fetch, step) if to_fetch else {}
         except Exception as error:
@@ -395,10 +381,6 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 # Wikipedia article goes to the overview only; an update's pages go only
                 # to the analyst whose search found them (fewer tokens).
                 source.groups = groups_for(source)
-        step.output = (
-            f"{sum(1 for url in to_fetch if texts.get(url))}/{len(to_fetch)} pages read; "
-            + "; ".join(f"[{s.id}] {s.groups}" for s in sources)
-        )
     return {"sources": sources}
 
 
@@ -481,11 +463,7 @@ def run_expert[T: BaseModel](
     only if the fallback fails too."""
     try:
         return services.llm.run_agent(system, user, tools, finish, step, max_tool_calls)
-    except Exception as error:
-        step.stop_reason = f"agent failed ({type(error).__name__}), used one-shot fallback"
-        step.trace.append(
-            {"turn": len(step.trace) + 1, "action": "fallback", "observation": preview(str(error))}
-        )
+    except Exception:
         return services.llm.structured(finish, system, user, step)
 
 
@@ -498,7 +476,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
     services = runtime.context
     group = task["group"]
     touched: list[Source] = []
-    with services.log.step(ANALYSTS[group].name, [s.id for s in task["sources"]]) as step:
+    with services.log.step(ANALYSTS[group].name) as step:
         if services.budget.time_left() < MIN_SECONDS_FOR_LLM:
             step.error = "skipped: time limit"
             return {
@@ -527,7 +505,6 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
         for fact in findings.facts:
             fact.source_ids = [i for i in fact.source_ids if i in valid_ids]
         findings.facts = [fact for fact in findings.facts if fact.source_ids]
-        step.output = findings.model_dump_json()
     return {"findings": [findings], "extra_sources": touched}
 
 
@@ -568,10 +545,9 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
         "conflicts": [c for f in findings for c in f.conflicts],
         "unavailable": [u for f in findings for u in f.unavailable],
     }
-    with services.log.step(WRITE_BRIEF.name, f"{len(payload['facts'])} facts") as step:
+    with services.log.step(WRITE_BRIEF.name) as step:
         if not payload["facts"]:
             # Nothing to write from: skip the AI call; brief_problem explains it.
-            step.output = "skipped: no facts"
             return {"brief": empty_brief()}
         system = WRITER_SYSTEM.format(today=date.today().isoformat())
         user = (
@@ -585,7 +561,6 @@ def write_brief(state: ResearchState, runtime: Runtime[Services]) -> dict:
                 "brief": empty_brief(),
                 "errors": [f"{WRITER_FAILED_PREFIX}: {plain_error(error)}"],
             }
-        step.output = brief.model_dump_json()
     return {"brief": brief}
 
 
@@ -594,12 +569,11 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     findings = state.get("findings", [])
     facts = [fact for f in findings for fact in f.facts]
     sources = all_sources(state)
-    with runtime.context.log.step(CHECK_BRIEF.name, f"{len(facts)} facts") as step:
+    with runtime.context.log.step(CHECK_BRIEF.name):
         brief, removed = check_brief(state["brief"], facts, sources)
         brief = lead_with_newest_revenue(
             brief, facts_with_strong_sources(facts, sources), state["company"]
         )
-        step.output = f"removed {len(removed)}: {removed}"
     return {"brief": brief, "removed_claims": removed}
 
 
@@ -619,9 +593,8 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         claims = [
             (section, bullet) for section, bullet in claims if set(bullet.source_ids) - reused
         ]
-    with services.log.step(FACT_CHECK.name, f"{len(claims)} claims") as step:
+    with services.log.step(FACT_CHECK.name) as step:
         if not claims:
-            step.output = "skipped: no claims"
             return {}
         sources = {source.id: source for source in all_sources(state)}
         about = brief.tldr[0].text if brief.tldr else ""
@@ -651,7 +624,6 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         # A removed figure may be one the "What this means" line relied on.
         brief, note = check_financial_summary(brief)
         removed += [note] if note else []
-        step.output = ClaimChecks(checks=checks).model_dump_json()
     update = {"brief": brief, "removed_claims": state.get("removed_claims", []) + removed}
     if skipped := unchecked_count(claims, checks):
         update["errors"] = [
@@ -663,7 +635,7 @@ def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
 
 def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[10] Render the brief with its source list and freshness warnings."""
-    with runtime.context.log.step(FINALIZE.name, "") as step:
+    with runtime.context.log.step(FINALIZE.name):
         cite = Citer()
         backup_note = runtime.context.llm.backup_note(is_research_step)
         # After the fact check, so it doesn't judge the words "may be outdated".
@@ -678,9 +650,6 @@ def finalize(state: ResearchState, runtime: Runtime[Services]) -> dict:
             cite=cite,
             model_notes=[backup_note] if backup_note else [],
         )
-        # The brief shows display numbers; this records which source each one is.
-        numbers = {number: source_id for source_id, number in cite.numbers.items()}
-        step.output = f"{len(markdown)} characters; display number -> source id: {numbers}"
     return {"brief": brief, "markdown": markdown, "display_numbers": cite.numbers}
 
 

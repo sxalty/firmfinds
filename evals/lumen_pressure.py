@@ -291,7 +291,7 @@ def connect(model: str, thinking: bool = False) -> LumenLLM:
 
 def ask(llm: LumenLLM, company: str, claim: str, passage: str) -> tuple[str, float, int, str]:
     """(verdict, seconds, tokens, error): one fact-check of one claim."""
-    step = StepRecord(name=FACT_CHECK.name, started_at="", input="")
+    step = StepRecord(name=FACT_CHECK.name)
     started = time.monotonic()
     try:
         answer = llm.structured(

@@ -1,10 +1,10 @@
 """A bounded ReAct loop (Yao et al., 2022): reason, act with a tool, observe, repeat.
 
 Each turn the model must call exactly one kind of thing: an action tool (whose
-`reason` argument is its visible reasoning step) or the finish tool, whose
+`reason` argument is its reasoning step) or the finish tool, whose
 arguments are the final structured answer. The loop always ends:
 
-1. the model calls finish                       -> stop_reason "finished"
+1. the model calls finish                       -> its answer is returned
 2. the tool-call limit is reached               -> one last turn where only finish is allowed
 3. too little time is left                      -> the same forced finish turn
 4. the forced finish fails too                  -> the caller's fallback runs
@@ -31,7 +31,7 @@ from pydantic import BaseModel, ValidationError
 
 from firmfinds.ai.language_model import call_patiently
 from firmfinds.core.budget import Budget, BudgetExceeded
-from firmfinds.core.run_log import StepRecord, preview
+from firmfinds.core.run_log import StepRecord
 
 MIN_SECONDS_TO_ACT = 25
 
@@ -78,9 +78,8 @@ def react_loop[T: BaseModel](
         actions = [t.args_schema for t in tools]
         available = [finish] if forced else [*actions, finish]
         budget.start_llm_call()
-        step.llm_calls += 1
         bound = chat.bind_tools(available, tool_choice="any")
-        reply: AIMessage = call_patiently(partial(bound.invoke, messages), budget, step)
+        reply: AIMessage = call_patiently(partial(bound.invoke, messages), budget)
         step.tokens += (reply.usage_metadata or {}).get("total_tokens", 0)
         budget.add_tokens((reply.usage_metadata or {}).get("total_tokens", 0))
         messages.append(reply)
@@ -95,27 +94,9 @@ def react_loop[T: BaseModel](
                             _observation(call, f"Invalid answer, fix and retry: {error}")
                         )
                         continue
-                    answer, dropped = valid_items(finish, call["args"])
+                    answer = valid_items(finish, call["args"])
                     if answer is None:
                         raise AgentGaveUp(f"invalid final answer: {error}") from error
-                    step.trace.append(
-                        {
-                            "turn": len(step.trace) + 1,
-                            "action": "dropped invalid items",
-                            "observation": preview(f"{dropped} dropped: {error}"),
-                        }
-                    )
-                step.stop_reason = (
-                    "finished"
-                    if not forced
-                    else "forced finish: "
-                    + (
-                        "tool-call limit reached"
-                        if tool_calls_used >= max_tool_calls
-                        else "time limit"
-                    )
-                )
-                step.trace.append({"turn": len(step.trace) + 1, "action": "finish"})
                 return answer
 
             observation = _run_action(
@@ -130,14 +111,13 @@ def react_loop[T: BaseModel](
             # Counts as a turn, or a model that keeps replying in plain text would use
             # up the whole run's AI calls.
             tool_calls_used += 1
-            step.trace.append({"turn": len(step.trace) + 1, "action": "no_tool_call"})
             messages.append(HumanMessage("Call a tool or finish."))
 
 
-def valid_items[T: BaseModel](schema: type[T], args: dict) -> tuple[T | None, int]:
-    """The answer without its malformed list items, and how many were dropped; None if
-    it is still invalid (a missing or wrong field outside the lists)."""
-    kept, dropped = dict(args), 0
+def valid_items[T: BaseModel](schema: type[T], args: dict) -> T | None:
+    """The answer without its malformed list items; None if it is still invalid (a missing
+    or wrong field outside the lists)."""
+    kept = dict(args)
     for name, field in schema.model_fields.items():
         item_type = next(iter(get_args(field.annotation)), None)
         items = args.get(name)
@@ -146,12 +126,11 @@ def valid_items[T: BaseModel](schema: type[T], args: dict) -> tuple[T | None, in
         if not (isinstance(item_type, type) and issubclass(item_type, BaseModel)):
             continue
         good = [item for item in items if is_valid(item_type, item)]
-        dropped += len(items) - len(good)
         kept[name] = good
     try:
-        return schema.model_validate(kept), dropped
+        return schema.model_validate(kept)
     except ValidationError:
-        return None, dropped
+        return None
 
 
 def is_valid(schema: type[BaseModel], item: Any) -> bool:
@@ -171,14 +150,6 @@ def _run_action(
     max_tool_calls: int,
 ) -> str:
     args = call["args"]
-    entry = {
-        "turn": len(step.trace) + 1,
-        "action": call["name"],
-        "reason": args.get("reason", ""),
-        "args": {k: v for k, v in args.items() if k != "reason"},
-    }
-    step.trace.append(entry)
-
     key = action_key(call["name"], args)
     if tool_calls_used >= max_tool_calls:
         observation = "Refused: tool-call limit reached. Call finish now."
@@ -195,7 +166,6 @@ def _run_action(
             observation = f"Not done: {error}. Work with what you have."
         except Exception as error:
             observation = f"Tool failed ({type(error).__name__}: {error}). Try something else."
-    entry["observation"] = preview(observation, 300)
     return observation
 
 

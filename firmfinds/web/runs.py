@@ -242,7 +242,7 @@ def stream_run(
 
     def worker() -> None:
         try:
-            log = RunLog(label, watch=watch)
+            log = RunLog(watch=watch)
             work(make_services(label, None, log), emit)
         except Exception as error:
             problem = {"message": friendly_error(error)}
@@ -267,23 +267,22 @@ def stream_run(
 
 def reuse_shared_links(start: ResearchState, shared: LinkStore, services: Services) -> None:
     """Start with the company's saved links if a brief cited them in the last month."""
-    with services.log.step(SHARED_LINKS.name, start["company"]) as step:
+    with services.log.step(SHARED_LINKS.name) as step:
         try:
-            links = fresh_links(shared, start["company"], start["website"], datetime.now(UTC))
-            start["shared_links"] = links
-            step.output = f"{len(links)} saved links under a month old"
+            start["shared_links"] = fresh_links(
+                shared, start["company"], start["website"], datetime.now(UTC)
+            )
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
 
 
 def save_shared_links(state: ResearchState, shared: LinkStore, services: Services) -> None:
     """Save the links this brief cited for everyone's next brief on the company."""
-    with services.log.step(SAVE_SHARED_LINKS.name, state["company"]) as step:
+    with services.log.step(SAVE_SHARED_LINKS.name) as step:
         try:
             links = useful_links(state)
             if links:
                 shared.save(state["company"], state["website"], links)
-            step.output = f"{len(links)} links saved"
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
 
@@ -361,11 +360,10 @@ def research_work(
                 if shared and not start.get("previous") and not start.get("shared_links"):
                     save_shared_links(state, shared, services)
                 if save:
-                    with services.log.step(SAVE_TO_ACCOUNT.name, state["company"]) as step:
+                    with services.log.step(SAVE_TO_ACCOUNT.name) as step:
                         try:
                             # The page never needs the research record; only later runs do.
                             save(brief | {"research": research_record(state)})
-                            step.output = "saved"
                         except Exception as error:
                             step.error = f"{type(error).__name__}: {error}"
                 emit("brief", brief)
@@ -492,11 +490,9 @@ def prep_work(
                 emit("error", {"message": PACK_FAILED})
                 return
             if save:
-                with services.log.step(SAVE_PACK.name, pack["title"]) as step:
+                with services.log.step(SAVE_PACK.name) as step:
                     try:
-                        kept = save(pack)
-                        pack |= kept
-                        step.output = "held for sign-in" if "claim" in kept else "saved"
+                        pack |= save(pack)
                     except Exception as error:
                         step.error = f"{type(error).__name__}: {error}"
             emit("pack", pack)

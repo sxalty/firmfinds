@@ -60,7 +60,7 @@ class InjectedModel:
 
 
 def _step() -> StepRecord:
-    return StepRecord(name="6 analyst (people)", started_at="", input="")
+    return StepRecord(name="6 analyst (people)")
 
 
 def test_injected_repeated_tool_calls_are_bounded_by_max_tool_calls():

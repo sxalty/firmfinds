@@ -246,7 +246,7 @@ def test_the_mark_reaches_the_finished_brief():
         search=FakeSearch(),
         llm=FakeLLM(),
         budget=Budget(),
-        log=RunLog("Grammarly"),
+        log=RunLog(),
     )
     state = {
         "company": "Grammarly",

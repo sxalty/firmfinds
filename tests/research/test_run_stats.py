@@ -15,17 +15,17 @@ from firmfinds.research.run_stats import (
 NOW = datetime(2026, 10, 30, 12, tzinfo=UTC)
 
 
-def log(started: datetime, **steps_output) -> dict:
+def log(started: datetime, writer: str = "qwen3.6-35b-a3b", error: str = "") -> dict:
     steps = [
-        {"name": "1 fetch_profile", "output": steps_output.get("profile", "5 pages read")},
-        {"name": "2 plan_queries", "output": steps_output.get("plan", "Acme news")},
+        {"name": "1 fetch_profile"},
+        {"name": "2 plan_queries"},
         {"name": "5 extract_sources"},
         {"name": "6 analyst (people)", "model": "qwen3.8-flash"},
-        {"name": "7 write_brief", "model": steps_output.get("writer", "qwen3.6-35b-a3b")},
-        {"name": "9 fact_check", "error": steps_output.get("error", "")},
+        {"name": "7 write_brief", "model": writer},
+        {"name": "9 fact_check", "error": error},
     ]
-    totals = {"seconds": 61.5, "tavily_credits": 11, "ai_calls": 18, "ai_tokens": 150_000}
-    return {"label": "Acme", "started": started.isoformat(), "totals": totals, "steps": steps}
+    totals = {"seconds": 61.5, "tavily_credits": 11, "ai_tokens": 150_000}
+    return {"started": started.isoformat(), "totals": totals, "steps": steps}
 
 
 def test_a_jobs_first_model_is_not_a_backup_even_if_another_job_backs_up_with_it():

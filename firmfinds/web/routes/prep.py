@@ -79,9 +79,9 @@ def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Re
         return JSONResponse({"error": str(error)}, status_code=400)
     server.use(visitor, "lookup")
     try:
-        log = RunLog("posting")
+        log = RunLog()
         services = server.make_services("posting", lookup_budget(), log)
-        with services.log.step(READ_POSTING.name, sent.link or "pasted text") as step:
+        with services.log.step(READ_POSTING.name) as step:
             posting = read_posting(
                 link=sent.link,
                 text=sent.text,

@@ -36,7 +36,7 @@ def tavily(tmp_path, client, budget=None) -> TavilyService:
 
 
 def step() -> StepRecord:
-    return StepRecord(name="test", started_at="", input="")
+    return StepRecord(name="test")
 
 
 QUERY = SearchQuery(group="overview", query="Acme news")
@@ -69,7 +69,6 @@ def test_temporary_failures_are_retried(tmp_path):
     service.search(QUERY, record)
 
     assert client.calls == 3
-    assert record.retries == 2
 
 
 def test_used_up_credits_are_not_retried_and_nothing_is_charged(tmp_path):
@@ -106,9 +105,8 @@ def test_a_busy_ai_is_retried_after_waiting():
             raise answers.pop(0)
         return "ok"
 
-    record = step()
-    assert call_patiently(call, Budget(), record) == "ok"
-    assert record.retries == 2
+    assert call_patiently(call, Budget()) == "ok"
+    assert not answers  # both busy answers were waited out
 
 
 def test_other_ai_errors_are_not_retried():
@@ -121,7 +119,7 @@ def test_other_ai_errors_are_not_retried():
         raise ValueError("bad request")
 
     with pytest.raises(ValueError):
-        call_patiently(call, Budget(), step())
+        call_patiently(call, Budget())
     assert len(calls) == 1
 
 
@@ -131,7 +129,7 @@ def test_no_waiting_when_the_run_is_almost_out_of_time():
     budget = Budget(max_seconds=10)  # less time than a wait plus the next step needs
 
     with pytest.raises(Exception, match="503"):
-        call_patiently(lambda: (_ for _ in ()).throw(Exception("503")), budget, step())
+        call_patiently(lambda: (_ for _ in ()).throw(Exception("503")), budget)
 
 
 def test_the_same_page_found_twice_keeps_one_number_both_groups_and_the_longer_text():

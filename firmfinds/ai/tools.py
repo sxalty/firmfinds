@@ -1,6 +1,6 @@
 """Tools the ReAct agents can call. Each schema's docstring is what the model reads.
 
-Every tool takes a `reason`: the agent's reasoning step, recorded in the run log.
+Every tool takes a `reason`: the agent's reasoning step, written before it acts.
 Web tools spend credits from a named pool in the Budget.
 """
 

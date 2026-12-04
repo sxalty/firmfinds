@@ -189,10 +189,6 @@ def test_people_analyst_searches_for_a_missing_leader_and_cites_it(tmp_path):
     assert f"[{shown}] {new_source.title} — {new_source.url}" in state["markdown"]
     # The People analyst's search came from its own credit, leaving the shared pool whole.
     assert services.budget.pool_credits == {"people": 0, "analysts": 2}
-    people_step = next(s for s in services.log.steps if s.name == "6 analyst (people)")
-    assert people_step.stop_reason == "finished"
-    assert people_step.trace[0]["action"] == "SearchWeb"
-    assert people_step.trace[0]["reason"] == "Only the CEO is in my sources."
 
 
 def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
@@ -200,9 +196,7 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst(tmp_path):
 
     state = run_research("Acme", "acme.example", services)
 
-    assert "Revenue: $2.684 billion" in state["markdown"]
-    financials = next(s for s in services.log.steps if s.name == "6 analyst (financials)")
-    assert financials.stop_reason.startswith("agent failed (TimeoutError)")
+    assert "Revenue: $2.684 billion" in state["markdown"]  # only the one-shot call can write it
 
 
 @pytest.mark.parametrize(
@@ -236,7 +230,7 @@ def test_no_internet_gives_a_plain_message_and_skips_the_writer(tmp_path):
 
     assert brief_problem(state) == NO_SOURCES
     writer = next(s for s in services.log.steps if s.name == "7 write_brief")
-    assert writer.output == "skipped: no facts" and writer.llm_calls == 0
+    assert writer.tokens == 0  # no AI call
 
 
 def test_a_normal_run_has_no_problem(tmp_path):

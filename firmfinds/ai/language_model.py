@@ -58,7 +58,7 @@ def is_busy(error: Exception) -> bool:
     return any(word in text for word in OVERLOADED + OUT_OF_REQUESTS)
 
 
-def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord) -> R:
+def call_patiently[R](action: Callable[[], R], budget: Budget) -> R:
     """Run an AI call; when the model is busy, wait and try again while the run has time."""
     for wait in (*RETRY_WAITS, None):
         try:
@@ -68,7 +68,6 @@ def call_patiently[R](action: Callable[[], R], budget: Budget, step: StepRecord)
                 raise
             if budget.time_left() < wait + MIN_SECONDS_AFTER_WAIT:
                 raise
-            step.retries += 1
             time.sleep(wait)
     raise AssertionError("unreachable")
 
@@ -102,11 +101,8 @@ def ask_structured[T: BaseModel](
 ) -> T:
     """One AI call whose answer must fit `schema`; counts the call and its tokens."""
     budget.start_llm_call()
-    step.llm_calls += 1
     runnable = chat.with_structured_output(schema, include_raw=True, **options)
-    result = call_patiently(
-        lambda: runnable.invoke([("system", system), ("human", user)]), budget, step
-    )
+    result = call_patiently(lambda: runnable.invoke([("system", system), ("human", user)]), budget)
     usage = getattr(result["raw"], "usage_metadata", None) or {}
     tokens = usage.get("total_tokens", 0)
     budget.add_tokens(tokens)

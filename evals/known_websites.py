@@ -29,7 +29,7 @@ from pydantic import BaseModel
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import SearchQuery
-from firmfinds.core.run_log import RunLog, StepRecord
+from firmfinds.core.run_log import StepRecord
 from firmfinds.core.steps import FACT_CHECK
 from firmfinds.core.urls import domain_of
 from firmfinds.discovery.known_websites import KnownWebsites
@@ -114,7 +114,7 @@ def judge(rows: list[dict], services) -> None:
             )
             for row in batch
         )
-        step = StepRecord(name=FACT_CHECK.of("known websites"), started_at="", input="")
+        step = StepRecord(name=FACT_CHECK.of("known websites"))
         try:
             answer = services.llm.structured(Verdicts, JUDGE_SYSTEM, lines, step)
         except Exception as error:
@@ -135,7 +135,7 @@ def is_doubtful(row: dict) -> bool:
 
 def search_for(rows: list[dict], services) -> None:
     for row in rows:
-        step = StepRecord(name="known websites search", started_at="", input=row["company"])
+        step = StepRecord(name="known websites search")
         query = SearchQuery(group="overview", query=f"{row['company']} official website")
         try:
             results = services.search.search(query, step)
@@ -164,7 +164,7 @@ def main() -> None:
         rows = list(pool.map(lambda row: check_row(row, known), rows))
 
     budget = Budget(max_llm_calls=60, max_credits=120, max_seconds=3000, pool_credits={})
-    services = real_services("known websites", budget, RunLog("eval"))
+    services = real_services("known websites", budget)
     judge(rows, services)
     doubtful = [row for row in rows if is_doubtful(row)]
     print(f"Searching for {len(doubtful)} doubtful rows…", flush=True)

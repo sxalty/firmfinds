@@ -196,8 +196,8 @@ def group_in(system: str) -> str:
 
 
 def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
-    """Call one of the agent's real tools, recording it the way the ReAct loop does
-    (ai/react.py), which also answers a tool out of credits with a note instead of failing.
+    """Call one of the agent's real tools the way the ReAct loop does (ai/react.py), which
+    answers a tool out of credits with a note instead of failing.
     Regression: this raised, so when the other analysts' page reads had used
     up the shared pool, the People analyst failed and lost its CTO (about 1 run in 300)."""
     tool = next(t for t in tools if t.name == name)
@@ -205,14 +205,6 @@ def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
         observation = tool.run(tool.args_schema(**args), step)
     except BudgetExceeded as error:
         observation = f"Not done: {error}. Work with what you have."
-    step.trace.append(
-        {
-            "turn": len(step.trace) + 1,
-            "action": name,
-            "reason": args["reason"],
-            "observation": observation[:300],
-        }
-    )
     return observation
 
 
@@ -252,7 +244,6 @@ class FakeLLM:
         step: StepRecord,
         max_tool_calls: int,
     ) -> T:
-        step.llm_calls += 1
         step.tokens += 100
         if finish is AnalystFindings:
             group = group_in(system)
@@ -269,9 +260,6 @@ class FakeLLM:
                 )
                 new_id = int(re.match(r"\[(\d+)\]", observation).group(1))
                 facts.append(Fact(section="people", claim="Sam Roe is CTO.", source_ids=[new_id]))
-                step.stop_reason = "finished"
-                return AnalystFindings(facts=facts)
-            step.stop_reason = "finished"
             return AnalystFindings(facts=facts)
         raise AssertionError(f"unexpected finish schema {finish}")
 
@@ -293,7 +281,6 @@ class FakeLLM:
     def structured[T: BaseModel](
         self, schema: type[T], system: str, user: str, step: StepRecord
     ) -> T:
-        step.llm_calls += 1
         step.tokens += 100
         if schema is AnalystFindings:
             group = group_in(system)
@@ -436,7 +423,7 @@ def fake_services(tmp_path, search=None, llm=None, sites=None) -> Services:
         search=search or FakeSearch(),
         llm=llm or FakeLLM(),
         budget=Budget(),
-        log=RunLog("Acme"),
+        log=RunLog(),
         check_site=lambda url, name: site_result(url, sites.get(name, "confirmed")),
     )
 

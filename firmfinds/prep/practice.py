@@ -337,5 +337,4 @@ def review_answer(
     else:
         review = llm.structured(AnswerReview, REVIEW_SYSTEM, review_request(asked, answer), step)
         feedback = feedback_from(review, answer, follow_up_allowed=allowed)
-    step.output = f"score {feedback.score}; follow-up: {bool(feedback.follow_up)}"
     return feedback

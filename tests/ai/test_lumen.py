@@ -53,7 +53,7 @@ DOWN = Exception("Error code: 503 - No healthy endpoints for model 'first'")
 
 
 def fact_check_step() -> StepRecord:
-    return StepRecord(name="9 fact_check", started_at="", input="")
+    return StepRecord(name="9 fact_check")
 
 
 def test_writing_and_checking_use_careful_models_and_the_rest_fast_ones():
@@ -89,7 +89,7 @@ def test_an_unavailable_model_is_skipped_at_once_and_the_model_used_is_logged(er
 
     assert answer == ANSWER
     assert step.model == "second" and step.tokens == 12
-    assert step.retries == 0 and chats["first"].calls == 1
+    assert chats["first"].calls == 1
     assert not is_busy(error)
 
 
@@ -102,7 +102,7 @@ def test_a_busy_model_is_retried_not_skipped():
 
     lumen(chats).structured(ClaimChecks, "system", "user", step)
 
-    assert step.model == "first" and step.retries == 1
+    assert step.model == "first" and chats["first"].calls == 2
     assert chats["second"].calls == 0
 
 
@@ -157,7 +157,7 @@ def test_the_note_can_name_only_some_steps_by_their_plain_titles():
     # The brief names its own steps' backups, and a prep sheet its own.
     llm = lumen({"first": FakeChat([DOWN, DOWN]), "second": FakeChat()})
     llm.structured(ClaimChecks, "system", "user", fact_check_step())
-    llm.structured(ClaimChecks, "system", "user", StepRecord("P2 talking_points", "", ""))
+    llm.structured(ClaimChecks, "system", "user", StepRecord("P2 talking_points"))
 
     sheet = llm.backup_note(lambda name: name.startswith("P"))
     brief = llm.backup_note(lambda name: name[:1].isdigit())

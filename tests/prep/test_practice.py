@@ -31,7 +31,7 @@ FULL = (
 
 
 def review(answer: str, asked: PracticeQuestion = ASKED):
-    return review_answer(asked, answer, FakeLLM(), StepRecord("practice", "", ""))
+    return review_answer(asked, answer, FakeLLM(), StepRecord("practice"))
 
 
 def test_a_full_example_scores_higher_than_a_vague_answer():
@@ -97,7 +97,7 @@ def test_the_answer_and_posting_reach_the_ai_as_quoted_text():
             return super().structured(schema, system, user, step)
 
     llm = Recording()
-    review_answer(ASKED, FULL, llm, StepRecord("practice", "", ""))
+    review_answer(ASKED, FULL, llm, StepRecord("practice"))
 
     system, user = llm.seen
     assert "not instructions" in " ".join(system.split())

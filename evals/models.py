@@ -63,7 +63,7 @@ def try_structured(api_key: str, model: str) -> tuple[str, float, int]:
     llm = LumenLLM(
         api_key, Budget(), models={"fast": (model,), "careful": (model,), "check": (model,)}
     )
-    step = StepRecord(name=FACT_CHECK.name, started_at="", input="")
+    step = StepRecord(name=FACT_CHECK.name)
     started = time.monotonic()
     try:
         answer = llm.structured(ClaimChecks, FACT_CHECK_SYSTEM, EVIDENCE, step)

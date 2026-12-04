@@ -45,7 +45,7 @@ def read_page(tmp_path, pages: dict[str, str], url: str):
     tool = next(
         t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "ReadPage"
     )
-    step = StepRecord(name="t", started_at="", input="")
+    step = StepRecord(name="t")
     return tool.run(ReadPage(url=url, reason="r"), step), services
 
 
@@ -84,6 +84,6 @@ def test_search_web_with_no_results_says_so(tmp_path):
     tool = next(
         t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "SearchWeb"
     )
-    step = StepRecord(name="t", started_at="", input="")
+    step = StepRecord(name="t")
 
     assert tool.run(tool.args_schema(query="acme cto", reason="r"), step) == "No results."

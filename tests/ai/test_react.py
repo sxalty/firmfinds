@@ -42,52 +42,50 @@ def call(name: str, call_id: str = "c1", **args) -> AIMessage:
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
+def observations(chat: ScriptedChat) -> list[str]:
+    """What the model was told each of its actions did, as of its last turn."""
+    return [m.content for m in chat.last_messages if isinstance(m, ToolMessage)]
+
+
 def run(
     chat: ScriptedChat,
     tool_run=None,
     max_tool_calls: int = 3,
     budget: Budget | None = None,
 ):
-    step = StepRecord(name="agent", started_at="", input="")
     tools = [AgentTool(Lookup, tool_run or (lambda args, step: f"result for {args.query}"))]
-    answer = react_loop(
+    return react_loop(
         chat,
         "system",
         "user",
         tools,
         Answer,
-        step,
+        StepRecord(name="agent"),
         budget or Budget(),
         max_tool_calls,
     )
-    return answer, step
 
 
 def test_stops_as_soon_as_the_model_finishes():
-    answer, step = run(ScriptedChat(call("Answer", text="done")))
+    chat = ScriptedChat(call("Answer", text="done"))
+
+    answer = run(chat)
 
     assert answer.text == "done"
-    assert step.stop_reason == "finished"
-    assert step.llm_calls == 1
+    assert chat.offered == [["Lookup", "Answer"]]  # one turn, not a forced one
 
 
-def test_records_reason_action_and_observation_for_each_turn():
+def test_an_actions_result_goes_back_to_the_model():
     chat = ScriptedChat(
         call("Lookup", query="CTO", reason="CTO is missing"),
         call("Answer", "c2", text="found"),
     )
 
-    _, step = run(chat)
+    run(chat)
 
-    assert step.trace[0] == {
-        "turn": 1,
-        "action": "Lookup",
-        "reason": "CTO is missing",
-        "args": {"query": "CTO"},
-        "observation": "result for CTO",
-    }
     tool_reply = chat.last_messages[-1]
     assert isinstance(tool_reply, ToolMessage) and tool_reply.content == "result for CTO"
+    assert tool_reply.tool_call_id == "c1"
 
 
 def test_after_the_tool_limit_only_finish_is_offered():
@@ -96,11 +94,10 @@ def test_after_the_tool_limit_only_finish_is_offered():
         call("Answer", "c2", text="forced"),
     )
 
-    answer, step = run(chat, max_tool_calls=1)
+    answer = run(chat, max_tool_calls=1)
 
     assert chat.offered == [["Lookup", "Answer"], ["Answer"]]
     assert answer.text == "forced"
-    assert step.stop_reason == "forced finish: tool-call limit reached"
 
 
 def test_exact_repeat_is_refused_and_still_counts():
@@ -111,13 +108,11 @@ def test_exact_repeat_is_refused_and_still_counts():
         call("Answer", "c3", text="ok"),
     )
 
-    _, step = run(
-        chat, tool_run=lambda args, step: runs.append(args.query) or "x", max_tool_calls=2
-    )
+    run(chat, tool_run=lambda args, step: runs.append(args.query) or "x", max_tool_calls=2)
 
     assert runs == ["CTO"]
-    assert step.trace[1]["observation"].startswith("Refused: you already did exactly this")
-    assert step.stop_reason == "forced finish: tool-call limit reached"
+    assert observations(chat)[1].startswith("Refused: you already did exactly this")
+    assert chat.offered[-1] == ["Answer"]  # the refused repeat used up the limit
 
 
 def test_budget_exhaustion_becomes_an_observation_not_a_crash():
@@ -126,26 +121,25 @@ def test_budget_exhaustion_becomes_an_observation_not_a_crash():
 
     chat = ScriptedChat(call("Lookup", query="a", reason="r"), call("Answer", "c2", text="ok"))
 
-    answer, step = run(chat, tool_run=out_of_credits)
+    answer = run(chat, tool_run=out_of_credits)
 
     assert answer.text == "ok"
-    assert step.trace[0]["observation"].startswith("Not done: extra search credits")
+    assert observations(chat)[0].startswith("Not done: extra search credits")
 
 
 def test_too_little_time_left_forces_finish_immediately():
     budget = Budget(max_seconds=10)  # below the loop's minimum time to act
     chat = ScriptedChat(call("Answer", text="quick"))
 
-    _, step = run(chat, budget=budget)
+    run(chat, budget=budget)
 
     assert chat.offered == [["Answer"]]
-    assert step.stop_reason == "forced finish: time limit"
 
 
 def test_invalid_answer_gets_one_more_chance_when_not_forced():
     chat = ScriptedChat(call("Answer", text=None), call("Answer", "c2", text="fixed"))
 
-    answer, _ = run(chat)
+    answer = run(chat)
 
     assert answer.text == "fixed"
 
@@ -187,10 +181,10 @@ def test_an_unknown_tool_and_a_failing_tool_become_observations():
         call("Answer", "c3", text="done"),
     )
 
-    answer, step = run(chat, tool_run=broken)
+    answer = run(chat, tool_run=broken)
 
-    assert step.trace[0]["observation"] == "Refused: unknown tool Teleport."
-    assert step.trace[1]["observation"].startswith("Tool failed (ConnectionError")
+    assert observations(chat)[0] == "Refused: unknown tool Teleport."
+    assert observations(chat)[1].startswith("Tool failed (ConnectionError")
     assert answer.text == "done"
 
 
@@ -213,9 +207,9 @@ def test_a_tool_call_past_the_limit_is_refused():
         call("Answer", "c3", text="ok"),
     )
 
-    _, step = run(chat, max_tool_calls=1)
+    run(chat, max_tool_calls=1)
 
-    assert step.trace[1]["observation"] == "Refused: tool-call limit reached. Call finish now."
+    assert observations(chat)[1] == "Refused: tool-call limit reached. Call finish now."
 
 
 def test_a_forced_answer_keeps_its_valid_facts_when_one_is_malformed():
@@ -227,7 +221,7 @@ def test_a_forced_answer_keeps_its_valid_facts_when_one_is_malformed():
         call("Lookup", query="a", reason="r"),
         call("AnalystFindings", "c2", facts=[good, bad, good], unavailable=["valuation"]),
     )
-    step = StepRecord(name="agent", started_at="", input="")
+    step = StepRecord(name="agent")
     tools = [AgentTool(Lookup, lambda args, step: "result")]
 
     findings = react_loop(
@@ -236,4 +230,3 @@ def test_a_forced_answer_keeps_its_valid_facts_when_one_is_malformed():
 
     assert [fact.claim for fact in findings.facts] == ["Acme acquired Initech."] * 2
     assert findings.unavailable == ["valuation"]
-    assert any(turn["action"] == "dropped invalid items" for turn in step.trace)

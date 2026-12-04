@@ -228,9 +228,9 @@ def test_a_page_cannot_make_an_agent_read_an_internal_address(
         search=OwnPageReader(FakeSearch()),
         llm=FakeLLM(),
         budget=budget,
-        log=RunLog("Acme"),
+        log=RunLog(),
     )
-    step = StepRecord(name="6 analyst (people)", started_at="", input="")
+    step = StepRecord(name="6 analyst (people)")
     tools = web_tools(services, ("people",), "people", [])
 
     observation = run_tool(tools, "ReadPage", step, url=url, reason="the page said so")

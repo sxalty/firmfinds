@@ -97,7 +97,7 @@ def test_an_update_run_skips_the_site_and_the_slow_analysts(tmp_path):
     steps = {step.name: step for step in services.log.steps}
 
     assert len(search.queries) == 3  # instead of 9
-    assert steps["1 fetch_profile"].output.startswith("skipped")
+    assert state["profile_pages"] == {}  # the site isn't read again
     assert sorted(n for n in steps if n.startswith("6 analyst")) == [
         "6 analyst (financials)",
         "6 analyst (news_deals)",

@@ -27,7 +27,7 @@ def lookup(name, options=None, real_sites=(), pages=None, blocking=()):
         search=search,
         llm=FakeLLM(website_options={name: options or []}),
         budget=Budget(),
-        log=RunLog(name),
+        log=RunLog(),
         check_site=check_site,
     )
     found = find_company_websites(name, services)
@@ -194,7 +194,7 @@ def test_when_the_ai_fails_the_lookup_still_searches(tmp_path):
         search=search,
         llm=BrokenLLM(),
         budget=Budget(),
-        log=RunLog("lookup"),
+        log=RunLog(),
         check_site=lambda url, name: SiteResult(status="confirmed"),
     )
 

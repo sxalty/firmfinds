@@ -613,7 +613,7 @@ class Talk:
     likely_questions: list[TalkLine] = field(default_factory=list)
     recruiter_questions: list[TalkLine] = field(default_factory=list)
     manager_questions: list[TalkLine] = field(default_factory=list)
-    dropped: list[str] = field(default_factory=list)  # "text (why)", for the run log
+    dropped: list[str] = field(default_factory=list)  # each line taken out: "text (why)"
     failed: bool = False  # the AI couldn't be asked
     unchecked: bool = False  # the AI check couldn't run; the code rule still did
 
@@ -779,11 +779,10 @@ def write_talk(
     posting: Posting, company: str, facts: list[Line], llm: LanguageModel, log: RunLog
 ) -> Talk:
     """One AI call writes the talking points and questions; the code rule, then an AI
-    check, decide which stay (run-log steps P2 and P3). Without facts, or if the writing
+    check, decide which stay (steps P2 and P3). Without facts, or if the writing
     call fails, the pack says so instead."""
-    with log.step(TALKING_POINTS.name, f"{len(facts)} facts") as step:
+    with log.step(TALKING_POINTS.name) as step:
         if not facts:
-            step.output = "skipped: no facts"
             return Talk(failed=True)
         system = TALK_SYSTEM.format(today=date.today().isoformat())
         try:
@@ -792,12 +791,6 @@ def write_talk(
             step.error = f"{type(error).__name__}: {error}"
             return Talk(failed=True)
         talk = grounded_talk(answer, facts, posting, company)
-        step.output = (
-            f"kept {len(talk.talking_points)} talking points, {len(talk.likely_questions)} "
-            f"likely questions, {len(talk.recruiter_questions)}"
-            f" + {len(talk.manager_questions)} questions; dropped {len(talk.dropped)}: "
-            f"{talk.dropped}"
-        )
     groups = (
         talk.talking_points,
         talk.likely_questions,
@@ -809,7 +802,7 @@ def write_talk(
         PrepItem(text=line.text, facts=[facts.index(fact) + 1 for fact in line.rests_on])
         for line in kept
     ]
-    with log.step(CHECK_TALK.name, f"{len(items)} items") as step:
+    with log.step(CHECK_TALK.name) as step:
         unsupported = checked_talk(items, facts, posting, company, llm, step)
         talk.unchecked = bool(step.error)
         for index, why in unsupported.items():
@@ -817,7 +810,6 @@ def write_talk(
             for group in groups:
                 if kept[index] in group:
                     group.remove(kept[index])
-        step.output = f"left out {len(unsupported)}: {unsupported}"
     return talk
 
 

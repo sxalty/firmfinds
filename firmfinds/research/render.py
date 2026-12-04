@@ -132,8 +132,9 @@ def render_markdown(
     cite: Citer | None = None,
     model_notes: list[str] | None = None,
 ) -> str:
-    """Pass a Citer to learn which display number each source got (for the run log).
-    `model_notes` say which steps a backup AI model wrote; they come first in the notes."""
+    """Pass a Citer to learn which display number each source got: the shared links keep
+    only cited pages. `model_notes` say which steps a backup AI model wrote; they come
+    first in the notes."""
     cite = cite or Citer()
     now = now or datetime.now().astimezone()
     lines = [f"# {one_line(company)}", ""]
