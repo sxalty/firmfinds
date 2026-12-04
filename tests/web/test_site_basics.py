@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.research.graph import PROFILE_PATHS
 from firmfinds.web.app import create_app
 from firmfinds.web.sheet_html import TAG_TONES
 
@@ -133,6 +134,16 @@ def test_about_explains_when_a_line_may_be_outdated(client):
     assert "More than 12 months old" in page
     assert "former CEO" in page
     assert "Market caps" not in page  # not marked or shown
+
+
+def test_about_names_the_pages_read_and_the_pdf_name_as_the_code_does(client):
+    page = " ".join(client.get("/about").text.split())
+    prep = Path("firmfinds/web/static/prep.js").read_text()
+
+    assert PROFILE_PATHS == ("", "about")
+    assert "then the company's homepage and about page." in page
+    assert "downloadButton(`${pack.company}_${pack.role" in prep
+    assert "named after the company and role." in page
 
 
 def test_about_has_one_key_for_every_label_in_its_real_color(client):
