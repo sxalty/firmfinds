@@ -1,8 +1,6 @@
 """The figure check on financial lines: an amount only counts as backed up by a fact with
 the same value, in the same scale and currency. A brief off by a factor of 1,000, or quoting
-yen as dollars, is the worst kind of mistake it can make. True lines must stay too: a
-test only catches cases someone thought of, so changes here are also replayed on saved
-briefs (evals/replay_checks.py)."""
+yen as dollars, is the worst kind of mistake it can make. True lines must stay too."""
 
 import pytest
 from hypothesis import given

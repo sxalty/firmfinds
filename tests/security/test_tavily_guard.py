@@ -25,7 +25,7 @@ def test_a_real_tavily_search_is_refused(guard_trips, monkeypatch):
     with pytest.raises(conftest.TavilyCalled):
         service.search(
             SearchQuery(group="overview", query="Acme"),
-            StepRecord(name="t", started_at="", input=""),
+            StepRecord(name="t"),
         )
 
     assert guard_trips()

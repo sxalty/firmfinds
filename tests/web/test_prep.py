@@ -67,9 +67,9 @@ def pack_of(received: list[tuple[str, dict]]) -> dict:
 # ----- Reading the posting -----
 
 
-def test_a_pasted_posting_comes_back_with_what_it_states(tmp_path):
+def test_a_pasted_posting_comes_back_with_what_it_states():
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     read = pasted(client)
 
@@ -88,11 +88,11 @@ def test_a_pasted_posting_comes_back_with_what_it_states(tmp_path):
     assert uses(usage, "lookup") == 1 and uses(usage, "research") == 0
 
 
-def test_a_company_and_role_typed_alone_are_not_a_way_in(tmp_path):
+def test_a_company_and_role_typed_alone_are_not_a_way_in():
     """A pack from "Nvidia" and "Software Engineering Intern" alone had no job in it.
     The page has one box for the posting."""
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     typed = client.post("/api/prep/posting", json={"company": "Nvidia", "role": "Intern"})
     short = client.post("/api/prep/posting", json={"text": "Nvidia Software Engineering Intern"})
@@ -102,9 +102,9 @@ def test_a_company_and_role_typed_alone_are_not_a_way_in(tmp_path):
     assert uses(usage, "lookup") == 0
 
 
-def test_a_job_link_is_read_into_its_fields(tmp_path):
+def test_a_job_link_is_read_into_its_fields():
     llm = FakeLLM(posting_fields=PostingFields(skills=["negotiation", "COBOL"]))
-    _, client = make_client(tmp_path, llm=llm, job_boards=discord_board())
+    _, client = make_client(llm=llm, job_boards=discord_board())
 
     posting = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["posting"]
 
@@ -117,8 +117,8 @@ def test_a_job_link_is_read_into_its_fields(tmp_path):
     assert posting["skills"] == ["negotiation"]  # the AI's skill that the posting doesn't state
 
 
-def test_a_link_that_cannot_be_read_says_what_to_do_instead(tmp_path):
-    _, client = make_client(tmp_path)
+def test_a_link_that_cannot_be_read_says_what_to_do_instead():
+    _, client = make_client()
 
     answer = client.post("/api/prep/posting", json={"link": "https://www.linkedin.com/jobs/view/1"})
 
@@ -131,9 +131,9 @@ def test_a_link_that_cannot_be_read_says_what_to_do_instead(tmp_path):
     "sent",
     [{}, {"text": "Acme, intern"}, {"link": "http://jobs.example/1"}, {"link": "not a link"}],
 )
-def test_input_that_cannot_be_used_is_refused_in_plain_words(tmp_path, sent):
+def test_input_that_cannot_be_used_is_refused_in_plain_words(sent):
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     answer = client.post("/api/prep/posting", json=sent)
 
@@ -141,13 +141,13 @@ def test_input_that_cannot_be_used_is_refused_in_plain_words(tmp_path, sent):
     assert uses(usage, "lookup") == 0
 
 
-def test_pasted_text_is_read_and_kept_small(tmp_path):
+def test_pasted_text_is_read_and_kept_small():
     llm = FakeLLM(
         posting_fields=PostingFields(
             company="Acme Robotics", role="Intern", pay="$38 - $45 per hour"
         )
     )
-    _, client = make_client(tmp_path, llm=llm)
+    _, client = make_client(llm=llm)
     text = posting_text("Acme Robotics", "Intern") + "Pay: $38 - $45 per hour. Apply soon.\n"
 
     posting = client.post("/api/prep/posting", json={"text": text}).json()["posting"]
@@ -157,8 +157,8 @@ def test_pasted_text_is_read_and_kept_small(tmp_path):
     assert too_long.status_code in (400, 422)
 
 
-def test_reading_postings_has_the_lookup_limit(tmp_path):
-    _, client = make_client(tmp_path)
+def test_reading_postings_has_the_lookup_limit():
+    _, client = make_client()
 
     answers = [client.post("/api/prep/posting", json={"text": posting_text()}) for _ in range(12)]
 
@@ -168,9 +168,9 @@ def test_reading_postings_has_the_lookup_limit(tmp_path):
 # ----- Building the pack -----
 
 
-def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_server(tmp_path):
+def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_server():
     usage, packs = Usage(MemoryStore(), lambda: None), MemoryPacks()
-    _, client = make_client(tmp_path, usage=usage, prep_packs=packs)
+    _, client = make_client(usage=usage, prep_packs=packs)
 
     received = build(client, pasted(client)["token"])
     kinds = [kind for kind, _ in received]
@@ -196,8 +196,8 @@ def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_serv
     assert uses(usage, "research") == 1
 
 
-def test_progress_names_the_packs_own_steps(tmp_path):
-    _, client = make_client(tmp_path)
+def test_progress_names_the_packs_own_steps():
+    _, client = make_client()
 
     stages = [
         data["stage"] for kind, data in build(client, pasted(client)["token"]) if kind == "step"
@@ -208,8 +208,8 @@ def test_progress_names_the_packs_own_steps(tmp_path):
     assert "Reading the company's own pages" in stages
 
 
-def test_the_job_details_copy_on_click_and_missing_ones_are_named_once(tmp_path):
-    _, client = make_client(tmp_path, job_boards=discord_board())
+def test_the_job_details_copy_on_click_and_missing_ones_are_named_once():
+    _, client = make_client(job_boards=discord_board())
     token = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["token"]
 
     html = pack_of(build(client, token, company="Discord", website="discord.example"))["html"]
@@ -226,8 +226,8 @@ def test_the_job_details_copy_on_click_and_missing_ones_are_named_once(tmp_path)
     assert f'<a href="{DISCORD_LINK}" target="_blank" rel="noopener noreferrer">' in html
 
 
-def test_every_snapshot_line_cites_a_source_listed_in_the_pack(tmp_path):
-    _, client = make_client(tmp_path)
+def test_every_snapshot_line_cites_a_source_listed_in_the_pack():
+    _, client = make_client()
 
     pack = pack_of(build(client, pasted(client)["token"]))
 
@@ -244,8 +244,8 @@ def test_every_snapshot_line_cites_a_source_listed_in_the_pack(tmp_path):
     assert "Valuation" not in snapshot  # the financial checklist, shortened
 
 
-def test_a_talking_point_with_an_invented_claim_is_left_out_and_counted(tmp_path):
-    _, client = make_client(tmp_path)
+def test_a_talking_point_with_an_invented_claim_is_left_out_and_counted():
+    _, client = make_client()
 
     pack = pack_of(build(client, pasted(client)["token"]))
 
@@ -257,8 +257,8 @@ def test_a_talking_point_with_an_invented_claim_is_left_out_and_counted(tmp_path
     assert 'class="citation"' in why  # the claim it keeps cites its fact's source
 
 
-def test_the_pack_still_arrives_when_the_talking_points_cannot_be_written(tmp_path):
-    _, client = make_client(tmp_path, llm=FakeLLM(prep_talk=TimeoutError("The AI timed out")))
+def test_the_pack_still_arrives_when_the_talking_points_cannot_be_written():
+    _, client = make_client(llm=FakeLLM(prep_talk=TimeoutError("The AI timed out")))
 
     received = build(client, pasted(client)["token"])
 
@@ -266,10 +266,10 @@ def test_the_pack_still_arrives_when_the_talking_points_cannot_be_written(tmp_pa
     assert "error" not in dict(received)
 
 
-def test_values_and_interview_steps_come_from_the_companys_own_pages(tmp_path):
+def test_values_and_interview_steps_come_from_the_companys_own_pages():
     """Read from the company's own site only, each line citing its page with the page's
     words as its preview; a value whose quote isn't on the page is left out."""
-    _, client = make_client(tmp_path)
+    _, client = make_client()
 
     html = pack_of(build(client, pasted(client)["token"]))["html"]
     values = html.split("<h2>What they value</h2>")[1].split("<h2>")[0]
@@ -282,8 +282,8 @@ def test_values_and_interview_steps_come_from_the_companys_own_pages(tmp_path):
     assert "official company site" in html
 
 
-def test_text_from_a_posting_is_shown_as_text_never_as_html(tmp_path):
-    _, client = make_client(tmp_path)
+def test_text_from_a_posting_is_shown_as_text_never_as_html():
+    _, client = make_client()
     token = pasted(client, role='<img src=x onerror=alert(1)> "Intern"')["token"]
 
     html = pack_of(build(client, token))["html"]
@@ -294,9 +294,9 @@ def test_text_from_a_posting_is_shown_as_text_never_as_html(tmp_path):
 # ----- What is refused, and what it costs -----
 
 
-def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing(tmp_path):
+def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing():
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage, sign_in=OneAccount())
+    _, client = make_client(usage=usage, sign_in=OneAccount())
     mine = pasted(client, headers=SIGNED_IN)["token"]
 
     made_up = client.get(
@@ -311,11 +311,11 @@ def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing(tmp_pa
     assert uses(usage, "research") == 0
 
 
-def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use(tmp_path):
+def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use():
     # Regression: the use was spent before the website was checked, so each try
     # with a wrong website cost one of the hour's uses.
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage, site="name_not_on_page")
+    _, client = make_client(usage=usage, site="name_not_on_page")
     token = pasted(client)["token"]
 
     received = dict(build(client, token))
@@ -327,12 +327,12 @@ def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use(tmp_path):
     assert uses(usage, "lookup") == 2  # reading the posting, then the website refused
 
 
-def test_with_no_lookup_left_a_wrong_website_costs_the_use(tmp_path):
+def test_with_no_lookup_left_a_wrong_website_costs_the_use():
     # Trying websites is never free: once the hour's lookups are gone, a refusal costs a use.
     usage = Usage(MemoryStore(), lambda: None)
     # One lookup an hour, which reading the posting takes.
     usage.pools["lookups"] = replace(usage.pools["lookups"], per_guest=1)
-    _, client = make_client(tmp_path, usage=usage, site="name_not_on_page")
+    _, client = make_client(usage=usage, site="name_not_on_page")
     token = pasted(client)["token"]
 
     build(client, token)
@@ -343,15 +343,13 @@ def test_with_no_lookup_left_a_wrong_website_costs_the_use(tmp_path):
 # ----- Saved to the account -----
 
 
-def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
+def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use():
     usage, packs, briefs = (
         Usage(MemoryStore(), lambda: None),
         MemoryPacks(),
         MemoryBriefs(),
     )
-    _, client = make_client(
-        tmp_path, usage=usage, sign_in=OneAccount(), prep_packs=packs, briefs=briefs
-    )
+    _, client = make_client(usage=usage, sign_in=OneAccount(), prep_packs=packs, briefs=briefs)
 
     sent = pack_of(build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN))
     [listed] = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
@@ -366,7 +364,7 @@ def test_a_signed_in_pack_is_saved_listed_and_reopened_without_a_use(tmp_path):
     assert briefs.latest("user-1", "Acme") is not None
 
 
-def test_download_all_gets_every_saved_sheet_in_one_request(tmp_path):
+def test_download_all_gets_every_saved_sheet_in_one_request():
     # Regression: Download all opened each sheet with its own request, and the
     # 30th of an account's up to 50 sheets was refused as too many requests.
     packs = MemoryPacks()
@@ -374,7 +372,7 @@ def test_download_all_gets_every_saved_sheet_in_one_request(tmp_path):
     for n in range(35):
         sheet = {"company": f"Company {n}", "role": "Intern", "markdown": f"# Sheet {n}"}
         packs.save("user-1", f"https://jobs.example/{n}", sheet, saved_at + timedelta(minutes=n))
-    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    _, client = make_client(sign_in=OneAccount(), prep_packs=packs)
 
     answer = client.get("/api/prep-packs/download", headers=SIGNED_IN)
 
@@ -385,9 +383,9 @@ def test_download_all_gets_every_saved_sheet_in_one_request(tmp_path):
     assert client.get("/api/limits", headers=SIGNED_IN).status_code == 200
 
 
-def test_saved_packs_are_listed_newest_first(tmp_path):
+def test_saved_packs_are_listed_newest_first():
     packs = MemoryPacks()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    _, client = make_client(sign_in=OneAccount(), prep_packs=packs)
     for n, role in enumerate(("First", "Second", "Third")):
         packs.save(
             "user-1",
@@ -401,9 +399,9 @@ def test_saved_packs_are_listed_newest_first(tmp_path):
     assert [pack["role"] for pack in answer] == ["Third", "Second", "First"]
 
 
-def test_packs_can_be_deleted_one_by_one_or_all_at_once(tmp_path):
+def test_packs_can_be_deleted_one_by_one_or_all_at_once():
     packs = MemoryPacks()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    _, client = make_client(sign_in=OneAccount(), prep_packs=packs)
     ids = [
         packs.save("user-1", f"k{n}", {"company": "Acme", "role": f"Role {n}"}) for n in range(3)
     ]
@@ -414,10 +412,10 @@ def test_packs_can_be_deleted_one_by_one_or_all_at_once(tmp_path):
     assert client.get("/api/prep-packs", headers=SIGNED_IN).json() == {"packs": []}
 
 
-def test_guests_have_no_packs_on_the_server_and_accounts_only_their_own(tmp_path):
+def test_guests_have_no_packs_on_the_server_and_accounts_only_their_own():
     packs = MemoryPacks()
     theirs = packs.save("user-other", "k", {"company": "Secret Co", "role": "Spy"})
-    _, client = make_client(tmp_path, sign_in=TwoAccounts(), prep_packs=packs)
+    _, client = make_client(sign_in=TwoAccounts(), prep_packs=packs)
 
     assert client.get("/api/prep-packs").status_code == 401
     assert client.get("/api/prep-packs", headers=ME).json() == {"packs": []}
@@ -426,12 +424,12 @@ def test_guests_have_no_packs_on_the_server_and_accounts_only_their_own(tmp_path
     assert client.get("/api/prep-packs", headers=OTHER).json()["packs"][0]["role"] == "Spy"
 
 
-def test_a_failed_save_never_stops_the_pack(tmp_path):
+def test_a_failed_save_never_stops_the_pack():
     class BrokenPacks(MemoryPacks):
         def save(self, user_id, key, pack, now=None):
             raise ConnectionError("database down")
 
-    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=BrokenPacks())
+    _, client = make_client(sign_in=OneAccount(), prep_packs=BrokenPacks())
 
     received = dict(build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN))
 
@@ -442,12 +440,12 @@ def claim(client, token: str, headers=SIGNED_IN):
     return client.post("/api/prep-packs/claim", json={"claim": token}, headers=headers)
 
 
-def test_a_sheet_begun_as_a_guest_is_saved_to_the_account_signed_in_since(tmp_path):
+def test_a_sheet_begun_as_a_guest_is_saved_to_the_account_signed_in_since():
     """Regression: a guest who signed in while their sheet was being built
     got it saved nowhere. The run was a guest's, so the server didn't save it, and the page
     keeps sheets in the browser only for guests."""
     packs = MemoryPacks()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    _, client = make_client(sign_in=OneAccount(), prep_packs=packs)
     pack = pack_of(build(client, pasted(client)["token"]))  # begun as a guest
 
     claimed = claim(client, pack["claim"])
@@ -461,9 +459,9 @@ def test_a_sheet_begun_as_a_guest_is_saved_to_the_account_signed_in_since(tmp_pa
     assert again.status_code == 410 and again.json() == {"error": CLAIM_GONE}
 
 
-def test_only_a_signed_in_reader_with_the_sheets_own_token_can_claim_it(tmp_path):
+def test_only_a_signed_in_reader_with_the_sheets_own_token_can_claim_it():
     packs = MemoryPacks()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=packs)
+    _, client = make_client(sign_in=OneAccount(), prep_packs=packs)
     pack = pack_of(build(client, pasted(client)["token"]))
 
     assert claim(client, pack["claim"], headers=None).status_code == 401
@@ -474,12 +472,12 @@ def test_only_a_signed_in_reader_with_the_sheets_own_token_can_claim_it(tmp_path
     assert claim(client, pack["claim"]).status_code == 200  # still there for its reader
 
 
-def test_a_claim_that_cannot_be_saved_can_be_tried_again(tmp_path):
+def test_a_claim_that_cannot_be_saved_can_be_tried_again():
     class BrokenPacks(MemoryPacks):
         def save(self, user_id, key, pack, now=None):
             raise ConnectionError("database down")
 
-    app, client = make_client(tmp_path, sign_in=OneAccount(), prep_packs=BrokenPacks())
+    app, client = make_client(sign_in=OneAccount(), prep_packs=BrokenPacks())
     pack = pack_of(build(client, pasted(client)["token"]))
 
     answer = claim(client, pack["claim"])
@@ -514,12 +512,10 @@ def only_company_pages(queries: list[str]) -> bool:
 TOPICS_ENDINGS = [topic.removeprefix("{company}") for topic in TOPICS.values()]
 
 
-def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_research(tmp_path):
+def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_research():
     usage, search = Usage(MemoryStore(), lambda: None), FakeSearch()
     briefs = MemoryBriefs()
-    _, client = make_client(
-        tmp_path, usage=usage, sign_in=OneAccount(), briefs=briefs, search=search
-    )
+    _, client = make_client(usage=usage, sign_in=OneAccount(), briefs=briefs, search=search)
     build(client, pasted(client, SIGNED_IN, role="Data Analyst Intern")["token"], SIGNED_IN)
     searches = len(search.queries)
 
@@ -536,9 +532,9 @@ def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_resear
     assert len(client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]) == 2
 
 
-def test_a_brief_older_than_a_day_is_researched_again(tmp_path):
+def test_a_brief_older_than_a_day_is_researched_again():
     search, briefs = FakeSearch(), MemoryBriefs()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs, search=search)
+    _, client = make_client(sign_in=OneAccount(), briefs=briefs, search=search)
     build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
     then = (datetime.now(UTC) - timedelta(days=3)).isoformat()
     for row in briefs.rows:
@@ -554,11 +550,11 @@ def test_a_brief_older_than_a_day_is_researched_again(tmp_path):
     assert "No new research was needed" not in pack["markdown"]
 
 
-def test_the_same_name_on_another_website_is_researched_not_reused(tmp_path):
+def test_the_same_name_on_another_website_is_researched_not_reused():
     """Mercury the bank and Mercury the insurer: a sheet for one must never be cut from a
     brief on the other, though the account researched it an hour ago."""
     search = FakeSearch()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
+    _, client = make_client(sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
     build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN, website="acme.example")
     searches = len(search.queries)
 
@@ -573,9 +569,9 @@ def test_the_same_name_on_another_website_is_researched_not_reused(tmp_path):
     assert "No new research was needed" not in pack_of(other)["markdown"]
 
 
-def test_how_the_website_is_typed_does_not_stop_the_reuse(tmp_path):
+def test_how_the_website_is_typed_does_not_stop_the_reuse():
     search = FakeSearch()
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
+    _, client = make_client(sign_in=OneAccount(), briefs=MemoryBriefs(), search=search)
     build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN, website="acme.example")
     searches = len(search.queries)
 
@@ -593,9 +589,9 @@ def test_how_the_website_is_typed_does_not_stop_the_reuse(tmp_path):
 
 
 @pytest.mark.parametrize("path", ["/sign-in", "/create-account"])
-def test_a_link_to_sign_in_opens_over_the_home_page(tmp_path, path):
+def test_a_link_to_sign_in_opens_over_the_home_page(path):
     """The pop-up's own addresses show the home page behind it, not an empty page."""
-    _, client = make_client(tmp_path)
+    _, client = make_client()
 
     page = client.get(path)
 
@@ -606,11 +602,11 @@ def test_a_link_to_sign_in_opens_over_the_home_page(tmp_path, path):
 # ----- The dashboard's summaries -----
 
 
-def test_each_sheet_and_each_refused_link_is_counted_for_the_dashboard(tmp_path):
+def test_each_sheet_and_each_refused_link_is_counted_for_the_dashboard():
     from firmfinds.research.run_stats import MemoryRunStats
 
     stats = MemoryRunStats()
-    _, client = make_client(tmp_path, run_stats=stats, job_boards=discord_board())
+    _, client = make_client(run_stats=stats, job_boards=discord_board())
     token = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["token"]
     build(client, token, company="Discord", website="discord.example", found_by="search")
     client.post("/api/prep/posting", json={"link": "https://www.linkedin.com/jobs/view/1"})
@@ -623,7 +619,7 @@ def test_each_sheet_and_each_refused_link_is_counted_for_the_dashboard(tmp_path)
     assert refused["site"] == "linkedin.com" and refused["reason"] == "unreadable"
 
 
-def test_the_server_decides_when_a_website_came_from_the_list(tmp_path):
+def test_the_server_decides_when_a_website_came_from_the_list():
     """The page's word is taken only for what the server can't see itself."""
     from firmfinds.research.run_stats import MemoryRunStats
 
@@ -635,7 +631,7 @@ def test_the_server_decides_when_a_website_came_from_the_list(tmp_path):
             return None
 
     stats = MemoryRunStats()
-    _, client = make_client(tmp_path, run_stats=stats, known_websites=Listed())
+    _, client = make_client(run_stats=stats, known_websites=Listed())
     build(client, pasted(client)["token"], found_by="typed")
 
     sheet = next(r for r in stats.rows if r.get("kind") == "sheet")
@@ -658,8 +654,8 @@ FULL_ANSWER = (
 )
 
 
-def test_a_sheet_carries_what_its_practice_interview_needs(tmp_path):
-    _, client = make_client(tmp_path)
+def test_a_sheet_carries_what_its_practice_interview_needs():
+    _, client = make_client()
 
     practice = pack_of(build(client, pasted(client)["token"]))["practice"]
 
@@ -670,9 +666,9 @@ def test_a_sheet_carries_what_its_practice_interview_needs(tmp_path):
     assert "Acme sells monitoring software." in practice["company_facts"]
 
 
-def test_an_answer_gets_a_score_feedback_and_one_follow_up(tmp_path):
+def test_an_answer_gets_a_score_feedback_and_one_follow_up():
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     answer = client.post("/api/practice", json=PRACTICE | {"answer": FULL_ANSWER})
 
@@ -690,9 +686,9 @@ def test_an_answer_gets_a_score_feedback_and_one_follow_up(tmp_path):
     assert uses(usage, "practice") == 1 and uses(usage, "research") == 0
 
 
-def test_a_too_short_answer_is_refused_before_a_use_or_an_ai_call(tmp_path):
+def test_a_too_short_answer_is_refused_before_a_use_or_an_ai_call():
     usage = Usage(MemoryStore(), lambda: None)
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     answer = client.post("/api/practice", json=PRACTICE | {"answer": "I did it."})
 
@@ -700,10 +696,10 @@ def test_a_too_short_answer_is_refused_before_a_use_or_an_ai_call(tmp_path):
     assert uses(usage, "practice") == 0
 
 
-def test_practice_has_its_own_hourly_limit(tmp_path):
+def test_practice_has_its_own_hourly_limit():
     usage = Usage(MemoryStore(), lambda: None)
     usage.pools["practice"] = replace(usage.pools["practice"], per_guest=2)
-    _, client = make_client(tmp_path, usage=usage)
+    _, client = make_client(usage=usage)
 
     codes = [
         client.post("/api/practice", json=PRACTICE | {"answer": FULL_ANSWER}).status_code
@@ -713,8 +709,8 @@ def test_practice_has_its_own_hourly_limit(tmp_path):
     assert codes == [200, 200, 429]
 
 
-def test_an_overlong_answer_or_context_is_refused(tmp_path):
-    _, client = make_client(tmp_path)
+def test_an_overlong_answer_or_context_is_refused():
+    _, client = make_client()
 
     too_long = client.post("/api/practice", json=PRACTICE | {"answer": "word " * 1000})
     too_many = client.post(
@@ -728,8 +724,8 @@ def test_an_overlong_answer_or_context_is_refused(tmp_path):
     assert too_long.json() == {"error": UNREADABLE_REQUEST}
 
 
-def test_a_request_in_the_wrong_form_gets_a_plain_error_that_names_no_field(tmp_path):
-    _, client = make_client(tmp_path)
+def test_a_request_in_the_wrong_form_gets_a_plain_error_that_names_no_field():
+    _, client = make_client()
 
     no_question = client.post("/api/practice", json={"answer": FULL_ANSWER})
     not_json = client.post(
@@ -740,8 +736,8 @@ def test_a_request_in_the_wrong_form_gets_a_plain_error_that_names_no_field(tmp_
         assert answer.status_code == 422 and answer.json() == {"error": UNREADABLE_REQUEST}
 
 
-def test_why_this_company_is_judged_against_the_sheets_facts(tmp_path):
-    _, client = make_client(tmp_path)
+def test_why_this_company_is_judged_against_the_sheets_facts():
+    _, client = make_client()
     why = PRACTICE | {
         "question": "Why do you want to work at Acme?",
         "kind": "why",
@@ -780,11 +776,11 @@ class OnePageTldr(FakeLLM):
         return answer
 
 
-def test_a_line_keeps_its_hover_quote_when_its_whole_section_cites_one_page(tmp_path):
+def test_a_line_keeps_its_hover_quote_when_its_whole_section_cites_one_page():
     """Regression: when every line of a section cited the same page, the brief cited it
     once above them ("All from [1]"), so on the sheet those lines had no quote under their
     citation; 2 of 15 briefs did that."""
-    _, client = make_client(tmp_path, llm=OnePageTldr())
+    _, client = make_client(llm=OnePageTldr())
     html = pack_of(build(client, pasted(client)["token"]))["html"]
     money = html.split("<li>Revenue was", 1)[1].split("</li>", 1)[0]  # amounts show in words
     assert 'data-quote="Revenue was $2,684 million in 2025."' in money

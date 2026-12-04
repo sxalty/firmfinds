@@ -68,9 +68,9 @@ def practice(request: Request, sent: PracticeAnswer, server: ServerDep) -> Respo
     )
     try:
         budget = Budget(max_credits=0, max_llm_calls=2, max_seconds=60)
-        log = RunLog("practice")
+        log = RunLog()
         services = server.make_services("practice", budget, log)
-        with services.log.step(PRACTICE_FEEDBACK.name, sent.question) as step:
+        with services.log.step(PRACTICE_FEEDBACK.name) as step:
             feedback = review_answer(asked, sent.answer, services.llm, step)
     except Exception:
         return JSONResponse({"error": PRACTICE_FAILED}, status_code=503)

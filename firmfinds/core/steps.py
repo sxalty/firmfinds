@@ -112,7 +112,7 @@ STEPS: tuple[Step, ...] = (
 
 def step_named(name: str) -> Step | None:
     """The step a run-log name belongs to ("3 search (people)" is SEARCH's), or None for a
-    name no step has: a test's own step, or one removed since an old log was saved."""
+    name no step has: a test's or an eval's own step."""
     return next(
         (step for step in STEPS if name == step.name or name.startswith(f"{step.name} ")), None
     )

@@ -50,7 +50,7 @@ def load_packs() -> list[tuple[Posting, str, list[Line], list[dict]]]:
     for pack in json.loads(CASES.read_text())["packs"]:
         fields = pack["posting"] | {"skills": tuple(pack["posting"]["skills"])}
         posting = Posting(**fields)
-        log = RunLog("pack")
+        log = RunLog()
         brief = (ROOT / pack["brief"]).read_text()
         built = build_pack(posting, brief, NoAI(), log)
         packs.append((posting, posting.company, all_facts(built.facts, brief), pack["items"]))
@@ -147,7 +147,7 @@ def with_ai_check() -> dict:
     for group in by_pack.values():
         _, posting, company, facts = group[0]
         items = [PrepItem(text=case["text"], facts=fact_numbers(case, facts)) for case, *_ in group]
-        step = StepRecord(name=CHECK_TALK.name, started_at="", input="")
+        step = StepRecord(name=CHECK_TALK.name)
         unsupported = checked_talk(items, facts, posting, company, llm, step)
         if step.error:
             print(f"check failed: {step.error}")

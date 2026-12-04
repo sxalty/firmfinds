@@ -53,12 +53,11 @@ def sheet(client, headers=ME, **more) -> dict:
 UPDATED = "updated from your research"
 
 
-def test_build_reopen_update_and_reopen(tmp_path):
+def test_build_reopen_update_and_reopen():
     briefs, packs = MemoryBriefs(), MemoryPacks()
     usage = Usage(MemoryStore(), lambda: None)
     search = FakeSearch()
     _, client = make_client(
-        tmp_path,
         search=search,
         sign_in=TwoAccounts(),
         briefs=briefs,
@@ -92,10 +91,10 @@ def test_build_reopen_update_and_reopen(tmp_path):
     assert row["brief"]["research"]["facts"]
 
 
-def test_a_brief_past_two_weeks_is_researched_in_full_again(tmp_path):
+def test_a_brief_past_two_weeks_is_researched_in_full_again():
     briefs = MemoryBriefs()
     search = FakeSearch()
-    _, client = make_client(tmp_path, search=search, sign_in=TwoAccounts(), briefs=briefs)
+    _, client = make_client(search=search, sign_in=TwoAccounts(), briefs=briefs)
     sheet(client)
     age_saved_brief(briefs, days=15)
     search.queries.clear()
@@ -133,12 +132,12 @@ DAMAGED_RECORDS = {
 
 
 @pytest.mark.parametrize("damage", DAMAGED_RECORDS.values(), ids=DAMAGED_RECORDS.keys())
-def test_a_damaged_saved_record_means_full_research_not_an_error(tmp_path, damage):
+def test_a_damaged_saved_record_means_full_research_not_an_error(damage):
     briefs = MemoryBriefs()
     record = good_record(**damage)
     briefs.save("user-me", "Acme", {"company": "Acme", "markdown": "# Acme", "research": record})
     saved_days_ago(briefs, 3)  # not today's brief, which a sheet would reuse as it is
-    _, app_client = make_client(tmp_path, sign_in=TwoAccounts(), briefs=briefs)
+    _, app_client = make_client(sign_in=TwoAccounts(), briefs=briefs)
     client = TestClient(app_client.app, raise_server_exceptions=False)
 
     response = build(client, read_posting(client, ME), ME)
@@ -150,22 +149,22 @@ def test_a_damaged_saved_record_means_full_research_not_an_error(tmp_path, damag
     assert "Jane Doe" in received["pack"]["markdown"]
 
 
-def test_a_good_saved_record_is_updated(tmp_path):
+def test_a_good_saved_record_is_updated():
     # The damaged records above differ from this one only in what they name.
     briefs = MemoryBriefs()
     briefs.save(
         "user-me", "Acme", {"company": "Acme", "markdown": "# Acme", "research": good_record()}
     )
     saved_days_ago(briefs, 3)
-    _, client = make_client(tmp_path, sign_in=TwoAccounts(), briefs=briefs)
+    _, client = make_client(sign_in=TwoAccounts(), briefs=briefs)
 
     assert UPDATED in sheet(client)["markdown"]
 
 
-def test_deleting_an_account_removes_all_it_kept_and_nothing_of_anyone_elses(tmp_path):
+def test_deleting_an_account_removes_all_it_kept_and_nothing_of_anyone_elses():
     briefs, packs, preferences = MemoryBriefs(), MemoryPacks(), MemorySettings()
     _, client = make_client(
-        tmp_path, sign_in=TwoAccounts(), briefs=briefs, prep_packs=packs, preferences=preferences
+        sign_in=TwoAccounts(), briefs=briefs, prep_packs=packs, preferences=preferences
     )
     for account in (ME, OTHER):
         sheet(client, account)
@@ -181,9 +180,9 @@ def test_deleting_an_account_removes_all_it_kept_and_nothing_of_anyone_elses(tmp
     assert client.get("/api/prep-packs", headers=ME).json()["packs"] == []
 
 
-def test_deleting_all_prep_sheets_also_deletes_the_research_kept_for_them(tmp_path):
+def test_deleting_all_prep_sheets_also_deletes_the_research_kept_for_them():
     briefs, packs = MemoryBriefs(), MemoryPacks()
-    _, client = make_client(tmp_path, sign_in=TwoAccounts(), briefs=briefs, prep_packs=packs)
+    _, client = make_client(sign_in=TwoAccounts(), briefs=briefs, prep_packs=packs)
     sheet(client, ME)
     sheet(client, OTHER)
 

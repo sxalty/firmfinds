@@ -49,7 +49,7 @@ def filled_sections(markdown: str) -> str:
 def research_as(person: str, company: str, website: str, shared: MemoryLinks) -> dict:
     budget = Budget()
     search = CountingTavily(read_api_key("TAVILY_API_KEY"), budget)
-    log = RunLog(f"{company} {person}")
+    log = RunLog()
     services = Services(
         search=OwnPageReader(search), llm=language_model(budget), budget=budget, log=log
     )

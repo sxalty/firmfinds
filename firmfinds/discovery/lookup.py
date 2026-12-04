@@ -106,7 +106,7 @@ def find_company_websites(
 ) -> WebsiteLookup:
     """`may_search` is asked before the paid fallback search (1 Tavily credit); when it says
     no, the user is asked to type the website instead."""
-    step = StepRecord(name=WEBSITE_LOOKUP.name, started_at="", input=name)
+    step = StepRecord(name=WEBSITE_LOOKUP.name)
     try:
         answer = services.llm.structured(HomepageOptions, FIND_WEBSITE_SYSTEM, name, step)
         suggestions = [(option.company, option.website) for option in answer.options]

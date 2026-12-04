@@ -10,7 +10,6 @@ import socket
 import threading
 import time
 from collections.abc import Callable, Iterator
-from pathlib import Path
 
 import httpx
 import uvicorn
@@ -40,7 +39,6 @@ class SlowLLM(FakeLLM):
 
 
 def services_factory(
-    tmp_path: Path,
     search: FakeSearch | None = None,
     llm: FakeLLM | None = None,
     site: str = "confirmed",
@@ -51,7 +49,6 @@ def services_factory(
     shared_llm = llm or FakeLLM()
 
     def make_services(label: str, budget: Budget | None, log: RunLog) -> Services:
-        log.runs_dir = tmp_path / "runs"
         return Services(
             search=shared_search,
             llm=shared_llm,

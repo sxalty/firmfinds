@@ -1,16 +1,14 @@
 """Running a prep sheet: one run per person, its progress streamed to the page.
 
-The run streams Server-Sent Events to the page: "step" (progress in plain English), then
-"pack" (the result), "error", and finally "done". The stream ends as soon as the sheet is
-sent; saving the run's records finishes in the background.
-Each person has one run at a time until its result is shown, and at most
-MAX_RUNS_AT_ONCE run in all (RunSlots), so a second click can't spend the free credits
-twice. A posting read a moment ago (ReadPostings) and a guest's new sheet (GuestSheets) are
-each kept a while under a random token.
+The run streams Server-Sent Events to the page: "plan" (the steps to come), "step"
+(progress in plain English), then "pack" (the result), "error", and finally "done".
+Each person has one run at a time, and at most MAX_RUNS_AT_ONCE run in all (RunSlots), so
+a second click can't spend the free credits twice. A posting read a moment ago
+(ReadPostings) and a guest's new sheet (GuestSheets) are each kept a while under a random
+token.
 """
 
 import contextlib
-import itertools
 import json
 import queue
 import secrets
@@ -47,7 +45,6 @@ from firmfinds.research.graph import (
     brief_problem,
     build_research_graph,
     check_website_belongs,
-    save_research_run,
 )
 from firmfinds.research.history import research_record
 from firmfinds.research.naming import same_letters
@@ -74,7 +71,6 @@ class RunSlots:
     def __init__(self, size: int | None = None):
         self.size = size or MAX_RUNS_AT_ONCE
         self.running: set[str] = set()
-        self.finishing = itertools.count()
         self.lock = threading.Lock()
 
     def take(self, key: str) -> str | None:
@@ -86,17 +82,6 @@ class RunSlots:
                 return FULL
             self.running.add(key)
             return None
-
-    def to_background(self, key: str) -> str:
-        """The person's result is shown, so they may start another run, but this one still
-        counts towards MAX_RUNS_AT_ONCE while it finishes. Returns what to give back then.
-        Regression: for up to 48 s after a brief appeared, work it was still finishing
-        made the next one answer "Your other search is still running"."""
-        finishing = f"{key} finishing {next(self.finishing)}"
-        with self.lock:
-            self.running.discard(key)
-            self.running.add(finishing)
-        return finishing
 
     def give_back(self, key: str) -> None:
         with self.lock:
@@ -225,7 +210,7 @@ def friendly_error(error: Exception) -> str:
 def begin_run(slots: RunSlots, key: str, may_start: Callable[[], None]) -> None:
     """Take a run slot, or raise Refused saying why the run can't start (slot given back).
     `may_start` raises Refused when the person has no use left; it records nothing: the
-    run records its use itself once the company's website is confirmed (research_work)."""
+    run records its use itself once the company's website is confirmed (prep_work)."""
     if refusal := slots.take(key):
         raise Refused(refusal, 429)
     try:
@@ -247,12 +232,8 @@ def stream_run(
     within the usage limits. `may_start` raises Refused when the person can't start now."""
     begin_run(slots, key, may_start)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
-    held = key
 
     def emit(kind: str, data: dict) -> None:
-        nonlocal held
-        if kind == "finished":  # before the page hears, so it can start another at once
-            held = slots.to_background(key)
         events.put((kind, data))
 
     def watch(phase: str, step: StepRecord) -> None:
@@ -261,7 +242,7 @@ def stream_run(
 
     def worker() -> None:
         try:
-            log = RunLog(label, watch=watch)
+            log = RunLog(watch=watch)
             work(make_services(label, None, log), emit)
         except Exception as error:
             problem = {"message": friendly_error(error)}
@@ -269,7 +250,7 @@ def stream_run(
                 problem["field"] = "website"  # the page opens the website box to fix it
             emit("error", problem)
         finally:
-            slots.give_back(held)
+            slots.give_back(key)
             emit("done", {})
 
     threading.Thread(target=worker, daemon=True).start()
@@ -277,8 +258,8 @@ def stream_run(
     def stream() -> Iterator[str]:
         while True:
             kind, data = events.get()
-            yield sse("done" if kind == "finished" else kind, data)
-            if kind in ("done", "finished"):
+            yield sse(kind, data)
+            if kind == "done":
                 return
 
     return StreamingResponse(stream(), media_type="text/event-stream")
@@ -286,23 +267,22 @@ def stream_run(
 
 def reuse_shared_links(start: ResearchState, shared: LinkStore, services: Services) -> None:
     """Start with the company's saved links if a brief cited them in the last month."""
-    with services.log.step(SHARED_LINKS.name, start["company"]) as step:
+    with services.log.step(SHARED_LINKS.name) as step:
         try:
-            links = fresh_links(shared, start["company"], start["website"], datetime.now(UTC))
-            start["shared_links"] = links
-            step.output = f"{len(links)} saved links under a month old"
+            start["shared_links"] = fresh_links(
+                shared, start["company"], start["website"], datetime.now(UTC)
+            )
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
 
 
 def save_shared_links(state: ResearchState, shared: LinkStore, services: Services) -> None:
     """Save the links this brief cited for everyone's next brief on the company."""
-    with services.log.step(SAVE_SHARED_LINKS.name, state["company"]) as step:
+    with services.log.step(SAVE_SHARED_LINKS.name) as step:
         try:
             links = useful_links(state)
             if links:
                 shared.save(state["company"], state["website"], links)
-            step.output = f"{len(links)} links saved"
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
 
@@ -341,62 +321,32 @@ def start_research(
     record_use()
 
 
-def research_work(
-    start: ResearchState,
-    save: Callable[[dict], None] | None = None,
-    shared: LinkStore | None = None,
-    known: KnownWebsites | None = None,
-    record_use: Callable[[], None] = nothing,
-    wrong_website: Callable[[], None] = nothing,
-) -> Callable:
-    """The company's brief, which a prep pack is cut from (prep_work). `save` keeps a
-    finished brief for a signed-in account, so a pack for the same company soon after
-    reuses it; a failed save is logged and never stops the run. `shared` holds everyone's
-    useful links (research/shared_links.py): reused when under a month old, replaced by
-    this brief's otherwise; failures there only cost credits. `record_use` and
-    `wrong_website`: see start_research."""
-
-    def work(services: Services, emit: Callable[[str, dict], None]) -> None:
-        start_research(start, services, known, record_use, wrong_website)
-        emit("plan", {"steps": UPDATE_STEPS if start.get("previous") else BRIEF_STEPS})
-        if shared and not start.get("previous"):  # an update reuses even more
-            reuse_shared_links(start, shared, services)
-        state: ResearchState = start
-        sent = False
-        for update in build_research_graph().stream(start, context=services, stream_mode="values"):
-            state = cast(ResearchState, update)
-            # Show the brief as soon as it exists.
-            if not sent and state.get("markdown") and (problem := brief_problem(state)):
-                emit("error", {"message": problem})
-                emit("finished", {})
-                sent = True
-            elif not sent and state.get("markdown"):
-                contents = {source.url: source.content for source in all_sources(state)}
-                brief = {
-                    "company": state["company"],
-                    "markdown": state["markdown"],
-                    **brief_html(state["markdown"], contents),
-                }
-                if record := start.get("previous"):
-                    brief["update"] = {"since": record["researched_at"]}
-                if shared and not start.get("previous") and not start.get("shared_links"):
-                    save_shared_links(state, shared, services)
-                if save:
-                    with services.log.step(SAVE_TO_ACCOUNT.name, state["company"]) as step:
-                        try:
-                            # The page never needs the research record; only later runs do.
-                            save(brief | {"research": research_record(state)})
-                            step.output = "saved"
-                        except Exception as error:
-                            step.error = f"{type(error).__name__}: {error}"
-                emit("brief", brief)
-                emit("finished", {})
-                sent = True
-        if not sent:
-            emit("error", {"message": "The brief couldn't be written. Please try again."})
-        save_research_run(state, services)
-
-    return work
+def finished_brief(
+    state: ResearchState,
+    services: Services,
+    shared: LinkStore | None,
+    save: Callable[[dict], None] | None,
+) -> dict:
+    """The new brief a pack is cut from. Where they are kept, its cited links are saved
+    for everyone's next brief on the company, and the brief for the account."""
+    contents = {source.url: source.content for source in all_sources(state)}
+    brief = {
+        "company": state["company"],
+        "markdown": state["markdown"],
+        **brief_html(state["markdown"], contents),
+    }
+    if record := state.get("previous"):
+        brief["update"] = {"since": record["researched_at"]}
+    if shared and not state.get("previous") and not state.get("shared_links"):
+        save_shared_links(state, shared, services)
+    if save:
+        with services.log.step(SAVE_TO_ACCOUNT.name) as step:
+            try:
+                # The page never needs the research record; only later runs do.
+                save(brief | {"research": research_record(state)})
+            except Exception as error:
+                step.error = f"{type(error).__name__}: {error}"
+    return brief
 
 
 def pack_for_page(
@@ -485,26 +435,36 @@ class PagesReader:
 
 def prep_work(
     posting: Posting,
-    website: str,
-    research: Callable | None,
+    start: ResearchState,
     recent: tuple[dict, datetime] | None,
     save: Callable[[dict], dict] | None,
     stats: RunStatsStore | None = None,
     found_by: str = "typed",
     record_use: Callable[[], None] = nothing,
+    save_brief: Callable[[dict], None] | None = None,
+    shared: LinkStore | None = None,
+    known: KnownWebsites | None = None,
+    wrong_website: Callable[[], None] = nothing,
 ) -> Callable:
     """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
-    `research` is a brief's own work (research_work), whose brief is turned into the pack
-    instead of being shown; it records the run's use itself. Or `recent` is the account's
-    brief on the company from the last day, nothing is researched, and `record_use`
-    records the use first. `save`
-    keeps the pack and returns what the page needs to find it: its id, for a signed-in
-    account, or a guest's token to claim it with (GuestSheets); a failed save is
-    logged and never stops the pack. `stats` keeps the sheet's summary for the dashboard,
-    with `found_by` saying how the company's website was found."""
+
+    If `recent` is the account's brief on the company from the last day, nothing is
+    researched, and `record_use` records the use first. Otherwise the brief is researched
+    (an update of the last one when `start` has it), and the use is recorded once the
+    company's website is checked (`known` and `wrong_website`: see start_research).
+    `save_brief` keeps the new brief for a signed-in account, so a pack for the same
+    company soon after reuses it. `shared` holds everyone's useful links
+    (research/shared_links.py): reused when under a month old, replaced by this brief's
+    otherwise; failures there only cost credits.
+
+    `save` keeps the pack and returns what the page needs to find it: its id, for a
+    signed-in account, or a guest's token to claim it with (GuestSheets). A failed save,
+    of the brief or the pack, is recorded as its step's error and never stops the pack.
+    `stats` keeps the sheet's summary for the dashboard, with `found_by` saying how the
+    company's website was found."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
-        with PagesReader(posting.company, website, services) as pages:
+        with PagesReader(posting.company, start["website"], services) as pages:
             run(services, emit, pages)
 
     def run(services: Services, emit: Callable[[str, dict], None], pages: "PagesReader") -> None:
@@ -515,11 +475,9 @@ def prep_work(
                 emit("error", {"message": PACK_FAILED})
                 return
             if save:
-                with services.log.step(SAVE_PACK.name, pack["title"]) as step:
+                with services.log.step(SAVE_PACK.name) as step:
                     try:
-                        kept = save(pack)
-                        pack |= kept
-                        step.output = "held for sign-in" if "claim" in kept else "saved"
+                        pack |= save(pack)
                     except Exception as error:
                         step.error = f"{type(error).__name__}: {error}"
             emit("pack", pack)
@@ -538,23 +496,19 @@ def prep_work(
                 ],
                 "reused",
             )
-            emit("finished", {})
-            with contextlib.suppress(Exception):  # bookkeeping; the pack is already shown
-                services.log.save(services.budget, {})
             return
 
-        def relay(kind: str, data: dict) -> None:
-            """The brief's own events, with its brief turned into the pack."""
-            if kind == "plan":
-                emit("plan", {"steps": data["steps"] + PACK_STEPS})
-                pages.start()  # the website is checked by now, so the searches may run
-            elif kind == "brief":
-                send_pack(data, update_notes(data), "update" if data.get("update") else "new")
-            else:
-                emit(kind, data)
-
-        if research is None:
-            raise RuntimeError("a prep pack needs research or a recent brief")
-        research(services, relay)
+        start_research(start, services, known, record_use, wrong_website)
+        steps = UPDATE_STEPS if start.get("previous") else BRIEF_STEPS
+        emit("plan", {"steps": steps + PACK_STEPS})
+        pages.start()  # the website is checked by now, so the searches may run
+        if shared and not start.get("previous"):  # an update reuses even more
+            reuse_shared_links(start, shared, services)
+        state = cast(ResearchState, build_research_graph().invoke(start, context=services))
+        if problem := brief_problem(state):
+            emit("error", {"message": problem})
+            return
+        brief = finished_brief(state, services, shared, save_brief)
+        send_pack(brief, update_notes(brief), "update" if brief.get("update") else "new")
 
     return work

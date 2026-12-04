@@ -11,8 +11,8 @@ SECOND = {"Authorization": "Bearer account-2"}
 
 
 @pytest.mark.parametrize("path", ["/api/prep-packs", "/api/account/settings", "/api/limits"])
-def test_too_many_requests_stop_that_account_and_no_other(tmp_path, path):
-    _, client = make_client(tmp_path, sign_in=PseudoAccounts())
+def test_too_many_requests_stop_that_account_and_no_other(path):
+    _, client = make_client(sign_in=PseudoAccounts())
 
     for _ in range(PER_MINUTE):
         assert client.get(path, headers=FIRST).status_code == 200

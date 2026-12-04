@@ -40,7 +40,7 @@ class PaidReads:
 
 def test_pages_we_can_read_are_free_and_tavily_never_reads_the_rest():
     paid = PaidReads()
-    step = StepRecord("5 extract_sources", "", "")
+    step = StepRecord("5 extract_sources")
     urls = [
         "https://acme.example/about",  # read free
         "https://acme.example/private/team",  # robots.txt says no
@@ -88,7 +88,7 @@ def test_an_articles_sidebar_and_footer_are_dropped():
         return url, pages[url]
 
     text = OwnPageReader(PaidReads(), get=site).extract(
-        ["https://news.example/acme-factory"], StepRecord("x", "", "")
+        ["https://news.example/acme-factory"], StepRecord("x")
     )["https://news.example/acme-factory"]
 
     assert "factory in Denver" in text
@@ -106,7 +106,7 @@ def test_a_sites_about_page_is_kept_whole():
     pages = {"https://acme.example/robots.txt": "", "https://acme.example/about": html}
 
     text = OwnPageReader(PaidReads(), get=lambda url: (url, pages[url])).extract(
-        ["https://acme.example/about"], StepRecord("x", "", "")
+        ["https://acme.example/about"], StepRecord("x")
     )["https://acme.example/about"]
 
     assert "Jane Doe" in text and "Ravi Rao" in text and "Chief Financial Officer" in text

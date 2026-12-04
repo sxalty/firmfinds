@@ -206,16 +206,12 @@ def pick_lines(
         f'<page number="{n}" address="{url}">\n{text[:MAX_PAGE_CHARS]}\n</page>'
         for n, (url, text) in enumerate(pages, 1)
     )
-    with log.step(PICK_VALUES_AND_STEPS.name, f"{len(pages)} pages") as step:
+    with log.step(PICK_VALUES_AND_STEPS.name) as step:
         answer = services.llm.structured(
             PagePicks, PICK_SYSTEM, f"Company: {company}\n\n{quoted}", step
         )
         values = [line for item in answer.values if (line := kept_line(item, pages))]
         steps = [line for item in answer.interview_steps if (line := kept_line(item, pages))]
-        step.output = (
-            f"kept {len(values)} of {len(answer.values)} values and {len(steps)} of "
-            f"{len(answer.interview_steps)} steps"
-        )
     return dedupe(values)[:MAX_VALUES], dedupe(steps)[:MAX_STEPS]
 
 
@@ -232,14 +228,14 @@ def dedupe(lines: list[PageLine]) -> list[PageLine]:
 def company_pages(company: str, website: str, services: Services) -> CompanyPages:
     """The company's values and interview process from its own pages. Never raises: when
     a search, the reading or the AI call fails, `checked` stays False and the sheet says
-    the site couldn't be checked (the run log has why)."""
+    the site couldn't be checked."""
     domain = site_domain(website)
     found = CompanyPages()
     if not domain:
         return found
     urls: list[str] = []
     every_search_ran = True
-    with services.log.step(FIND_COMPANY_PAGES.name, domain) as step:
+    with services.log.step(FIND_COMPANY_PAGES.name) as step:
         for query in TOPICS.values():
             try:  # one topic's failed search keeps the other's pages
                 results = services.search.search(
@@ -264,11 +260,10 @@ def company_pages(company: str, website: str, services: Services) -> CompanyPage
         except Exception as error:
             step.error = f"{type(error).__name__}: {error}"
             return found
-        step.output = f"{len(urls)} pages found, {len(texts)} read"
     pages = [(url, texts[url]) for url in urls if texts.get(url)]
     try:
         found.values, found.interview = pick_lines(company, pages, services, services.log)
-    except Exception:  # the step's error is in the run log
+    except Exception:  # its step records the error, which the dashboard counts
         return found
     found.checked = every_search_ran
     return found

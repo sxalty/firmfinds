@@ -44,7 +44,7 @@ QUERY = SearchQuery(group="news_deals", query="Acme news", topic="news", time_ra
 
 
 def step() -> StepRecord:
-    return StepRecord(name="test", started_at="", input="")
+    return StepRecord(name="test")
 
 
 def server(client: FakeClient, table: FakeTable | None, cache_hours: float = 24) -> TavilyService:
@@ -72,7 +72,7 @@ def test_a_search_is_free_after_the_server_restarts(tmp_path, monkeypatch):
     results = after_sleep.search(QUERY, second)
 
     assert client.calls == 1
-    assert (first.credits, second.credits, second.cache_hits) == (1, 0, 1)
+    assert (first.credits, second.credits) == (1, 0)
     assert after_sleep.budget.credits_used == 0
     assert results[0].url == "https://a.example"
     assert list(tmp_path.iterdir()) == []  # nothing written to the server's disk
@@ -89,7 +89,7 @@ def test_a_result_gone_from_the_database_is_searched_again():
     service.search(QUERY, again)
 
     assert client.calls == 2
-    assert again.cache_hits == 0
+    assert again.credits == 1  # and paid for again
 
 
 def test_an_expired_result_is_fetched_again():

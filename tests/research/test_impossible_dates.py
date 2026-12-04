@@ -67,8 +67,8 @@ class WriterWithImpossibleDate(FakeLLM):
         return super().structured(schema, system, user, step)
 
 
-def test_a_writer_inventing_an_impossible_date_does_not_lose_the_sheet(tmp_path):
-    _, client = make_client(tmp_path, llm=WriterWithImpossibleDate())
+def test_a_writer_inventing_an_impossible_date_does_not_lose_the_sheet():
+    _, client = make_client(llm=WriterWithImpossibleDate())
 
     received = dict(events(research(client)))
 
@@ -110,14 +110,14 @@ def test_no_text_can_stop_a_news_item_being_dated(line):
     latest_date(line)
 
 
-def test_an_old_saved_brief_with_an_impossible_date_does_not_lose_the_new_sheet(tmp_path):
+def test_an_old_saved_brief_with_an_impossible_date_does_not_lose_the_new_sheet():
     briefs = MemoryBriefs()
     old = (
         "# Acme\n\n## Financial transparency\n\n- **Reported:** Revenue: $1 on June 31, 2026 [1]\n"
     )
     research_record = {"version": 1, "website": "https://acme.example", "facts": []}
     briefs.save("user-1", "Acme", {"company": "Acme", "markdown": old, "research": research_record})
-    _, client = make_client(tmp_path, sign_in=OneAccount(), briefs=briefs)
+    _, client = make_client(sign_in=OneAccount(), briefs=briefs)
 
     received = dict(events(research(client, headers=SIGNED_IN)))
 

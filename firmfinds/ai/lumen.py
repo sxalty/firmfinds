@@ -151,7 +151,7 @@ class LumenLLM:
 
     def first_available[R](self, step: StepRecord, call: Callable[[Any], R]) -> R:
         """Run `call` with this step's models in order, moving on only when a model can't
-        be used at all. The model that answered is recorded in the run log, and in
+        be used at all. The model that answered is recorded on the step, and in
         `downgrades` if it wasn't the job's first."""
         tried = []
         job = job_of(step.name)

@@ -112,7 +112,7 @@ def posting(**fields) -> Posting:
 
 def pack(answer=None, brief: str = AMD_BRIEF, pages: CompanyPages | None = None, **fields):
     ai = answer if isinstance(answer, FakeAI) else FakeAI(answer)
-    log = RunLog("pack")
+    log = RunLog()
     return build_pack(posting(**fields), brief, ai, log, now=WHEN, pages=pages)
 
 

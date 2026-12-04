@@ -42,15 +42,15 @@ class SiteSearch:
         return dict.fromkeys(urls, VALUES_TEXT)
 
 
-def pages_for(tmp_path, search: SiteSearch, website: str = "https://www.acme.example/"):
-    services = fake_services(tmp_path, search=search, llm=FakeLLM())
+def pages_for(search: SiteSearch, website: str = "https://www.acme.example/"):
+    services = fake_services(search=search, llm=FakeLLM())
     return company_pages("Acme", website, services)
 
 
-def test_only_the_companys_own_site_is_searched_and_read(tmp_path):
+def test_only_the_companys_own_site_is_searched_and_read():
     search = SiteSearch()
 
-    found = pages_for(tmp_path, search)
+    found = pages_for(search)
 
     assert {q.include_domains for q in search.queries} == {("acme.example",)}
     assert search.read == [VALUES_PAGE]  # not the review site the search also returned
@@ -59,16 +59,16 @@ def test_only_the_companys_own_site_is_searched_and_read(tmp_path):
     ]
 
 
-def test_a_failed_search_leaves_both_sections_empty_without_stopping_the_sheet(tmp_path):
-    found = pages_for(tmp_path, SiteSearch(fail=True))
+def test_a_failed_search_leaves_both_sections_empty_without_stopping_the_sheet():
+    found = pages_for(SiteSearch(fail=True))
 
     assert (found.values, found.interview, found.checked) == ([], [], False)
 
 
-def test_without_a_website_nothing_is_searched(tmp_path):
+def test_without_a_website_nothing_is_searched():
     search = SiteSearch()
 
-    found = pages_for(tmp_path, search, website="")
+    found = pages_for(search, website="")
 
     assert search.queries == [] and found.values == []
 
@@ -91,14 +91,12 @@ def test_job_ads_and_other_sites_are_not_read_for_values(url, read):
     assert on_site(url, "acme.example") == read
 
 
-def test_an_unreadable_address_among_the_results_is_skipped_and_the_sheet_keeps_its_values(
-    tmp_path,
-):
+def test_an_unreadable_address_among_the_results_is_skipped_and_the_sheet_keeps_its_values():
     """Regression: one search result Python couldn't read made on_site raise,
     and the whole prep sheet failed after its research had run."""
     search = SiteSearch(urls=("https://acme.example]/careers", VALUES_PAGE))
 
-    found = pages_for(tmp_path, search)
+    found = pages_for(search)
 
     assert search.read == [VALUES_PAGE]
     assert [line.text for line in found.values] == [
@@ -134,9 +132,9 @@ class Recording(FakeLLM):
         return PagePicks()
 
 
-def test_the_ai_sees_the_pages_as_quoted_text_not_instructions(tmp_path):
+def test_the_ai_sees_the_pages_as_quoted_text_not_instructions():
     llm = Recording()
-    services = fake_services(tmp_path, search=SiteSearch(), llm=llm)
+    services = fake_services(search=SiteSearch(), llm=llm)
     company_pages("Acme", "acme.example", services)
 
     system, user = llm.seen
@@ -202,8 +200,8 @@ class OneTopicFails(SiteSearch):
         return super().search(query, step)
 
 
-def test_one_failed_search_keeps_the_other_topic_but_says_the_site_was_not_fully_checked(tmp_path):
-    found = pages_for(tmp_path, OneTopicFails())
+def test_one_failed_search_keeps_the_other_topic_but_says_the_site_was_not_fully_checked():
+    found = pages_for(OneTopicFails())
 
     assert found.values and not found.checked
 

@@ -26,7 +26,7 @@ class FakeChat:
 
 
 def step() -> StepRecord:
-    return StepRecord(name="9 fact_check", started_at="", input="")
+    return StepRecord(name="9 fact_check")
 
 
 @pytest.mark.parametrize(
