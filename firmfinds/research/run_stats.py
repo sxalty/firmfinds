@@ -15,10 +15,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
-from urllib.parse import urlparse
 
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.ai.lumen import job_of, model_lists
+from firmfinds.core.urls import domain_of
 
 if TYPE_CHECKING:
     from firmfinds.prep.pack import Pack
@@ -58,11 +58,6 @@ def backups_used(steps: list[dict]) -> list[str]:
     )
 
 
-def site_of(link: str) -> str:
-    """The site a posting's link is on ("boards.greenhouse.io"); "" for a pasted posting."""
-    return (urlparse(link).hostname or "").removeprefix("www.") if link else ""
-
-
 def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
     """The summary of one prep sheet, from the whole run's log (research included) and the
     sheet itself. The role is the posting's title; who built it is never kept."""
@@ -92,7 +87,7 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
         "company": pack.company,
         "role": posting.role,
         "source": posting.read_from,
-        "site": site_of(posting.link),
+        "site": domain_of(posting.link),  # "" for a pasted posting
         "found_by": found_by if found_by in WEBSITE_FOUND_BY else "typed",
         "fields": [name for name in SHEET_FIELDS if stated[name]],
         "points": len(talk.talking_points),
@@ -115,7 +110,7 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
 def refused_summary(link: str, when: datetime, failed: bool = False) -> dict:
     """A posting that couldn't be read: its site, so the dashboard shows which sites refuse
     (LinkedIn asks robots to stay away); `failed` when it was our side, not the site."""
-    site = site_of(link) or "pasted text"
+    site = domain_of(link) or "pasted text"
     return {
         "kind": "refused",
         "started_at": when.isoformat(),

@@ -623,9 +623,8 @@ def financial_known(bullet: Bullet, by_id: dict[int, Source], fact_numbers: set[
     print. Datadog's "$257 million" non-GAAP operating income and its "$1.01-1.03 billion"
     guidance were on the page cited and in no fact, so true lines went."""
     known = set(fact_numbers)
-    for source_id in bullet.source_ids:
-        source = by_id.get(source_id)
-        if source and not is_weak_financial_source(source.url):
+    for source in (by_id[i] for i in bullet.source_ids):
+        if not is_weak_financial_source(source.url):
             known |= page_figures(f"{source.title} {source.content}")
     return known
 
@@ -727,10 +726,7 @@ def year_in_sources(bullet: Bullet, by_id: dict[int, Source]) -> bool:
         return False  # callers only ask about dated bullets; undated ones can't be backed
     year = year_match.group()
     stated = bullet_date(bullet.text)
-    for source_id in bullet.source_ids:
-        source = by_id.get(source_id)
-        if source is None:
-            continue
+    for source in (by_id[i] for i in bullet.source_ids):
         if year in " ".join(passages(bullet.text, source.content, count=1)):
             return True
         if stated and any(form in source.content for form in date_forms(stated)):
@@ -787,7 +783,7 @@ def date_as_stated(bullet: Bullet, by_id: dict[int, Source]) -> str:
         return bullet.text
     month, day_number, year = match.groups()
     day = datetime.strptime(f"{month[:3]} {day_number or 1} {year}", "%b %d %Y")
-    cited = [by_id[i] for i in bullet.source_ids if i in by_id]
+    cited = [by_id[i] for i in bullet.source_ids]
     if any(source.reused for source in cited):
         return bullet.text
     backing = {date_backing(bullet, source, day) for source in cited}

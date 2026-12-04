@@ -407,14 +407,6 @@ def test_two_word_titles_in_capitals_are_put_in_normal_case():
     assert tidy_title("CHIEF OFFICER") == "Chief Officer"
 
 
-def test_the_date_check_skips_an_unknown_source_and_reads_the_next():
-    from firmfinds.research.checks import year_in_sources
-
-    bullet = Bullet(text="May 2025: Acme launched Acme AI.", source_ids=[99, 1])
-
-    assert year_in_sources(bullet, {1: SOURCE})
-
-
 FIGURES = [
     Bullet(text="Revenue: $3.43 billion in fiscal 2025, up 28% year over year.", tag="reported"),
     Bullet(text="Free cash flow: $279 million in Q2 2026.", tag="reported"),

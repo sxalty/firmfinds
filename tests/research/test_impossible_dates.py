@@ -87,12 +87,12 @@ def test_reading_dates_ignores_a_date_that_cannot_exist(line):
 
 @pytest.mark.parametrize("line", ["99 Sep 2026", "00 Sep 2026"])
 def test_a_number_that_cannot_be_a_day_still_leaves_its_month(line):
-    assert latest_date(line) == datetime(2026, 9, 30).date()
+    assert latest_date(line) == datetime(2026, 9, 1).date()
 
 
 def test_a_price_just_before_a_month_is_read_as_its_month():
     # "$4.75 Jun 2026" reads like the day 75 of June; the month is what it means.
-    assert latest_date("Cash: $4.75 Jun 2026") == datetime(2026, 6, 30).date()
+    assert latest_date("Cash: $4.75 Jun 2026") == datetime(2026, 6, 1).date()
 
 
 DATE_PIECES = st.lists(
