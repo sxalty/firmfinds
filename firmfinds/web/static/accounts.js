@@ -249,16 +249,20 @@ signInDialog.addEventListener("close", () => {
   signInOver = null;
 });
 
+// Says so in the dialog, and returns true, when the sign-in service didn't load.
+function accountsUnavailable() {
+  if (auth) return false;
+  signInMessage(
+    "Accounts aren't available right now. You can keep using FirmFinds without one.",
+    true,
+  );
+  return true;
+}
+
 // Runs a Supabase sign-in call, showing its error in the dialog, or `done` on success
 // (without `done`, success closes the dialog). Says whether it succeeded.
 async function tryAuth(call, done) {
-  if (!auth) {
-    signInMessage(
-      "Accounts aren't available right now. You can keep using FirmFinds without one.",
-      true,
-    );
-    return false;
-  }
+  if (accountsUnavailable()) return false;
   signInMessage("Working…");
   const { error } = await call();
   if (error) {
@@ -326,6 +330,7 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
     $("#sign-up-confirm").focus();
     return;
   }
+  if (accountsUnavailable()) return;
   signInMessage("Working…");
   const { data, error } = await auth.auth.signUp({ email, password, options: backHere() });
   if (error) signInMessage(error.message, true);
