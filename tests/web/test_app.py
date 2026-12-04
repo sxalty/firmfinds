@@ -487,6 +487,8 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief(tmp_path):
     kinds = [kind for kind, _ in received]
     assert "pack" not in kinds
     assert ("error", {"message": NOTHING_WRITTEN}) in received
+    # A retry can still spend credits: the analysts may search again.
+    assert "no more search credits" not in NOTHING_WRITTEN
 
 
 def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits(tmp_path):

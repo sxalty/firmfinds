@@ -540,7 +540,7 @@ NO_SOURCES = (
 NOTHING_WRITTEN = (
     "The AI couldn't write this brief (it may be busy or over its free limit). "
     "Please try again in a few minutes: the searches are saved for 24 hours, so trying "
-    "again uses no more search credits."
+    "again uses fewer search credits."
 )
 
 
