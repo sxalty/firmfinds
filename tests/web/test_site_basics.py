@@ -262,6 +262,22 @@ def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
     assert 'name="robots"' not in client.get(path).text
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/favicon.ico",
+        "/apple-touch-icon.png",
+        "/health",
+        "/robots.txt",
+        "/sitemap.xml",
+        "/.well-known/security.txt",
+    ],
+)
+def test_files_machines_ask_for_answer_head_requests_too(client, path):
+    """Link checkers and uptime monitors ask with HEAD."""
+    assert client.head(path).status_code == 200
+
+
 @pytest.mark.parametrize("path", ["/settings", "/sign-in", "/create-account"])
 def test_personal_pages_stay_out_of_search(client, path):
     assert '<meta name="robots" content="noindex" />' in client.get(path).text
