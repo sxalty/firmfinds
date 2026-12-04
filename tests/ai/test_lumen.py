@@ -220,7 +220,7 @@ def test_lumen_without_a_key_explains_what_to_add(monkeypatch):
 
 
 def test_the_fact_checker_uses_its_own_models_with_the_writers_as_backup(monkeypatch):
-    for job in ("FAST", "CAREFUL", "CHECK", "ANSWER"):
+    for job in ("FAST", "CAREFUL", "CHECK"):
         monkeypatch.delenv(f"LUMEN_{job}_MODELS", raising=False)
 
     lists = model_lists()

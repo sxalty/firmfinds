@@ -87,7 +87,6 @@ class Site:
 
     llm: Any = field(default_factory=FakeLLM)
     search: Any = field(default_factory=FakeSearch)
-    website_check: str | Callable[[str | None], str] = "confirmed"  # or by company name
     # Websites that open without the company's name on them, by host ("wrong.example").
     wrong_websites: set[str] = field(default_factory=set)
     fail_with: Exception | None = None
@@ -108,7 +107,7 @@ class Site:
     def website_status(self, name: str | None, url: str | None = None) -> str:
         if url and host_of(url) in self.wrong_websites:
             return "name_not_on_page"
-        return self.website_check(name) if callable(self.website_check) else self.website_check
+        return "confirmed"
 
     def uses(self, kind: str = "research") -> int:
         return sum(row["kind"] == kind for row in self.usage.store.rows)

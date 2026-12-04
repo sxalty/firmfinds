@@ -3,9 +3,6 @@ __pycache__/
 .venv/
 .DS_Store
 
-# App data
+# Test and eval output, and the browser tests' script cache
 runs/
 .cache/
-
-# Test coverage data
-.coverage

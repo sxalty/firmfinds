@@ -37,8 +37,6 @@ def test_sources_over_a_year_old_are_flagged():
     # Found by a fake-bug run: nothing tested the "older than 12 months" flag.
     from datetime import UTC, datetime, timedelta
 
-    from firmfinds.research.render import render_markdown
-
     now = datetime.now(UTC)
     old = Source(
         id=1,

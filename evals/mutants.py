@@ -1106,14 +1106,9 @@ def main() -> int:
         print("The tests fail without any fake bug; fix them first.")
         return 1
     survived = []
-    skipped = 0
     for number, (file, original, buggy, effect) in enumerate(FAKE_BUGS, start=1):
         path = Path(file)
         text = path.read_text()
-        if text.count(original) != 1:
-            print(f"{number:2}. SKIPPED (code moved): {effect}")
-            skipped += 1
-            continue
         restore_on_stop(path, text)
         path.write_text(text.replace(original, buggy))
         try:
@@ -1123,11 +1118,8 @@ def main() -> int:
         print(f"{number:2}. {'SURVIVED' if missed else 'caught  '}  {effect}")
         if missed:
             survived.append(effect)
-    tried = len(FAKE_BUGS) - skipped
-    print(f"\n{tried - len(survived)}/{tried} fake bugs caught ({skipped} skipped).")
-    if skipped:
-        print("Skipped fake bugs test nothing: update them to today's code.")
-    return 1 if survived or skipped else 0
+    print(f"\n{len(FAKE_BUGS) - len(survived)}/{len(FAKE_BUGS)} fake bugs caught.")
+    return 1 if survived else 0
 
 
 if __name__ == "__main__":
