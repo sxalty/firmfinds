@@ -10,8 +10,9 @@ which must be refused. Then it prints each sheet's time and result, and the serv
 memory (Render's free plan has 512 MB).
 
 Without --real, the AI and search are offline fakes that pause like real calls (free).
-With --real, sheets use Lumen and Tavily on companies researched earlier today, so most
-searches come from the 24-hour cache: mostly Lumen tokens, few or no Tavily credits.
+With --real, sheets use Lumen and Tavily: about 11 Tavily credits each, so about 55 at the
+default 5 accounts. Usage is kept in memory, so the live site's 24-hour search cache
+isn't there to make repeats cheaper.
 """
 
 import json
@@ -36,7 +37,7 @@ from firmfinds.services import Services, real_services
 from firmfinds.web.app import create_app
 from tests.fakes import FakeLLM, FakeSearch, site_result, without_limits
 
-# Research these the same day before a --real run, so their searches come from the cache.
+# The companies the accounts' sheets are for, in turn.
 COMPANIES = (
     ("Datadog", "datadoghq.com"),
     ("Qualcomm", "qualcomm.com"),
