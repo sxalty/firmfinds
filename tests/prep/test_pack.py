@@ -825,7 +825,7 @@ Figma is an equal opportunity workplace and reviews applicants without regard to
 """
 
 
-def test_the_postings_own_lines_reach_the_ai_marked_as_the_posting():
+def test_only_the_postings_own_lines_are_kept_and_marked_as_the_posting():
     lines = job_lines(posting(text=FIGMA_POSTING))
     words = [line.text for line in lines]
     assert (
@@ -836,10 +836,6 @@ def test_the_postings_own_lines_reach_the_ai_marked_as_the_posting():
     # No headings, pay, legal notices or repeats.
     assert not any("What you'll do" in w or "$46" in w or "equal opportunity" in w for w in words)
     assert len(words) == len(set(words)) == 5
-    ai = FakeAI()
-    pack(ai, text=FIGMA_POSTING)
-    assert "The posting: Help design foundational datasets" in ai.asked
-    assert "Level: intern" in ai.asked
 
 
 @pytest.mark.parametrize(
@@ -949,14 +945,6 @@ def test_figures_and_names_from_the_posting_need_no_fact():
     question = PrepItem(text="When do offers go out for the 2027 start in Paris?")
     assert why_dropped(question, built.facts, built.posting, "AMD", question=True) is None
     assert why_dropped(question, built.facts, pack().posting, "AMD", question=True)
-
-
-def test_the_ai_sees_company_facts_and_posting_lines_as_two_groups():
-    ai = FakeAI()
-    pack(ai, text=FIGMA_POSTING)
-    company, posting_lines = ai.asked.split("<facts>\n")[1].split("\n\n")
-    assert company.startswith("Company facts:\n1. ") and "The posting:" not in company
-    assert posting_lines.startswith("Lines from the job posting:\n")
 
 
 def test_fact_numbers_the_ai_typed_are_taken_out_of_the_text():

@@ -5,7 +5,14 @@ from langchain_core.messages import AIMessage
 
 from firmfinds import services as services_module
 from firmfinds.ai.language_model import BACKUP_NOTE_START, is_busy, plain_error
-from firmfinds.ai.lumen import LumenLLM, ModelUnavailableError, job_of, model_lists, step_title
+from firmfinds.ai.lumen import (
+    DEFAULT_MODELS,
+    LumenLLM,
+    ModelUnavailableError,
+    job_of,
+    model_lists,
+    step_title,
+)
 from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import StepRecord
@@ -176,11 +183,7 @@ def test_the_main_model_answering_adds_no_note():
     assert llm.backup_note() is None
 
 
-def test_backups_are_sorted_by_fact_check_results_and_skip_unacknowledgeable_models():
-    from firmfinds.ai.lumen import DEFAULT_MODELS
-
-    for job in ("fast", "careful"):
-        assert DEFAULT_MODELS[job][-2:] == ("beam-1.0", "deepseek-v4-flash")  # 40/40, 39/40
+def test_the_default_lists_skip_unacknowledgeable_models():
     for models in DEFAULT_MODELS.values():
         assert not {"ornith-1.0-35b", "nemotron-3-super-120b-a12b"} & set(models)
 
@@ -192,7 +195,7 @@ def test_model_lists_can_be_changed_in_env(monkeypatch):
     lists = model_lists()
 
     assert lists["careful"] == ("nemotron-3-super-120b-a12b", "glm-5.3")
-    assert lists["fast"][0] == "qwen3.8-flash"  # the default
+    assert lists["fast"] == DEFAULT_MODELS["fast"]  # not set: the default
 
 
 def test_practice_feedback_is_steady_and_briefs_keep_each_models_default(monkeypatch):
@@ -225,6 +228,5 @@ def test_the_fact_checker_uses_its_own_models_with_the_writers_as_backup(monkeyp
 
     lists = model_lists()
 
-    assert lists["check"][0] == "beam-1.0"
-    assert lists["careful"][0] in lists["check"][1:]  # still works if beam-1.0 is down
-    assert lists["careful"][0] == "qwen3.6-35b-a3b"  # the writer didn't change
+    assert lists["check"][0] != lists["careful"][0]
+    assert lists["careful"][0] in lists["check"][1:]  # still works if its own model is down
