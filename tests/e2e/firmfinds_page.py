@@ -92,6 +92,17 @@ class FirmFinds:
         expect(self.page.get_by_role("heading", name="Your prep sheet is ready")).to_be_visible()
         expect(self.pack).to_be_visible()
 
+    def wait_until_still(self) -> None:
+        """Until the page stops scrolling, as a person would wait. A finished run scrolls
+        smoothly to its sheet, and any scroll hides a preview and moves what a test points at."""
+        self.page.wait_for_function(
+            """() => new Promise((done) => {
+              const timer = setTimeout(() => done(true), 300);
+              const scrolled = () => { clearTimeout(timer); done(false); };
+              addEventListener("scroll", scrolled, { once: true });
+            })"""
+        )
+
     def prep(self, posting: str, website: str = "") -> None:
         """Pastes a job's link or whole posting into Prep for a job's one box, on the home
         page, and presses its button. With `website`, types it into the box the page shows
