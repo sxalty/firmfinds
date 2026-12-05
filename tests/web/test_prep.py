@@ -14,7 +14,7 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.models import Brief, Bullet
 from firmfinds.prep.company_pages import TOPICS
-from firmfinds.prep.posting import NOTHING_GIVEN, PostingFields
+from firmfinds.prep.posting import CLOSED, NOTHING_GIVEN, PostingFields
 from firmfinds.web.app import UNREADABLE_REQUEST
 from firmfinds.web.routes.prep import POSTING_FAILED, POSTING_GONE
 from firmfinds.web.routes.saved import CLAIM_GONE
@@ -124,6 +124,35 @@ def test_a_link_that_cannot_be_read_says_what_to_do_instead():
     assert answer.status_code == 422
     assert "paste it instead" in answer.json()["error"]
     assert "token" not in answer.json()
+
+
+def test_a_closed_posting_says_so_instead_of_reading_the_careers_page():
+    """Regression: Greenhouse answers 404 for a closed job, and its page redirects to the
+    company's careers page (Figma's to figma.com/careers), which was read as the posting
+    and built into a sheet with a use spent."""
+    from firmfinds.jobs.sources import PostingGone
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    def closed_board(url: str):
+        raise PostingGone(url)
+
+    opened: list[str] = []
+
+    def careers_page(url: str) -> tuple[str, str]:
+        opened.append(url)
+        return "https://acme.example/careers", "<p>" + "Life at Acme, our teams. " * 40 + "</p>"
+
+    usage, stats = Usage(MemoryStore(), lambda: None), MemoryRunStats()
+    _, client = make_client(
+        usage=usage, run_stats=stats, job_boards=closed_board, job_pages=careers_page
+    )
+
+    answer = client.post("/api/prep/posting", json={"link": DISCORD_LINK})
+
+    assert answer.status_code == 422
+    assert answer.json() == {"error": CLOSED}
+    assert opened == [] and uses(usage, "research") == 0
+    assert not stats.rows  # a closed posting isn't a site refusing FirmFinds
 
 
 @pytest.mark.parametrize(

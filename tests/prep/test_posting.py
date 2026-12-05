@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from firmfinds.core.run_log import StepRecord
-from firmfinds.jobs.sources import BoardUnavailable
+from firmfinds.jobs.sources import BoardUnavailable, PostingGone
 from firmfinds.prep.posting import (
     MAX_SKILLS,
     MAX_TEXT_CHARS,
@@ -150,6 +150,16 @@ def test_greenhouse_link_on_the_companys_own_site_is_found_by_its_job_number():
     assert (posting.company, posting.role) == ("Stripe", "Abuse Investigator")
     assert posting.location == "Dublin"
     assert posting.pay_min is None and pay_text(posting) == ""
+
+
+def test_a_guessed_board_that_has_no_such_job_falls_back_to_the_page():
+    """A gh_jid link's board is guessed from the site's name, so its 404 may be a wrong
+    guess, not a closed posting: the page is read as before."""
+    link = "https://acme.example/careers/listing?gh_jid=8172508"
+    api = "https://boards-api.greenhouse.io/v1/boards/acme/jobs/8172508?pay_transparency=true"
+    page = "<h1>Data Analyst Intern</h1><p>" + "Acme is hiring a data analyst intern. " * 20
+    posting = read(link, fetch=board({api: PostingGone(api)}), get=site({link: page}))
+    assert posting.read_from == "the page"
 
 
 def test_lever_posting():

@@ -45,6 +45,7 @@ from firmfinds.jobs.sources import (
     BoardUnavailable,
     FetchJson,
     PayPeriod,
+    PostingGone,
     ashby_salary,
     cents,
     fetch_json,
@@ -74,6 +75,10 @@ UNREADABLE = (
     "or asks robots to stay away. Copy the whole posting from the page and paste it instead."
 )
 NOTHING_GIVEN = "Paste the job's link or the whole posting."
+CLOSED = (
+    "That posting looks closed: its careers board no longer lists it. If you saved the "
+    "posting's text, paste it instead."
+)
 TOO_SHORT = (
     "That's too short to be a posting. Paste the job's link, or copy the whole posting: "
     "its title, the company, and what the job involves."
@@ -86,6 +91,11 @@ READ_FROM_PAGE = "the page"
 
 class PostingUnreadable(Exception):
     """The link couldn't be read; the message says what to do instead."""
+
+
+class PostingClosed(PostingUnreadable):
+    """The careers board no longer has the job its own link names. Not a site refusing
+    FirmFinds, so the dashboard doesn't count it as one."""
 
 
 # "5112 General University", "R-102 Data Platform"; a year ("2027 Interns") stays.
@@ -300,6 +310,14 @@ def board_posting(link: str, fetch: FetchJson) -> Posting | None:
     board, address, posting_id, reader = found
     try:
         posting = reader(fetch(address), address, posting_id)
+    except PostingGone:
+        # Read anyway, a closed job's page redirects to the company's careers page or its
+        # job list, which would pass for the posting. Only a link on Greenhouse's own
+        # address surely names the board: a gh_jid link's board is a guess from the
+        # company's site, so its page is still read.
+        if host_of(link) in GREENHOUSE_HOSTS:
+            raise PostingClosed(CLOSED) from None
+        return None
     except BoardUnavailable:
         return None
     if posting and posting.role:
