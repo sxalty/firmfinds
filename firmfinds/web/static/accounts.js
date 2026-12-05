@@ -94,13 +94,7 @@ function showSearchingPaused(paused) {
   if (!paused) return;
   const note = element("div", "notice searching-paused");
   note.setAttribute("role", "status");
-  note.append(
-    element(
-      "p",
-      "",
-      "New prep sheets are paused: FirmFinds has used this month's free web searches. They work again when the monthly allowance resets. Your saved prep sheets still open.",
-    ),
-  );
+  note.append(element("p", "", `${SEARCHING_PAUSED} Your saved prep sheets still open.`));
   panel.prepend(note);
 }
 
@@ -249,10 +243,7 @@ signInDialog.addEventListener("close", () => {
 // Says so in the dialog, and returns true, when the sign-in service didn't load.
 function accountsUnavailable() {
   if (auth) return false;
-  signInMessage(
-    "Accounts aren't available right now. You can keep using FirmFinds without one.",
-    true,
-  );
+  signInMessage(ACCOUNTS_OFF, true);
   return true;
 }
 

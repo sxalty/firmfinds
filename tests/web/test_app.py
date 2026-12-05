@@ -11,7 +11,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
-from firmfinds.messages import BUSY, RUN_FAILED, USES_UNREACHABLE
+from firmfinds.messages import BUSY, RUN_FAILED, SEARCHING_PAUSED, USES_UNREACHABLE
 from firmfinds.prep.posting import PostingFields
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -837,4 +837,4 @@ def test_the_page_is_told_when_searching_is_paused_for_the_month():
 
     assert client.get("/api/limits").json()["searching_paused"] is True
     refused = research(client)
-    assert refused.status_code == 429 and "New research is paused" in refused.json()["error"]
+    assert refused.status_code == 429 and refused.json()["error"] == SEARCHING_PAUSED

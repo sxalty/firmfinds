@@ -150,6 +150,9 @@ const CUT_OFF =
 // As the server's BUSY, which says it when the sheet runs in another tab.
 const STILL_RUNNING =
   "Your prep sheet is still running. Please wait for it to finish, then try again.";
+// Shown on the home page before anyone tries; the server's refusal says the same.
+const SEARCHING_PAUSED =
+  "New prep sheets are paused: FirmFinds has used this month's free web searches. They work again when the monthly allowance resets.";
 
 // The job box
 const NOTHING_GIVEN = "Paste the job's link or the whole posting.";
@@ -166,6 +169,8 @@ const typeToConfirm = (phrase) => `Please type "${phrase}" to confirm.`;
 
 // Signing in. An email link works once and for a short time; some mail apps open it first:
 // any link that doesn't sign in gets LINK_FAILED.
+const ACCOUNTS_OFF =
+  "Accounts aren't available right now. You can keep using FirmFinds without one.";
 const NO_EMAIL = "Enter your email in the box above first, then try again.";
 const PASSWORD_TOO_SHORT = "Enter a password of at least 8 characters.";
 const NO_PASSWORD = "Enter your password, or use “Forgot password?”.";
@@ -174,7 +179,8 @@ const LINK_FAILED =
   "That link has expired or was already used. Enter your email and press Forgot password? " +
   "to get a new one, or sign in with your password.";
 
-// Copying and speaking
+// Practice, copying and speaking
+const ANSWER_TOO_SHORT = "Write a little more first: a sentence or two about a real example.";
 const COPY_FAILED = "Couldn't copy: select the text and copy it instead.";
 const MIC_BLOCKED =
   "The microphone is blocked. Allow it from your browser's address bar, or type your answer.";

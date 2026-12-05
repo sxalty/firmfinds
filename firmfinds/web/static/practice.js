@@ -264,7 +264,7 @@ function showPracticeQuestion(draft = practice.answers[practice.index] || "") {
 async function submitPracticeAnswer({ item, answer, problem, button, earlier = "" }) {
   stopListening();
   if (answer.trim().split(/\s+/).filter(Boolean).length < MIN_PRACTICE_WORDS) {
-    problem.textContent = "Write a little more first: a sentence or two about a real example.";
+    problem.textContent = ANSWER_TOO_SHORT;
     problem.hidden = false;
     return;
   }
