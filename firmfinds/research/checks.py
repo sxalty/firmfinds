@@ -515,8 +515,9 @@ ROUND_STEP = 5
 
 def hedged_percents(summary: str, shown: list[str]) -> set[str]:
     """The summary's round percentages, hedged, that a percentage shown above backs up:
-    "over 30%" when 33% is shown (at most one round step above it), "nearly 50%" when 48%
-    is (within one step below). Never a figure far from any shown."""
+    "over 30%" when 33% is shown (any shown figure under two round steps above it, so
+    30% to 39%: the writer may round down to the ten below), "nearly 50%" when 48% is
+    (within one step either way). Never a figure far from any shown."""
     values = [Decimal(value) for text in shown for value in PERCENT.findall(text)]
     backed = set()
     for word, number in HEDGED_PERCENT.findall(summary):
