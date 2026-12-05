@@ -465,10 +465,6 @@ function summaryText(data) {
 
 // ----- The dashboard -----
 
-// Sheets have been counted only since the dashboard began recording them, so
-// an empty dashboard says why instead of looking broken.
-const COUNTED_SINCE = "November 18, 2026";
-
 function render(data) {
   const quality = data.quality;
   const nothingYet = data.now.sheets === 0 && data.before.sheets === 0 && !data.now.refused;
@@ -482,7 +478,7 @@ function render(data) {
             element(
               "p",
               "notice dashboard-empty",
-              `No prep sheets counted yet. Sheets are counted from ${COUNTED_SINCE}, when the dashboard began recording them; build one and it shows here.`,
+              "No prep sheets counted yet; build one and it shows here.",
             ),
           ]
         : []),

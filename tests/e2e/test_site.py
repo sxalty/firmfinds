@@ -474,11 +474,12 @@ def test_the_dashboard_is_a_page_under_the_top_bar_and_menu(app: FirmFinds):
     expect(app.page.locator(".home-hero")).to_be_visible()
 
 
-def test_an_empty_dashboard_says_why_it_is_empty(app: FirmFinds):
-    """Regression: a sheet built before the dashboard began counting showed as 0 sheets."""
+def test_an_empty_dashboard_says_so_and_what_to_do(app: FirmFinds):
     dashboard = open_dashboard(app, credits_left=900)
 
-    expect(dashboard.locator(".dashboard-empty")).to_contain_text("No prep sheets counted yet")
+    expect(dashboard.locator(".dashboard-empty")).to_have_text(
+        "No prep sheets counted yet; build one and it shows here."
+    )
 
 
 def test_the_dashboard_crosses_a_limit_that_is_stopping_people(app: FirmFinds):
