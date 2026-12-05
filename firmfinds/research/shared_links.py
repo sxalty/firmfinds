@@ -21,6 +21,7 @@ from typing import Protocol
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.core.models import ResearchGroup, ResearchState, SearchResult
 from firmfinds.core.urls import site_domain
+from firmfinds.research.graph import all_sources
 
 MAX_AGE = timedelta(days=30)
 # Groups whose links stay useful for a month. Not news_deals: always searched fresh.
@@ -106,8 +107,6 @@ def fresh_links(store: LinkStore, company: str, website: str, now: datetime) -> 
 def useful_links(state: ResearchState) -> list[SearchResult]:
     """The pages the brief cited, by the reused groups each was routed to; not the
     company's own profile pages, which every brief reads anyway."""
-    from firmfinds.research.graph import all_sources  # graph imports this module
-
     cited = set(state.get("display_numbers", {}))
     profile = set(state.get("profile_pages", {}))
     links: list[SearchResult] = []
