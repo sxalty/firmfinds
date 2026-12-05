@@ -11,7 +11,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
-from firmfinds.messages import NOTHING_WRITTEN
+from firmfinds.messages import NOTHING_WRITTEN, USES_UNREACHABLE
 from firmfinds.prep.posting import PostingFields
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -602,7 +602,8 @@ def test_when_the_database_is_down_nothing_starts():
 
     assert response.status_code == 503
     assert "Couldn't check your remaining uses" in response.json()["error"]
-    assert client.get("/api/limits").status_code == 503
+    limits = client.get("/api/limits")
+    assert limits.status_code == 503 and limits.json() == {"error": USES_UNREACHABLE}
     assert run_slot_freed(app)
 
 

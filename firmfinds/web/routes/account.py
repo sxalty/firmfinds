@@ -11,7 +11,7 @@ from firmfinds.messages import (
     SETTINGS_UNAVAILABLE,
     TOO_MANY_REQUESTS,
     TYPE_TO_DELETE,
-    USAGE_UNAVAILABLE,
+    USES_UNREACHABLE,
 )
 from firmfinds.web.server import ServerDep, or_unavailable
 
@@ -32,7 +32,7 @@ def uses_left(request: Request, server: ServerDep) -> Response:
     try:
         allowance = server.usage.allowance(visitor).as_json()
     except Exception:
-        return JSONResponse({"error": USAGE_UNAVAILABLE}, status_code=503)
+        return JSONResponse({"error": USES_UNREACHABLE}, status_code=503)
     if visitor.user_id and visitor.user_id in server.admins:
         allowance["admin"] = True  # shows the Dashboard button; absent for everyone else
     return JSONResponse(allowance)

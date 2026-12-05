@@ -160,8 +160,8 @@ function speakButton(box, problem) {
     heard.onerror = (event) => {
       problem.textContent =
         event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "The microphone is blocked. Allow it from your browser's address bar, or type your answer."
-          : "Couldn't hear that. Try again, or type your answer.";
+          ? MIC_BLOCKED
+          : NOT_HEARD;
       problem.hidden = false;
     };
     heard.onend = () => {

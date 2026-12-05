@@ -131,7 +131,7 @@ async function saveSettingsToAccount() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(readerSettings),
       },
-      "Couldn't save your settings.",
+      SETTINGS_NOT_SAVED,
     );
     keepSettings();
   } catch (error) {
@@ -237,7 +237,7 @@ function confirmScreen({ title, message, confirmLabel, phrase = "", danger = tru
   $("#confirm-form").onsubmit = async (event) => {
     event.preventDefault();
     if (phrase && $("#confirm-input").value.trim().toLowerCase() !== phrase) {
-      $("#confirm-error").textContent = `Please type "${phrase}" to confirm.`;
+      $("#confirm-error").textContent = typeToConfirm(phrase);
       $("#confirm-error").hidden = false;
       return;
     }
@@ -273,7 +273,7 @@ $("#settings-delete-account").addEventListener("click", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ confirm: typed }),
         },
-        "Couldn't delete your account. Please try again.",
+        ACCOUNT_NOT_DELETED,
       );
       await auth?.auth.signOut();
       settingsStatus("Your account and everything kept about it were deleted.");

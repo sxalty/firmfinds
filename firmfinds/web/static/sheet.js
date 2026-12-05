@@ -86,7 +86,7 @@ function copyTextButton(markdown) {
       setTimeout(() => (copy.textContent = "Copy text"), 2000);
     } catch {
       // e.g. a browser that blocks clipboard access: stays until it's tried again
-      copy.textContent = "Couldn't copy: select the text instead";
+      copy.textContent = COPY_FAILED;
     }
   });
   return copy;

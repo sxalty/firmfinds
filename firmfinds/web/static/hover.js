@@ -157,9 +157,7 @@ document.addEventListener(
     } catch {
       copied = false; // e.g. a browser that blocks clipboard access
     }
-    button.dataset.tip = copied
-      ? "Copied ✓"
-      : "Couldn't copy. Select the text and copy it instead.";
+    button.dataset.tip = copied ? "Copied ✓" : COPY_FAILED;
     showTip(button);
     setTimeout(() => {
       button.dataset.tip = COPY_TIP;

@@ -60,8 +60,6 @@ function showUses() {
   }
 }
 
-const USES_UNREACHABLE = "Couldn't load your remaining uses.";
-
 async function refreshUses() {
   try {
     uses = await requestJson("/api/limits", {}, USES_UNREACHABLE);
@@ -286,7 +284,7 @@ function showToast(text) {
 function emailEntered(input = $("#sign-in-email")) {
   const email = input.value.trim();
   if (!email) {
-    signInMessage("Enter your email in the box above first, then try again.", true);
+    signInMessage(NO_EMAIL, true);
     input.setAttribute("aria-invalid", "true"); // outlines the box that needs filling
     input.addEventListener("input", () => input.removeAttribute("aria-invalid"), { once: true });
     input.focus();
@@ -297,7 +295,7 @@ function emailEntered(input = $("#sign-in-email")) {
 function passwordEntered(input) {
   const password = input.value;
   if (password.length < 8) {
-    signInMessage("Enter a password of at least 8 characters.", true);
+    signInMessage(PASSWORD_TOO_SHORT, true);
     input.focus();
     return null;
   }
@@ -312,7 +310,7 @@ $("#sign-in-form").addEventListener("submit", (event) => {
   if (!email) return;
   const password = $("#sign-in-password").value;
   if (!password) {
-    signInMessage("Enter your password, or use “Forgot password?”.", true);
+    signInMessage(NO_PASSWORD, true);
     $("#sign-in-password").focus();
     return;
   }
@@ -325,7 +323,7 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   const password = email && passwordEntered($("#sign-up-password"));
   if (!password) return;
   if ($("#sign-up-confirm").value !== password) {
-    signInMessage("The two passwords don't match.", true);
+    signInMessage(PASSWORDS_DIFFER, true);
     $("#sign-up-confirm").focus();
     return;
   }
@@ -361,7 +359,7 @@ $("#new-password-form").addEventListener("submit", async (event) => {
   if (!password) return;
   // Typed twice, like Create account, so a typo can't lock anyone out.
   if ($("#new-password-confirm").value !== password) {
-    signInMessage("The two passwords don't match. Please type the new password again.", true);
+    signInMessage(PASSWORDS_DIFFER, true);
     $("#new-password-confirm").value = "";
     $("#new-password-confirm").focus();
     return;
@@ -393,10 +391,6 @@ function signInFromAddress() {
   return { failed, access_token, refresh_token, newPassword: sent.get("type") === "recovery" };
 }
 
-// An email link works once and for a short time; some mail apps open it before you do.
-const LINK_FAILED =
-  "That link has expired or was already used. Enter your email and press Forgot password? " +
-  "to get a new one, or sign in with your password.";
 const NEW_PASSWORD_INTRO = $("#new-password-intro").textContent;
 let passwordResetFromLink = null; // the link's sign-in, used only when a new password is saved
 
@@ -409,7 +403,7 @@ async function offerSignInFromLink({ failed, access_token, refresh_token, newPas
   if (failed) return linkFailed();
   const signIn = async () => {
     const { error } = await auth.auth.setSession({ access_token, refresh_token });
-    if (error) throw new Error("That link didn't work. Please sign in with your password.");
+    if (error) throw new Error(LINK_REFUSED);
   };
   const { data } = await auth.auth.getUser(access_token);
   const email = data?.user?.email;

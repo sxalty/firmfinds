@@ -76,6 +76,8 @@ USAGE_UNAVAILABLE = (
     "Couldn't check your remaining uses right now, so nothing was started. "
     "Please try again in a minute."
 )
+# For the uses line, which starts nothing (web/routes/account.py, uses_left).
+USES_UNREACHABLE = try_again("check your remaining uses")
 MY_LIMIT = "You've used your {allowed} {what} for this hour. The next one comes back in {wait}."
 GUEST_LIMIT = (
     "Guests get {allowed} {what} an hour, and they're used up. Sign in for {per_account} an "

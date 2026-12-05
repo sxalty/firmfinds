@@ -83,7 +83,9 @@ def test_passwords_that_differ_are_caught_before_signing_up(app: FirmFinds):
 
     create_account(dialog, confirm="something-else-1")
 
-    expect(dialog.get_by_role("status")).to_have_text("The two passwords don't match.")
+    expect(dialog.get_by_role("status")).to_have_text(
+        "The two passwords don't match. Please type them again."
+    )
     assert app.site.auth.accounts == {}
 
 
@@ -233,7 +235,7 @@ def test_a_new_password_typed_differently_twice_must_be_typed_again(app: FirmFin
     app.button("Save new password").click()
 
     expect(app.page.locator("#sign-in-message")).to_have_text(
-        "The two passwords don't match. Please type the new password again."
+        "The two passwords don't match. Please type them again."
     )
     expect(app.page.locator("#new-password-confirm")).to_have_value("")
     expect(app.page.locator("#new-password-confirm")).to_be_focused()
