@@ -156,9 +156,6 @@
   --gold-text: #dcc07a;
   color-scheme: dark;
 }
-:root[data-theme="light"] {
-  color-scheme: light;
-}
 
 /* Settings → High contrast (data-contrast on <html>): gray text and borders
    move most of the way to the text's own color, in either theme. */
@@ -357,15 +354,6 @@ main,
   clip-path: inset(50%);
   white-space: nowrap;
 }
-/* Phones: a smaller title. */
-@media (max-width: 560px) {
-  .top-bar-name {
-    font-size: 1.35rem;
-  }
-  .top-bar-actions {
-    gap: 4px;
-  }
-}
 /* Uses left this hour, under the job box, when one or none is left. */
 .uses {
   margin: 4px 0 0;
@@ -476,12 +464,6 @@ main.not-found-page {
   align-items: center;
 }
 /* Privacy and Terms, About, and Settings. */
-.plain-page {
-  padding-top: 24px;
-}
-.plain-page h1 {
-  margin-top: 0;
-}
 .plain-page h2 {
   margin-top: 36px;
   scroll-margin-top: calc(var(--bar-height) + 16px);
@@ -512,7 +494,8 @@ label {
   margin-bottom: 6px;
 }
 input,
-.practice-field textarea {
+.practice-field textarea,
+.prep-bar textarea {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--border);
@@ -520,6 +503,9 @@ input,
   background: var(--bg);
   color: var(--text);
   font: inherit;
+}
+.prep-bar textarea {
+  resize: vertical;
 }
 /* Boxes you type in show focus with a glow, like the job bar; buttons and links with an
    outline. */
@@ -574,6 +560,7 @@ button,
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  min-height: 44px;
 }
 :is(button, .button):not(:where(.link-button, .icon-button, .copy, .top-bar-menu, .menu-toggle)) {
   border-color: color-mix(in srgb, var(--border) 70%, var(--text));
@@ -636,21 +623,21 @@ button:disabled {
   cursor: wait;
   box-shadow: none !important;
 }
-button.small,
-.button.small {
+button.small {
   padding: 8px 14px;
   font-size: 0.95rem;
 }
 /* Every control is at least 44 px tall, the smallest target Apple and Google recommend
    for a finger. Links and copy buttons inside a sentence keep the text's height. */
-button,
-.button {
-  min-height: 44px;
-}
 .link-button {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
 }
 p .link-button,
 li .link-button {
@@ -661,22 +648,15 @@ li .link-button {
   display: inline-flex;
   min-height: 44px;
 }
-.link-button {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--accent);
-  text-decoration: underline;
-}
 
 /* Progress */
 .status-title {
-  margin: 0 0 12px;
+  margin: 0;
   font-size: 1.1rem;
 }
 .progress {
   list-style: none;
-  margin: 0;
+  margin: 12px 0 0;
   padding: 0;
 }
 .progress li {
@@ -708,13 +688,10 @@ li .link-button {
   width: 14px;
   height: 14px;
   border: 2px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-top-color: currentColor;
+  border-top-color: var(--accent);
   border-radius: 50%;
   vertical-align: -2px;
   animation: spin 0.8s linear infinite;
-}
-.progress li.active .icon::before {
-  border-top-color: var(--accent);
 }
 .step-time {
   margin-left: auto;
@@ -756,11 +733,6 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   display: none;
 }
 
-.side-panel {
-  max-width: 820px;
-  margin: 24px auto 0;
-  padding: 0 16px;
-}
 .brief-outline {
   display: none;
 }
@@ -812,9 +784,6 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   padding: 0;
   color: var(--muted);
 }
-.brief-outline .link-button {
-  text-align: left;
-}
 .brief-outline .link-button[aria-current="true"] {
   font-weight: 700;
   color: var(--accent);
@@ -840,8 +809,6 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
     /* What fits between it and the screen's bottom, so its sheets can be reached without
        scrolling the page; never under 10rem, which holds its title and note. */
     max-height: max(10rem, calc(100vh - var(--side-top, calc(var(--bar-height) + 24px)) - 24px));
-    margin: 0;
-    padding: 0;
     overflow-y: auto;
   }
   /* Left-aligned, so a section name that wraps onto two lines still reads as one item.
@@ -876,13 +843,12 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   margin-top: 0;
 }
 .brief h2 {
-  scroll-margin-top: calc(var(--bar-height) + 16px);
-} /* room above a heading the section list jumps to */
-.brief h2 {
   margin-top: 28px;
   padding-bottom: 4px;
   border-bottom: 1px solid var(--border);
   font-size: 1.25rem;
+  /* Room above a heading the section list jumps to. */
+  scroll-margin-top: calc(var(--bar-height) + 16px);
 }
 /* :where keeps a visited link from outranking a class's own color, as in the Menu. */
 a,
@@ -951,7 +917,6 @@ a:where(:visited) {
 
 @media (max-width: 560px) {
   /* Phones: the main button spans the form, and sign-in takes the whole screen. */
-  .actions > button.primary,
   dialog.sign-in button.primary {
     width: 100%;
   }
@@ -997,12 +962,6 @@ a:where(:visited) {
   align-items: center;
   justify-content: space-between;
   gap: 4px 12px;
-}
-.status-title-row .status-title {
-  margin: 0;
-}
-.status .progress {
-  margin-top: 12px;
 }
 
 /* Hover previews: a dotted underline marks anything that explains itself. */
@@ -1105,17 +1064,6 @@ a:where(:visited) {
   font-weight: 600;
 }
 
-/* Prep for a job's box (on the home page at /new). */
-.prep-bar textarea {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
-  resize: vertical;
-}
 .notice.prep-job {
   margin-bottom: 16px;
   background: var(--bg);
@@ -1154,7 +1102,7 @@ button.copy {
   text-underline-offset: 3px;
 }
 button.copy:hover {
-  color: var(--accent, inherit);
+  color: var(--accent);
 }
 /* A short value ("Acme" in a prep pack's job details) is still wide enough to tap. */
 .brief button.copy {
@@ -1210,11 +1158,8 @@ button.copy:hover {
   }
   /* Emails and phone numbers are copy buttons on screen: plain text on paper. */
   body.printing-brief .brief button.copy {
-    border: 0;
-    padding: 0;
     min-height: 0;
     min-width: 0;
-    font: inherit;
     text-decoration: none;
   }
 
@@ -1243,9 +1188,6 @@ body.dashboard-open main {
 }
 .dashboard-page .page-band-inner {
   max-width: 1100px;
-}
-.dashboard-page :is(p, li) {
-  max-width: none; /* the text page's line length doesn't suit tiles and bars */
 }
 .dashboard-top {
   display: flex;
@@ -1443,7 +1385,6 @@ body.dashboard-open main {
   overflow-wrap: anywhere;
 }
 .latest-sheets .link-button {
-  min-height: 44px;
   min-width: 44px;
 }
 /* The dashboard's limits: a green tick when fine, a red cross when stopping people. */
@@ -1594,13 +1535,12 @@ dialog.drawer {
 dialog.drawer::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
+/* The saved sheets moved into the menu (menu.js) stay in its flow, even if the window then
+   widens enough for the side panels. */
 dialog.drawer .side-panel {
   position: static;
   width: auto;
-  max-width: none;
   max-height: none;
-  margin: 0;
-  padding: 0;
 }
 dialog.drawer .saved-sheets .side-title {
   display: none;
@@ -1877,7 +1817,6 @@ dialog.confirm-dialog::backdrop {
   font-size: 1.25rem;
 }
 .confirm-dialog input {
-  width: 100%;
   margin: 6px 0 4px;
 }
 .confirm-actions {
@@ -1993,6 +1932,8 @@ dialog.confirm-dialog::backdrop {
    with the headline and job bar in a raised box in its middle; on the other pages it holds
    the title. */
 .page-band {
+  position: relative;
+  isolation: isolate;
   margin-inline: calc(50% - 50vw);
   padding: 44px 16px 36px;
   background:
@@ -2003,10 +1944,6 @@ dialog.confirm-dialog::backdrop {
 }
 /* With scripts on, band.js draws the dots on a canvas under the band's content, with a lens
    that follows the cursor; without them, the style sheet's dots above stay. */
-.page-band {
-  position: relative;
-  isolation: isolate;
-}
 .page-band.dots-drawn {
   background: var(--landing-bg);
 }
@@ -2034,13 +1971,9 @@ dialog.confirm-dialog::backdrop {
   font-weight: bold;
 }
 .page-lead {
-  max-width: 40em;
   margin: 14px 0 0;
   color: var(--muted);
   font-size: 1.1rem;
-}
-.plain-page:has(> .page-band) {
-  padding-top: 0;
 }
 .plain-page > .page-band {
   margin-bottom: 8px;
@@ -2126,8 +2059,7 @@ dialog.confirm-dialog::backdrop {
   white-space: pre;
 }
 .home-hero .prep-bar textarea:focus {
-  outline: none; /* the bar around it glows instead */
-  box-shadow: none;
+  box-shadow: none; /* the bar around it glows instead */
 }
 /* Slim: the same words and less padding. */
 .home-hero .prep-bar button {
@@ -2175,9 +2107,6 @@ dialog.confirm-dialog::backdrop {
     grid-column: 1 / -1;
     justify-self: stretch;
   }
-  .home-hero .prep-bar.posting {
-    grid-template-columns: 1fr;
-  }
 }
 .home-section {
   margin-top: var(--home-gap);
@@ -2219,7 +2148,6 @@ dialog.confirm-dialog::backdrop {
 }
 .home-sample .help-sources {
   padding-left: 0;
-  list-style: none;
   color: var(--muted);
   font-size: 0.94em;
 }
@@ -2316,9 +2244,7 @@ dialog.practice-dialog::backdrop {
   font-weight: 700;
 }
 .practice-field label {
-  display: block;
   margin: 12px 0 6px;
-  font-weight: 600;
 }
 .practice-field textarea {
   min-height: 9rem;
