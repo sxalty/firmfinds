@@ -54,7 +54,8 @@ class SettingsStore(Protocol):
 @dataclass
 class MemorySettings:
     """Settings in memory (local runs and tests). Deleting an account here only forgets
-    its settings: the memory stores for briefs and uses are cleared by their owners."""
+    its settings: the account route clears briefs and prep sheets through their own stores,
+    and use records in memory stay."""
 
     rows: dict[str, dict] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)

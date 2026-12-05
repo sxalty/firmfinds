@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 
 
 class BudgetExceeded(Exception):
-    """Raised when a run would go past its Tavily, AI call, or time limit."""
+    """Raised when a run would go past its Tavily or AI call limit. Time raises nothing:
+    steps check time_left() and skip or stop early."""
 
 
 # ----- Budget -----

@@ -45,8 +45,8 @@ warnings.filterwarnings(
 )
 
 LUMEN_BASE_URL = "https://lumen.ncsa.illinois.edu/v1"
-# Chosen by measurement. With thinking off, the fact-check set (2 rounds, 40
-# planted errors, 20 true claims) was perfect for qwen3.6-35b-a3b (9 s), ornith-1.0-35b
+# Chosen by measurement. With thinking off, a fact-check set of 20 planted errors and 10
+# true claims, run twice, was perfect for qwen3.6-35b-a3b (9 s), ornith-1.0-35b
 # (16 s), and qwen3.8-27b (17 s); glm-5.3 was perfect but timed out under load (578 s);
 # deepseek-v4.1-flash wrote at about 30 tokens a second, making a brief run past its
 # time limit. The fast list's first model answered a tool call and a structured answer

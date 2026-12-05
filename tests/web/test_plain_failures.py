@@ -77,12 +77,9 @@ def test_a_database_failure_is_a_plain_message(store, method, path, body):
     assert_plain(client.request(method, path, json=body, headers=SIGNED_IN))
 
 
-@pytest.mark.parametrize("broken", ["run_stats"])
-def test_the_dashboard_says_so_when_its_data_cannot_be_read(broken):
+def test_the_dashboard_says_so_when_its_data_cannot_be_read():
     _, app_client = make_client(
-        sign_in=OneAccount(),
-        admin_user_ids={"user-1"},
-        **{broken: DatabaseDown()},
+        sign_in=OneAccount(), admin_user_ids={"user-1"}, run_stats=DatabaseDown()
     )
     client = TestClient(app_client.app, raise_server_exceptions=False)
 

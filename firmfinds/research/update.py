@@ -1,8 +1,8 @@
 """Update mode: research a company again from its last brief, spending less.
 
-When an account's last brief on the company is 1 day to 2 weeks past its last full
-research, a run reuses that brief's research record (research/history.py) for what
-changes slowly and searches only for what changes fast:
+When an account's last brief on the company is at least a day old and its last full
+research under two weeks old, a run reuses that brief's research record
+(research/history.py) for what changes slowly and searches only for what changes fast:
     reused     overview and people facts, and their sources' cited passages
     searched   new financial results, news, and deals, limited to the past week or month
     skipped    reading the company's own site, and the overview and people analysts
@@ -16,7 +16,7 @@ from firmfinds.core.urls import site_domain
 
 RECORD_VERSION = 1  # of the saved research record (research/history.py)
 
-UPDATE_AFTER = timedelta(days=1)  # sooner, the page offers the saved brief for free
+UPDATE_AFTER = timedelta(days=1)  # sooner, the run reuses the saved brief as it is
 FULL_AFTER = timedelta(days=14)
 UPDATED_GROUPS: tuple[ResearchGroup, ...] = ("financials", "news_deals")
 # Measured on Datadog: with every new page routed to both analysts and 3 extra

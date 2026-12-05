@@ -187,7 +187,7 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
     expect(root).to_have_attribute("data-theme", "dark")
 
 
-def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: FirmFinds):
+def test_settings_name_their_choices_and_text_steps_are_easy_to_see(app: FirmFinds):
     """Text steps big enough to see: 17, 19 and 21 px were too close to notice."""
     app.open()
     settings = app.open_settings()

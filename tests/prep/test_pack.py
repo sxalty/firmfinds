@@ -1,6 +1,6 @@
 """Cutting a prep pack from a finished brief, and the rule that decides which talking
-points and questions stay. The brief is the real AMD one the site gives as its example
-(evals/prep_briefs/amd.md); the AI is a canned answer."""
+points and questions stay. The brief is a real one on AMD (evals/prep_briefs/amd.md); the
+AI is a canned answer."""
 
 import re
 from datetime import datetime

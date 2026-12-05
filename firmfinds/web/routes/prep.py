@@ -43,7 +43,7 @@ def account_history(
 ) -> tuple[Callable[[dict], None] | None, tuple[dict, datetime] | None]:
     """(how to save the brief, the account's last brief on this company) for a run; both
     None for a guest. Sets `start["previous"]` when the run should be an update: the last
-    brief is 1 day to 2 weeks past its last full research."""
+    brief is at least a day old and its last full research under two weeks old."""
     if not user_id:
         return None, None
     briefs = server.briefs

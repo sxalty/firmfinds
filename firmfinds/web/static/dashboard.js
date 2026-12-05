@@ -1,7 +1,7 @@
-// The admin dashboard: how sheets are doing, from /api/dashboard, which answers only the
-// accounts in ADMIN_USER_IDS (research/run_stats.py). There is no address for it: accounts.js
-// loads this module when an admin clicks Dashboard, and it shows as a view of the page, under
-// the top bar and menu, like Settings.
+// The admin dashboard: how sheets are doing, from /api/dashboard (web/routes/dashboard.py),
+// which gives its figures (research/run_stats.py) only to the accounts in ADMIN_USER_IDS.
+// There is no address for it: accounts.js loads this module when an admin clicks Dashboard,
+// and it shows as a view of the page, under the top bar and menu, like Settings.
 //
 // Laid out from research on dashboards: the most important numbers on one screen, read at
 // a glance (Few, Information Dashboard Design); overview first, then a period to filter

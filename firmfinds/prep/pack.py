@@ -18,8 +18,9 @@ lines among them, and the level the title names (intern, early career, experienc
 must say which facts each item rests on. Code decides what stays (`why_dropped`): an item
 that names a fact the pack doesn't have, or a number, date or name its facts don't state,
 or that shares no words with them, is dropped. A question that states nothing about the
-company may rest on no fact. What the code rule keeps gets one AI check against its own
+company may rest on no fact. What the code rule keeps gets an AI check against its own
 facts (`checked_talk`), for claims with nothing to match on: "revenue fell", "the largest".
+An item is left out only when a second look agrees.
 
 Questions are about the job, at its level: an intern shouldn't ask how success is measured
 "where Q4 fiscal 2026 revenue reached $68.1 billion". So code also leaves out a question

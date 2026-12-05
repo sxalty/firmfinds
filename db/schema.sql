@@ -70,9 +70,10 @@ create table if not exists shared_links (
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table shared_links enable row level security;
 
--- One summary per research run, for the quality dashboard: cost (Tavily credits, tokens,
--- time) and quality (claims removed, bullets, backup models, errors). The company, never
--- who ran it. Shown only to the accounts in ADMIN_USER_IDS.
+-- One summary per prep sheet, for the admin dashboard: where the posting was read, what the
+-- sheet kept and dropped, and the run's cost (Tavily credits, tokens, time); a posting that
+-- couldn't be read saves only its site. The company, never who ran it. Shown only to the
+-- accounts in ADMIN_USER_IDS.
 create table if not exists run_stats (
   id bigint generated always as identity primary key,
   started_at timestamptz not null,
@@ -85,7 +86,7 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
 
--- A reader's settings: theme and text size, so every device looks the same
+-- A reader's settings (theme, text size and the rest), so every device looks the same
 -- (font and spacing were removed; old rows keep them, and the server ignores
 -- them). Deleting the account deletes them.
 create table if not exists user_settings (

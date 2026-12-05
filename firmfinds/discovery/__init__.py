@@ -1,1 +1,1 @@
-"""Finding companies to research, and their websites."""
+"""Finding a company's website from its name."""

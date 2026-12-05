@@ -3,7 +3,7 @@
    2012) and darker colors as more powerful (Valdez & Mehrabian, 1994); low saturation
    raises a brand's perceived status (Zhou et al., "The Color of Status"), so the brass is
    muted and used for details, never as a fill behind text. Dark mode is ink with a soft
-   gold accent. Status colors (ok, warn, error, added, removed) only with a label. Every
+   gold accent. Status colors (ok, warn, error) only with a label. Every
    text color passes both WCAG 2 (4.5:1) and APCA (Lc 60) against its background; dark mode
    has its own steps, not an inverted light mode. */
 
@@ -209,7 +209,7 @@ main,
   padding: 0 16px;
 }
 
-/* Top bar: placeholder menu icon, name in the middle, find and account on the right. */
+/* Top bar: the menu, the name in the middle, find and account on the right. */
 .top-bar {
   position: fixed;
   inset: 0 0 auto;
@@ -627,8 +627,8 @@ button.small {
   padding: 8px 14px;
   font-size: 0.95rem;
 }
-/* Every control is at least 44 px tall, the smallest target Apple and Google recommend
-   for a finger. Links and copy buttons inside a sentence keep the text's height. */
+/* Link buttons are 44 px tall too, like every control, except inside a sentence, where
+   they keep the text's height. */
 .link-button {
   display: inline-flex;
   align-items: center;
@@ -801,7 +801,7 @@ body:not([data-side="contents"], [data-side="prep"]) > .brief-outline {
   .page-footer {
     max-width: var(--main-width);
   }
-  /* --side-top: on the home page, below its landing until the page scrolls (home.js). */
+  /* --side-top: below the band the page opens with, until the page scrolls (app.js). */
   .side-panel {
     position: fixed;
     top: var(--side-top, calc(var(--bar-height) + 24px));
@@ -879,7 +879,6 @@ a:where(:visited) {
   color: var(--muted);
 }
 
-/* Companies */
 .muted {
   color: var(--muted);
 }
@@ -965,7 +964,8 @@ a:where(:visited) {
 }
 
 /* Hover previews: a dotted underline marks anything that explains itself. */
-/* Previews open on hover or click, so they use the normal pointer, not a "?". */
+/* Previews open on hover or click, so they show the hand that marks a click, not the "?"
+   of help. */
 [data-tip],
 .citation {
   cursor: pointer;
@@ -1090,7 +1090,7 @@ a:where(:visited) {
   overflow-wrap: anywhere;
 }
 
-/* Emails and phone numbers: plain text that copies itself when clicked. */
+/* A sheet's job details: plain text that copies itself when clicked (hover.js). */
 button.copy {
   font: inherit;
   color: inherit;
@@ -1156,7 +1156,7 @@ button.copy:hover {
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
-  /* Emails and phone numbers are copy buttons on screen: plain text on paper. */
+  /* Job details are copy buttons on screen: plain text on paper. */
   body.printing-brief .brief button.copy {
     min-height: 0;
     min-width: 0;
@@ -1921,8 +1921,9 @@ dialog.confirm-dialog::backdrop {
 /* ----- The home page (home.html) -----
    Same colors, type and top bar as the rest of the site. From usability research: one
    task first, under a tagline that says what the site does (NN/g homepage principles); a
-   real example of what you get; a simple, familiar layout, few colors, no motion (Tuch et
-   al., 2012); and the checks behind the facts in plain view (Stanford web credibility). */
+   real example of what you get; a simple, familiar layout with few colors (Tuch et al.,
+   2012) and little motion; and the checks behind the facts in plain view (Stanford web
+   credibility). */
 .home-page {
   --home-gap: 56px;
 }

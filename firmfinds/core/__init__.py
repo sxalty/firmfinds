@@ -1,1 +1,2 @@
-"""Shared pieces: data shapes, search, budget, run log, and the services bundle."""
+"""Shared pieces: data shapes, steps, search, budget, run log, and helpers for pages,
+text and web addresses."""

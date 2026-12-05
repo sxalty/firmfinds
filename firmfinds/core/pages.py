@@ -3,8 +3,8 @@
 Extracted pages start with navigation menus, which would fill the analysts'
 reading limit before the article begins. Menus are short lines of links, so
 we keep sentences, headings, and number tables, and drop the rest. Links become their
-words. Emails, phone numbers and profile links aren't kept on short lines since prep
-sheets show no contact details.
+words. Contact details on a kept line stay; research/checks.py keeps them out of the
+brief.
 
 The whole clean page is kept (up to MAX_PAGE_CHARS); readers see the part that matters
 to them through core/chunks.py. Repeated paragraphs are dropped: Datadog's About page
@@ -107,7 +107,7 @@ BLOCK_TAGS = {
 class MarkdownWriter(HTMLParser):
     """HTML as the Markdown Tavily returns: headings as "#", list items as "-", links as
     [text](url), table cells split by "|", one block per line. Menus and footers are kept,
-    as in Tavily's pages: readable_text drops menus, and footers hold contact details."""
+    as in Tavily's pages, so readable_text cleans both kinds of page alike."""
 
     def __init__(self, base_url: str):
         super().__init__(convert_charrefs=True)

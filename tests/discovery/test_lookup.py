@@ -132,8 +132,8 @@ def test_companies_sharing_a_name_are_all_offered_exact_address_first():
 
 
 def test_a_refusing_site_named_otherwise_could_be_anyones():
-    # Like Find companies: a site we can't open is offered only if its address holds
-    # the name ("SpotOn" -> meetoptima.com was not SpotOn's).
+    # A site we can't open is offered only if its address holds the name ("SpotOn" ->
+    # meetoptima.com was not SpotOn's).
     matches, searches, _, _ = lookup(
         "SpotOn", [("SpotOn", "meetoptima.com")], blocking=["meetoptima.com"]
     )

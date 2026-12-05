@@ -83,7 +83,8 @@ SAVE_PACK = Step("save pack")
 PRACTICE_FEEDBACK = Step("Q1 practice_feedback", job="careful")
 WEBSITE_LOOKUP = Step("website lookup")  # discovery/lookup.py
 
-# In the order a sheet's steps run; the page's progress lines are in this order too.
+# Every step, grouped as above. Nothing depends on this order: the page adds a progress
+# line when a step starts.
 STEPS: tuple[Step, ...] = (
     FETCH_PROFILE,
     WIKIPEDIA,

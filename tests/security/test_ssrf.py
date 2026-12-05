@@ -1,6 +1,6 @@
 """The server's own website visit can't be pointed inside a network.
 
-The website box, the lookup and the Discovery Expert all hand verify_website a host name.
+The website box and the website lookup both hand verify_website a host name.
 A name that merely looks public ("127.0.0.1.nip.io", "metadata.google.internal") used to
 be opened as-is, so a visitor or a planted web page could make the server probe its own
 network. No real network is used: name lookups are faked and point at a local socket.

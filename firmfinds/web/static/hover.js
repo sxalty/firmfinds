@@ -142,8 +142,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") hideTip();
 });
 window.addEventListener("scroll", hideTip, { passive: true });
-// A sheet's job details (company, role, pay, deadline, link) copy themselves when clicked
-//. Runs before the preview handler below (capture), so the preview then shows
+// A sheet's job details (company, role, pay, deadline, link) copy themselves when clicked.
+// This runs before the preview handler below (capture), so the preview then shows
 // "Copied ✓".
 const COPY_TIP = "Click to copy";
 document.addEventListener(

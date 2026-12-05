@@ -5,7 +5,8 @@ and tokens. Saved with each signed-in brief, this record holds the analysts' fac
 short passage from each fact's sources (so a reused fact can show its quote and be checked
 again), and the cited sources without their full pages. Older records may also hold
 contact details, which are no longer read. A later run on the company updates only what
-goes stale quickly (research/update.py). Guests' briefs, kept in their browser, have none.
+goes stale quickly (research/update.py). Guests' runs keep none: their browser keeps only
+the prep sheet.
 """
 
 from datetime import UTC, datetime

@@ -1,6 +1,6 @@
-"""Reading a job posting from a company's own careers page (prep/posting.py): the JSON
-that Greenhouse, Lever, Ashby, SmartRecruiters and Workday publish for each job, read
-with no signup or key, and its pay.
+"""Asking a careers board for one job posting: the public JSON that Greenhouse, Lever,
+Ashby, SmartRecruiters and Workday publish for each job, read with no signup or key.
+prep/posting.py reads each board's answer; the helpers here tell what its pay is per.
 
 Only fixed https addresses are opened, built from parts of the posting's own link, and only
 on the public internet, redirects included, within a time limit (discovery/websites.py,
@@ -71,7 +71,7 @@ def fetch_json(url: str) -> Any:
         raise BoardUnavailable(url) from error
 
 
-# ----- A company's own careers page -----
+# ----- What a board's pay is per -----
 
 
 # Pay every two weeks and twice a month, however a board or a posting writes them.

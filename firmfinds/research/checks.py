@@ -1,9 +1,9 @@
 """Code checks that enforce the brief's rules without another LLM call.
 
 - Every bullet in a factual section must cite a source that exists.
-- Every number in a financial bullet must appear in a sourced fact, and an amount must
-  match in value whatever its unit,
-  so the writer cannot invent or round figures.
+- Every number in a financial bullet must appear in a sourced fact or on a strong page
+  the bullet cites, and an amount must match in value whatever its unit, so the writer
+  cannot invent or round figures.
 - Every development and deal has a year; one without is left out (dates make them
   informative; undated ones read as generated). A month or day its source doesn't state
   is cut back to what the source does state.

@@ -789,7 +789,7 @@ def test_the_dashboard_says_which_limits_are_stopping_people():
     assert fine == []
 
 
-# ----- Problem reports -----
+# ----- Settings, account deletion and the monthly pause -----
 
 
 def test_settings_belong_to_the_signed_in_account():
