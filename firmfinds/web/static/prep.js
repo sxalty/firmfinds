@@ -77,8 +77,8 @@ function showPrepWebsiteBox(shown) {
   if (!shown) prepBox("website").value = "";
 }
 
-// The fields the posting states, shown before the pack is built so a wrong posting is
-// caught before a use is spent. The ones it doesn't state are named once, not one row each.
+// The fields the posting states, shown as soon as it's read, while the pack is built. The
+// ones it doesn't state are named once, not one row each.
 function showPrepJob(posting) {
   const rows = [
     ["Company", posting.company],
