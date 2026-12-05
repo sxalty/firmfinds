@@ -29,7 +29,6 @@ DISCORD_LINK = "https://job-boards.greenhouse.io/discord/jobs/8927168002"
 DISCORD_API = (
     "https://boards-api.greenhouse.io/v1/boards/discord/jobs/8927168002?pay_transparency=true"
 )
-ASHBY_BOARD = "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true"
 
 
 def boards(answers: dict[str, object]):
