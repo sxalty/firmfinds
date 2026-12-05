@@ -15,7 +15,7 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.models import Brief, Bullet
 from firmfinds.prep.company_pages import TOPICS
-from firmfinds.prep.posting import CLOSED, GONE, NOTHING_GIVEN, PostingFields
+from firmfinds.prep.posting import CLOSED, NOTHING_GIVEN, PostingFields
 from firmfinds.web.app import UNREADABLE_REQUEST
 from firmfinds.web.routes.prep import POSTING_FAILED, POSTING_GONE
 from firmfinds.web.routes.saved import CLAIM_GONE
@@ -203,7 +203,7 @@ def test_a_link_that_no_longer_opens_its_posting_says_so(page):
 
     answer = client.post("/api/prep/posting", json={"link": JOB_LINK})
 
-    assert answer.status_code == 422 and answer.json() == {"error": GONE}
+    assert answer.status_code == 422 and answer.json() == {"error": CLOSED}
     assert uses(usage, "research") == 0
     assert not stats.rows  # not a site refusing FirmFinds
 

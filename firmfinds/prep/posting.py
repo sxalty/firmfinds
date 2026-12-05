@@ -76,15 +76,11 @@ UNREADABLE = (
     "or asks robots to stay away. Copy the whole posting from the page and paste it instead."
 )
 NOTHING_GIVEN = "Paste the job's link or the whole posting."
+# A link that no longer opens its posting: the board has no such job, the page is missing,
+# it redirects elsewhere (a careers page, the company's job list), or it says the job is gone.
 CLOSED = (
-    "That posting looks closed: its careers board no longer lists it. If you saved the "
-    "posting's text, paste it instead."
-)
-# A link that opens no posting: a missing page, a redirect elsewhere (a careers page, the
-# company's job list), or a page that says the job is gone.
-GONE = (
-    "That link doesn't open the posting anymore: it may have closed or moved. If you saved "
-    "the posting's text, paste it instead."
+    "That posting looks closed: its link no longer opens it. If you saved the posting's "
+    "text, paste it instead."
 )
 TOO_SHORT = (
     "That's too short to be a posting. Paste the job's link, or copy the whole posting: "
@@ -101,7 +97,7 @@ class PostingUnreadable(Exception):
 
 
 class PostingClosed(PostingUnreadable):
-    """The careers board no longer has the job its own link names. Not a site refusing
+    """The link no longer opens its posting: closed or moved. Not a site refusing
     FirmFinds, so the dashboard doesn't count it as one."""
 
 
@@ -609,7 +605,7 @@ def page_posting(link: str, get: GetText | None) -> Posting:
     try:
         landed, page = reader.get(link)
     except urllib.error.HTTPError as error:
-        raise PostingClosed(GONE if error.code in (404, 410) else UNREADABLE) from None
+        raise PostingClosed(CLOSED if error.code in (404, 410) else UNREADABLE) from None
     except Exception:
         raise PostingUnreadable(UNREADABLE) from None
     words = plain_text(page)
@@ -621,7 +617,7 @@ def page_posting(link: str, get: GetText | None) -> Posting:
             text = f"{posting.text}\n{words}" if posting.text else words
             return replace(posting, link=link, read_from=READ_FROM_PAGE, text=text)
     if not same_page(link, landed) or says_gone(page, words):
-        raise PostingClosed(GONE)
+        raise PostingClosed(CLOSED)
     if len(words) < MIN_READABLE_CHARS:
         raise PostingUnreadable(UNREADABLE)
     return Posting(link=link, read_from=READ_FROM_PAGE, text=words)
