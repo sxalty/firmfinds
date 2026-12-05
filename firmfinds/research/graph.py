@@ -511,7 +511,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
 WRITER_FAILED_PREFIX = "Couldn't write the brief"
 NO_SOURCES = (
     "We couldn't reach the web search, so there was nothing to research. "
-    "Check your internet connection and try again."
+    "Please try again in a few minutes."
 )
 NOTHING_WRITTEN = (
     "The AI couldn't write this brief (it may be busy or over its free limit). "
