@@ -66,7 +66,7 @@ function showFindMatch() {
 }
 
 function stepFind(direction) {
-  // The page may have changed (a brief finished): search again if a match went away.
+  // The page may have changed (a sheet finished): search again if a match went away.
   if (findMatches.some((range) => !range.startContainer.isConnected))
     findOnPage($("#find-input").value);
   if (!findMatches.length) return;

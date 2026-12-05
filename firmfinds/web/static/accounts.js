@@ -429,7 +429,7 @@ async function setUpAccounts() {
     auth = window.supabase.createClient(settings.supabase_url, settings.supabase_key, {
       auth: { detectSessionInUrl: false }, // offerSignInFromLink asks first
     });
-    let signedInAs; // whose settings, uses, and briefs are showing (undefined: nobody's yet)
+    let signedInAs; // whose settings, uses, and prep sheets are showing (undefined: nobody's yet)
     auth.auth.onAuthStateChange((event, session) => {
       // Fires on page load (twice), sign-in, sign-out, each token refresh, and each time
       // the tab comes back into view. Only a different account reloads what's shown:

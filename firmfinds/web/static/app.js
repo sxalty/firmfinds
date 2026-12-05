@@ -1,6 +1,6 @@
 // FirmFinds: paste a job, get a cited prep sheet, with live progress (prep.js), plus the
 // pages around it: About, Privacy and Terms, Settings, and signing in.
-// The server streams events (step, pack, error, done); see web/runs.py.
+// The server streams events (plan, step, pack, error, done); see web/runs.py.
 //
 // The page's scripts share one scope and load in this order (index.html): app.js (the
 // page's addresses, talking to the server, a run's progress, forms, small helpers),

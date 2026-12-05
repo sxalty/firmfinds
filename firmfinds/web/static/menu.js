@@ -21,14 +21,14 @@ function jumpTo(section) {
   section.scrollIntoView({ behavior: scrollMotion(), block: "start" });
   section.tabIndex = -1; // so keyboard users continue reading from that heading
   section.focus({ preventScroll: true });
-  // Near the end of a short brief the page can't scroll that section to the top, so
+  // Near the end of a short sheet the page can't scroll that section to the top, so
   // the clicked one is marked directly; scrolling by hand takes over from here.
   markedByClickAt = Date.now();
   markCurrentSection(section);
 }
 
 // The headings the left panel lists: the open sheet's sections, or, on About and Privacy
-// and Terms, the page's headings, big and small alike (like a brief's list).
+// and Terms, the page's headings, big and small alike (like a sheet's list).
 function outlineSections() {
   if (onHomePage()) {
     if (outputs.prep.result.hidden) return [];

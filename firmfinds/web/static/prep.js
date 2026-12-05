@@ -8,15 +8,15 @@
 //      keeps them under a token;
 //   2. finds the company's website, asking which company when the name is shared, and
 //      showing a website box only when none is found;
-//   3. builds the prep sheet (GET /api/prep, one use), streamed like a brief.
-// Stopping after 1 or 2 costs no use: the reader answers and presses the button again. Nor
-// does a website the server finds isn't the company's: the website box opens to fix it.
+//   3. builds the prep sheet (GET /api/prep, one use), streamed step by step.
+// Stopping after 1 or 2 costs no use: the reader answers and presses the button again. A
+// website the server finds isn't the company's costs no use either: the website box opens
+// to fix it.
 
 const prepForm = $("#prep-form");
 const PACKS_KEY = "firmfinds.prepPacks";
 const MAX_PACKS = 12; // in a guest's browser; an account keeps 50 (accounts/prep_packs.py)
-// The Figma posting a sheet is shown for when "Try an example" is pressed: a real intern
-// posting on Greenhouse.
+// "Try an example" fills the box with this link: a real Figma intern posting on Greenhouse.
 const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
 // A link alone in the box: one word that starts like an address. Anything else is the
 // posting's text.
