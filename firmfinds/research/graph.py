@@ -377,9 +377,9 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
             if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):
                 source.content = text
             if source.url not in already_read and not state.get("previous"):
-                # The company's own pages are already routed by path in step 4, and the
-                # Wikipedia article goes to the overview only; an update's pages go only
-                # to the analyst whose search found them (fewer tokens).
+                # The company's own pages already go to every analyst (step 4), and the
+                # Wikipedia article to the overview only; an update's pages go only to
+                # the analyst whose search found them (fewer tokens).
                 source.groups = groups_for(source)
     return {"sources": sources}
 

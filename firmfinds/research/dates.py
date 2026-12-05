@@ -63,7 +63,7 @@ def latest_date(text: str) -> date | None:
         take_day(year, month, day)
         return ""
 
-    # "8 October 2026" must not also count as "October 2026", the end of the month.
+    # "8 October 2026" is read as that day, not also as "October 2026".
     rest = MONTH_DAY_YEAR.sub(month_first, DAY_MONTH_YEAR.sub(day_first, text))
     for month, year in MONTH_YEAR.findall(rest):
         found.append(date(int(year), MONTHS[month.lower()], 1))
