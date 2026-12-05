@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 
 from firmfinds.accounts.sign_in import page_settings
 from firmfinds.core.urls import host_of
+from firmfinds.messages import TOO_LARGE
 
 STATIC_DIR = Path(__file__).parent / "static"
 
@@ -164,14 +165,10 @@ def security_headers(policy: str) -> dict[str, str]:
     }
 
 
-FROM_ANOTHER_SITE = "This request came from another website, so it wasn't run."
-
-
 # Every body the page sends (a report, settings, a saved job) is under 3 KB. Starlette reads
 # a whole body into memory, so without a limit a few 100 MB bodies could use up the free
 # server's 512 MB.
 MAX_BODY_BYTES = 64_000
-TOO_LARGE = "That request is too large."
 
 
 class BodyLimit:

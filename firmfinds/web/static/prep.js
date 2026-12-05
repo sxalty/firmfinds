@@ -15,9 +15,6 @@
 const prepForm = $("#prep-form");
 const PACKS_KEY = "firmfinds.prepPacks";
 const MAX_PACKS = 12; // in a guest's browser; an account keeps 50 (accounts/prep_packs.py)
-const PACKS_UNREACHABLE = "Couldn't reach your saved prep sheets. Please try again.";
-const CLAIM_FAILED =
-  "This prep sheet couldn't be saved to your account. Copy or download it to keep it.";
 // The Figma posting a sheet is shown for when "Try an example" is pressed: a real intern
 // posting on Greenhouse.
 const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
@@ -148,7 +145,7 @@ async function findPrepWebsite(company) {
   try {
     body = await requestJson(`/api/website?${new URLSearchParams({ company })}`);
   } catch (error) {
-    setPrepLookup(error.status ? error.message : OFFLINE, "warn");
+    setPrepLookup(problemText(error), "warn");
     return false;
   }
   const matches = body.matches || [];
@@ -174,7 +171,7 @@ async function findPrepWebsite(company) {
       choose(m, `${m.company} · ${m.website}`),
     );
   } else {
-    setPrepLookup(`Couldn't find a website for “${company}”. Please enter it.${again}`, "warn");
+    setPrepLookup(noWebsiteFound(company) + again, "warn");
     showPrepWebsiteBox(true);
     prepBox("website").focus();
   }
@@ -202,7 +199,7 @@ async function readPrepPosting() {
     return true;
   } catch (error) {
     setPrepLookup("");
-    formError(prepForm, error.status ? error.message : OFFLINE, prepBox("posting"));
+    formError(prepForm, problemText(error), prepBox("posting"));
     return false;
   } finally {
     button.disabled = outputs.prep.running;
@@ -213,16 +210,14 @@ prepForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (stillRunning(outputs.prep, prepForm)) return;
   if (!prepGiven()) {
-    formError(prepForm, "Paste the job's link or the whole posting.", prepBox("posting"));
+    formError(prepForm, NOTHING_GIVEN, prepBox("posting"));
     prepBox("posting").focus();
     return;
   }
   formError(prepForm, "");
   if (prepRead?.given !== prepGiven() && !(await readPrepPosting())) return;
   if (!prepCompany) {
-    const message =
-      "The posting doesn't name the company. Paste the whole posting, with the company's name.";
-    formError(prepForm, message, prepBox("posting"));
+    formError(prepForm, NO_COMPANY_NAMED, prepBox("posting"));
     prepBox("posting").focus();
     return;
   }
@@ -394,23 +389,21 @@ const browserPacks = {
   removeAll: async () => storePacksInBrowser([]),
 };
 
-const packsRequest = (path, options = {}) => requestJson(path, options, PACKS_UNREACHABLE);
-
 const accountPacks = {
   where: "Saved to your account, on any device. Opening one is free.",
   list: async () =>
-    (await packsRequest("/api/prep-packs")).packs.map((pack) => ({
+    (await requestJson("/api/prep-packs")).packs.map((pack) => ({
       key: pack.id,
       company: pack.company,
       role: pack.role,
       savedAt: pack.saved_at,
     })),
-  open: (item) => packsRequest(`/api/prep-packs/${item.key}`),
+  open: (item) => requestJson(`/api/prep-packs/${item.key}`),
   // All in one request: one request per sheet would run into the 30-a-minute limit.
   texts: async () =>
-    (await packsRequest("/api/prep-packs/download")).texts.map((text) => text.trim()),
-  remove: (item) => packsRequest(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
-  removeAll: () => packsRequest("/api/prep-packs", { method: "DELETE" }),
+    (await requestJson("/api/prep-packs/download")).texts.map((text) => text.trim()),
+  remove: (item) => requestJson(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
+  removeAll: () => requestJson("/api/prep-packs", { method: "DELETE" }),
 };
 
 const savedPacks = () => (accessToken ? accountPacks : browserPacks);
@@ -434,7 +427,7 @@ async function downloadAllPacks() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000); // after the browser has it
     settingsStatus(`Downloaded ${sheets.length} prep sheet${sheets.length === 1 ? "" : "s"}.`);
   } catch (error) {
-    settingsStatus(error.message || PACKS_UNREACHABLE);
+    settingsStatus(problemText(error));
   } finally {
     button.disabled = false;
   }
@@ -451,7 +444,7 @@ async function showSavedPacks() {
     items = await place.list();
   } catch (error) {
     if (request === savedPacksRequest) {
-      empty.textContent = error.message;
+      empty.textContent = problemText(error);
       empty.hidden = false;
     }
     return;
@@ -473,14 +466,14 @@ function savedPackItem(place, item) {
   open.addEventListener("click", async () => {
     try {
       const pack = await place.open(item);
-      if (!pack) throw new Error("That prep sheet isn't saved anymore.");
+      if (!pack) throw new Error(PACK_NOT_FOUND);
       // The Menu closes, as it does for a section, so the sheet isn't hidden behind it.
       menuDrawer.close();
       showPack(pack, { savedAt: item.savedAt });
       // To the sheet's top, not the page's: the job box sits above it.
       outputs.prep.scrollToResult();
     } catch (error) {
-      $("#saved-packs-empty").textContent = error.message;
+      $("#saved-packs-empty").textContent = problemText(error);
       $("#saved-packs-empty").hidden = false;
     }
   });

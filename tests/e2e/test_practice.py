@@ -200,6 +200,19 @@ def test_a_too_short_answer_is_asked_for_more_without_a_review(app: FirmFinds):
     expect(dialog.locator(".practice-score")).to_have_count(0)
 
 
+def test_a_lost_connection_says_to_check_it_instead_of_the_browsers_words(app: FirmFinds):
+    """Regression: the browser's own "Failed to fetch" showed instead of the page's words."""
+    dialog = open_practice(app)
+    app.page.context.set_offline(True)
+
+    dialog.get_by_label("Your answer").fill(FULL)
+    dialog.get_by_role("button", name="Submit answer").click()
+
+    expect(dialog.locator(".form-error")).to_have_text(
+        "Couldn't reach FirmFinds. Check your connection, then try again."
+    )
+
+
 def test_a_sheet_without_questions_they_may_ask_has_no_practice(app: FirmFinds):
     app.site.llm.prep_talk = PrepTalk()  # nothing written, so no questions to practice
     app.open()

@@ -17,8 +17,9 @@ from fastapi.testclient import TestClient
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
+from firmfinds.messages import FROM_ANOTHER_SITE, TOO_LARGE
 from firmfinds.web.app import create_app
-from firmfinds.web.pages import FROM_ANOTHER_SITE, MAX_BODY_BYTES, STATIC_DIR, TOO_LARGE, BodyLimit
+from firmfinds.web.pages import MAX_BODY_BYTES, STATIC_DIR, BodyLimit
 from tests.fakes import posting_text
 from tests.security.harness import services_factory
 

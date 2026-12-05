@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
 from firmfinds.core.run_log import StepRecord
+from firmfinds.messages import ANSWER_TOO_SHORT
 from firmfinds.prep.company_pages import plain
 from firmfinds.research.evidence import stems
 
@@ -41,7 +42,6 @@ MIN_ANSWER_WORDS = 8
 MAX_NOTE_CHARS = 200
 MAX_TIP_CHARS = 320  # "Try adding": a sentence, sometimes a long one
 MIN_QUOTE_WORDS = 2
-TOO_SHORT = "Write a little more first: a sentence or two about a real example."
 
 PARTS = (
     ("situation", "Situation"),
@@ -281,7 +281,7 @@ def why_feedback_from(
 def answer_problem(answer: str) -> str | None:
     """Why an answer can't be reviewed yet, or None."""
     if len(answer.split()) < MIN_ANSWER_WORDS:
-        return TOO_SHORT
+        return ANSWER_TOO_SHORT
     return None
 
 

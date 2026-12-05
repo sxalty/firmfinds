@@ -124,18 +124,14 @@ function changeSetting(name, value) {
 
 async function saveSettingsToAccount() {
   try {
-    readerSettings = await requestJson(
-      "/api/account/settings",
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(readerSettings),
-      },
-      "Couldn't save your settings.",
-    );
+    readerSettings = await requestJson("/api/account/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(readerSettings),
+    });
     keepSettings();
   } catch (error) {
-    settingsStatus(`${error.message} They still apply in this browser.`);
+    settingsStatus(`${problemText(error)} They still apply in this browser.`);
   }
 }
 
@@ -237,7 +233,7 @@ function confirmScreen({ title, message, confirmLabel, phrase = "", danger = tru
   $("#confirm-form").onsubmit = async (event) => {
     event.preventDefault();
     if (phrase && $("#confirm-input").value.trim().toLowerCase() !== phrase) {
-      $("#confirm-error").textContent = `Please type "${phrase}" to confirm.`;
+      $("#confirm-error").textContent = typeToConfirm(phrase);
       $("#confirm-error").hidden = false;
       return;
     }
@@ -246,7 +242,7 @@ function confirmScreen({ title, message, confirmLabel, phrase = "", danger = tru
       await action($("#confirm-input").value);
       dialog.close();
     } catch (problem) {
-      $("#confirm-error").textContent = problem.message;
+      $("#confirm-error").textContent = problemText(problem);
       $("#confirm-error").hidden = false;
       $("#confirm-ok").disabled = false;
     }
@@ -266,15 +262,11 @@ $("#settings-delete-account").addEventListener("click", () => {
     confirmLabel: "Delete my account",
     phrase: "delete my account",
     action: async (typed) => {
-      await requestJson(
-        "/api/account/delete",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ confirm: typed }),
-        },
-        "Couldn't delete your account. Please try again.",
-      );
+      await requestJson("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: typed }),
+      });
       await auth?.auth.signOut();
       settingsStatus("Your account and everything kept about it were deleted.");
     },

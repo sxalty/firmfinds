@@ -160,8 +160,8 @@ function speakButton(box, problem) {
     heard.onerror = (event) => {
       problem.textContent =
         event.error === "not-allowed" || event.error === "service-not-allowed"
-          ? "The microphone is blocked. Allow it from your browser's address bar, or type your answer."
-          : "Couldn't hear that. Try again, or type your answer.";
+          ? MIC_BLOCKED
+          : NOT_HEARD;
       problem.hidden = false;
     };
     heard.onend = () => {
@@ -299,7 +299,7 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
     showPracticeFeedback(feedback, { item, answer, isFollowUp: Boolean(earlier) });
   } catch (error) {
     if (screen !== practiceScreen) return;
-    problem.textContent = error.message;
+    problem.textContent = problemText(error);
     problem.hidden = false;
     button.disabled = false;
     button.textContent = label;

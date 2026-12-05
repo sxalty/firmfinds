@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import PRACTICE_FEEDBACK
+from firmfinds.messages import PRACTICE_FAILED
 from firmfinds.prep.practice import (
     MAX_ANSWER_CHARS,
     MAX_COMPANY_FACTS,
@@ -17,11 +18,6 @@ from firmfinds.prep.practice import (
     review_answer,
 )
 from firmfinds.web.server import ServerDep
-
-PRACTICE_FAILED = (
-    "Couldn't review your answer right now: the AI may be busy. Your answer is still here; "
-    "try again in a minute."
-)
 
 router = APIRouter()
 

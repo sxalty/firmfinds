@@ -56,6 +56,14 @@ from firmfinds.core.urls import (
     on_host,
 )
 from firmfinds.discovery.websites import homepage
+from firmfinds.messages import (
+    COMPANY_TOO_LONG,
+    NO_COMPANY,
+    NOT_A_WEBSITE,
+    PLAIN_ONLY,
+    RUN_FAILED,
+    WRONG_WEBSITE,
+)
 from firmfinds.research.amounts import with_standard_amounts
 from firmfinds.research.checks import (
     check_brief,
@@ -129,11 +137,11 @@ class WrongWebsite(InvalidInput):
 def clean_company_name(raw: str) -> str:
     name = " ".join(raw.split())
     if not name:
-        raise InvalidInput("Enter a company name.")
+        raise InvalidInput(NO_COMPANY)
     if len(name) > 100:
-        raise InvalidInput("Company names must be 100 characters or fewer.")
+        raise InvalidInput(COMPANY_TOO_LONG)
     if has_control_characters(name):
-        raise InvalidInput("Company names can only contain letters, numbers, and punctuation.")
+        raise InvalidInput(PLAIN_ONLY.format(what="Company names"))
     return name
 
 
@@ -141,7 +149,7 @@ def clean_website(raw: str) -> str:
     """Accept 'datadoghq.com' or a full URL; return 'https://datadoghq.com'."""
     if site := homepage(raw):
         return site
-    raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
+    raise InvalidInput(NOT_A_WEBSITE.format(typed=raw))
 
 
 # ----- Nodes -----
@@ -509,15 +517,6 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
 
 
 WRITER_FAILED_PREFIX = "Couldn't write the brief"
-NO_SOURCES = (
-    "We couldn't reach the web search, so there was nothing to research. "
-    "Please try again in a few minutes."
-)
-NOTHING_WRITTEN = (
-    "The AI couldn't write this brief (it may be busy or over its free limit). "
-    "Please try again in a few minutes: the searches are saved for 24 hours, so trying "
-    "again uses fewer search credits."
-)
 
 
 def empty_brief() -> Brief:
@@ -528,11 +527,11 @@ def brief_problem(state: ResearchState) -> str | None:
     """Why a finished run has no usable brief, in plain words; None if it is fine.
     Instead of an empty brief full of "not found", users get this message."""
     if not all_sources(state):
-        return NO_SOURCES
+        return RUN_FAILED
     findings = state.get("findings", [])
     writer_failed = any(e.startswith(WRITER_FAILED_PREFIX) for e in state.get("errors", []))
     if writer_failed or not any(f.facts for f in findings):
-        return NOTHING_WRITTEN
+        return RUN_FAILED
     return None
 
 
@@ -701,10 +700,7 @@ def check_website_belongs(start: ResearchState, services: Services) -> None:
     block visits or don't open are let through, since they can't be checked."""
     company, website = start["company"], start["website"]
     if services.check_site(website, company).status == "name_not_on_page":
-        raise WrongWebsite(
-            f"{domain_of(website)} doesn't mention “{company}”, so it may be another "
-            "company's website. Check the website, or clear it and we'll find it."
-        )
+        raise WrongWebsite(WRONG_WEBSITE.format(domain=domain_of(website), company=company))
 
 
 def run_research(company: str, website: str, services: Services) -> ResearchState:

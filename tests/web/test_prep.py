@@ -14,11 +14,17 @@ from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.models import Brief, Bullet
+from firmfinds.messages import (
+    CLAIM_GONE,
+    CLOSED,
+    NOTHING_GIVEN,
+    POSTING_FAILED,
+    READ_AGAIN,
+    UNREADABLE,
+    UNREADABLE_REQUEST,
+)
 from firmfinds.prep.company_pages import TOPICS
-from firmfinds.prep.posting import CLOSED, NOTHING_GIVEN, PostingFields
-from firmfinds.web.app import UNREADABLE_REQUEST
-from firmfinds.web.routes.prep import POSTING_FAILED, POSTING_GONE
-from firmfinds.web.routes.saved import CLAIM_GONE
+from firmfinds.prep.posting import PostingFields
 from firmfinds.web.runs import BRIEF_STEPS, PACK_STEPS, GuestSheets
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
 from tests.web.test_app import OneAccount, events, make_client
@@ -206,6 +212,25 @@ def test_a_link_that_no_longer_opens_its_posting_says_so(page):
     assert answer.status_code == 422 and answer.json() == {"error": CLOSED}
     assert uses(usage, "research") == 0
     assert not stats.rows  # not a site refusing FirmFinds
+
+
+def test_a_page_that_refuses_firmfinds_is_counted_as_a_refusal():
+    """Regression: a page answering 403 was taken for a closed posting, so the dashboard
+    didn't count the site among those refusing FirmFinds."""
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    def pages(url: str) -> tuple[str, str]:
+        if url.endswith("/robots.txt"):
+            return missing(url)
+        raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)  # type: ignore[arg-type]
+
+    stats = MemoryRunStats()
+    _, client = make_client(run_stats=stats, job_pages=pages)
+
+    answer = client.post("/api/prep/posting", json={"link": JOB_LINK})
+
+    assert answer.status_code == 422 and answer.json() == {"error": UNREADABLE}
+    assert [(row["kind"], row["reason"]) for row in stats.rows] == [("refused", "unreadable")]
 
 
 def test_a_redirect_that_keeps_the_jobs_number_is_still_read():
@@ -427,7 +452,7 @@ def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing():
     )
 
     for answer in (made_up, as_guest):
-        assert answer.status_code == 410 and answer.json()["error"] == POSTING_GONE
+        assert answer.status_code == 410 and answer.json()["error"] == READ_AGAIN
     assert uses(usage, "research") == 0
 
 

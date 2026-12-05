@@ -30,11 +30,11 @@ from firmfinds.core.shared_searches import SharedSearches
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import GetText
 from firmfinds.jobs.sources import FetchJson, fetch_json
+from firmfinds.messages import FROM_ANOTHER_SITE, UNREADABLE_REQUEST
 from firmfinds.research.run_stats import RunStatsStore, run_stats_for
 from firmfinds.research.shared_links import LinkStore, links_for
 from firmfinds.services import real_services
 from firmfinds.web.pages import (
-    FROM_ANOTHER_SITE,
     STATIC_DIR,
     BodyLimit,
     content_security_policy,
@@ -43,8 +43,6 @@ from firmfinds.web.pages import (
 from firmfinds.web.routes import account, dashboard, pages, practice, prep, saved, website
 from firmfinds.web.runs import MakeServices, Refused
 from firmfinds.web.server import Server
-
-UNREADABLE_REQUEST = "FirmFinds couldn't read that request. Please reload the page and try again."
 
 
 def admin_ids() -> set[str]:

@@ -611,9 +611,9 @@ export async function openDashboard() {
     content.replaceChildren(status);
     try {
       // With the sign-in as it is now: Supabase renews it every hour while the page is open.
-      shown = await requestJson(`/api/dashboard?days=${days}`, {}, "Couldn't load the dashboard.");
+      shown = await requestJson(`/api/dashboard?days=${days}`);
     } catch (error) {
-      status.textContent = error.status ? error.message : OFFLINE;
+      status.textContent = problemText(error);
       return;
     }
     content.replaceChildren(...render(shown));
@@ -630,7 +630,7 @@ export async function openDashboard() {
       await navigator.clipboard.writeText(summaryText(shown));
       copy.textContent = "Copied ✓";
     } catch {
-      copy.textContent = "Couldn't copy";
+      copy.textContent = COPY_FAILED;
     }
     setTimeout(() => (copy.textContent = "Copy summary"), 2000);
   });

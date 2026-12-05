@@ -5,9 +5,10 @@ from fastapi.responses import JSONResponse, Response
 
 from firmfinds.core.run_log import RunLog
 from firmfinds.discovery.lookup import find_company_websites, lookup_budget
+from firmfinds.messages import TOO_MANY_REQUESTS
 from firmfinds.research.graph import InvalidInput, clean_company_name
 from firmfinds.web.runs import friendly_error
-from firmfinds.web.server import TOO_MANY_REQUESTS, ServerDep
+from firmfinds.web.server import ServerDep
 
 router = APIRouter()
 

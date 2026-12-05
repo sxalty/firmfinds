@@ -129,15 +129,58 @@ const scrollMotion = () =>
     ? "auto"
     : "smooth";
 
-// ----- Talking to the server -----
+// ----- Messages -----
+// What the page itself says when something can't be done: what happened, then what to do.
+// The server's messages, which the page shows as they come, are in firmfinds/messages.py;
+// those both sides say read the same there and here. Errors that mean the same to the
+// visitor share one message.
 
+// Reaching the server and running a sheet. ASLEEP is for an answer that isn't the server's
+// own (Render's while it wakes), whatever was asked; OFFLINE for no answer at all.
 const ASLEEP =
   "Couldn't reach FirmFinds. It may be waking up, which takes about a minute. Please try again soon.";
 const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
+// What to show for a failed request: its own words, or OFFLINE when nothing came back.
+// fetch then fails with a TypeError, whose text differs by browser ("Failed to fetch");
+// Supabase's sign-in passes that text on with status 0.
+const problemText = (error) =>
+  error instanceof TypeError || error.status === 0 ? OFFLINE : error.message;
 const CUT_OFF =
   "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
+// As the server's BUSY, which says it when the sheet runs in another tab.
 const STILL_RUNNING =
-  "This prep sheet is still being built. Please wait for it to finish, then try again.";
+  "Your prep sheet is still running. Please wait for it to finish, then try again.";
+
+// The job box
+const NOTHING_GIVEN = "Paste the job's link or the whole posting.";
+const NO_COMPANY_NAMED =
+  "The posting doesn't name the company. Paste the whole posting, with the company's name.";
+const noWebsiteFound = (company) => `Couldn't find a website for “${company}”. Please enter it.`;
+
+// Saved prep sheets, Settings and the account
+const PACK_NOT_FOUND =
+  "That prep sheet isn't saved anymore. It may have been removed on another device.";
+const CLAIM_FAILED =
+  "This prep sheet couldn't be saved to your account. Copy or download it to keep it.";
+const typeToConfirm = (phrase) => `Please type "${phrase}" to confirm.`;
+
+// Signing in. An email link works once and for a short time; some mail apps open it first:
+// any link that doesn't sign in gets LINK_FAILED.
+const NO_EMAIL = "Enter your email in the box above first, then try again.";
+const PASSWORD_TOO_SHORT = "Enter a password of at least 8 characters.";
+const NO_PASSWORD = "Enter your password, or use “Forgot password?”.";
+const PASSWORDS_DIFFER = "The two passwords don't match. Please type them again.";
+const LINK_FAILED =
+  "That link has expired or was already used. Enter your email and press Forgot password? " +
+  "to get a new one, or sign in with your password.";
+
+// Copying and speaking
+const COPY_FAILED = "Couldn't copy: select the text and copy it instead.";
+const MIC_BLOCKED =
+  "The microphone is blocked. Allow it from your browser's address bar, or type your answer.";
+const NOT_HEARD = "Couldn't hear that. Try again, or type your answer.";
+
+// ----- Talking to the server -----
 
 // The server's refusal as an Error: its own message, else `fallback`, with the status.
 async function refusal(response, fallback) {
