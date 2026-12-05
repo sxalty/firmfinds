@@ -11,6 +11,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
+from firmfinds.prep.posting import PostingFields
 from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -463,7 +464,9 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief():
         def run_agent(self, *args, **kwargs):
             raise RuntimeError("over the limit")
 
-        def structured(self, *args, **kwargs):
+        def structured(self, schema, system, user, step):
+            if schema is PostingFields:  # the posting is read; the run fails
+                return super().structured(schema, system, user, step)
             raise RuntimeError("over the limit")
 
     _, client = make_client(llm=BrokenAI())

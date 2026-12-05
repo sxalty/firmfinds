@@ -16,7 +16,7 @@ from firmfinds.core.models import Brief, Bullet
 from firmfinds.prep.company_pages import TOPICS
 from firmfinds.prep.posting import NOTHING_GIVEN, PostingFields
 from firmfinds.web.app import UNREADABLE_REQUEST
-from firmfinds.web.routes.prep import POSTING_GONE
+from firmfinds.web.routes.prep import POSTING_FAILED, POSTING_GONE
 from firmfinds.web.routes.saved import CLAIM_GONE
 from firmfinds.web.runs import BRIEF_STEPS, PACK_STEPS, GuestSheets
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
@@ -150,6 +150,20 @@ def test_nothing_to_read_asks_for_the_posting(sent):
 
     assert answer.status_code == 400 and answer.json()["error"] == NOTHING_GIVEN
     assert uses(usage, "lookup") == 0
+
+
+def test_when_the_ai_cant_answer_a_pasted_posting_asks_to_try_again():
+    # Regression: the empty answer made the page say the posting doesn't name the
+    # company, so the reader re-pasted a posting that was fine.
+    class LumenOverloaded(FakeLLM):
+        def structured(self, schema, system, user, step):
+            raise RuntimeError("Error code: 503 - high demand")
+
+    _, client = make_client(llm=LumenOverloaded())
+
+    answer = client.post("/api/prep/posting", json={"text": posting_text()})
+
+    assert answer.status_code == 503 and answer.json() == {"error": POSTING_FAILED}
 
 
 def test_pasted_text_is_read_and_kept_small():
