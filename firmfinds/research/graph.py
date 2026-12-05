@@ -478,8 +478,9 @@ def run_expert[T: BaseModel](
 def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
     """[6] Analyst expert (ReAct): turn one group's sources into structured, cited facts.
 
-    It may search the web and read pages to fill gaps, within MAX_ANALYST_TOOL_CALLS
-    and the analysts' shared credit pool. If the loop fails, a one-shot call runs instead.
+    It may search the web and read pages to fill gaps, within MAX_ANALYST_TOOL_CALLS;
+    its searches also come out of the analysts' shared credit pool. If the loop fails, a
+    one-shot call runs instead.
     """
     services = runtime.context
     group = task["group"]

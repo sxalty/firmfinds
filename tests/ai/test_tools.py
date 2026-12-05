@@ -72,6 +72,24 @@ def test_read_page_numbers_a_readable_page_as_a_new_source():
     assert services.sources.add(url, url, page, "overview").id == 1  # already numbered
 
 
+def test_read_page_still_reads_when_the_search_credits_are_spent():
+    # Regression: each read held a pool credit though reads are free, so once two searches
+    # spent the pool, every read was refused and the analyst never saw the pages it found.
+    url = "https://acme.example/about"
+    services = fake_services()
+    services.search = FakePages({url: "Acme was founded in 2010 and sells software to banks."})
+    services.sources.seed([])
+    services.budget.pool_credits["analysts"] = 0
+    tool = next(
+        t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "ReadPage"
+    )
+
+    answer = tool.run(ReadPage(url=url, reason="r"), StepRecord(name="t"))
+
+    assert "founded in 2010" in answer
+    assert services.budget.pool_credits["analysts"] == 0
+
+
 def test_search_web_with_no_results_says_so():
     class NoResults:
         def search(self, query, step):
