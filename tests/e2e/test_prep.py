@@ -418,26 +418,6 @@ def test_the_pack_has_its_own_address_title_and_section_list(app: FirmFinds):
     expect(app.pack.get_by_role("heading", name="People to know")).to_be_focused()
 
 
-def test_on_a_phone_the_box_fits_and_the_saved_sheets_are_in_the_menu(app: FirmFinds):
-    phone = app
-    phone.page.set_viewport_size({"width": 360, "height": 740})
-    phone.open("/")
-    expect(phone.page.locator("#prep-form").get_by_label("The job")).to_be_visible()
-    assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-
-    acme_is_known(phone)
-    phone.page.locator("#prep-form").get_by_label("The job").fill(posting_text())
-    phone.button("Build prep sheet").click()
-
-    expect(phone.page.locator("#prep-result .brief")).to_be_visible()
-    assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    # On a phone the saved sheets are in the Menu, not at the bottom of the page.
-    expect(phone.prep_packs).to_be_hidden()
-    menu = phone.open_menu()
-    menu.get_by_role("button", name="Your prep sheets").click()
-    expect(menu.get_by_role("listitem")).to_have_count(1)
-
-
 # ----- The PDF, backup notes, step times and source previews -----
 
 

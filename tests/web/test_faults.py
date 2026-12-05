@@ -1,83 +1,9 @@
-"""Fault injection: unlikely failures, forced on purpose, must end in a plain message,
-never a stuck page, a held lock, or a server error."""
-
-import json
+"""Unusual company names, typed on purpose, are refused or researched: never a server
+error."""
 
 import pytest
 
-from firmfinds.accounts.usage import MemoryStore, Usage
-from tests.fakes import FakeLLM, FakeSearch, run_slot_freed
-from tests.web.test_app import (
-    TEST_VISITOR,
-    build,
-    events,
-    make_client,
-    read_posting,
-    research,
-)
-
-
-class BrokenSearch(FakeSearch):
-    """Every Tavily call times out."""
-
-    def search(self, query, step):
-        raise TimeoutError("The read operation timed out")
-
-    def extract(self, urls, step, **options):
-        raise TimeoutError("The read operation timed out")
-
-
-class BrokenLLM(FakeLLM):
-    """Every AI call fails the way an overloaded service does."""
-
-    def structured(self, schema, system, user, step):
-        raise RuntimeError("503 UNAVAILABLE: high demand")
-
-    def run_agent(self, *args, **kwargs):
-        raise RuntimeError("503 UNAVAILABLE: high demand")
-
-
-class GarbageLLM(FakeLLM):
-    """Every AI answer is unreadable."""
-
-    def structured(self, schema, system, user, step):
-        raise ValueError("The AI returned an unreadable answer: 10 errors")
-
-
-def assert_ends_cleanly(app, received):
-    kinds = [kind for kind, _ in received]
-    shown = json.dumps(received)
-    assert kinds[-1] == "done"
-    for raw in ("Traceback", "TimeoutError", "RuntimeError", "ValueError"):
-        assert raw not in shown  # readers see plain words, not Python errors
-    assert run_slot_freed(app)
-
-
-@pytest.mark.parametrize(
-    "broken",
-    [{"search": BrokenSearch()}, {"llm": BrokenLLM()}, {"llm": GarbageLLM()}],
-    ids=["every search times out", "the AI is overloaded", "the AI answers garbage"],
-)
-def test_a_sheet_whose_services_all_fail_ends_in_plain_words(broken):
-    app, client = make_client(**broken)
-
-    received = events(research(client))
-
-    assert_ends_cleanly(app, received)
-    kinds = [kind for kind, _ in received]
-    assert "error" in kinds and "pack" not in kinds
-
-
-def test_a_second_click_while_a_sheet_runs_is_told_to_wait_and_uses_nothing():
-    store = MemoryStore()
-    app, client = make_client(usage=Usage(store, lambda: None))
-    app.state.server.runs.take(TEST_VISITOR.key)  # this visitor's brief is running
-
-    response = research(client)
-
-    assert response.status_code == 429
-    assert "Your other prep sheet is still running" in response.json()["error"]
-    assert [row for row in store.rows if row["kind"] == "research"] == []
+from tests.web.test_app import build, events, make_client, read_posting
 
 
 @pytest.mark.parametrize(

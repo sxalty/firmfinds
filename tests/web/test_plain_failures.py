@@ -11,7 +11,7 @@ from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import BudgetExceeded
 from firmfinds.core.models import Brief
 from firmfinds.prep.posting import PostingFields
-from tests.fakes import FakeLLM, FakeSearch
+from tests.fakes import FakeLLM, FakeSearch, run_slot_freed
 from tests.web.test_app import OneAccount, events, make_client, research
 
 SIGNED_IN = {"Authorization": "Bearer good-token"}
@@ -113,6 +113,33 @@ def test_a_failed_account_deletion_can_be_tried_again():
 # ----- A sheet's own services -----
 
 
+class BrokenSearch(FakeSearch):
+    """Every Tavily call times out."""
+
+    def search(self, query, step):
+        raise TimeoutError("The read operation timed out")
+
+    def extract(self, urls, step, **options):
+        raise TimeoutError("The read operation timed out")
+
+
+class BrokenLLM(FakeLLM):
+    """Every AI call fails the way an overloaded service does."""
+
+    def structured(self, schema, system, user, step):
+        raise RuntimeError("503 UNAVAILABLE: high demand")
+
+    def run_agent(self, *args, **kwargs):
+        raise RuntimeError("503 UNAVAILABLE: high demand")
+
+
+class GarbageLLM(FakeLLM):
+    """Every AI answer is unreadable."""
+
+    def structured(self, schema, system, user, step):
+        raise ValueError("The AI returned an unreadable answer: 10 errors")
+
+
 class OutOfCoins(FakeLLM):
     """Lumen answers every call with its out-of-coins error, once the posting is read."""
 
@@ -150,15 +177,26 @@ class TavilyOutOfCredits(FakeSearch):
 @pytest.mark.parametrize(
     "broken",
     [
+        {"search": BrokenSearch()},
+        {"llm": BrokenLLM()},
+        {"llm": GarbageLLM()},
         {"llm": OutOfCoins()},
         {"llm": OutOfCoinsAtTheWriter()},
         {"llm": TimeLimitAtTheWriter()},
         {"search": TavilyOutOfCredits()},
     ],
-    ids=["Lumen out of coins", "out of coins at the writer", "time limit", "Tavily out of credits"],
+    ids=[
+        "every search times out",
+        "the AI is overloaded",
+        "the AI answers garbage",
+        "Lumen out of coins",
+        "out of coins at the writer",
+        "time limit",
+        "Tavily out of credits",
+    ],
 )
 def test_a_sheet_that_cannot_finish_says_so_without_leaking_details(broken):
-    _, client = make_client(**broken)
+    app, client = make_client(**broken)
 
     received = events(research(client))
     kinds = [kind for kind, _ in received]
@@ -166,8 +204,9 @@ def test_a_sheet_that_cannot_finish_says_so_without_leaking_details(broken):
     assert kinds[-1] == "done" and "pack" not in kinds
     [message] = [data["message"] for kind, data in received if kind == "error"]
     assert len(message) > 20
-    for leak in ("secret", "429", "432", "Traceback", "RuntimeError"):
+    for leak in ("secret", "429", "432", "Traceback", "TimeoutError", "RuntimeError", "ValueError"):
         assert leak not in json.dumps(received)
+    assert run_slot_freed(app)  # never a held lock
 
 
 class CheckerOutOfCoins(FakeLLM):

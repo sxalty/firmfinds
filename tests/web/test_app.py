@@ -543,8 +543,9 @@ class PseudoAccounts:
 
 
 def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
-    # Many accounts at once, one run at a time per account.
-    app, client = make_client(sign_in=PseudoAccounts())
+    # Many accounts at once, one run at a time per account; a run refused uses nothing.
+    store = MemoryStore()
+    app, client = make_client(sign_in=PseudoAccounts(), usage=Usage(store, lambda: None))
     app.state.server.runs.take("user:account-1")  # account 1's sheet is running, on any device
 
     def research_as(account):
@@ -556,6 +557,7 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
     assert second_in_same_account.status_code == 429
     assert "Your other prep sheet is still running" in second_in_same_account.json()["error"]
     assert other_account[-1][0] == "done"
+    assert [row["kind"] for row in store.rows].count("research") == 1  # account 2's
 
 
 def test_a_signed_in_sheet_uses_one_of_six():
@@ -809,13 +811,8 @@ def test_settings_belong_to_the_signed_in_account():
 
 
 def test_an_account_is_deleted_only_after_typing_the_confirmation():
-    from firmfinds.accounts.briefs import MemoryBriefs
-    from firmfinds.accounts.settings import MemorySettings
-
-    briefs, preferences = MemoryBriefs(), MemorySettings()
-    briefs.save("user-1", "Acme", {"company": "Acme", "markdown": "# Acme"})
-    preferences.save("user-1", {"theme": "dark"})
-    _, client = make_client(sign_in=OneAccount(), briefs=briefs, preferences=preferences)
+    # What a deletion removes: tests/web/test_journeys.py.
+    _, client = make_client(sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
 
     refused = client.post("/api/account/delete", json={"confirm": "delete"}, headers=signed_in)
@@ -827,8 +824,6 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation():
     )
 
     assert deleted.json() == {"deleted": True}
-    assert briefs.latest("user-1", "Acme") is None and preferences.deleted == ["user-1"]
-    assert "user-1" not in preferences.rows
 
 
 def test_the_page_is_told_when_searching_is_paused_for_the_month():

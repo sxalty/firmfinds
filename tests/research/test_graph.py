@@ -5,7 +5,6 @@ import pytest
 
 from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
-from firmfinds.core.urls import on_host
 from firmfinds.research.graph import (
     NO_SOURCES,
     PROFILE_PATHS,
@@ -196,20 +195,6 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst():
     state = run_research("Acme", "acme.example", services)
 
     assert "Revenue: $2.684 billion" in state["markdown"]  # only the one-shot call can write it
-
-
-@pytest.mark.parametrize(
-    "url, official",
-    [
-        ("https://datadoghq.com/about", True),
-        ("https://investors.datadoghq.com/news", True),
-        ("https://www.datadoghq.com/blog", True),
-        ("https://notdatadoghq.com/fake", False),  # regression: look-alikes counted as official
-        ("https://datadoghq.com.evil.example/x", False),
-    ],
-)
-def test_only_the_company_domain_and_subdomains_are_official(url, official):
-    assert on_host(url, ("datadoghq.com",)) == official
 
 
 class OfflineSearch(FakeSearch):

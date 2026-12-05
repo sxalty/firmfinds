@@ -344,10 +344,15 @@ def test_a_phone_fits_the_logo_and_sign_in_on_one_row(phone: FirmFinds):
     assert sign_in and sign_in["x"] + sign_in["width"] <= phone.page.viewport_size["width"]
 
 
-def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
+def test_a_phone_fits_the_page_and_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
+    phone.page.set_viewport_size({"width": 360, "height": 740})  # the narrowest common phone
+    fits = "document.documentElement.scrollWidth <= window.innerWidth"
     phone.open()
+    assert phone.page.evaluate(fits)
     phone.build_sheet()
+    assert phone.page.evaluate(fits)
     expect(phone.page.get_by_role("navigation", name="In this prep sheet")).to_be_hidden()
+    expect(phone.prep_packs).to_be_hidden()  # in the Menu, not at the bottom of the page
 
     menu = phone.open_menu()
     menu.get_by_role("button", name="In this prep sheet").click()
@@ -356,6 +361,7 @@ def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
 
     menu = phone.open_menu()
     menu.get_by_role("button", name="Your prep sheets").click()
+    expect(menu.get_by_role("listitem")).to_have_count(1)
     menu.get_by_role("button", name="Data Analyst Intern", exact=False).first.click()
     expect(phone.page.get_by_text("Saved prep sheet from")).to_be_visible()
 

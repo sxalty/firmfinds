@@ -245,6 +245,7 @@ def test_an_answer_can_be_spoken_into_the_box(app: FirmFinds):
 
     expect(dialog.get_by_label("Your answer")).to_have_value("I built a SQL dashboard for the club")
     expect(dialog.get_by_role("button", name="Speak")).to_have_attribute("aria-pressed", "false")
+    expect(dialog.locator(".length-guide")).to_contain_text("when spoken")  # spoken words count
 
 
 def test_a_browser_without_speech_to_text_shows_no_speak_button(app: FirmFinds):
@@ -312,12 +313,3 @@ def test_the_time_moves_in_10_second_steps_not_with_every_word(app: FirmFinds):
         shown.add(guide.inner_text().split(" when")[0])
 
     assert shown <= {"About 40 s", "About 50 s"}
-
-
-def test_spoken_words_update_the_length_too(app: FirmFinds):
-    app.page.add_init_script(FAKE_SPEECH)
-    dialog = open_practice(app)
-
-    dialog.get_by_role("button", name="Speak").click()
-
-    expect(dialog.locator(".length-guide")).to_contain_text("when spoken")
