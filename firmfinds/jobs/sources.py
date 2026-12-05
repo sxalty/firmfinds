@@ -9,6 +9,7 @@ visit).
 
 import json
 import re
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from typing import Any, Literal
@@ -53,6 +54,11 @@ class BoardUnavailable(Exception):
     page is read instead (prep/posting.py)."""
 
 
+class PostingGone(BoardUnavailable):
+    """The board answered that it has no such job (404 or 410): closed, removed, or never
+    there."""
+
+
 # ----- Asking a source -----
 
 
@@ -67,7 +73,11 @@ def fetch_json(url: str) -> Any:
         # as long as it lasted.
         _, answer = visit(request, MAX_RESPONSE_BYTES)
         return json.loads(answer)
-    except (OSError, ValueError) as error:  # a refusal (HTTPError) is an OSError too
+    except urllib.error.HTTPError as error:
+        if error.code in (404, 410):
+            raise PostingGone(url) from error
+        raise BoardUnavailable(url) from error
+    except (OSError, ValueError) as error:
         raise BoardUnavailable(url) from error
 
 

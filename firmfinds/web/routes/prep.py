@@ -16,7 +16,12 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import READ_POSTING
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.lookup import lookup_budget
-from firmfinds.prep.posting import PostingUnreadable, posting_view, read_posting
+from firmfinds.prep.posting import (
+    PostingClosed,
+    PostingUnreadable,
+    posting_view,
+    read_posting,
+)
 from firmfinds.prep.posting import cleaned as check_posting_input
 from firmfinds.research.graph import InvalidInput, research_input
 from firmfinds.research.run_stats import refused_summary
@@ -88,6 +93,8 @@ def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Re
                 fetch=server.job_boards,
                 get=server.job_pages,
             )
+    except PostingClosed as error:
+        return JSONResponse({"error": str(error)}, status_code=422)
     except PostingUnreadable as error:
         note_refused(server, sent.link)
         return JSONResponse({"error": str(error)}, status_code=422)
