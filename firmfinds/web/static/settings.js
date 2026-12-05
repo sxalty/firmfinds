@@ -124,15 +124,11 @@ function changeSetting(name, value) {
 
 async function saveSettingsToAccount() {
   try {
-    readerSettings = await requestJson(
-      "/api/account/settings",
-      {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(readerSettings),
-      },
-      SETTINGS_NOT_SAVED,
-    );
+    readerSettings = await requestJson("/api/account/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(readerSettings),
+    });
     keepSettings();
   } catch (error) {
     settingsStatus(`${error.message} They still apply in this browser.`);
@@ -266,15 +262,11 @@ $("#settings-delete-account").addEventListener("click", () => {
     confirmLabel: "Delete my account",
     phrase: "delete my account",
     action: async (typed) => {
-      await requestJson(
-        "/api/account/delete",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ confirm: typed }),
-        },
-        ACCOUNT_NOT_DELETED,
-      );
+      await requestJson("/api/account/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm: typed }),
+      });
       await auth?.auth.signOut();
       settingsStatus("Your account and everything kept about it were deleted.");
     },

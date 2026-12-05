@@ -59,7 +59,7 @@ from firmfinds.messages import (
     BAD_LINK,
     CLOSED,
     NOTHING_GIVEN,
-    TEXT_NOT_PLAIN,
+    PLAIN_ONLY,
     TEXT_TOO_LONG,
     TOO_SHORT,
     UNREADABLE,
@@ -194,7 +194,7 @@ def clean_text(raw: str) -> str:
     lines = [" ".join(line.split()) for line in text.splitlines()]
     text = "\n".join(line for line in lines if line)
     if has_control_characters(text.replace("\n", " ")):
-        raise InvalidInput(TEXT_NOT_PLAIN)
+        raise InvalidInput(PLAIN_ONLY.format(what="The pasted text"))
     if text and len(text) < MIN_TEXT_CHARS:
         raise InvalidInput(TOO_SHORT)
     return text

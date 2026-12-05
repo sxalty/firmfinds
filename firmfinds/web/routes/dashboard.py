@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
-from firmfinds.messages import DASHBOARD_UNAVAILABLE, NOT_FOUND
+from firmfinds.messages import ACCOUNT_UNAVAILABLE, NOT_FOUND
 from firmfinds.research.run_stats import dashboard_data
 from firmfinds.web.server import ServerDep
 
@@ -34,5 +34,5 @@ def dashboard(request: Request, server: ServerDep, days: int = 7) -> Response:
             days,
         )
     except Exception:
-        return JSONResponse({"error": DASHBOARD_UNAVAILABLE}, status_code=503)
+        return JSONResponse({"error": ACCOUNT_UNAVAILABLE}, status_code=503)
     return JSONResponse(data)

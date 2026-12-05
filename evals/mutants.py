@@ -365,9 +365,9 @@ FAKE_BUGS += [
     (
         "firmfinds/web/server.py",
         """    except Exception:
-        return JSONResponse({"error": message}, status_code=503)""",
+        return JSONResponse({"error": ACCOUNT_UNAVAILABLE}, status_code=503)""",
         """    except ZeroDivisionError:
-        return JSONResponse({"error": message}, status_code=503)""",
+        return JSONResponse({"error": ACCOUNT_UNAVAILABLE}, status_code=503)""",
         "the database being down on saved lists is a raw server error",
     ),
     (
@@ -499,8 +499,8 @@ FAKE_BUGS += [
 FAKE_BUGS += [
     (
         "firmfinds/accounts/usage.py",
-        "            >= pool.all_guests_per_day\n        ):\n            return GUESTS_DAILY_LIMIT",
-        "            >= 10**9\n        ):\n            return GUESTS_DAILY_LIMIT",
+        "            >= pool.all_guests_per_day\n        ):\n            return GUESTS_LIMIT",
+        "            >= 10**9\n        ):\n            return GUESTS_LIMIT",
         "a guest script takes the whole day's uses from accounts",
     ),
     (

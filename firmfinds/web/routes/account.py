@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from firmfinds.accounts.settings import BadSettings, clean_settings
 from firmfinds.messages import (
-    SETTINGS_UNAVAILABLE,
+    ACCOUNT_UNAVAILABLE,
     TOO_MANY_REQUESTS,
     TYPE_TO_DELETE,
     USES_UNREACHABLE,
@@ -41,9 +41,7 @@ def uses_left(request: Request, server: ServerDep) -> Response:
 @router.get("/api/account/settings")
 def account_settings(request: Request, server: ServerDep) -> Response:
     user_id = server.account(request)
-    return or_unavailable(
-        SETTINGS_UNAVAILABLE, lambda: JSONResponse(server.preferences.get(user_id))
-    )
+    return or_unavailable(lambda: JSONResponse(server.preferences.get(user_id)))
 
 
 @router.put("/api/account/settings")
@@ -56,7 +54,7 @@ def save_account_settings(request: Request, sent: dict[str, Any], server: Server
     try:
         server.preferences.save(user_id, cleaned)
     except Exception:
-        return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
+        return JSONResponse({"error": ACCOUNT_UNAVAILABLE}, status_code=503)
     return JSONResponse(cleaned)
 
 
@@ -74,5 +72,5 @@ def delete_account(request: Request, sent: AccountDeletion, server: ServerDep) -
         server.packs.delete_all(user_id)
         server.preferences.delete_account(user_id)
     except Exception:
-        return JSONResponse({"error": SETTINGS_UNAVAILABLE}, status_code=503)
+        return JSONResponse({"error": ACCOUNT_UNAVAILABLE}, status_code=503)
     return JSONResponse({"deleted": True})

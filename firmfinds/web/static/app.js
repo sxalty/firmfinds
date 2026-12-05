@@ -132,20 +132,19 @@ const scrollMotion = () =>
 // ----- Messages -----
 // What the page itself says when something can't be done: what happened, then what to do.
 // The server's messages, which the page shows as they come, are in firmfinds/messages.py;
-// those both sides say read the same there and here.
+// those both sides say read the same there and here. Errors that mean the same to the
+// visitor share one message.
 
-// For a request that didn't get through, which may next time (as the server's try_again).
-const tryAgain = (what) => `Couldn't ${what} right now. Please try again in a minute.`;
-
-// Reaching the server and running a sheet
+// Reaching the server and running a sheet. ASLEEP is for an answer that isn't the server's
+// own (Render's while it wakes), whatever was asked; OFFLINE for no answer at all.
 const ASLEEP =
   "Couldn't reach FirmFinds. It may be waking up, which takes about a minute. Please try again soon.";
 const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
 const CUT_OFF =
   "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
+// As the server's BUSY, which says it when the sheet runs in another tab.
 const STILL_RUNNING =
-  "This prep sheet is still being built. Please wait for it to finish, then try again.";
-const USES_UNREACHABLE = tryAgain("check your remaining uses");
+  "Your prep sheet is still running. Please wait for it to finish, then try again.";
 
 // The job box
 const NOTHING_GIVEN = "Paste the job's link or the whole posting.";
@@ -154,17 +153,14 @@ const NO_COMPANY_NAMED =
 const noWebsiteFound = (company) => `Couldn't find a website for “${company}”. Please enter it.`;
 
 // Saved prep sheets, Settings and the account
-const PACKS_UNREACHABLE = tryAgain("reach your saved prep sheets");
 const PACK_NOT_FOUND =
   "That prep sheet isn't saved anymore. It may have been removed on another device.";
 const CLAIM_FAILED =
   "This prep sheet couldn't be saved to your account. Copy or download it to keep it.";
-const SETTINGS_NOT_SAVED = tryAgain("save your settings");
-const ACCOUNT_NOT_DELETED = tryAgain("delete your account");
 const typeToConfirm = (phrase) => `Please type "${phrase}" to confirm.`;
-const DASHBOARD_UNREACHABLE = tryAgain("load the dashboard");
 
-// Signing in. An email link works once and for a short time; some mail apps open it first.
+// Signing in. An email link works once and for a short time; some mail apps open it first:
+// any link that doesn't sign in gets LINK_FAILED.
 const NO_EMAIL = "Enter your email in the box above first, then try again.";
 const PASSWORD_TOO_SHORT = "Enter a password of at least 8 characters.";
 const NO_PASSWORD = "Enter your password, or use “Forgot password?”.";
@@ -172,7 +168,6 @@ const PASSWORDS_DIFFER = "The two passwords don't match. Please type them again.
 const LINK_FAILED =
   "That link has expired or was already used. Enter your email and press Forgot password? " +
   "to get a new one, or sign in with your password.";
-const LINK_REFUSED = "That link didn't work. Please sign in with your password.";
 
 // Copying and speaking
 const COPY_FAILED = "Couldn't copy: select the text and copy it instead.";

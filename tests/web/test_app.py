@@ -11,7 +11,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
-from firmfinds.messages import NOTHING_WRITTEN, USES_UNREACHABLE
+from firmfinds.messages import BUSY, RUN_FAILED, USES_UNREACHABLE
 from firmfinds.prep.posting import PostingFields
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -475,9 +475,9 @@ def test_a_run_where_the_ai_fails_shows_a_message_not_an_empty_brief():
 
     kinds = [kind for kind, _ in received]
     assert "pack" not in kinds
-    assert ("error", {"message": NOTHING_WRITTEN}) in received
+    assert ("error", {"message": RUN_FAILED}) in received
     # A retry can still spend credits: the analysts may search again.
-    assert "no more search credits" not in NOTHING_WRITTEN
+    assert "no more search credits" not in RUN_FAILED
 
 
 def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits():
@@ -522,7 +522,7 @@ def test_a_guest_over_the_limit_is_told_why_and_nothing_runs():
     response = build(client, token)
 
     assert response.status_code == 429
-    assert "Guests get 3 uses an hour" in response.json()["error"]
+    assert "Sign in for your own 6 an hour" in response.json()["error"]
     assert CountingLLM.calls == calls_before > 0  # the 4th never started
     assert run_slot_freed(app)
 
@@ -558,7 +558,7 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
     other_account = events(research_as("account-2"))
 
     assert second_in_same_account.status_code == 429
-    assert "Your other prep sheet is still running" in second_in_same_account.json()["error"]
+    assert second_in_same_account.json()["error"] == BUSY
     assert other_account[-1][0] == "done"
     assert [row["kind"] for row in store.rows].count("research") == 1  # account 2's
 
@@ -645,7 +645,7 @@ def test_a_run_that_never_writes_a_brief_ends_with_a_plain_error(monkeypatch):
     assert received[-2:] == [
         (
             "error",
-            {"message": "Something went wrong while searching. Please try again in a minute."},
+            {"message": RUN_FAILED},
         ),
         ("done", {}),
     ]

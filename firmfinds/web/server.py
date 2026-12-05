@@ -23,7 +23,12 @@ from firmfinds.accounts.usage import Person, Usage, UseKind, guest
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import GetText
 from firmfinds.jobs.sources import FetchJson
-from firmfinds.messages import SIGN_IN_TO_SAVE, TOO_MANY_REQUESTS, USAGE_UNAVAILABLE
+from firmfinds.messages import (
+    ACCOUNT_UNAVAILABLE,
+    SIGN_IN_TO_SAVE,
+    TOO_MANY_REQUESTS,
+    USES_UNREACHABLE,
+)
 from firmfinds.research.run_stats import RunStatsStore
 from firmfinds.research.shared_links import LinkStore
 from firmfinds.web.pages import visitor_address
@@ -91,7 +96,7 @@ class Server:
         try:
             refusal = (self.usage.try_start if record else self.usage.refusal)(visitor, kind)
         except Exception:
-            raise Refused(USAGE_UNAVAILABLE, 503) from None
+            raise Refused(USES_UNREACHABLE, 503) from None
         if refusal:
             raise Refused(refusal, 429)
 
@@ -120,9 +125,9 @@ def server_of(request: Request) -> Server:
 ServerDep = Annotated[Server, Depends(server_of)]
 
 
-def or_unavailable(message: str, answer: Callable[[], Response]) -> Response:
-    """The answer, or `message` with 503 when the database can't be reached."""
+def or_unavailable(answer: Callable[[], Response]) -> Response:
+    """The answer, or ACCOUNT_UNAVAILABLE with 503 when the database can't be reached."""
     try:
         return answer()
     except Exception:
-        return JSONResponse({"error": message}, status_code=503)
+        return JSONResponse({"error": ACCOUNT_UNAVAILABLE}, status_code=503)

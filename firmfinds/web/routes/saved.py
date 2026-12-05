@@ -5,7 +5,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from firmfinds.messages import CLAIM_GONE, PACK_NOT_FOUND, PACKS_UNAVAILABLE
+from firmfinds.messages import CLAIM_GONE, PACK_NOT_FOUND
 from firmfinds.web.server import ServerDep, or_unavailable
 
 router = APIRouter()
@@ -21,7 +21,6 @@ class PackClaim(BaseModel):
 def saved_packs(request: Request, server: ServerDep) -> Response:
     user_id = server.account(request)
     return or_unavailable(
-        PACKS_UNAVAILABLE,
         lambda: JSONResponse({"packs": [p.as_json() for p in server.packs.recent(user_id)]}),
     )
 
@@ -31,9 +30,7 @@ def saved_packs(request: Request, server: ServerDep) -> Response:
 def download_saved_packs(request: Request, server: ServerDep) -> Response:
     """Every saved prep sheet's text, newest first, for Settings' Download all."""
     user_id = server.account(request)
-    return or_unavailable(
-        PACKS_UNAVAILABLE, lambda: JSONResponse({"texts": server.packs.texts(user_id)})
-    )
+    return or_unavailable(lambda: JSONResponse({"texts": server.packs.texts(user_id)}))
 
 
 @router.post("/api/prep-packs/claim")
@@ -51,7 +48,7 @@ def claim_guest_pack(request: Request, sent: PackClaim, server: ServerDep) -> Re
         server.guest_sheets.forget(sent.claim)
         return JSONResponse({} if pack_id is None else {"id": pack_id})
 
-    return or_unavailable(PACKS_UNAVAILABLE, answer)
+    return or_unavailable(answer)
 
 
 @router.get("/api/prep-packs/{pack_id}")
@@ -64,14 +61,13 @@ def saved_pack(request: Request, pack_id: int, server: ServerDep) -> Response:
             return JSONResponse({"error": PACK_NOT_FOUND}, status_code=404)
         return JSONResponse(pack)
 
-    return or_unavailable(PACKS_UNAVAILABLE, answer)
+    return or_unavailable(answer)
 
 
 @router.delete("/api/prep-packs/{pack_id}")
 def delete_saved_pack(request: Request, pack_id: int, server: ServerDep) -> Response:
     user_id = server.account(request)
     return or_unavailable(
-        PACKS_UNAVAILABLE,
         lambda: JSONResponse({"deleted": int(server.packs.delete(user_id, pack_id))}),
     )
 
@@ -86,4 +82,4 @@ def delete_all_saved_packs(request: Request, server: ServerDep) -> Response:
         server.briefs.delete_all(user_id)
         return JSONResponse({"deleted": deleted})
 
-    return or_unavailable(PACKS_UNAVAILABLE, answer)
+    return or_unavailable(answer)

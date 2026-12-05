@@ -19,7 +19,8 @@ def try_again(what: str) -> str:
 NOTHING_GIVEN = "Paste the job's link or the whole posting."
 BAD_LINK = "Paste the job's full link, starting with https://."
 TEXT_TOO_LONG = "That text is too long. Paste just the posting, up to {limit:,} characters."
-TEXT_NOT_PLAIN = "The pasted text can only contain letters, numbers, and punctuation."
+# {what}: "The pasted text" or "Company names".
+PLAIN_ONLY = "{what} can only contain letters, numbers, and punctuation."
 TOO_SHORT = (
     "That's too short to be a posting. Paste the job's link, or copy the whole posting: "
     "its title, the company, and what the job involves."
@@ -42,7 +43,6 @@ POSTING_FAILED = try_again("read the posting")
 
 NO_COMPANY = "Enter a company name."
 COMPANY_TOO_LONG = "Company names must be 100 characters or fewer."
-COMPANY_NOT_PLAIN = "Company names can only contain letters, numbers, and punctuation."
 NOT_A_WEBSITE = "“{typed}” doesn't look like a website, e.g. datadoghq.com."
 WRONG_WEBSITE = (
     "{domain} doesn't mention “{company}”, so it may be another company's website. Check the "
@@ -51,53 +51,32 @@ WRONG_WEBSITE = (
 
 # ----- Building a prep sheet (web/runs.py, research/graph.py) -----
 
-BUSY = "Your other prep sheet is still running. Please wait for it to finish, then try again."
+# One run per person, in this tab or another (the page says the same: STILL_RUNNING).
+BUSY = "Your prep sheet is still running. Please wait for it to finish, then try again."
 FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
-NO_SOURCES = (
-    "We couldn't reach the web search, so there was nothing to research. "
+# Any sheet or website lookup that couldn't finish: no search results, no brief written,
+# no sheet cut from it, or anything unexpected. The visitor's next step is the same.
+RUN_FAILED = (
+    "FirmFinds couldn't finish this: the web search or the AI may be busy. "
     "Please try again in a few minutes."
-)
-NOTHING_WRITTEN = (
-    "The AI couldn't write this brief (it may be busy or over its free limit). "
-    "Please try again in a few minutes: the searches are saved for 24 hours, so trying "
-    "again uses fewer search credits."
-)
-PACK_FAILED = (
-    "The company was researched, but the prep sheet couldn't be put together. Please try again."
 )
 NOT_SET_UP = "The app isn't set up yet: {problem}"
 SEARCH_LIMIT = "This search hit its free-tier limit ({problem}). Try again later."
-RUN_FAILED = "Something went wrong while searching. Please try again in a minute."
 
 # ----- Uses and limits (accounts/usage.py, web/server.py) -----
 
 TOO_MANY_REQUESTS = "Too many requests. Please wait a minute, then try again."
-USAGE_UNAVAILABLE = (
-    "Couldn't check your remaining uses right now, so nothing was started. "
-    "Please try again in a minute."
-)
-# For the uses line, which starts nothing (web/routes/account.py, uses_left).
 USES_UNREACHABLE = try_again("check your remaining uses")
 MY_LIMIT = "You've used your {allowed} {what} for this hour. The next one comes back in {wait}."
-GUEST_LIMIT = (
-    "Guests get {allowed} {what} an hour, and they're used up. Sign in for {per_account} an "
-    "hour, or try again in {wait}."
-)
-GUESTS_HOURLY_LIMIT = (
-    "Guests together get {allowed} {what} an hour, and they're used up. Sign in for your own "
-    "{per_account} an hour."
-)
-GUESTS_DAILY_LIMIT = (
-    "Guests together get {allowed} {what} a day, and they're used up. Sign in for your own "
-    "{per_account} an hour."
-)
-EVERYONE_HOURLY_LIMIT = (
-    "The app allows {allowed} {what} an hour for everyone together, and they're used up. "
-    "Please try again later this hour."
-)
-EVERYONE_DAILY_LIMIT = (
-    "The app allows {allowed} {what} a day for everyone together, and they're used up. "
-    "Please try again tomorrow."
+# What a guest out of uses can do, after either of the next two.
+SIGN_IN_FOR_OWN = " Sign in for your own {per_account} an hour."
+GUEST_LIMIT = MY_LIMIT + SIGN_IN_FOR_OWN
+# The guests' shared hourly or daily allowance.
+GUESTS_LIMIT = "The {what} guests share are used up for now." + SIGN_IN_FOR_OWN
+# {per} is "an hour" or "a day"; {when} is "later this hour" or "tomorrow".
+EVERYONE_LIMIT = (
+    "The app allows {allowed} {what} {per} for everyone together, and they're used up. "
+    "Please try again {when}."
 )
 SEARCHING_PAUSED = (
     "New research is paused: FirmFinds has used this month's free web searches. It works "
@@ -107,20 +86,16 @@ SEARCHING_PAUSED = (
 # ----- Practice interview (prep/practice.py, web/routes/practice.py) -----
 
 ANSWER_TOO_SHORT = "Write a little more first: a sentence or two about a real example."
-PRACTICE_FAILED = (
-    "Couldn't review your answer right now: the AI may be busy. Your answer is still here; "
-    "try again in a minute."
-)
+PRACTICE_FAILED = try_again("review your answer") + " Your answer is still here."
 
 # ----- Saved prep sheets, settings and the account (web/routes/, web/server.py) -----
 
 SIGN_IN_TO_SAVE = "Sign in to keep your prep sheets on any device."
 PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
 CLAIM_GONE = "This prep sheet couldn't be saved to your account. Copy or download it to keep it."
-PACKS_UNAVAILABLE = try_again("reach your saved prep sheets")
-SETTINGS_UNAVAILABLE = try_again("reach your settings")
+# The database didn't answer: saved sheets, settings, deleting the account, the dashboard.
+ACCOUNT_UNAVAILABLE = try_again("reach your account")
 TYPE_TO_DELETE = 'To delete your account, type "{phrase}".'
-DASHBOARD_UNAVAILABLE = try_again("load the dashboard")
 NOT_FOUND = "Not found."
 
 # ----- Requests the server can't take (web/app.py, web/pages.py) -----

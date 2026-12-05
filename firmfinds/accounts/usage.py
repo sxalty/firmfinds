@@ -41,11 +41,9 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from firmfinds.core.budget import Budget
 from firmfinds.messages import (
-    EVERYONE_DAILY_LIMIT,
-    EVERYONE_HOURLY_LIMIT,
+    EVERYONE_LIMIT,
     GUEST_LIMIT,
-    GUESTS_DAILY_LIMIT,
-    GUESTS_HOURLY_LIMIT,
+    GUESTS_LIMIT,
     MY_LIMIT,
     SEARCHING_PAUSED,
 )
@@ -517,28 +515,27 @@ class Usage:
         allowed = pool.per_account if person.signed_in else pool.per_guest
         if len(mine) >= allowed:
             wait = in_words((mine[0] + WINDOW - now).total_seconds())
-            if person.signed_in:
-                return MY_LIMIT.format(allowed=allowed, what=what, wait=wait)
-            return GUEST_LIMIT.format(
-                allowed=allowed, what=what, per_account=pool.per_account, wait=wait
+            template = MY_LIMIT if person.signed_in else GUEST_LIMIT
+            return template.format(
+                allowed=allowed, what=what, wait=wait, per_account=pool.per_account
             )
         if not person.signed_in and (
             self.store.count_since(now - WINDOW, pool.kinds, guests_only=True) >= pool.all_guests
         ):
-            return GUESTS_HOURLY_LIMIT.format(
-                allowed=pool.all_guests, what=what, per_account=pool.per_account
-            )
+            return GUESTS_LIMIT.format(what=what, per_account=pool.per_account)
         if not person.signed_in and (
             self.store.count_since(now - DAY, pool.kinds, guests_only=True)
             >= pool.all_guests_per_day
         ):
-            return GUESTS_DAILY_LIMIT.format(
-                allowed=pool.all_guests_per_day, what=what, per_account=pool.per_account
-            )
+            return GUESTS_LIMIT.format(what=what, per_account=pool.per_account)
         if self.store.count_since(now - WINDOW, pool.kinds) >= pool.everyone:
-            return EVERYONE_HOURLY_LIMIT.format(allowed=pool.everyone, what=what)
+            return EVERYONE_LIMIT.format(
+                allowed=pool.everyone, what=what, per="an hour", when="later this hour"
+            )
         if self.store.count_since(now - DAY, pool.kinds) >= pool.everyone_per_day:
-            return EVERYONE_DAILY_LIMIT.format(allowed=pool.everyone_per_day, what=what)
+            return EVERYONE_LIMIT.format(
+                allowed=pool.everyone_per_day, what=what, per="a day", when="tomorrow"
+            )
         if pool.spends_credits and (self.searching_paused() if paused is None else paused):
             return SEARCHING_PAUSED
         return None

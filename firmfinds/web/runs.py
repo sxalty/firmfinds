@@ -34,7 +34,7 @@ from firmfinds.core.steps import (
     step_named,
 )
 from firmfinds.discovery.known_websites import KnownWebsites
-from firmfinds.messages import BUSY, FULL, NOT_SET_UP, PACK_FAILED, RUN_FAILED, SEARCH_LIMIT
+from firmfinds.messages import BUSY, FULL, NOT_SET_UP, RUN_FAILED, SEARCH_LIMIT
 from firmfinds.prep.company_pages import CompanyPages, company_pages
 from firmfinds.prep.pack import Pack, build_pack, job_lines
 from firmfinds.prep.posting import Posting, posting_view
@@ -460,7 +460,7 @@ def prep_work(
             try:
                 pack, made = pack_for_page(posting, brief, pages.result(), services, notes)
             except Exception:
-                emit("error", {"message": PACK_FAILED})
+                emit("error", {"message": RUN_FAILED})
                 return
             if save:
                 with services.log.step(SAVE_PACK.name) as step:

@@ -62,9 +62,9 @@ function showUses() {
 
 async function refreshUses() {
   try {
-    uses = await requestJson("/api/limits", {}, USES_UNREACHABLE);
+    uses = await requestJson("/api/limits");
   } catch (error) {
-    uses = { error: error.status ? error.message : USES_UNREACHABLE };
+    uses = { error: error.status ? error.message : OFFLINE };
   }
   showUses();
   showSignInUses();
@@ -403,7 +403,7 @@ async function offerSignInFromLink({ failed, access_token, refresh_token, newPas
   if (failed) return linkFailed();
   const signIn = async () => {
     const { error } = await auth.auth.setSession({ access_token, refresh_token });
-    if (error) throw new Error(LINK_REFUSED);
+    if (error) throw new Error(LINK_FAILED);
   };
   const { data } = await auth.auth.getUser(access_token);
   const email = data?.user?.email;

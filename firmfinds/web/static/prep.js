@@ -389,23 +389,21 @@ const browserPacks = {
   removeAll: async () => storePacksInBrowser([]),
 };
 
-const packsRequest = (path, options = {}) => requestJson(path, options, PACKS_UNREACHABLE);
-
 const accountPacks = {
   where: "Saved to your account, on any device. Opening one is free.",
   list: async () =>
-    (await packsRequest("/api/prep-packs")).packs.map((pack) => ({
+    (await requestJson("/api/prep-packs")).packs.map((pack) => ({
       key: pack.id,
       company: pack.company,
       role: pack.role,
       savedAt: pack.saved_at,
     })),
-  open: (item) => packsRequest(`/api/prep-packs/${item.key}`),
+  open: (item) => requestJson(`/api/prep-packs/${item.key}`),
   // All in one request: one request per sheet would run into the 30-a-minute limit.
   texts: async () =>
-    (await packsRequest("/api/prep-packs/download")).texts.map((text) => text.trim()),
-  remove: (item) => packsRequest(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
-  removeAll: () => packsRequest("/api/prep-packs", { method: "DELETE" }),
+    (await requestJson("/api/prep-packs/download")).texts.map((text) => text.trim()),
+  remove: (item) => requestJson(`/api/prep-packs/${item.key}`, { method: "DELETE" }),
+  removeAll: () => requestJson("/api/prep-packs", { method: "DELETE" }),
 };
 
 const savedPacks = () => (accessToken ? accountPacks : browserPacks);
@@ -429,7 +427,7 @@ async function downloadAllPacks() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000); // after the browser has it
     settingsStatus(`Downloaded ${sheets.length} prep sheet${sheets.length === 1 ? "" : "s"}.`);
   } catch (error) {
-    settingsStatus(error.message || PACKS_UNREACHABLE);
+    settingsStatus(error.message);
   } finally {
     button.disabled = false;
   }

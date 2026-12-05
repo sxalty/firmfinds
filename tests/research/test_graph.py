@@ -5,7 +5,7 @@ import pytest
 
 from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
-from firmfinds.messages import NO_SOURCES
+from firmfinds.messages import RUN_FAILED
 from firmfinds.research.graph import (
     PROFILE_PATHS,
     InvalidInput,
@@ -212,7 +212,7 @@ def test_no_internet_gives_a_plain_message_and_skips_the_writer():
 
     state = run_research("Acme", "acme.example", services)
 
-    assert brief_problem(state) == NO_SOURCES
+    assert brief_problem(state) == RUN_FAILED
     writer = next(s for s in services.log.steps if s.name == "7 write_brief")
     assert writer.tokens == 0  # no AI call
 

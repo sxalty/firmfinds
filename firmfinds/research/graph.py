@@ -57,12 +57,11 @@ from firmfinds.core.urls import (
 )
 from firmfinds.discovery.websites import homepage
 from firmfinds.messages import (
-    COMPANY_NOT_PLAIN,
     COMPANY_TOO_LONG,
     NO_COMPANY,
-    NO_SOURCES,
     NOT_A_WEBSITE,
-    NOTHING_WRITTEN,
+    PLAIN_ONLY,
+    RUN_FAILED,
     WRONG_WEBSITE,
 )
 from firmfinds.research.amounts import with_standard_amounts
@@ -142,7 +141,7 @@ def clean_company_name(raw: str) -> str:
     if len(name) > 100:
         raise InvalidInput(COMPANY_TOO_LONG)
     if has_control_characters(name):
-        raise InvalidInput(COMPANY_NOT_PLAIN)
+        raise InvalidInput(PLAIN_ONLY.format(what="Company names"))
     return name
 
 
@@ -528,11 +527,11 @@ def brief_problem(state: ResearchState) -> str | None:
     """Why a finished run has no usable brief, in plain words; None if it is fine.
     Instead of an empty brief full of "not found", users get this message."""
     if not all_sources(state):
-        return NO_SOURCES
+        return RUN_FAILED
     findings = state.get("findings", [])
     writer_failed = any(e.startswith(WRITER_FAILED_PREFIX) for e in state.get("errors", []))
     if writer_failed or not any(f.facts for f in findings):
-        return NOTHING_WRITTEN
+        return RUN_FAILED
     return None
 
 

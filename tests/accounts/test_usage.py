@@ -67,8 +67,8 @@ def test_guests_get_3_and_are_told_signing_in_gives_6(clock):
     refusal = usage.try_start(GUEST, "research")
 
     assert refusal == (
-        "Guests get 3 uses an hour, and they're used up. Sign in for 6 an hour, "
-        "or try again in 30 minutes."
+        "You've used your 3 uses for this hour. The next one comes back in 30 minutes. "
+        "Sign in for your own 6 an hour."
     )
     assert usage.try_start(PAT, "research") is None  # others aren't affected
     assert usage.allowance(GUEST).as_json()["signed_in_allowed"] == 6
@@ -217,7 +217,7 @@ def test_all_guests_share_one_pool_so_faking_an_address_gains_nothing(clock):
     started = [usage.try_start(guest(f"198.51.100.{n}", "s"), "research") for n in range(10)]
 
     assert sum(s is None for s in started) == 6
-    assert started[6].startswith("Guests together get 6 uses an hour")
+    assert started[6].startswith("The uses guests share are used up for now")
 
 
 def test_guests_using_up_their_pool_never_lock_out_signed_in_people(clock):
@@ -257,9 +257,7 @@ def test_guests_together_get_half_of_a_days_uses_so_accounts_keep_the_rest(clock
     refusal = usage.try_start(GUEST, "research")
 
     assert started == 20
-    assert refusal == (
-        "Guests together get 20 uses a day, and they're used up. Sign in for your own 6 an hour."
-    )
+    assert refusal == ("The uses guests share are used up for now. Sign in for your own 6 an hour.")
     assert usage.try_start(PAT, "research") is None
 
 
