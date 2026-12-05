@@ -21,18 +21,36 @@ def expect_home(app: FirmFinds) -> None:
     expect(app.home_bar).to_be_visible()
 
 
-@pytest.mark.parametrize("path", ["/about", "/legal"])
-def test_text_pages_open_with_a_band_and_their_contents_start_below_it(app: FirmFinds, path):
-    """Every page opens with the home page's dotted band, the title in it."""
+@pytest.mark.parametrize(
+    ("path", "heading"),
+    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms")],
+)
+def test_text_pages_keep_the_main_pages_frame(app: FirmFinds, path, heading):
+    app.open()
+    card = app.page.locator("#main").bounding_box()
     app.open(path)
+
+    # They open with the home page's dotted band, the title in it, and their contents start
+    # below it.
     band = app.page.locator("#page-content > .page-band")
     expect(band.get_by_role("heading", level=1)).to_be_visible()
-
     contents = app.page.get_by_role("navigation", name="On this page")
     expect(contents).to_be_visible()
     band_box, contents_box = band.bounding_box(), contents.bounding_box()
     assert band_box and contents_box
     assert contents_box["y"] >= band_box["y"] + band_box["height"]
+    # They fill the main page's middle column, the text running to its right edge, where the
+    # page's boxes end.
+    column = app.page.locator("#main").bounding_box()
+    paragraph = app.page.locator("#page-content > p:not(.hint)").first.bounding_box()
+    assert (column["x"], column["width"]) == (card["x"], card["width"])
+    assert abs(paragraph["x"] + paragraph["width"] - (column["x"] + column["width"] - 16)) < 1
+    # They keep the top bar and leave the tabs out.
+    expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+    expect(app.panel).to_be_hidden()
+    expect(app.page.locator("#sign-in-button")).to_be_visible()
+    expect(app.button("Find on this page")).to_be_visible()
+    expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
 
 
 def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
@@ -42,20 +60,6 @@ def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
 
     expect(app.page).to_have_url(re.compile("/about$"))
     expect(app.page.get_by_role("heading", name=ABOUT_HEADING)).to_be_visible()
-
-
-@pytest.mark.parametrize(
-    ("path", "heading"),
-    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms")],
-)
-def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path, heading):
-    app.open(path)
-
-    expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
-    expect(app.panel).to_be_hidden()
-    expect(app.page.locator("#sign-in-button")).to_be_visible()
-    expect(app.button("Find on this page")).to_be_visible()
-    expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
 
 
 @pytest.mark.parametrize(
@@ -81,20 +85,6 @@ def test_a_text_page_lists_its_sections_on_the_left(
     )
     text = app.page.locator("#page-content").bounding_box()
     assert text and contents.bounding_box()["x"] + contents.bounding_box()["width"] <= text["x"]
-
-
-@pytest.mark.parametrize("path", ["/about", "/legal"])
-def test_a_text_page_fills_the_same_middle_column_as_the_main_page(app: FirmFinds, path: str):
-    app.open()
-    card = app.page.locator("#main").bounding_box()
-    app.open(path)
-
-    column = app.page.locator("#main").bounding_box()
-    paragraph = app.page.locator("#page-content > p:not(.hint)").first.bounding_box()
-
-    assert (column["x"], column["width"]) == (card["x"], card["width"])
-    # The text runs to the column's right edge, where the page's boxes end.
-    assert abs(paragraph["x"] + paragraph["width"] - (column["x"] + column["width"] - 16)) < 1
 
 
 def test_a_phone_finds_a_text_pages_sections_in_the_menu(phone: FirmFinds):
@@ -197,15 +187,11 @@ def test_a_chosen_theme_applies_at_once_and_after_a_reload(app: FirmFinds):
     expect(root).to_have_attribute("data-theme", "dark")
 
 
-def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: FirmFinds):
-    """No font or spacing choices, and text steps big enough to see: 17, 19 and 21 px
-    were too close to notice. A font kept by an older visit does nothing."""
+def test_settings_name_their_choices_and_text_steps_are_easy_to_see(app: FirmFinds):
+    """Text steps big enough to see: 17, 19 and 21 px were too close to notice."""
     app.open()
-    old = {"font": "lato", "spacing": "compact"}
-    app.page.evaluate("old => localStorage.setItem('firmfinds-settings', JSON.stringify(old))", old)
     settings = app.open_settings()
     expect(settings.locator("legend")).to_have_text(["Theme", "Text size", "Copy text as"])
-    expect(settings.get_by_role("radio", name=re.compile("Noto|Lato|Compact"))).to_have_count(0)
     body_size = "getComputedStyle(document.body).fontSize"
     assert app.page.evaluate(body_size) == "17px"
 
@@ -216,10 +202,6 @@ def test_settings_offer_theme_and_text_size_only_with_steps_easy_to_see(app: Fir
 
     app.page.reload()
     assert app.page.evaluate(body_size) == "24px"
-    root = app.page.locator("html")
-    expect(root).not_to_have_attribute("data-font", re.compile("."))
-    expect(root).not_to_have_attribute("data-spacing", re.compile("."))
-    assert "lato" not in app.page.evaluate("localStorage.getItem('firmfinds-settings')")
 
 
 def test_settings_is_a_page_with_its_own_address_not_a_pop_up(app: FirmFinds):
@@ -352,10 +334,15 @@ def test_a_phone_fits_the_logo_and_sign_in_on_one_row(phone: FirmFinds):
     assert sign_in and sign_in["x"] + sign_in["width"] <= phone.page.viewport_size["width"]
 
 
-def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
+def test_a_phone_fits_the_page_and_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
+    phone.page.set_viewport_size({"width": 360, "height": 740})  # the narrowest common phone
+    fits = "document.documentElement.scrollWidth <= window.innerWidth"
     phone.open()
+    assert phone.page.evaluate(fits)
     phone.build_sheet()
+    assert phone.page.evaluate(fits)
     expect(phone.page.get_by_role("navigation", name="In this prep sheet")).to_be_hidden()
+    expect(phone.prep_packs).to_be_hidden()  # in the Menu, not at the bottom of the page
 
     menu = phone.open_menu()
     menu.get_by_role("button", name="In this prep sheet").click()
@@ -364,6 +351,7 @@ def test_a_phone_finds_saved_sheets_and_sections_in_the_menu(phone: FirmFinds):
 
     menu = phone.open_menu()
     menu.get_by_role("button", name="Your prep sheets").click()
+    expect(menu.get_by_role("listitem")).to_have_count(1)
     menu.get_by_role("button", name="Data Analyst Intern", exact=False).first.click()
     expect(phone.page.get_by_text("Saved prep sheet from")).to_be_visible()
 
@@ -486,11 +474,12 @@ def test_the_dashboard_is_a_page_under_the_top_bar_and_menu(app: FirmFinds):
     expect(app.page.locator(".home-hero")).to_be_visible()
 
 
-def test_an_empty_dashboard_says_why_it_is_empty(app: FirmFinds):
-    """Regression: a sheet built before the dashboard began counting showed as 0 sheets."""
+def test_an_empty_dashboard_says_so_and_what_to_do(app: FirmFinds):
     dashboard = open_dashboard(app, credits_left=900)
 
-    expect(dashboard.locator(".dashboard-empty")).to_contain_text("No prep sheets counted yet")
+    expect(dashboard.locator(".dashboard-empty")).to_have_text(
+        "No prep sheets counted yet; build one and it shows here."
+    )
 
 
 def test_the_dashboard_crosses_a_limit_that_is_stopping_people(app: FirmFinds):

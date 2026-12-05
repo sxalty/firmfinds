@@ -225,7 +225,7 @@ def test_workday_posting():
     ],
 )
 def test_board_links_in_their_other_forms(link, address):
-    assert board_address(link)[1][0] == address
+    assert board_address(link)[1] == address
 
 
 @pytest.mark.parametrize(

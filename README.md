@@ -4,7 +4,7 @@
 
 A free prep tool for students and job seekers. Paste a job you've picked and get a prep sheet in about two minutes: the job's details, company facts with a source for each, people to know, and questions to practice and to ask. Try it at **https://firmfinds.com**.
 
-Built with FastAPI, LangGraph, Tavily and UIUC Lumen's open models, on free tiers.
+Built with FastAPI, LangGraph, Tavily and Lumen's open models, on free tiers.
 
 ## Setup
 
@@ -25,7 +25,7 @@ uv run python -m evals.local_server         # same, but uses unlimited and count
 
 Render deploys `main` from GitHub on every push.
 
-For a new Render service: New → Blueprint → `sxalty/firmfinds`; paste `TAVILY_API_KEY`, a server-only `LUMEN_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `DATABASE_URL` (Render generates `GUEST_SALT`), then add `ADMIN_USER_IDS` under the service's Environment, since `render.yaml` doesn't list it. For the domain, add a CNAME to the `onrender.com` name set to **DNS only** in Cloudflare, and add the domain to Supabase's Site URL and Redirect URLs.
+For a new Render service: New → Blueprint → this repository; paste `TAVILY_API_KEY`, a server-only `LUMEN_API_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `DATABASE_URL` (Render generates `GUEST_SALT`), then add `ADMIN_USER_IDS` under the service's Environment, since `render.yaml` doesn't list it. For the domain, add a CNAME to the `onrender.com` name set to **DNS only** in Cloudflare, and add the domain to Supabase's Site URL and Redirect URLs.
 
 Outside the code: emails go through Brevo from `noreply@firmfinds.com` (Supabase SMTP settings; templates in `docs/emails/`), and mail to `hello@`, `reports@` and `noreply@` is forwarded by Cloudflare Email Routing. The limits are `POOLS` in `firmfinds/accounts/usage.py`.
 
@@ -47,7 +47,7 @@ Evaluations (`evals/`):
 
 | Command | What it checks | Cost |
 | --- | --- | --- |
-| `uv run python -m evals.mutants` | 164 planted bugs, each must be caught (~1¾ h; run alone) | free |
+| `uv run python -m evals.mutants` | planted bugs, each must be caught (~1¾ h; run alone) | free |
 | `uv run --with playwright --with axe-playwright-python python -m evals.page_check` | every screen at phone to desktop sizes, accessibility | free |
 | `uv run python -m evals.fact_check 3` | fact-checker on planted hallucinations | Lumen |
 | `uv run python -m evals.prep_talk [check]` | talking points and questions on planted errors | free / Lumen |

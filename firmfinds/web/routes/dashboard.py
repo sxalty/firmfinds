@@ -16,7 +16,8 @@ router = APIRouter()
 @router.get("/api/dashboard")
 def dashboard(request: Request, server: ServerDep, days: int = 7) -> Response:
     """Cost and quality of recent runs (research/run_stats.py), for the accounts in
-    ADMIN_USER_IDS only; anyone else is told there is no such page. There is no
+    ADMIN_USER_IDS only; anyone else gets a 404 "Not found.", though its body and HEAD
+    answer differ from those of an address that doesn't exist. There is no
     /dashboard address (even a page saying "Not found." would tell visitors
     a dashboard exists): admins open it from a Dashboard button that /api/limits's
     "admin" field reveals to them only."""

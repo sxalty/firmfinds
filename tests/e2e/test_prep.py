@@ -137,16 +137,10 @@ def test_a_detail_copies_itself_when_clicked(app: FirmFinds):
     app.page.evaluate("navigator.clipboard.writeText = async (text) => { window.copied = text; }")
 
     pay = app.pack.get_by_role("button", name="$272,000–$306,000 a year")
-    # Any scroll hides the tip. The page scrolls smoothly to the sheet, and a click scrolls a
-    # button out from under the fixed top bar first: put it mid-screen and wait until the
-    # page has stopped scrolling, as a person would, then click.
+    # A click scrolls a button out from under the fixed top bar first, and any scroll hides
+    # the tip: put it mid-screen and wait until the page is still, then click.
     pay.evaluate("button => button.scrollIntoView({ block: 'center' })")
-    app.page.wait_for_function(
-        """() => new Promise((done) => {
-          let timer = setTimeout(() => done(true), 300);
-          addEventListener("scroll", () => { clearTimeout(timer); done(false); }, { once: true });
-        })"""
-    )
+    app.wait_until_still()
     pay.click()
     assert app.page.evaluate("window.copied") == "$272,000–$306,000 a year"
     expect(app.page.get_by_text("Copied ✓")).to_be_visible()
@@ -418,26 +412,6 @@ def test_the_pack_has_its_own_address_title_and_section_list(app: FirmFinds):
     expect(app.pack.get_by_role("heading", name="People to know")).to_be_focused()
 
 
-def test_on_a_phone_the_box_fits_and_the_saved_sheets_are_in_the_menu(app: FirmFinds):
-    phone = app
-    phone.page.set_viewport_size({"width": 360, "height": 740})
-    phone.open("/")
-    expect(phone.page.locator("#prep-form").get_by_label("The job")).to_be_visible()
-    assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-
-    acme_is_known(phone)
-    phone.page.locator("#prep-form").get_by_label("The job").fill(posting_text())
-    phone.button("Build prep sheet").click()
-
-    expect(phone.page.locator("#prep-result .brief")).to_be_visible()
-    assert phone.page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
-    # On a phone the saved sheets are in the Menu, not at the bottom of the page.
-    expect(phone.prep_packs).to_be_hidden()
-    menu = phone.open_menu()
-    menu.get_by_role("button", name="Your prep sheets").click()
-    expect(menu.get_by_role("listitem")).to_have_count(1)
-
-
 # ----- The PDF, backup notes, step times and source previews -----
 
 
@@ -484,6 +458,7 @@ def test_a_cited_line_previews_its_source_on_hover(app: FirmFinds):
     nothing on hover, since only a brief set the sources the preview reads."""
     app.open()
     app.build_sheet()
+    app.wait_until_still()
 
     app.pack.locator("a.citation").first.hover()
 

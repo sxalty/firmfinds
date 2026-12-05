@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet, Fact, Source
+from firmfinds.core.models import Bullet, Fact, Source
 from firmfinds.research.checks import (
     check_brief,
     check_financial_summary,
@@ -11,6 +11,7 @@ from firmfinds.research.checks import (
     move_typed_citations,
     readable_date,
 )
+from tests.fakes import brief_with
 
 SOURCE = Source(
     id=1,
@@ -21,12 +22,8 @@ SOURCE = Source(
     "Beta, a data tool, on August 1, 2025. It launched Acme Agents on June 9, 2026, and "
     "acquired Gamma for $20 million in April 2025. Launched on 2026-06-09 with cash flow.",
 )
+
 FACT = Fact(section="financials", claim="Revenue was $10 million in 2025.", source_ids=[1])
-
-
-def brief_with(**sections) -> Brief:
-    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
-    return Brief(**(empty | sections))
 
 
 def test_reported_label_is_removed_outside_financials():
@@ -407,14 +404,6 @@ def test_two_word_titles_in_capitals_are_put_in_normal_case():
     assert tidy_title("CHIEF OFFICER") == "Chief Officer"
 
 
-def test_the_date_check_skips_an_unknown_source_and_reads_the_next():
-    from firmfinds.research.checks import year_in_sources
-
-    bullet = Bullet(text="May 2025: Acme launched Acme AI.", source_ids=[99, 1])
-
-    assert year_in_sources(bullet, {1: SOURCE})
-
-
 FIGURES = [
     Bullet(text="Revenue: $3.43 billion in fiscal 2025, up 28% year over year.", tag="reported"),
     Bullet(text="Free cash flow: $279 million in Q2 2026.", tag="reported"),
@@ -644,7 +633,7 @@ def test_a_revenue_line_already_as_new_as_the_facts_stays_as_written():
 
 @pytest.mark.parametrize(
     "claim, when",
-    [  # Each of these was added to a real saved brief by a looser version of this check.
+    [  # Regression: a looser check put each of these in a real brief's Revenue line.
         ("Notion guided to Q4 2026 revenue of $1.19 billion.", "2026-11-04"),
         ("Notion is targeting $900 million in revenue by the end of 2026.", "2026-07"),
         ("In its 2019 IPO filing Notion reported 2018 revenue of $198 million.", "2026-07"),

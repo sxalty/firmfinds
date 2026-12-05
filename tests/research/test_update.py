@@ -74,8 +74,8 @@ def test_an_update_searches_only_what_changes_fast_and_only_recently():
     assert {q.time_range for q in update_queries("Acme", record(days_ago=10), NOW)} == {"month"}
 
 
-def test_reused_facts_cite_renumbered_sources_and_old_contacts_are_ignored():
-    """Older records may hold contact details; they're never reused."""
+def test_reused_facts_cite_renumbered_sources_and_contacts_are_ignored():
+    """A record may hold contact details; they're never reused."""
     sources = reused_sources(record())
     findings = reused_findings(record())
 

@@ -5,7 +5,7 @@ the posting was read, how the company's website was found, the fields it stated,
 points and questions kept and dropped, values and interview steps found, and the whole
 run's cost and time. A posting that couldn't be read saves its site ("kind": "refused").
 They name the company but never who ran it. The dashboard is built from those: see
-`dashboard_data`. Older rows that summarize a research run's brief are skipped.
+`dashboard_data`. Rows of any other kind are skipped.
 """
 
 import json
@@ -15,10 +15,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Protocol
-from urllib.parse import urlparse
 
 from firmfinds.accounts.usage import PostgresStore
 from firmfinds.ai.lumen import job_of, model_lists
+from firmfinds.core.urls import domain_of
 
 if TYPE_CHECKING:
     from firmfinds.prep.pack import Pack
@@ -58,11 +58,6 @@ def backups_used(steps: list[dict]) -> list[str]:
     )
 
 
-def site_of(link: str) -> str:
-    """The site a posting's link is on ("boards.greenhouse.io"); "" for a pasted posting."""
-    return (urlparse(link).hostname or "").removeprefix("www.") if link else ""
-
-
 def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
     """The summary of one prep sheet, from the whole run's log (research included) and the
     sheet itself. The role is the posting's title; who built it is never kept."""
@@ -88,11 +83,11 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
     )
     return {
         "kind": "sheet",
-        "started_at": started({"started_at": log["started"]}).isoformat(),
+        "started_at": log["started"],
         "company": pack.company,
         "role": posting.role,
         "source": posting.read_from,
-        "site": site_of(posting.link),
+        "site": domain_of(posting.link),  # "" for a pasted posting
         "found_by": found_by if found_by in WEBSITE_FOUND_BY else "typed",
         "fields": [name for name in SHEET_FIELDS if stated[name]],
         "points": len(talk.talking_points),
@@ -115,7 +110,7 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
 def refused_summary(link: str, when: datetime, failed: bool = False) -> dict:
     """A posting that couldn't be read: its site, so the dashboard shows which sites refuse
     (LinkedIn asks robots to stay away); `failed` when it was our side, not the site."""
-    site = site_of(link) or "pasted text"
+    site = domain_of(link) or "pasted text"
     return {
         "kind": "refused",
         "started_at": when.isoformat(),
@@ -179,10 +174,8 @@ def run_stats_for(usage_store: object) -> RunStatsStore:
 
 
 def started(summary: dict) -> datetime:
-    """When the run started. Older logs have no time zone: they were
-    written in the machine's local time (a run at 10:19 showed as 5:19 taken as UTC)."""
-    when = datetime.fromisoformat(summary["started_at"])
-    return when if when.tzinfo else when.astimezone()
+    """When the run started, with its time zone."""
+    return datetime.fromisoformat(summary["started_at"])
 
 
 def average(rows: list[dict], key: str) -> float | None:
@@ -263,7 +256,6 @@ def dashboard_data(
     new_research = [r for r in sheets if r.get("brief") == "new"]
     per_sheet = average(new_research, "tavily_credits") or CREDITS_PER_NEW_SHEET
     found = Counter(r.get("found_by") for r in sheets)
-    looked = [r for r in sheets if "values" in r]  # sheets that read the company's pages
     return {
         "days": days,
         "periods": list(PERIODS),
@@ -304,10 +296,8 @@ def dashboard_data(
             "questions": average(sheets, "questions"),
             "dropped": average(sheets, "dropped"),
             "empty_share": share(sheets, lambda r: r.get("empty_sections", 0) > 0),
-            # Only sheets that looked: older ones didn't, and counting
-            # them as none would read low for weeks.
-            "values_share": share(looked, lambda r: bool(r.get("values"))),
-            "interview_share": share(looked, lambda r: bool(r.get("interview_steps"))),
+            "values_share": share(sheets, lambda r: bool(r.get("values"))),
+            "interview_share": share(sheets, lambda r: bool(r.get("interview_steps"))),
             "backup_share": share(sheets, lambda r: bool(r.get("backup_models"))),
         },
         "cost": [

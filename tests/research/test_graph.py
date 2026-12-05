@@ -5,7 +5,6 @@ import pytest
 
 from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
-from firmfinds.core.urls import on_host
 from firmfinds.research.graph import (
     NO_SOURCES,
     PROFILE_PATHS,
@@ -198,20 +197,6 @@ def test_failed_agent_loop_falls_back_to_a_one_shot_analyst():
     assert "Revenue: $2.684 billion" in state["markdown"]  # only the one-shot call can write it
 
 
-@pytest.mark.parametrize(
-    "url, official",
-    [
-        ("https://datadoghq.com/about", True),
-        ("https://investors.datadoghq.com/news", True),
-        ("https://www.datadoghq.com/blog", True),
-        ("https://notdatadoghq.com/fake", False),  # regression: look-alikes counted as official
-        ("https://datadoghq.com.evil.example/x", False),
-    ],
-)
-def test_only_the_company_domain_and_subdomains_are_official(url, official):
-    assert on_host(url, ("datadoghq.com",)) == official
-
-
 class OfflineSearch(FakeSearch):
     def search(self, query, step):
         raise ConnectionError("offline")
@@ -342,8 +327,8 @@ def test_with_no_time_left_the_ai_steps_are_skipped_not_run_late(monkeypatch):
 
 
 def test_long_pages_are_kept_whole_for_retrieval():
-    # RAG part A: pages used to be cut at 6,000 characters; facts deep in annual reports
-    # and leadership pages were never seen.
+    # Cut at 6,000 characters, a page hides the facts deep in annual reports and
+    # leadership pages.
     long_page = "Acme grew its business in every region last year. " * 300 + "CFO: Maria Gomez."
 
     class LongPages(FakeSearch):

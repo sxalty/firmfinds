@@ -58,9 +58,9 @@ def load_packs() -> list[tuple[Posting, str, list[Line], list[dict]]]:
 
 
 def all_facts(shown: list[Line], brief: str) -> list[Line]:
-    """The pack's facts, then the brief's leaders and money lines it no longer shows (only
-    two leaders and no outlook): the set was written when it showed them,
-    and it tests the honesty rule, not which lines a sheet shows."""
+    """The pack's facts, then the brief's leaders and money lines it doesn't show (it shows
+    only two leaders and no outlook): some cases rest on those lines, and the set tests the
+    honesty rule, not which lines a sheet shows."""
     parts = read_brief(brief)
     more = [
         line

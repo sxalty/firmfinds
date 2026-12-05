@@ -3,10 +3,10 @@
     uv run python -m evals.shared_links "Company" website
 
 Runs the real brief twice (Lumen and Tavily) the way the web app does: the first run
-saves the links its brief cited, the second, as someone else, reuses them. Each run gets
-its own empty page cache, so the 24-hour file cache can't hide what a run costs; only the
-shared links carry over. Prints each run's Tavily calls and credits and how full the
-brief is. Costs one full brief (~13 credits) plus the second run.
+saves the links its brief cited, the second, as someone else, reuses them. No search is
+cached, so a cached result can't hide what a run costs; only the shared links carry over.
+Prints each run's Tavily calls and credits and how full the brief is. Costs one full
+brief (~13 credits) plus the second run.
 """
 
 import sys

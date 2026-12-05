@@ -1,7 +1,7 @@
 """Websites of well-known companies, kept in the known_websites table (db/known_websites.sql).
 
-The AI's website suggestions vary from one lookup to the next, so "Meta"
-sometimes gave meta.com, sometimes another company, sometimes nothing. Popular companies
+The AI's website suggestions vary from one lookup to the next: for "Meta" it may give
+meta.com, another company, or nothing. Popular companies
 must give the right site every time, so they are answered from this list, with no AI call.
 A failure is never an error: the lookup just goes on to the AI.
 """

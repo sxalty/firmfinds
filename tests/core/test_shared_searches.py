@@ -47,10 +47,10 @@ def step() -> StepRecord:
     return StepRecord(name="test")
 
 
-def server(client: FakeClient, table: FakeTable | None, cache_hours: float = 24) -> TavilyService:
+def server(client: FakeClient, table: FakeTable | None) -> TavilyService:
     """One server's Tavily service, with the shared table (or no database at all)."""
     shared = SharedSearches(table) if table is not None else None
-    service = TavilyService("tvly-test", Budget(), shared=shared, cache_hours=cache_hours)
+    service = TavilyService("tvly-test", Budget(), shared=shared)
     service.client = client
     return service
 
@@ -94,7 +94,8 @@ def test_a_result_gone_from_the_database_is_searched_again():
 
 def test_an_expired_result_is_fetched_again():
     client, table = FakeClient(), FakeTable()
-    service = server(client, table, cache_hours=0)
+    service = server(client, table)
+    service.cache_seconds = 0  # every saved result is already too old
 
     service.search(QUERY, step())
     service.search(QUERY, step())
@@ -102,7 +103,7 @@ def test_an_expired_result_is_fetched_again():
     assert client.calls == 2
 
 
-def test_the_cache_lasts_24_hours_by_default():
+def test_the_cache_lasts_24_hours():
     assert server(FakeClient(), FakeTable()).cache_seconds == 24 * 3600
 
 

@@ -18,16 +18,8 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.ai.language_model import MAX_ANSWER_TOKENS
 from firmfinds.ai.lumen import lumen_chat
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, posting_text, run_slot_freed
+from tests.fakes import Clock, FakeLLM, FakeSearch, posting_text, run_slot_freed
 from tests.security.harness import services_factory
-
-
-class Clock:
-    def __init__(self):
-        self.now = datetime(2026, 10, 23, 9, 0, tzinfo=UTC)
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 def app_with(store=None, **factory):
@@ -128,7 +120,7 @@ def test_paid_lookup_searches_stop_at_the_credit_reserve():
 
 
 def test_the_hourly_and_daily_windows_hold_at_their_exact_edges():
-    clock = Clock()
+    clock = Clock(datetime(2026, 10, 23, 9, 0, tzinfo=UTC))
     usage = Usage(MemoryStore(), lambda: None, clock=clock)
     account = Person(user_id="u")
     for _ in range(6):

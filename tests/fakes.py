@@ -5,6 +5,7 @@ import re
 import time
 import zlib
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel
 
@@ -22,6 +23,7 @@ from firmfinds.core.models import (
     SearchQuery,
     SearchResult,
     SiteResult,
+    Source,
 )
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.prep.company_pages import PageItem, PagePicks
@@ -29,6 +31,38 @@ from firmfinds.prep.pack import PrepItem, PrepTalk
 from firmfinds.prep.posting import PostingFields
 from firmfinds.prep.practice import AnswerReview, PartCheck, WhyReview
 from firmfinds.services import Services
+
+CLOCK_START = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
+
+
+class Clock:
+    """A clock that moves only when the test moves it."""
+
+    def __init__(self, now: datetime = CLOCK_START):
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def wait(self, minutes: float) -> None:
+        self.now += timedelta(minutes=minutes)
+
+
+def brief_with(**sections) -> Brief:
+    """A brief with only the given sections filled."""
+    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
+    return Brief(**(empty | sections))
+
+
+def page(source_id: int, content: str, url: str = "") -> Source:
+    """A page the research read, with the given text."""
+    return Source(
+        id=source_id,
+        url=url or f"https://acme.example/{source_id}",
+        title="Page",
+        groups=["overview"],
+        content=content,
+    )
 
 
 def page_text(url: str) -> str:

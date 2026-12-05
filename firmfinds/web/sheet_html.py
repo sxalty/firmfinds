@@ -47,8 +47,7 @@ TAG_TONES = {
     TAG_LABELS["outdated"]: "tone-caution",
 }
 # Skips whole tags first, so a note quoted inside a hover's attribute is left alone.
-# "date not stated; " is in briefs saved before it was dropped.
-TAG_OR_OUTDATED_NOTE = re.compile(rf"<[^>]+>|\((?:date not stated; )?{OUTDATED}\)")
+TAG_OR_OUTDATED_NOTE = re.compile(rf"<[^>]+>|\({OUTDATED}\)")
 UNCONFIRMED_TIP = (
     "The fact-checker found the main point in the cited source, but not every detail (such "
     "as a date or figure). Check the source."
@@ -170,13 +169,12 @@ def only_safe_html(fragment: str) -> str:
     this is what stands between a web page's text and the reader's browser, whatever a
     step before it got wrong.
 
-    Regression: the last step used to be two replacements over
-    the whole HTML, and one rewrote href="…" wherever it found it. A hover quote or a
-    link's title ending in "href=" made it read on from that attribute's closing quotation
-    mark to the next one in the text, and the words after it became attributes of the
-    link: onmouseover reached the browser, where only the script policy stopped it. It was
-    the third bug of this kind, so nothing is patched in place
-    any more: the HTML is read, and only what is allowed is written out again."""
+    Nothing is patched in place: the HTML is read, and only what is allowed is written out
+    again. Regression: a replacement over the whole HTML rewrote href="…" wherever it
+    found it. A hover quote or a link's title ending in "href=" made it read on from that
+    attribute's closing quotation mark to the next one in the text, and the words after it
+    became attributes of the link: onmouseover reached the browser, where only the script
+    policy stopped it."""
     parser = SafeHtml()
     parser.feed(fragment)
     parser.close()

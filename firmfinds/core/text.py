@@ -13,9 +13,9 @@ DIRECTION_OVERRIDES = set("\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u206
 
 
 def has_control_characters(text: str) -> bool:
-    """Terminal codes (ESC), NUL (Postgres can't store it), other control characters, and
-    direction overrides. Tabs and newlines are tidied into spaces
-    before this is asked, so they don't count."""
+    """Terminal codes (ESC), NUL (Postgres can't store it), other control characters (tabs
+    and newlines too), and direction overrides. Where tabs and newlines are allowed, the
+    caller tidies them into spaces first."""
     return any(
         unicodedata.category(character) == "Cc" or character in DIRECTION_OVERRIDES
         for character in text
@@ -45,7 +45,7 @@ def stem(word: str) -> str:
     """A word without its ending, so "settled" matches "settlement" and "expanding"
     matches "expansion": the first suffix that leaves at least 4 letters, then a final
     "e". Numbers, figures (~128) and emails are kept as they are. Snowball, the usual
-    stemmer, measured no better on the test set (68 of 71 lines either way) and keeps
+    stemmer, measured no better on a test set (68 of 71 lines either way) and keeps
     "settlement" whole."""
     if not word.isalpha():
         return word

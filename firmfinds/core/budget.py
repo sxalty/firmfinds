@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 
 
 class BudgetExceeded(Exception):
-    """Raised when a run would go past its Tavily, AI call, or time limit."""
+    """Raised when a run would go past its Tavily or AI call limit. Time raises nothing:
+    steps check time_left() and skip or stop early."""
 
 
 # ----- Budget -----
@@ -20,8 +21,8 @@ class Budget:
     max_llm_calls: int = 25
     max_seconds: float = 150
     # Extra credits the ReAct agents may spend on their own searches and page reads. The
-    # People analyst has one of its own, because the others once used up the shared pool
-    # before it could look up leaders' titles.
+    # People analyst has one of its own, so the others can't use up the shared pool before
+    # it looks up leaders' titles.
     pool_credits: dict[str, float] = field(default_factory=lambda: {"people": 1, "analysts": 2})
     credits_used: float = 0
     llm_calls: int = 0

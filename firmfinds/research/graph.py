@@ -578,9 +578,11 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
 
 
 def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
-    """[9] Fact-checker: one model call judges whether each claim's cited sources say it.
-    Unsupported and contradicted claims are removed; partly supported ones are labeled.
-    If the call fails, the brief is kept and the problem is noted."""
+    """[9] Fact-checker: a model call judges whether each claim's cited sources say it, and
+    a second call looks again at each claim it would remove. Unsupported and contradicted
+    claims are removed when the second look agrees; partly supported ones, and removals it
+    doesn't repeat, are labeled. If the first call fails, the brief is kept and the problem
+    is noted."""
     services = runtime.context
     brief = state["brief"].model_copy(deep=True)
     claims = claims_to_check(brief)

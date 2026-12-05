@@ -1,4 +1,4 @@
-"""Try UIUC Lumen's models on the two things our agents need, before choosing any.
+"""Try Lumen's models on the two things our agents need, before choosing any.
 
     uv run python -m evals.models [model ...]
 

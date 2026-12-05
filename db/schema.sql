@@ -29,7 +29,7 @@ alter table usage_events enable row level security;
 -- The kinds of use: prep sheets ('research'), website lookups and their paid fallback search,
 -- and practice interview answers.
 -- Dropping and re-adding the rule makes this file safe to run again. 'discover', 'jobs' and
--- 'ask' were tools the site no longer has; older rows still have them.
+-- 'ask' are kinds the site doesn't use; some rows hold them.
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
   check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs', 'ask', 'practice'));
@@ -70,9 +70,10 @@ create table if not exists shared_links (
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table shared_links enable row level security;
 
--- One summary per research run, for the quality dashboard: cost (Tavily credits, tokens,
--- time) and quality (claims removed, bullets, backup models, errors). The company, never
--- who ran it. Shown only to the accounts in ADMIN_USER_IDS.
+-- One summary per prep sheet, for the admin dashboard: where the posting was read, what the
+-- sheet kept and dropped, and the run's cost (Tavily credits, tokens, time); a posting that
+-- couldn't be read saves only its site. The company, never who ran it. Shown only to the
+-- accounts in ADMIN_USER_IDS.
 create table if not exists run_stats (
   id bigint generated always as identity primary key,
   started_at timestamptz not null,
@@ -85,9 +86,9 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
 
--- A reader's settings: theme and text size, so every device looks the same
--- (font and spacing were removed; old rows keep them, and the server ignores
--- them). Deleting the account deletes them.
+-- A reader's settings (theme, text size and the rest), so every device looks the same.
+-- The server ignores names it doesn't know, which some rows hold. Deleting the account
+-- deletes them.
 create table if not exists user_settings (
   user_id uuid primary key references auth.users (id) on delete cascade,
   settings jsonb not null,
@@ -98,7 +99,7 @@ alter table user_settings enable row level security;
 -- The page's public key (Postgres's anon and authenticated roles) gets no rights on any of
 -- these tables. Supabase grants both roles everything on new tables,
 -- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
--- The server connects as the owner and needs none of these grants.
+-- The server connects as the database owner and needs none of these grants.
 revoke all on table usage_events, saved_briefs, shared_links, run_stats, user_settings
   from anon, authenticated;
 
@@ -148,12 +149,12 @@ create index if not exists prep_packs_recent on prep_packs (user_id, saved_at de
 alter table prep_packs enable row level security;
 revoke all on table prep_packs from anon, authenticated;
 
--- A second lock on what accounts keep. The server connects as the owner, who
+-- A second lock on what accounts keep. The server connects as the database owner, who
 -- skips row-level security, and each query names its account. Queries on an account's
 -- briefs, prep sheets and settings also switch to this role for their transaction, with
 -- the account's id in the setting firmfinds.user_id (PostgresStore.run_as), so a query
 -- that lost its account filter still reaches only that account's rows. Uses
--- (usage_events) stay with the owner: the limits count everyone's.
+-- (usage_events) stay with the database owner: the limits count everyone's.
 do $$
 begin
   if not exists (select from pg_roles where rolname = 'firmfinds_account') then

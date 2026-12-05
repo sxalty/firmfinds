@@ -1,5 +1,6 @@
 from firmfinds.core.models import Brief, Bullet, Source
 from firmfinds.research.render import Citer, render_markdown
+from tests.fakes import brief_with
 
 CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
 
@@ -34,10 +35,7 @@ def test_sources_are_numbered_in_reading_order_with_no_gaps():
 
 
 def test_sources_over_a_year_old_are_flagged():
-    # Found by a fake-bug run: nothing tested the "older than 12 months" flag.
     from datetime import UTC, datetime, timedelta
-
-    from firmfinds.research.render import render_markdown
 
     now = datetime.now(UTC)
     old = Source(
@@ -81,12 +79,8 @@ def test_a_cited_bullet_is_never_labelled_not_found():
 
 
 def test_the_financial_summary_opens_financial_transparency_labeled_as_analysis():
-    brief = Brief(
-        tldr=[],
+    brief = brief_with(
         financials=[Bullet(text="Revenue: $3.43 billion in 2025.", source_ids=[1], tag="reported")],
-        developments=[],
-        deals=[],
-        people=[],
         financial_summary="Growing fast: likely has budget.",
     )
     sources = [Source(id=1, url="https://s1.example", title="S1", groups=["financials"])]
@@ -99,13 +93,7 @@ def test_the_financial_summary_opens_financial_transparency_labeled_as_analysis(
 
 
 def financials_shown(financials):
-    brief = Brief(
-        tldr=[],
-        financials=financials,
-        developments=[],
-        deals=[],
-        people=[],
-    )
+    brief = brief_with(financials=financials)
     markdown = render_markdown("Acme", "https://acme.example", brief, SOURCES, [], [])
     return markdown.split("## Financial transparency")[1].split("##")[0]
 
@@ -118,7 +106,7 @@ def test_an_empty_financials_section_stays_empty():
 
 
 def test_a_backup_model_note_comes_first_in_reliability_notes():
-    brief = Brief(tldr=[], financials=[], developments=[], deals=[], people=[])
+    brief = brief_with()
     brief.caveats = ["Revenue is from a press report."]
     note = "The main AI model was down, so we downgraded to a backup model: beam-1.0."
 

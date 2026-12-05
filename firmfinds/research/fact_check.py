@@ -68,7 +68,7 @@ def clean_passage(passage: str) -> str:
 def published_on(source: Source) -> str:
     """ ", published 11 March 2026" when the search gave the page's date. The analysts see
     it and date news by it, so the checker must too: without it, 5 of 31 removals in the
-    latest briefs were true developments whose article never wrote its own date."""
+    sampled briefs were true developments whose article never wrote its own date."""
     published = parse_date(source.published_date)
     return f", published {published.day} {published:%B %Y}" if published else ""
 

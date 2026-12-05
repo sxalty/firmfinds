@@ -29,7 +29,7 @@ def test_a_step_run_once_per_part_is_found_by_each_part():
     assert step_named(SEARCH.of("people")) is SEARCH
     assert step_named("6 analyst (financials)") is ANALYSTS["financials"]
     assert step_named("3 searching") is None  # the step's own name, then a space
-    assert step_named("11 expert_review") is None  # no such step (an old log's)
+    assert step_named("11 expert_review") is None  # no such step
 
 
 def test_a_brief_and_a_sheet_each_name_their_own_backup_models():

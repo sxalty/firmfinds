@@ -3,8 +3,8 @@
 Extracted pages start with navigation menus, which would fill the analysts'
 reading limit before the article begins. Menus are short lines of links, so
 we keep sentences, headings, and number tables, and drop the rest. Links become their
-words. Emails, phone numbers and profile links aren't kept on short lines since prep
-sheets show no contact details.
+words. Contact details on a kept line stay; research/checks.py keeps them out of the
+brief.
 
 The whole clean page is kept (up to MAX_PAGE_CHARS); readers see the part that matters
 to them through core/chunks.py. Repeated paragraphs are dropped: Datadog's About page
@@ -39,7 +39,7 @@ MAX_SOURCE_CHARS = 6000
 # capped so one source can't slow every search through the sources.
 MAX_PAGE_CHARS = 100_000
 # "April 2, 2026", "Mar 05, 2026", "25 May 2023", "2026-04-02". Press releases put their
-# date on a short line of its own, which the menu filter used to drop.
+# date on a short line of its own, which the menu filter would otherwise drop.
 MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
 DATE = re.compile(
     rf"\b{MONTH} \d{{1,2}},? \d{{4}}\b|\b\d{{1,2}} {MONTH} \d{{4}}\b|\b\d{{4}}-\d{{2}}-\d{{2}}\b",
@@ -107,7 +107,7 @@ BLOCK_TAGS = {
 class MarkdownWriter(HTMLParser):
     """HTML as the Markdown Tavily returns: headings as "#", list items as "-", links as
     [text](url), table cells split by "|", one block per line. Menus and footers are kept,
-    as in Tavily's pages: readable_text drops menus, and footers hold contact details."""
+    as in Tavily's pages, so readable_text cleans both kinds of page alike."""
 
     def __init__(self, base_url: str):
         super().__init__(convert_charrefs=True)

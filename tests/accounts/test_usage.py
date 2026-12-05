@@ -2,7 +2,7 @@
 
 import threading
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
@@ -18,20 +18,10 @@ from firmfinds.accounts.usage import (
     guest,
     in_words,
 )
+from tests.fakes import Clock
 
 PAT = Person(user_id="0b6f…")
 GUEST = guest("203.0.113.7", salt="test-salt")
-
-
-class Clock:
-    def __init__(self):
-        self.now = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-    def wait(self, minutes: float) -> None:
-        self.now += timedelta(minutes=minutes)
 
 
 @pytest.fixture
@@ -162,7 +152,7 @@ def test_whoever_asks_during_a_read_gets_the_last_count_without_a_second_read():
 
 
 def test_a_failed_read_keeps_the_last_count_and_is_tried_again_soon():
-    """One failed read used to make the count unknown for 5 minutes, which switched the
+    """Making the count unknown for 5 minutes after one failed read would switch the
     credit limits off for that long."""
     now = [0.0]
     answers = iter([514, None, None, 500])
@@ -222,7 +212,7 @@ def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
 
 
 def test_all_guests_share_one_pool_so_faking_an_address_gains_nothing(clock):
-    # X-Forwarded-For spoofing CVEs 2025-2026: each fake address used to be a new guest.
+    # X-Forwarded-For spoofing (CVEs of 2025-2026): a fake address must not be a new guest.
     usage = make_usage(clock)
     started = [usage.try_start(guest(f"198.51.100.{n}", "s"), "research") for n in range(10)]
 
@@ -303,14 +293,9 @@ def test_other_pools_keep_half_of_each_day_for_accounts_too(clock):
         (20, "1 minute"),
         (59 * 60, "59 minutes"),
         (60 * 60, "about 1 hour"),
-        (90 * 60, "about 2 hours"),
-        (47 * 3600, "about 47 hours"),
-        (48 * 3600, "about 2 days"),
-        (57 * 3600, "about 2 days"),
-        (61 * 3600, "about 3 days"),
     ],
 )
-def test_a_wait_is_said_in_minutes_hours_or_days(seconds, words):
+def test_a_wait_is_said_in_minutes_or_as_about_an_hour(seconds, words):
     assert in_words(seconds) == words
 
 

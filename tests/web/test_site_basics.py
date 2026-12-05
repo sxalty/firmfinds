@@ -31,11 +31,7 @@ def client() -> TestClient:
 def test_every_screen_links_to_privacy_and_terms_and_the_contact(client, path):
     page = client.get(path).text
 
-    for expected in (
-        'href="/legal"',
-        'href="mailto:hello@firmfinds.com"',
-        "Built at the University of Illinois.",
-    ):
+    for expected in ('href="/legal"', 'href="mailto:hello@firmfinds.com"'):
         assert expected in page
 
 
@@ -230,36 +226,23 @@ def test_each_page_has_its_own_title_and_names_its_real_address(client, path, ti
 
 
 @pytest.mark.parametrize("path", ["/", "/about", "/legal"])
-def test_a_shared_link_previews_the_page_it_opens(client, path):
+def test_public_pages_suit_search_engines_and_shared_links(client, path):
     page = client.get(path).text
     title = re.search(r"<title>([^<]+)</title>", page)[1]
     description = re.search(r'name="description"\s+content="([^"]+)"', page)[1]
 
+    # A shared link previews the page it opens.
     assert re.search(r'property="og:title" content="([^"]+)"', page)[1] == title
     assert re.search(r'property="og:description"\s+content="([^"]+)"', page)[1] == description
-
-
-@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
-def test_search_results_show_each_pages_whole_title_and_description(client, path):
-    """Bing flagged the home page's 169-character description: search results
-    cut titles past about 60 characters and descriptions past 160."""
-    page = client.get(path).text
-
-    assert len(re.search(r"<title>([^<]+)</title>", page)[1]) <= 60
-    assert len(re.search(r'name="description"\s+content="([^"]+)"', page)[1]) <= 160
-
-
-@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
-def test_each_page_has_one_main_heading_for_search_engines(client, path):
-    """Bing flagged three h1 tags a page: the logo, the page's own title, and
-    the Settings view that every page carries, which counts even while hidden."""
-    assert client.get(path).text.count("<h1") == 1
-
-
-@pytest.mark.parametrize("path", ["/", "/about", "/legal"])
-def test_public_pages_answer_head_requests_and_can_be_indexed(client, path):
+    # Search results show the whole title and description: Bing flagged the home page's
+    # 169-character description, and results cut titles past about 60 characters.
+    assert len(title) <= 60 and len(description) <= 160
+    # One main heading: Bing flagged three h1 tags a page (the logo, the page's own title,
+    # and the Settings view every page carries, which counts even while hidden).
+    assert page.count("<h1") == 1
+    # Answers HEAD requests and can be indexed.
     assert client.head(path).status_code == 200
-    assert 'name="robots"' not in client.get(path).text
+    assert 'name="robots"' not in page
 
 
 @pytest.mark.parametrize(
@@ -300,8 +283,8 @@ def test_the_sitemap_lists_only_the_real_public_addresses(client):
 
 
 @pytest.mark.parametrize("path", ["/new", "/prep", "/companies", "/jobs", "/ask", "/saved"])
-def test_the_old_sites_addresses_open_the_home_page(client, path):
-    """/new was the home page's trial address. Old links still work."""
+def test_moved_addresses_open_the_home_page(client, path):
+    """Each opens the home page, so links saved or shared to it still work."""
     answer = client.get(path, follow_redirects=False)
 
     assert answer.status_code == 301 and answer.headers["location"] == "/"

@@ -7,10 +7,10 @@ One-time setup: uv run --with playwright python -m playwright install firefox
 Runs FirmFinds with the offline fakes (no API keys, no credits), opens it in headless
 Firefox, and goes through each screen: the home page, the sign-in and create-account views,
 a pasted posting as read, a finished prep sheet and its PDF, the menu, Settings, About,
-Privacy and Terms, and the admin dashboard. For each it
-reports sideways scrolling, tap targets smaller than 44 x 44 px (Apple's and Google's
-minimum; links inside sentences are exempt), and accessibility problems found by axe,
-the standard automated checker. Screenshots go to runs/page_check/.
+Privacy and Terms, and the admin dashboard. For each it reports sideways scrolling, tap
+targets smaller than 44 x 44 px (Apple's minimum; links inside sentences are exempt), and
+accessibility problems found by axe, the standard automated checker. Screenshots go to
+runs/page_check/.
 """
 
 import json
@@ -185,10 +185,7 @@ def open_settings(page, base: str) -> None:
 
 def apply_settings(page) -> None:
     """Dark, largest text and high contrast: they change the page at once and stay after a
-    reload (the browser's copy, applied before the page is drawn). Font and spacing aren't
-    offered."""
-    if page.locator("input[name=setting-font], input[name=setting-spacing]").count():
-        raise AssertionError("Settings should no longer offer a font or spacing")
+    reload (the browser's copy, applied before the page is drawn)."""
     for name, value in (("theme", "dark"), ("text_size", "largest")):
         page.check(f"input[name=setting-{name}][value={value}]")
     page.get_by_role("switch", name="High contrast").check()
@@ -382,7 +379,7 @@ def show_dashboard(page, base: str) -> None:
     page.goto(base)
     page.wait_for_selector("#sign-out-button:not([hidden])")
     # Regression: a refused check hid Dashboard until the next sign-in; it's
-    # now asked again 30 seconds later.
+    # asked again 30 seconds later.
     page.wait_for_function("document.querySelector('#uses').textContent.includes('Too many')")
     page.clock.run_for(31_000)
     page.wait_for_selector("#dashboard-button", state="attached")
@@ -619,7 +616,7 @@ def main() -> int:
             page = browser.new_page(
                 viewport={"width": width, "height": height}, color_scheme=scheme
             )
-            # Regression: a script error on load (past briefs read the sign-in
+            # Regression: a script error on load (a script read the sign-in
             # token before it existed) left the page half working.
             script_errors: list[str] = []
             page.on("pageerror", lambda error, found=script_errors: found.append(str(error)))

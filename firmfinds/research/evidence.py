@@ -66,8 +66,8 @@ def claim_details(claim: str) -> set[str]:
 def passages(claim: str, content: str, count: int = 3) -> list[str]:
     """The `count` best-matching sentences by BM25 (core/chunks.py), each with the
     sentences around it, in source order. Neighbors matter: a figure is often in the
-    sentence after its subject. BM25 found 14/14 facts in a test set since removed,
-    against 11/14 for the rare-shared-words score it replaced here and in hover quotes.
+    sentence after its subject. BM25 found 14/14 facts in a test set, against 11/14 for a
+    score of rare shared words.
 
     The query is structured: each pick favors the passage that shows
     details of the claim not shown yet (claim_details), so one figure, name or date isn't

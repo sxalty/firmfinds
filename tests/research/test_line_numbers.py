@@ -4,34 +4,14 @@ prints it. Measured on saved briefs, so true lines must stay."""
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet, Fact, Source
+from firmfinds.core.models import Bullet, Fact
 from firmfinds.research.checks import (
     check_brief,
     digit_runs,
     invented_numbers,
     restore_rounded_amounts,
 )
-
-
-def page(source_id: int, content: str, url: str = "") -> Source:
-    return Source(
-        id=source_id,
-        url=url or f"https://acme.example/{source_id}",
-        title="Page",
-        groups=["overview"],
-        content=content,
-    )
-
-
-def brief_with(**sections) -> Brief:
-    empty = {
-        "tldr": [],
-        "financials": [],
-        "developments": [],
-        "deals": [],
-        "people": [],
-    }
-    return Brief(**(empty | sections))
+from tests.fakes import brief_with, page
 
 
 def fact(claim: str, *source_ids: int, section="financials") -> Fact:

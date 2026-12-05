@@ -68,8 +68,8 @@ class RunSlots:
     and at most MAX_RUNS_AT_ONCE for everyone. Regression: one app-wide lock let a
     single visitor's run block everyone."""
 
-    def __init__(self, size: int | None = None):
-        self.size = size or MAX_RUNS_AT_ONCE
+    def __init__(self):
+        self.size = MAX_RUNS_AT_ONCE  # evals/parallel.py raises it
         self.running: set[str] = set()
         self.lock = threading.Lock()
 
@@ -299,10 +299,6 @@ def check_unless_listed(
         start["company"] = listed
 
 
-def nothing() -> None:
-    """The default for a hook that has nothing to do."""
-
-
 def start_research(
     start: ResearchState,
     services: Services,
@@ -324,11 +320,11 @@ def start_research(
 def finished_brief(
     state: ResearchState,
     services: Services,
-    shared: LinkStore | None,
+    shared: LinkStore,
     save: Callable[[dict], None] | None,
 ) -> dict:
-    """The new brief a pack is cut from. Where they are kept, its cited links are saved
-    for everyone's next brief on the company, and the brief for the account."""
+    """The new brief a pack is cut from. One made from fresh searches saves its cited
+    links for everyone's next brief on the company; a signed-in account keeps the brief."""
     contents = {source.url: source.content for source in all_sources(state)}
     brief = {
         "company": state["company"],
@@ -337,7 +333,7 @@ def finished_brief(
     }
     if record := state.get("previous"):
         brief["update"] = {"since": record["researched_at"]}
-    if shared and not state.get("previous") and not state.get("shared_links"):
+    if not state.get("previous") and not state.get("shared_links"):
         save_shared_links(state, shared, services)
     if save:
         with services.log.step(SAVE_TO_ACCOUNT.name) as step:
@@ -386,11 +382,9 @@ def practice_view(pack: Pack) -> dict:
 
 
 def save_sheet_summary(
-    pack: Pack, kind: str, found_by: str, services: Services, stats: RunStatsStore | None
+    pack: Pack, kind: str, found_by: str, services: Services, stats: RunStatsStore
 ) -> None:
     """The sheet's summary for the dashboard (research/run_stats.py)."""
-    if stats is None:
-        return
     with contextlib.suppress(Exception):  # bookkeeping; the sheet is already shown
         stats.add(sheet_summary(services.log.as_dict(services.budget), pack, found_by, kind))
 
@@ -438,13 +432,13 @@ def prep_work(
     start: ResearchState,
     recent: tuple[dict, datetime] | None,
     save: Callable[[dict], dict] | None,
-    stats: RunStatsStore | None = None,
-    found_by: str = "typed",
-    record_use: Callable[[], None] = nothing,
-    save_brief: Callable[[dict], None] | None = None,
-    shared: LinkStore | None = None,
-    known: KnownWebsites | None = None,
-    wrong_website: Callable[[], None] = nothing,
+    stats: RunStatsStore,
+    found_by: str,
+    record_use: Callable[[], None],
+    save_brief: Callable[[dict], None] | None,
+    shared: LinkStore,
+    known: KnownWebsites | None,
+    wrong_website: Callable[[], None],
 ) -> Callable:
     """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
 
@@ -502,7 +496,7 @@ def prep_work(
         steps = UPDATE_STEPS if start.get("previous") else BRIEF_STEPS
         emit("plan", {"steps": steps + PACK_STEPS})
         pages.start()  # the website is checked by now, so the searches may run
-        if shared and not start.get("previous"):  # an update reuses even more
+        if not start.get("previous"):  # an update reuses even more
             reuse_shared_links(start, shared, services)
         state = cast(ResearchState, build_research_graph().invoke(start, context=services))
         if problem := brief_problem(state):

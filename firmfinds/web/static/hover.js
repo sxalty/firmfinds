@@ -109,7 +109,7 @@ function hideTip() {
 const tipTargetOf = (event) => event.target.closest?.(".citation, [data-tip]");
 
 // How previews open and close:
-// - hover: opens after 0.4 seconds (1 second felt slow), closes when the
+// - hover: opens after 0.4 seconds (1 second feels slow), closes when the
 //   mouse leaves;
 // - click: opens at once and stays open ("pinned") until a click elsewhere, Escape, or
 //   scrolling. A click never closes a preview, so clicking again always shows it;
@@ -142,8 +142,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") hideTip();
 });
 window.addEventListener("scroll", hideTip, { passive: true });
-// A sheet's job details (company, role, pay, deadline, link) copy themselves when clicked
-//. Runs before the preview handler below (capture), so the preview then shows
+// A sheet's job details (company, role, pay, deadline, link) copy themselves when clicked.
+// This runs before the preview handler below (capture), so the preview then shows
 // "Copied ✓".
 const COPY_TIP = "Click to copy";
 document.addEventListener(

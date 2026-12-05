@@ -1,7 +1,7 @@
-// The admin dashboard: how sheets are doing, from /api/dashboard, which answers only the
-// accounts in ADMIN_USER_IDS (research/run_stats.py). There is no address for it: accounts.js
-// loads this module when an admin clicks Dashboard, and it shows as a view of the page, under
-// the top bar and menu, like Settings.
+// The admin dashboard: how sheets are doing, from /api/dashboard (web/routes/dashboard.py),
+// which gives its figures (research/run_stats.py) only to the accounts in ADMIN_USER_IDS.
+// There is no address for it: accounts.js loads this module when an admin clicks Dashboard,
+// and it shows as a view of the page, under the top bar and menu, like Settings.
 //
 // Laid out from research on dashboards: the most important numbers on one screen, read at
 // a glance (Few, Information Dashboard Design); overview first, then a period to filter
@@ -323,13 +323,7 @@ function sheetDetails(sheet) {
     ["Talking points, questions", `${sheet.points}, ${sheet.questions}`],
     ["Left out (no cited fact)", number(sheet.dropped)],
     ["Empty sections", number(sheet.empty_sections)],
-    // Older sheets didn't look for values or interview steps.
-    [
-      "Values, interview steps found",
-      sheet.values === undefined
-        ? "not looked for"
-        : `${number(sheet.values)}, ${number(sheet.interview_steps)}`,
-    ],
+    ["Values, interview steps found", `${number(sheet.values)}, ${number(sheet.interview_steps)}`],
     ["Backup models", sheet.backup_models.join(", ") || "none"],
     ["Steps that failed", number(sheet.errors)],
   ]);
@@ -471,10 +465,6 @@ function summaryText(data) {
 
 // ----- The dashboard -----
 
-// Sheets have been counted only since the dashboard began recording them, so
-// an empty dashboard says why instead of looking broken.
-const COUNTED_SINCE = "November 18, 2026";
-
 function render(data) {
   const quality = data.quality;
   const nothingYet = data.now.sheets === 0 && data.before.sheets === 0 && !data.now.refused;
@@ -488,7 +478,7 @@ function render(data) {
             element(
               "p",
               "notice dashboard-empty",
-              `No prep sheets counted yet. Sheets are counted from ${COUNTED_SINCE}, when the dashboard began recording them; build one and it shows here.`,
+              "No prep sheets counted yet; build one and it shows here.",
             ),
           ]
         : []),

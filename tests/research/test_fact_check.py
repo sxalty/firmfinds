@@ -4,7 +4,7 @@ from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
 from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
 from firmfinds.research.graph import run_research
-from tests.fakes import FakeLLM, fake_services
+from tests.fakes import FakeLLM, brief_with, fake_services
 
 RESULTS = Source(
     id=4,
@@ -14,11 +14,6 @@ RESULTS = Source(
     content="Acme reported results today. Second quarter revenue grew 36% to $1.12 billion. "
     "Free cash flow was $279 million. We thank our customers for their trust.",
 )
-
-
-def brief_with(**sections) -> Brief:
-    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
-    return Brief(**(empty | sections))
 
 
 def test_evidence_shows_each_claim_with_the_matching_part_of_its_source():
@@ -221,7 +216,7 @@ FILLER = " ".join(f"Acme opened office number {n} last spring." for n in range(4
 
 
 def test_a_claim_about_the_cfo_finds_the_title_written_out():
-    # RAG part A: "CFO" in a claim also matches "Chief Financial Officer" in a source.
+    # "CFO" in a claim also matches "Chief Financial Officer" in a source.
     page = (
         f"Maria Gomez spoke at a cloud conference. {FILLER} "
         "Our Chief Financial Officer is Ms. Gomez."
@@ -233,7 +228,7 @@ def test_a_claim_about_the_cfo_finds_the_title_written_out():
 
 
 def test_a_figure_in_millions_finds_its_row_in_a_table_in_thousands():
-    # RAG part A: financial tables print "401,305" (thousands) for "$401.3 million".
+    # Financial tables print "401,305" (thousands) for "$401.3 million".
     page = (
         "| Cash and cash equivalents | $ | 401,305 |\n"
         f"{FILLER}\nCash and cash equivalents are explained in note 4."

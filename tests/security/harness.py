@@ -14,8 +14,6 @@ from collections.abc import Callable, Iterator
 import httpx
 import uvicorn
 
-from firmfinds.accounts.sign_in import SignIn
-from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.services import Services
@@ -92,16 +90,6 @@ def live_server(app) -> Iterator[str]:
         thread.join(timeout=10)
 
 
-def fresh_usage() -> Usage:
-    """In-memory usage with the real default limits and no Tavily credit check."""
-    return Usage(MemoryStore(), lambda: None)
-
-
-def get(base: str, path: str, headers: dict | None = None, **params) -> httpx.Response:
-    with httpx.Client(timeout=60) as client:
-        return client.get(f"{base}{path}", params=params, headers=headers or {})
-
-
 def prep_params(base: str, headers: dict | None = None, company: str = "Acme") -> dict:
     """What /api/prep needs for a pasted posting at `company`, read on the live server first
     (one website lookup)."""
@@ -111,7 +99,3 @@ def prep_params(base: str, headers: dict | None = None, company: str = "Acme") -
         )
     answer.raise_for_status()
     return {"posting": answer.json()["token"], "company": company, "website": "acme.example"}
-
-
-def disabled_sign_in() -> SignIn:
-    return SignIn(None)

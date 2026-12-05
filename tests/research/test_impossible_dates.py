@@ -11,7 +11,7 @@ from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.core.models import Brief, Bullet, Source
 from firmfinds.research.checks import check_brief
 from firmfinds.research.dates import item_date, latest_date
-from tests.fakes import FakeLLM, fake_brief
+from tests.fakes import FakeLLM, brief_with, fake_brief
 from tests.web.test_app import OneAccount, events, make_client, research
 
 SIGNED_IN = {"Authorization": "Bearer good-token"}
@@ -25,15 +25,11 @@ IMPOSSIBLE = [
 
 
 def checked_developments(text: str) -> list[str]:
-    brief = Brief(
-        tldr=[],
-        financials=[],
+    brief = brief_with(
         developments=[
             Bullet(text=text, source_ids=[1]),
             Bullet(text="June 30, 2026: Acme opened an office", source_ids=[1]),
-        ],
-        deals=[],
-        people=[],
+        ]
     )
     source = Source(
         id=1,
@@ -87,12 +83,12 @@ def test_reading_dates_ignores_a_date_that_cannot_exist(line):
 
 @pytest.mark.parametrize("line", ["99 Sep 2026", "00 Sep 2026"])
 def test_a_number_that_cannot_be_a_day_still_leaves_its_month(line):
-    assert latest_date(line) == datetime(2026, 9, 30).date()
+    assert latest_date(line) == datetime(2026, 9, 1).date()
 
 
 def test_a_price_just_before_a_month_is_read_as_its_month():
     # "$4.75 Jun 2026" reads like the day 75 of June; the month is what it means.
-    assert latest_date("Cash: $4.75 Jun 2026") == datetime(2026, 6, 30).date()
+    assert latest_date("Cash: $4.75 Jun 2026") == datetime(2026, 6, 1).date()
 
 
 DATE_PIECES = st.lists(

@@ -10,8 +10,8 @@ arguments are the final structured answer. The loop always ends:
 4. the forced finish fails too                  -> the caller's fallback runs
 
 A forced final answer with a few malformed items (one fact missing its section) keeps
-its valid items: rejecting the whole answer once threw away 13 good facts and left a
-Datadog brief with no deals. Before the forced turn, the model is asked to
+its valid items: rejecting the whole answer threw away 13 good facts from a Datadog
+brief and left it with no deals. Before the forced turn, the model is asked to
 fix the mistake instead.
 
 Repeated actions and replies with no tool call are refused and still count toward

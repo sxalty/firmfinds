@@ -51,7 +51,7 @@ TABLES = ["saved_briefs", "prep_packs", "user_settings"]
 
 
 def owners(store: PostgresStore, table: str, a: str, b: str) -> list[str]:
-    """Whose rows the table holds among A and B, read as the owner."""
+    """Whose rows the table holds among A and B, read as the database owner."""
     query = sql.SQL("SELECT user_id::text FROM {} WHERE user_id = ANY(%s::uuid[])")
     rows = store.run(query.format(sql.Identifier(table)), ([a, b],))
     return sorted(user for (user,) in rows)

@@ -5,7 +5,7 @@
 // setting or Settings → Motion) and on touch screens; it draws only while something moves.
 
 (() => {
-  const SPACING = 22; // px between dots, as the style sheet's grid had
+  const SPACING = 22; // px between dots, as in the style sheet's grid
   const DOT = 1.3; // a dot's radius
   const LENS = 150; // the lens's radius
   const PUSH = 12; // how far the lens spreads the dots halfway out, as a magnifier bends them
@@ -70,7 +70,7 @@
         context.fillRect(lens.x - LENS, lens.y - LENS, LENS * 2, LENS * 2);
       }
       context.fillStyle = color;
-      const left = ((width / 2) % SPACING) + lens.driftX; // centered, like the old grid
+      const left = ((width / 2) % SPACING) + lens.driftX; // centered, like the style sheet's grid
       const fadeFrom = height * 0.4; // dots fade out toward the band's bottom edge
       for (let y = SPACING / 2 + lens.driftY; y < height; y += SPACING) {
         const fade = y < fadeFrom ? 1 : 1 - (y - fadeFrom) / (height - fadeFrom);

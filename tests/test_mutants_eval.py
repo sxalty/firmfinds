@@ -1,6 +1,6 @@
-"""evals/mutants.py must not report success for a fake bug it couldn't plant: its bugs named
-code that had moved, and 4 of them, 2 on key trust checks, were silently skipped. Whether
-each one can still be planted is checked here, in seconds, rather than by its 1¾-hour run."""
+"""evals/mutants.py: a fake bug the tests catch passes and its code is put back, one they
+miss fails the check, and every fake bug names today's code once. That last check is in
+the suite, so a moved fake bug stops the run before any is planted."""
 
 from pathlib import Path
 
@@ -17,13 +17,6 @@ def plant(monkeypatch, tmp_path, original: str, tests_pass_with_the_bug: bool = 
     monkeypatch.setattr(mutants, "restore_on_stop", lambda path, text: None)
     monkeypatch.setattr(mutants, "FAKE_BUGS", [(str(target), original, "safe = False", "a bug")])
     return target
-
-
-def test_a_fake_bug_that_cannot_be_planted_fails_the_check(monkeypatch, tmp_path, capsys):
-    plant(monkeypatch, tmp_path, "this code moved")
-
-    assert mutants.main() == 1
-    assert "SKIPPED" in capsys.readouterr().out
 
 
 def test_a_caught_fake_bug_passes_and_the_code_is_put_back(monkeypatch, tmp_path):

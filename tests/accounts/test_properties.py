@@ -1,22 +1,14 @@
 """Property-based tests (Hypothesis) for uses left: any pattern of clicks over time."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from firmfinds.accounts.usage import WINDOW, MemoryStore, Person, Usage, guest, in_words
+from tests.fakes import Clock
 
-START = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
 ACCOUNT = Person(user_id="user-1")
-
-
-class Clock:
-    def __init__(self):
-        self.now = START
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 people = st.sampled_from([ACCOUNT, guest("10.0.0.1", "salt"), guest("10.0.0.2", "salt")])
@@ -57,8 +49,8 @@ def test_guests_are_hashed_the_same_way_every_time(address, salt):
     assert len(first.guest_hash) == 64 and first.guest_hash != address  # a scramble
 
 
-@given(st.floats(min_value=0, max_value=10**7, allow_nan=False))
-def test_waits_are_always_said_in_minutes_hours_or_days(seconds):
+@given(st.floats(min_value=0, max_value=WINDOW.total_seconds()))
+def test_waits_within_the_hour_are_always_said_in_minutes_or_as_an_hour(seconds):
     words = in_words(seconds)
 
-    assert words.endswith(("minute", "minutes", "hour", "hours", "days"))
+    assert words.endswith(("minute", "minutes", "hour"))

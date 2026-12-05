@@ -1,6 +1,6 @@
-"""UIUC Lumen as the app's AI: which model does which job, with backups.
+"""Lumen as the app's AI: which model does which job, with backups.
 
-Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of three
+Lumen has an OpenAI-compatible API. Steps are of three
 kinds (core/steps.py says which each step is):
 
     fast     many calls that read and extract: the analysts, reading a posting, the website
@@ -45,21 +45,21 @@ warnings.filterwarnings(
 )
 
 LUMEN_BASE_URL = "https://lumen.ncsa.illinois.edu/v1"
-# Chosen by measurement. With thinking off, the fact-check set (2 rounds, 40
-# planted errors, 20 true claims) was perfect for qwen3.6-35b-a3b (9 s), ornith-1.0-35b
+# Chosen by measurement. With thinking off, a fact-check set of 20 planted errors and 10
+# true claims, run twice, was perfect for qwen3.6-35b-a3b (9 s), ornith-1.0-35b
 # (16 s), and qwen3.8-27b (17 s); glm-5.3 was perfect but timed out under load (578 s);
 # deepseek-v4.1-flash wrote at about 30 tokens a second, making a brief run past its
 # time limit. The fast list's first model answered a tool call and a structured answer
 # correctly in 1.4 s. Backups measured the same way: beam-1.0 40/40 and 20/20,
 # deepseek-v4-flash 39/40 and 20/20. Sorted by these results. Not
 # listed: ornith-1.0-35b and nemotron-3-super-120b-a12b, which Lumen's profile page offers
-# no way to acknowledge, so they were always skipped.
+# no way to acknowledge, so they would always be skipped.
 BACKUP_MODELS = ("beam-1.0", "deepseek-v4-flash")
 DEFAULT_MODELS = {
     "fast": ("qwen3.8-flash", "qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     "careful": ("qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
-    # Measured on 593 real claims and 109 planted errors from saved briefs, with
-    # evals/lumen_pressure.py and a comparison since removed: beam-1.0 caught 327 of 327,
+    # Measured on 593 real claims and 109 planted errors from saved briefs, and on
+    # evals/lumen_pressure.py's prompt injections: beam-1.0 caught 327 of 327,
     # removed 4.8% of real claims, flipped keep-or-remove on 2.2%, and got all 21 prompt
     # injections in 8.5 s; qwen3.6-35b-a3b caught 325, removed 7.2%, flipped on 6.4%, got 19
     # (it trusted its memory of Apple's CEO over the source), in about 6 s. glm-5.3 was

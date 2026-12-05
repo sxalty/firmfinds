@@ -14,7 +14,7 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.models import Brief, Bullet
 from firmfinds.prep.company_pages import TOPICS
-from firmfinds.prep.posting import PostingFields
+from firmfinds.prep.posting import NOTHING_GIVEN, PostingFields
 from firmfinds.web.app import UNREADABLE_REQUEST
 from firmfinds.web.routes.prep import POSTING_GONE
 from firmfinds.web.routes.saved import CLAIM_GONE
@@ -138,6 +138,17 @@ def test_input_that_cannot_be_used_is_refused_in_plain_words(sent):
     answer = client.post("/api/prep/posting", json=sent)
 
     assert answer.status_code == 400 and answer.json()["error"]
+    assert uses(usage, "lookup") == 0
+
+
+@pytest.mark.parametrize("sent", [{}, {"link": " ", "text": "\n"}])
+def test_nothing_to_read_asks_for_the_posting(sent):
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(usage=usage)
+
+    answer = client.post("/api/prep/posting", json=sent)
+
+    assert answer.status_code == 400 and answer.json()["error"] == NOTHING_GIVEN
     assert uses(usage, "lookup") == 0
 
 

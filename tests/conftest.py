@@ -7,13 +7,13 @@ import pytest
 from hypothesis import settings
 
 # Property tests check what the code does, not how fast: without this, a busy computer
-# (e.g. during mutation testing) failed examples that took longer than 200 ms.
+# (e.g. during mutation testing) fails examples that take longer than 200 ms.
 settings.register_profile("firmfinds", deadline=None)
 settings.load_profile("firmfinds")
 
 # Tests run as on a fresh clone, whatever is in .env: the app calls load_dotenv() as it
 # starts, and importing firmfinds.web.app builds an app from the environment, which with
-# the real .env meant the production database and the real Tavily key.
+# the real .env means the production database and the real Tavily key.
 # load_dotenv() never replaces a variable that is already set, even to "".
 for name in (
     "DATABASE_URL",

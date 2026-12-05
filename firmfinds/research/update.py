@@ -1,8 +1,8 @@
 """Update mode: research a company again from its last brief, spending less.
 
-When an account's last brief on the company is 1 day to 2 weeks past its last full
-research, a run reuses that brief's research record (research/history.py) for what
-changes slowly and searches only for what changes fast:
+When an account's last brief on the company is at least a day old and its last full
+research under two weeks old, a run reuses that brief's research record
+(research/history.py) for what changes slowly and searches only for what changes fast:
     reused     overview and people facts, and their sources' cited passages
     searched   new financial results, news, and deals, limited to the past week or month
     skipped    reading the company's own site, and the overview and people analysts
@@ -16,12 +16,12 @@ from firmfinds.core.urls import site_domain
 
 RECORD_VERSION = 1  # of the saved research record (research/history.py)
 
-UPDATE_AFTER = timedelta(days=1)  # sooner, the page offers the saved brief for free
+UPDATE_AFTER = timedelta(days=1)  # sooner, the run reuses the saved brief as it is
 FULL_AFTER = timedelta(days=14)
 UPDATED_GROUPS: tuple[ResearchGroup, ...] = ("financials", "news_deals")
-# Measured on Datadog: with every new page routed to both analysts and 3 extra
-# searches each, an update used 174,000 tokens, nearly a full run's. Each analyst now
-# reads only its own searches' pages, at most this many, and may search or read once more.
+# Each analyst reads only its own searches' pages, at most this many, and may search or
+# read once more: with every new page routed to both analysts and 3 extra searches each, a
+# Datadog update used 174,000 tokens, nearly a full run's.
 UPDATE_SOURCES_PER_GROUP = 4
 UPDATE_TOOL_CALLS = 1
 
@@ -32,16 +32,16 @@ def researched_at(record: dict, field: str = "researched_at") -> datetime:
 
 def same_website(record: dict | None, website: str) -> bool:
     """Whether a saved record is about this website. The same name on another website may
-    be another company, so nothing of the record applies to it. An old or damaged record
-    that doesn't say can't be told apart, so it doesn't count."""
+    be another company, so nothing of the record applies to it. A record that doesn't say
+    can't be told apart, so it doesn't count."""
     saved = record.get("website") if isinstance(record, dict) else None
     return isinstance(saved, str) and bool(saved) and site_domain(saved) == site_domain(website)
 
 
 def can_update(record: dict | None, website: str, now: datetime | None = None) -> bool:
     """Whether this run may update the record instead of researching in full. A damaged
-    record means full research, not an error: it was saved by an earlier version of the
-    app, and a reader shouldn't lose a brief, or a use, over it."""
+    record means full research, not an error: a reader shouldn't lose a brief, or a use,
+    over it."""
     if not record or record.get("version") != RECORD_VERSION or not record.get("facts"):
         return False
     if not same_website(record, website):

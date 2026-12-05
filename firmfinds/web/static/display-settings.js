@@ -1,7 +1,7 @@
 // Applies the reader's display settings (Settings → Theme, Text size, High contrast, Reduce
-// motion) before
-// the page is drawn, so it never flashes in the default style. Loaded in <head>, before the
-// style sheet; settings.js changes the same attributes when a setting changes.
+// motion) before the page is drawn, so it never flashes in the default style. Loaded in
+// <head>, before the style sheet; settings.js changes the same attributes when a setting
+// changes.
 const DISPLAY_SETTINGS = {
   theme: ["data-theme", "system"],
   text_size: ["data-text", "normal"],
@@ -28,8 +28,11 @@ function applyDisplaySettings(settings) {
   }
 }
 
+// The settings this browser keeps; settings.js starts from them.
+let storedSettings = {};
 try {
-  applyDisplaySettings(JSON.parse(localStorage.getItem("firmfinds-settings") || "{}"));
+  storedSettings = JSON.parse(localStorage.getItem("firmfinds-settings") || "{}");
+  applyDisplaySettings(storedSettings);
 } catch {
   // Private windows and blocked storage: the standard display.
 }

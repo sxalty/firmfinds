@@ -1,1 +1,1 @@
-"""The AI models (UIUC Lumen), the ReAct agent loop, and its tools."""
+"""The AI models (Lumen), the ReAct agent loop, and its tools."""

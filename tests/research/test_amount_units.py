@@ -6,8 +6,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from firmfinds.core.models import Brief, Bullet, Fact, Source
+from firmfinds.core.models import Bullet, Fact, Source
 from firmfinds.research.checks import check_brief, figures_in, unsupported_numbers
+from tests.fakes import brief_with
 
 
 def problems(line: str, fact: str) -> set[str]:
@@ -111,13 +112,7 @@ def test_a_billion_is_a_thousand_million_and_a_million_a_thousand_thousand(numbe
 
 
 def checked_financials(line: str, fact: str) -> list[str]:
-    brief = Brief(
-        tldr=[],
-        financials=[Bullet(text=line, source_ids=[1], tag="reported")],
-        developments=[],
-        deals=[],
-        people=[],
-    )
+    brief = brief_with(financials=[Bullet(text=line, source_ids=[1], tag="reported")])
     source = Source(
         id=1, url="https://a.example", title="Report", content=fact, groups=["overview"]
     )

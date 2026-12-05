@@ -1,5 +1,5 @@
 """Prep sheets (called prep packs in the code) saved to an account, so they open on any
-device without a use (no stages, notes or deadlines).
+device without a use.
 
 One per job: its link without tracking parts, or the company and role for a pasted
 posting. Making the same job's sheet again replaces it. The database keeps the newest

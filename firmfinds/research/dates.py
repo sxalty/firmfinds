@@ -40,9 +40,9 @@ def month_end(year: int, month: int) -> date:
     return date(year, month, monthrange(year, month)[1])
 
 
-def latest_date(text: str, month_start: bool = False) -> date | None:
-    """The newest date a line speaks of: an exact day, the end of a month (its start with
-    `month_start`), or the end of a quarter or fiscal year (taken as a calendar year)."""
+def latest_date(text: str) -> date | None:
+    """The newest date a line speaks of: an exact day, the start of a month, or the end of
+    a quarter or fiscal year (taken as a calendar year)."""
     found: list[date] = []
 
     def take_day(year: str, month: str, day: str) -> bool:
@@ -66,11 +66,7 @@ def latest_date(text: str, month_start: bool = False) -> date | None:
     # "8 October 2026" must not also count as "October 2026", the end of the month.
     rest = MONTH_DAY_YEAR.sub(month_first, DAY_MONTH_YEAR.sub(day_first, text))
     for month, year in MONTH_YEAR.findall(rest):
-        month_number = MONTHS[month.lower()]
-        if month_start:
-            found.append(date(int(year), month_number, 1))
-        else:
-            found.append(month_end(int(year), month_number))
+        found.append(date(int(year), MONTHS[month.lower()], 1))
     for quarter, year in QUARTER.findall(text):
         found.append(month_end(int(year), int(quarter) * 3))
     for year in FULL_YEAR.findall(text):
@@ -81,4 +77,4 @@ def latest_date(text: str, month_start: bool = False) -> date | None:
 def item_date(line: str) -> date | None:
     """When a dated item happened: the date it starts with ("June 2026: …"), a month
     counting from its first day."""
-    return latest_date(line.partition(":")[0], month_start=True)
+    return latest_date(line.partition(":")[0])

@@ -254,7 +254,7 @@ def test_every_label_has_a_color_with_one_meaning():
 
 def test_outdated_notes_are_colored_but_never_inside_a_hover():
     markdown_brief = (
-        "- Market cap: $9 billion (date not stated; may be outdated) [1]\n"
+        "- Market cap: $9 billion (may be outdated) [1]\n"
         "- Jane Doe, former CEO (may be outdated) [1]\n\n"
         "## Sources\n[1] Page — https://acme.example/a\n"
     )
@@ -262,8 +262,7 @@ def test_outdated_notes_are_colored_but_never_inside_a_hover():
 
     page = brief_html(markdown_brief, contents)["html"]
 
-    assert '<span class="tag tone-caution">(date not stated; may be outdated)</span>' in page
-    assert '<span class="tag tone-caution">(may be outdated)</span>' in page
+    assert page.count('<span class="tag tone-caution">(may be outdated)</span>') == 2
     assert 'data-quote="<span' not in page and '(may be outdated)</span>"' not in page
 
 
@@ -544,8 +543,9 @@ class PseudoAccounts:
 
 
 def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
-    # Many accounts at once, one run at a time per account.
-    app, client = make_client(sign_in=PseudoAccounts())
+    # Many accounts at once, one run at a time per account; a run refused uses nothing.
+    store = MemoryStore()
+    app, client = make_client(sign_in=PseudoAccounts(), usage=Usage(store, lambda: None))
     app.state.server.runs.take("user:account-1")  # account 1's sheet is running, on any device
 
     def research_as(account):
@@ -557,6 +557,7 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
     assert second_in_same_account.status_code == 429
     assert "Your other prep sheet is still running" in second_in_same_account.json()["error"]
     assert other_account[-1][0] == "done"
+    assert [row["kind"] for row in store.rows].count("research") == 1  # account 2's
 
 
 def test_a_signed_in_sheet_uses_one_of_six():
@@ -788,7 +789,7 @@ def test_the_dashboard_says_which_limits_are_stopping_people():
     assert fine == []
 
 
-# ----- Problem reports -----
+# ----- Settings, account deletion and the monthly pause -----
 
 
 def test_settings_belong_to_the_signed_in_account():
@@ -797,23 +798,21 @@ def test_settings_belong_to_the_signed_in_account():
 
     assert client.get("/api/account/settings").status_code == 401  # guests: browser only
     saved = client.put(
-        "/api/account/settings", json={"theme": "dark", "text_size": "largest"}, headers=signed_in
+        "/api/account/settings",
+        json={"theme": "dark", "text_size": "largest", "font": "lato"},  # font: not a setting
+        headers=signed_in,
     )
     bad = client.put("/api/account/settings", json={"theme": "neon"}, headers=signed_in)
 
     assert saved.status_code == 200 and bad.status_code == 400
     settings = client.get("/api/account/settings", headers=signed_in).json()
     assert (settings["theme"], settings["text_size"]) == ("dark", "largest")
+    assert "font" not in settings
 
 
 def test_an_account_is_deleted_only_after_typing_the_confirmation():
-    from firmfinds.accounts.briefs import MemoryBriefs
-    from firmfinds.accounts.settings import MemorySettings
-
-    briefs, preferences = MemoryBriefs(), MemorySettings()
-    briefs.save("user-1", "Acme", {"company": "Acme", "markdown": "# Acme"})
-    preferences.save("user-1", {"theme": "dark"})
-    _, client = make_client(sign_in=OneAccount(), briefs=briefs, preferences=preferences)
+    # What a deletion removes: tests/web/test_journeys.py.
+    _, client = make_client(sign_in=OneAccount())
     signed_in = {"Authorization": "Bearer good-token"}
 
     refused = client.post("/api/account/delete", json={"confirm": "delete"}, headers=signed_in)
@@ -825,8 +824,6 @@ def test_an_account_is_deleted_only_after_typing_the_confirmation():
     )
 
     assert deleted.json() == {"deleted": True}
-    assert briefs.latest("user-1", "Acme") is None and preferences.deleted == ["user-1"]
-    assert "user-1" not in preferences.rows
 
 
 def test_the_page_is_told_when_searching_is_paused_for_the_month():

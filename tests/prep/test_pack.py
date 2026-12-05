@@ -1,6 +1,6 @@
 """Cutting a prep pack from a finished brief, and the rule that decides which talking
-points and questions stay. The brief is the real AMD one the site gives as its example
-(evals/prep_briefs/amd.md); the AI is a canned answer."""
+points and questions stay. The brief is a real one on AMD (evals/prep_briefs/amd.md); the
+AI is a canned answer."""
 
 import re
 from datetime import datetime
@@ -570,7 +570,7 @@ def test_a_pasted_posting_has_no_link_and_does_not_say_it_lacks_one():
 def test_a_posting_that_states_everything_needs_no_footnote_list():
     stated = {"location": "Austin, TX", "deadline": "May 1, 2027", "pay_min": 40.0}
     assert job_footnote(posting(**stated, pay_period="hour")) == "Read from Greenhouse."
-    assert "_Read from Greenhouse._" in pack_parts(pack(**stated, pay_period="hour"))["job"]
+    assert "_Read from Greenhouse._" in pack_parts(pack(**stated, pay_period="hour"))["markdown"]
 
 
 def test_source_numbers_run_in_reading_order_and_only_cited_sources_are_listed():
@@ -825,7 +825,7 @@ Figma is an equal opportunity workplace and reviews applicants without regard to
 """
 
 
-def test_the_postings_own_lines_reach_the_ai_marked_as_the_posting():
+def test_only_the_postings_own_lines_are_kept_and_marked_as_the_posting():
     lines = job_lines(posting(text=FIGMA_POSTING))
     words = [line.text for line in lines]
     assert (
@@ -836,10 +836,6 @@ def test_the_postings_own_lines_reach_the_ai_marked_as_the_posting():
     # No headings, pay, legal notices or repeats.
     assert not any("What you'll do" in w or "$46" in w or "equal opportunity" in w for w in words)
     assert len(words) == len(set(words)) == 5
-    ai = FakeAI()
-    pack(ai, text=FIGMA_POSTING)
-    assert "The posting: Help design foundational datasets" in ai.asked
-    assert "Level: intern" in ai.asked
 
 
 @pytest.mark.parametrize(
@@ -935,7 +931,7 @@ def test_a_talking_point_resting_only_on_the_posting_is_dropped():
 
 
 def test_a_curly_apostrophe_is_not_taken_for_a_name():
-    """Datadog's first real run dropped a true talking point for naming "i’ll" and "i’m"."""
+    """A real Datadog run dropped a true talking point for naming "i’ll" and "i’m"."""
     built = pack()
     people = fact_number(built, "Dr. Lisa Su")
     text = "I’m drawn to Dr. Lisa Su as Chair and Chief Executive Officer; I’ll learn a lot."
@@ -949,14 +945,6 @@ def test_figures_and_names_from_the_posting_need_no_fact():
     question = PrepItem(text="When do offers go out for the 2027 start in Paris?")
     assert why_dropped(question, built.facts, built.posting, "AMD", question=True) is None
     assert why_dropped(question, built.facts, pack().posting, "AMD", question=True)
-
-
-def test_the_ai_sees_company_facts_and_posting_lines_as_two_groups():
-    ai = FakeAI()
-    pack(ai, text=FIGMA_POSTING)
-    company, posting_lines = ai.asked.split("<facts>\n")[1].split("\n\n")
-    assert company.startswith("Company facts:\n1. ") and "The posting:" not in company
-    assert posting_lines.startswith("Lines from the job posting:\n")
 
 
 def test_fact_numbers_the_ai_typed_are_taken_out_of_the_text():

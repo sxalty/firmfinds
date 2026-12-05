@@ -33,7 +33,6 @@ def _is_retryable(error: Exception) -> bool:
         "UsageLimitExceededError",
         "BadRequestError",
         "ForbiddenError",
-        "BudgetExceeded",
     )
     return type(error).__name__ not in permanent
 
@@ -53,18 +52,12 @@ def call_with_retries(action: Callable[[], Any], attempts: int = 3) -> Any:
 class TavilyService:
     """Tavily search with the shared cache, retries, and credit counting."""
 
-    def __init__(
-        self,
-        api_key: str,
-        budget: Budget,
-        shared: SharedSearches | None = None,
-        cache_hours: float = 24,
-    ):
+    def __init__(self, api_key: str, budget: Budget, shared: SharedSearches | None = None):
         from tavily import TavilyClient
 
         self.client = TavilyClient(api_key=api_key)
         self.budget = budget
-        self.cache_seconds = cache_hours * 3600
+        self.cache_seconds = 24 * 3600
         self.shared = shared
 
     def search(self, query: SearchQuery, step: StepRecord) -> list[SearchResult]:
@@ -95,8 +88,7 @@ class TavilyService:
 
     def _call(self, params: dict, step: StepRecord) -> dict:
         """One search, from the 24-hour cache in the database when it's fresh. Only the
-        database: Render's disk is wiped whenever the free server sleeps. The key starts
-        with "search" as it always has, so saved results stay valid."""
+        database: Render's disk is wiped whenever the free server sleeps."""
         cache_key = hashlib.sha256(
             json.dumps(["search", params], sort_keys=True).encode()
         ).hexdigest()

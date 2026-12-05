@@ -49,7 +49,8 @@ function briefAsText(markdown) {
 }
 
 // Prints only the prep sheet (style.css, "@media print"); browsers name the PDF after the
-// page title, so it is "FirmFinds_<Company>_<Role>" while printing ("FirmFinds_Notion.pdf").
+// page title, so it is "FirmFinds_<Company>_<Role>" while printing
+// ("FirmFinds_Notion_Software_Engineer.pdf").
 function printBrief(company) {
   const title = document.title;
   document.title = `FirmFinds_${company.replace(/[^\p{L}\p{N}]+/gu, "_").replace(/^_|_$/g, "")}`;

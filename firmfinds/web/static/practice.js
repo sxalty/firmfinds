@@ -8,7 +8,7 @@ const practiceDialog = $("#practice-dialog");
 const practiceBody = $("#practice-body");
 const MIN_PRACTICE_WORDS = 8;
 // The most an answer holds, as the server allows (prep/practice.py). A follow-up also
-// carries its question and the first answer (web/app.py, PracticeAnswer.earlier).
+// carries its question and the first answer (web/routes/practice.py, PracticeAnswer.earlier).
 const MAX_ANSWER_CHARS = 3000;
 const MAX_EARLIER_CHARS = MAX_ANSWER_CHARS + 500;
 // How long an answer takes to say, at a typical speaking pace, and what's a good length:
@@ -64,7 +64,7 @@ function practiceItems(pack) {
   return questions;
 }
 
-// An older sheet, or one with no questions, has no practice.
+// A sheet with no practice questions (some saved ones have none) has no practice.
 function addPracticeButton(body, pack) {
   const items = practiceItems(pack);
   if (!pack.practice?.questions?.length) return;
