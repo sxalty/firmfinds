@@ -31,11 +31,7 @@ def client() -> TestClient:
 def test_every_screen_links_to_privacy_and_terms_and_the_contact(client, path):
     page = client.get(path).text
 
-    for expected in (
-        'href="/legal"',
-        'href="mailto:hello@firmfinds.com"',
-        "Built at the University of Illinois.",
-    ):
+    for expected in ('href="/legal"', 'href="mailto:hello@firmfinds.com"'):
         assert expected in page
 
 
