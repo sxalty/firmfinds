@@ -4,7 +4,7 @@ from firmfinds.core.models import Brief, Bullet, ClaimCheck, Source
 from firmfinds.research.evidence import passages
 from firmfinds.research.fact_check import apply_checks, claims_to_check, evidence_text
 from firmfinds.research.graph import run_research
-from tests.fakes import FakeLLM, fake_services
+from tests.fakes import FakeLLM, brief_with, fake_services
 
 RESULTS = Source(
     id=4,
@@ -14,11 +14,6 @@ RESULTS = Source(
     content="Acme reported results today. Second quarter revenue grew 36% to $1.12 billion. "
     "Free cash flow was $279 million. We thank our customers for their trust.",
 )
-
-
-def brief_with(**sections) -> Brief:
-    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
-    return Brief(**(empty | sections))
 
 
 def test_evidence_shows_each_claim_with_the_matching_part_of_its_source():

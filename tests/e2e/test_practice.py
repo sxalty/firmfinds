@@ -1,6 +1,7 @@
 """Practice interview in a real browser: the sheet's questions one at a
 time, a practice score and feedback after each answer, one follow-up, a summary."""
 
+import json
 import math
 import re
 import threading
@@ -45,17 +46,19 @@ def answer(dialog, text: str) -> int:
     return int(re.search(r"(\d) / 5", score.inner_text())[1])
 
 
-# Speech-to-text as the browser gives it, heard all at once: Firefox has none of its own.
-SPEECH = """
-window.SpeechRecognition = class {
-  start() {
-    const transcript = "At the campus club I measured weekly sign-ups for the board. ".repeat(70);
-    setTimeout(() => this.onresult?.({ results: [[{ transcript }]] }), 50);
-  }
-  stop() {
-    this.onend?.();
-  }
-};
+def fake_speech(transcript: str) -> str:
+    """A stand-in for the browser's speech-to-text, which Firefox doesn't have: once started,
+    it "hears" the transcript all at once and stops."""
+    return f"""
+window.SpeechRecognition = class {{
+  start() {{
+    setTimeout(() => {{
+      this.onresult({{ results: [[{{ transcript: {json.dumps(transcript)} }}]] }});
+      this.onend();
+    }}, 50);
+  }}
+  stop() {{}}
+}};
 """
 
 
@@ -63,7 +66,9 @@ def test_a_long_spoken_answer_is_kept_to_the_limit_and_still_reviewed(app: FirmF
     # Regression: typing stops at 3,000 characters, but speech filled the box by
     # script past it; the server refused the answer and the page said FirmFinds "may be
     # waking up".
-    app.page.add_init_script(SPEECH)
+    app.page.add_init_script(
+        fake_speech("At the campus club I measured weekly sign-ups for the board. " * 70)
+    )
     dialog = open_practice(app)
 
     dialog.get_by_role("button", name="Speak").click()
@@ -222,23 +227,8 @@ def test_why_this_company_comes_first_and_credits_a_fact_from_the_sheet(app: Fir
     assert specific > generic
 
 
-# A stand-in for the browser's speech-to-text, which Firefox doesn't have: "hears" one
-# sentence when started.
-FAKE_SPEECH = """
-window.SpeechRecognition = class {
-  start() {
-    setTimeout(() => {
-      this.onresult({ results: [[{ transcript: "I built a SQL dashboard for the club" }]] });
-      this.onend();
-    }, 50);
-  }
-  stop() {}
-};
-"""
-
-
 def test_an_answer_can_be_spoken_into_the_box(app: FirmFinds):
-    app.page.add_init_script(FAKE_SPEECH)
+    app.page.add_init_script(fake_speech("I built a SQL dashboard for the club"))
     dialog = open_practice(app)
 
     dialog.get_by_role("button", name="Speak").click()

@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet, Fact, Source
+from firmfinds.core.models import Bullet, Fact, Source
 from firmfinds.research.checks import (
     check_brief,
     check_financial_summary,
@@ -11,6 +11,7 @@ from firmfinds.research.checks import (
     move_typed_citations,
     readable_date,
 )
+from tests.fakes import brief_with
 
 SOURCE = Source(
     id=1,
@@ -21,12 +22,8 @@ SOURCE = Source(
     "Beta, a data tool, on August 1, 2025. It launched Acme Agents on June 9, 2026, and "
     "acquired Gamma for $20 million in April 2025. Launched on 2026-06-09 with cash flow.",
 )
+
 FACT = Fact(section="financials", claim="Revenue was $10 million in 2025.", source_ids=[1])
-
-
-def brief_with(**sections) -> Brief:
-    empty = {name: [] for name in ("tldr", "financials", "developments", "deals", "people")}
-    return Brief(**(empty | sections))
 
 
 def test_reported_label_is_removed_outside_financials():

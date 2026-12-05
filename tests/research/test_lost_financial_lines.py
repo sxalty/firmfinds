@@ -2,29 +2,9 @@
 a figure written another way, printed only on the cited page, or sharing a
 line with one wrong number. Invented figures must still go."""
 
-from firmfinds.core.models import Brief, Bullet, Fact, Source
+from firmfinds.core.models import Bullet, Fact, Source
 from firmfinds.research.checks import check_brief, check_financial_summary
-
-
-def page(source_id: int, content: str, url: str = "") -> Source:
-    return Source(
-        id=source_id,
-        url=url or f"https://acme.example/{source_id}",
-        title="Page",
-        groups=["financials"],
-        content=content,
-    )
-
-
-def brief_with(financials: list[Bullet], summary: str = "") -> Brief:
-    return Brief(
-        tldr=[],
-        financials=financials,
-        developments=[],
-        deals=[],
-        people=[],
-        financial_summary=summary,
-    )
+from tests.fakes import brief_with, page
 
 
 def fact(claim: str, *source_ids: int) -> Fact:
@@ -32,7 +12,7 @@ def fact(claim: str, *source_ids: int) -> Fact:
 
 
 def kept_lines(line: str, facts: list[Fact], sources: list[Source]) -> tuple[list[str], list[str]]:
-    brief = brief_with([Bullet(text=line, source_ids=[1], tag="reported")])
+    brief = brief_with(financials=[Bullet(text=line, source_ids=[1], tag="reported")])
     cleaned, removed = check_brief(brief, facts, sources)
     return [b.text for b in cleaned.financials], removed
 
@@ -111,11 +91,11 @@ def test_a_decimal_point_is_not_a_place_to_split():
 
 def summary_kept(summary: str, shown: str) -> bool:
     brief = brief_with(
-        [
+        financials=[
             Bullet(text=shown, source_ids=[1], tag="reported"),
             Bullet(text="Cash: $7.84 billion.", source_ids=[1], tag="reported"),
         ],
-        summary,
+        financial_summary=summary,
     )
     return bool(check_financial_summary(brief)[0].financial_summary)
 

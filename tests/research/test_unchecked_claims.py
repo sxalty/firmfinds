@@ -16,7 +16,7 @@ from firmfinds.core.models import (
 from firmfinds.research.checks import check_brief
 from firmfinds.research.fact_check import apply_checks, claims_to_check, unchecked_count
 from firmfinds.research.graph import run_research
-from tests.fakes import FakeLLM, fake_brief, fake_services
+from tests.fakes import FakeLLM, brief_with, fake_brief, fake_services
 
 
 def two_claims() -> Brief:
@@ -89,15 +89,11 @@ SUMMARY = "Revenue of $2,684 million against a $40 billion valuation is modest."
 
 
 def brief_with_summary(summary: str) -> Brief:
-    return Brief(
-        tldr=[],
+    return brief_with(
         financials=[
             Bullet(text="Revenue: $2,684 million.", source_ids=[1], tag="reported"),
             Bullet(text="Valuation: $40 billion.", source_ids=[1], tag="estimate"),
         ],
-        developments=[],
-        deals=[],
-        people=[],
         financial_summary=summary,
     )
 

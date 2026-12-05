@@ -2,7 +2,7 @@
 
 import threading
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import pytest
 from psycopg.conninfo import conninfo_to_dict
@@ -18,20 +18,10 @@ from firmfinds.accounts.usage import (
     guest,
     in_words,
 )
+from tests.fakes import Clock
 
 PAT = Person(user_id="0b6f…")
 GUEST = guest("203.0.113.7", salt="test-salt")
-
-
-class Clock:
-    def __init__(self):
-        self.now = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
-
-    def __call__(self) -> datetime:
-        return self.now
-
-    def wait(self, minutes: float) -> None:
-        self.now += timedelta(minutes=minutes)
 
 
 @pytest.fixture

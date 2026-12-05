@@ -3,9 +3,10 @@
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet
+from firmfinds.core.models import Bullet
 from firmfinds.research.amounts import standard_amounts, with_standard_amounts
 from firmfinds.research.checks import figures_in
+from tests.fakes import brief_with
 
 
 @pytest.mark.parametrize(
@@ -52,12 +53,8 @@ def test_the_value_is_the_same_to_the_checks(written):
 
 
 def test_the_shown_brief_changes_and_the_checked_one_does_not():
-    brief = Brief(
-        tldr=[],
+    brief = brief_with(
         financials=[Bullet(text="Revenue: $3,427.2 million.", source_ids=[1])],
-        developments=[],
-        deals=[],
-        people=[],
         financial_summary="Cash of $45,317 million.",
     )
     shown = with_standard_amounts(brief)

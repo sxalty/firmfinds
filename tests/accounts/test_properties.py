@@ -1,22 +1,14 @@
 """Property-based tests (Hypothesis) for uses left: any pattern of clicks over time."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from firmfinds.accounts.usage import WINDOW, MemoryStore, Person, Usage, guest, in_words
+from tests.fakes import Clock
 
-START = datetime(2026, 10, 22, 15, 0, tzinfo=UTC)
 ACCOUNT = Person(user_id="user-1")
-
-
-class Clock:
-    def __init__(self):
-        self.now = START
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 people = st.sampled_from([ACCOUNT, guest("10.0.0.1", "salt"), guest("10.0.0.2", "salt")])

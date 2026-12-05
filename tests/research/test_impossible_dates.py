@@ -11,7 +11,7 @@ from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.core.models import Brief, Bullet, Source
 from firmfinds.research.checks import check_brief
 from firmfinds.research.dates import item_date, latest_date
-from tests.fakes import FakeLLM, fake_brief
+from tests.fakes import FakeLLM, brief_with, fake_brief
 from tests.web.test_app import OneAccount, events, make_client, research
 
 SIGNED_IN = {"Authorization": "Bearer good-token"}
@@ -25,15 +25,11 @@ IMPOSSIBLE = [
 
 
 def checked_developments(text: str) -> list[str]:
-    brief = Brief(
-        tldr=[],
-        financials=[],
+    brief = brief_with(
         developments=[
             Bullet(text=text, source_ids=[1]),
             Bullet(text="June 30, 2026: Acme opened an office", source_ids=[1]),
-        ],
-        deals=[],
-        people=[],
+        ]
     )
     source = Source(
         id=1,
