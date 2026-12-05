@@ -6,7 +6,7 @@
 
 `load` sends a small fact-check to each model at growing numbers of calls at once, and
 stops raising the number for a model once a quarter of its calls fail, because Lumen is
-a shared university service. `hard` runs the fact-checker's real instructions on prompt
+a shared service. `hard` runs the fact-checker's real instructions on prompt
 injections, claims the model knows from memory but the source doesn't state, and small
 changes to numbers and titles. Only Lumen coins, no Tavily. Results go to runs/.
 """

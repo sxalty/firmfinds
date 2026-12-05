@@ -75,7 +75,7 @@ def real_services(
 
 
 def language_model(budget: Budget, steady: bool = False) -> LanguageModel:
-    """The AI the app uses: UIUC Lumen's models (DEFAULT_MODELS in ai/lumen.py). Steady
+    """The AI the app uses: Lumen's models (DEFAULT_MODELS in ai/lumen.py). Steady
     (temperature 0) for practice interview feedback, so the same answer gets the same
     feedback (at a model's default, the same question found its line in only 9 of 10
     runs). Briefs keep the default their models were measured with."""

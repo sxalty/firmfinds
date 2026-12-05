@@ -5,9 +5,9 @@ Tavily's free plan is 1,000 credits a month, and reading pages would cost about
 use (discovery/websites.py), pages are opened as FirmFinds, only on the public internet,
 and only where the site's robots.txt allows it. Pages we can't read (PDFs, sites that
 refuse or say no in robots.txt, pages with almost no text without JavaScript) keep their
-search snippet; Tavily never reads them ("Sustainability is more important than
-slight improvements"; in 6 briefs, about a quarter of the cited sources were such pages).
-Searching stays with Tavily.
+search snippet; Tavily never reads them: staying within the free credits matters more than
+a slightly better brief, though in 6 briefs about a quarter of the cited sources were such
+pages. Searching stays with Tavily.
 
 Articles are reduced to their text with Trafilatura, as Tavily does: kept whole,
 sidebars and "related stories" included, they made a brief mix in another company

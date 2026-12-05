@@ -99,7 +99,7 @@ alter table user_settings enable row level security;
 -- The page's public key (Postgres's anon and authenticated roles) gets no rights on any of
 -- these tables. Supabase grants both roles everything on new tables,
 -- and row-level security doesn't cover TRUNCATE, so those roles could still empty a table.
--- The server connects as the owner and needs none of these grants.
+-- The server connects as the database owner and needs none of these grants.
 revoke all on table usage_events, saved_briefs, shared_links, run_stats, user_settings
   from anon, authenticated;
 
@@ -149,12 +149,12 @@ create index if not exists prep_packs_recent on prep_packs (user_id, saved_at de
 alter table prep_packs enable row level security;
 revoke all on table prep_packs from anon, authenticated;
 
--- A second lock on what accounts keep. The server connects as the owner, who
+-- A second lock on what accounts keep. The server connects as the database owner, who
 -- skips row-level security, and each query names its account. Queries on an account's
 -- briefs, prep sheets and settings also switch to this role for their transaction, with
 -- the account's id in the setting firmfinds.user_id (PostgresStore.run_as), so a query
 -- that lost its account filter still reaches only that account's rows. Uses
--- (usage_events) stay with the owner: the limits count everyone's.
+-- (usage_events) stay with the database owner: the limits count everyone's.
 do $$
 begin
   if not exists (select from pg_roles where rolname = 'firmfinds_account') then

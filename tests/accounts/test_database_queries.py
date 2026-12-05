@@ -23,7 +23,7 @@ SCHEMA = Path("db/schema.sql")
 
 class RecordingDatabase:
     """Stands in for PostgresStore: remembers each query, and the account it ran as (None:
-    as the owner), and answers with no rows, or with one row of `answer` when given."""
+    as the database owner), and answers with no rows, or with one row of `answer` when given."""
 
     def __init__(self, answer: tuple | None = None):
         self.queries: list[tuple[str, tuple]] = []
@@ -170,7 +170,7 @@ def test_deleting_an_account_clears_every_table_that_holds_it_and_then_the_sign_
     assert deleted["auth.users"] == "id"
     # Last, so that if a step fails the account still exists and deleting can be tried again.
     assert database.queries[-1][0].startswith("DELETE FROM auth.users")
-    # The account's own tables as the account; uses and the sign-in need the owner.
+    # The account's own tables as the account; uses and the sign-in need the database owner.
     queries = [query for query, _ in database.queries]
     ran_as = {query.split()[2]: who for query, who in zip(queries, database.ran_as, strict=True)}
     assert ran_as == {

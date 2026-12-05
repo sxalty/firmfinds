@@ -77,7 +77,8 @@ class MemorySettings:
 
 class PostgresSettings:
     """Settings in the user_settings table, read and written as the account (row-level
-    security). Deleting the account also needs the owner: usage_events and auth.users."""
+    security). Deleting the account also needs the database owner: usage_events and
+    auth.users."""
 
     def __init__(self, store: PostgresStore):
         self.store = store

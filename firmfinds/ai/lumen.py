@@ -1,6 +1,6 @@
-"""UIUC Lumen as the app's AI: which model does which job, with backups.
+"""Lumen as the app's AI: which model does which job, with backups.
 
-Lumen (NCSA, University of Illinois) has an OpenAI-compatible API. Steps are of three
+Lumen has an OpenAI-compatible API. Steps are of three
 kinds (core/steps.py says which each step is):
 
     fast     many calls that read and extract: the analysts, reading a posting, the website
