@@ -46,7 +46,7 @@ def completes_within(target, args, seconds: float) -> bool:
 # (core/pages.py).
 
 PAGE_CHARS = 1_000_000
-SLOW_PAGE_SECONDS = 20.0  # each set takes about 2 s here; the old patterns never finished
+SLOW_PAGE_SECONDS = 20.0  # each set takes about 2 s here; backtracking patterns never finish
 CLEANER_SHAPES = ("![", "![a", "[", "[a", "![a](", "[a](")
 
 

@@ -93,8 +93,7 @@ async def page_not_found(request: Request, error: StarletteHTTPException) -> Res
 
 async def browser_rules(request: Request, call_next):
     """Browsers must re-check the page and its script on every load, so nobody keeps
-    using an old copy after the app changes (an old copy is what scrolled to the
-    bottom on a citation click after that had been fixed). The API's answers are
+    using an old copy after the app changes. The API's answers are
     personal, so nothing may keep a copy of them. An API request that another website
     made the browser send (browsers label these) is refused before it does anything:
     an image or link on any page could otherwise start a run as its visitor. Every
@@ -136,8 +135,8 @@ def create_app(
     usage = usage or usage_from_env()
     shared_searches = shared_searches_for(usage.store)
     if shared_searches is not None:
-        # Search results over a day old go when the server starts, too: a quiet spell left
-        # them in place, since only a new search deleted them (core/shared_searches.py).
+        # Search results over a day old also go when the server starts: otherwise only a new
+        # search deletes them, and a quiet spell leaves them in place (core/shared_searches.py).
         threading.Thread(target=shared_searches.forget_old, daemon=True).start()
     if known_websites is None and isinstance(usage.store, PostgresStore):
         known_websites = KnownWebsites(usage.store)

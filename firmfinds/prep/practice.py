@@ -200,7 +200,7 @@ def tidy(text: str, limit: int = MAX_NOTE_CHARS) -> str:
 
 
 # The AI sometimes joins two parts of an answer with "…" ("I pulled … and showed the board
-# …"): Stripe's first real practice lost its fit for it.
+# …"): a real Stripe practice lost its fit for it.
 ELLIPSIS = re.compile(r"\s*(?:\.{3}|…)\s*")
 
 

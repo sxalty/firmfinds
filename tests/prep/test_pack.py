@@ -931,7 +931,7 @@ def test_a_talking_point_resting_only_on_the_posting_is_dropped():
 
 
 def test_a_curly_apostrophe_is_not_taken_for_a_name():
-    """Datadog's first real run dropped a true talking point for naming "i’ll" and "i’m"."""
+    """A real Datadog run dropped a true talking point for naming "i’ll" and "i’m"."""
     built = pack()
     people = fact_number(built, "Dr. Lisa Su")
     text = "I’m drawn to Dr. Lisa Su as Chair and Chief Executive Officer; I’ll learn a lot."

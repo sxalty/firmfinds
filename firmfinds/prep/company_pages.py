@@ -1,7 +1,7 @@
 """A prep sheet's "What they value" and "How they interview", read from the company's own
 website.
 
-Interview-prep research found these two missing from the sheet: behavioral rounds are often
+Interview prep needs these two: behavioral rounds are often
 built on a company's stated values (Amazon's Leadership Principles), and candidates look up
 the rounds ahead of them. Only the company's own pages are read, never review sites
 (Glassdoor's terms forbid it):

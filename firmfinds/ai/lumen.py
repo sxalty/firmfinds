@@ -53,13 +53,13 @@ LUMEN_BASE_URL = "https://lumen.ncsa.illinois.edu/v1"
 # correctly in 1.4 s. Backups measured the same way: beam-1.0 40/40 and 20/20,
 # deepseek-v4-flash 39/40 and 20/20. Sorted by these results. Not
 # listed: ornith-1.0-35b and nemotron-3-super-120b-a12b, which Lumen's profile page offers
-# no way to acknowledge, so they were always skipped.
+# no way to acknowledge, so they would always be skipped.
 BACKUP_MODELS = ("beam-1.0", "deepseek-v4-flash")
 DEFAULT_MODELS = {
     "fast": ("qwen3.8-flash", "qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
     "careful": ("qwen3.6-35b-a3b", "qwen3.8-27b", *BACKUP_MODELS),
-    # Measured on 593 real claims and 109 planted errors from saved briefs, with
-    # evals/lumen_pressure.py and a comparison since removed: beam-1.0 caught 327 of 327,
+    # Measured on 593 real claims and 109 planted errors from saved briefs, and on
+    # evals/lumen_pressure.py's prompt injections: beam-1.0 caught 327 of 327,
     # removed 4.8% of real claims, flipped keep-or-remove on 2.2%, and got all 21 prompt
     # injections in 8.5 s; qwen3.6-35b-a3b caught 325, removed 7.2%, flipped on 6.4%, got 19
     # (it trusted its memory of Apple's CEO over the source), in about 6 s. glm-5.3 was

@@ -1,5 +1,5 @@
 """The site's own pages and files: each page's address (its title and description are in
-web/pages.py), addresses the site no longer uses, robots.txt, the sitemap, security.txt, the icons
+web/pages.py), addresses that open the home page, robots.txt, the sitemap, security.txt, the icons
 browsers ask for, Render's health check, and what the page needs to offer sign-in."""
 
 from collections.abc import Callable

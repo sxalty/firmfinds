@@ -65,9 +65,9 @@ MIN_JOB_LINE_CHARS, MAX_JOB_LINE_CHARS = 30, 300
 MAX_COMPANY_QUESTIONS = 1  # of each kind, drawing on company facts
 MAX_LIKELY = 6  # questions they may ask you
 ANALYSIS_START = f"**{ANALYSIS_LABEL}:**"
-# The brief was first written for people selling to a company ("likely has budget for new
-# tools"); a prep sheet is for someone applying there, so a line about the company buying
-# is left out, also in research saved before the writer was told so.
+# A prep sheet is for someone applying to the company, not selling to it, so a line about
+# the company buying ("likely has budget for new tools") is left out, whether the writer or
+# saved research gives it.
 SELLER_WORDS = re.compile(
     r"\b(?:budgets?|afford\w*|pitch\w*|vendors?|partner\w*|buy(?:s|ing)?|purchas\w*|procure\w*)\b",
     re.IGNORECASE,
@@ -508,7 +508,7 @@ def number_keys(text: str) -> set[str]:
 
 def word_key(word: str) -> str:
     """ "Datadog's" -> "datadog"; "I’m" -> "i'm": a curly apostrophe is a straight one
-    (Datadog's first real run lost a talking point to "I’ll")."""
+    (a real Datadog run lost a talking point to "I’ll")."""
     return re.sub(r"'s$", "", word.replace("’", "'").rstrip(".,-'").casefold())
 
 
@@ -874,9 +874,9 @@ def all_job_rows(posting: Posting) -> list[tuple[str, str, bool]]:
 
 
 def job_rows(posting: Posting) -> list[tuple[str, str, bool]]:
-    """(label, value, copies on click) for the fields the posting states, in order. One
-    "Not found" row per missing field made the section mostly empty boxes; `job_footnote`
-    names them once instead."""
+    """(label, value, copies on click) for the fields the posting states, in order. A
+    "Not found" row per missing field would make the section mostly empty boxes, so
+    `job_footnote` names them once."""
     return [row for row in all_job_rows(posting) if row[1]]
 
 
@@ -900,8 +900,8 @@ COMMON_TITLE_WORDS = {
 
 def notes_about(notes: list[str], facts: list[Line], company: str) -> list[str]:
     """The brief's reliability notes that concern the pack. A pack shows part of a brief,
-    so a caveat about a line it doesn't show would only confuse: Discord's first pack
-    listed eight, three about nothing in it. A caveat stays when it shares a name or a
+    so a caveat about a line it doesn't show would only confuse: a Discord pack listed
+    eight, three about nothing in it. A caveat stays when it shares a name or a
     number, and at least two words, with the lines shown. Claims the brief's fact check
     removed aren't in the pack, so those notes stay in the full brief."""
     shown = " ".join(fact.plain for fact in facts)

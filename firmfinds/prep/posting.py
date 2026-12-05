@@ -13,8 +13,8 @@ Where the fields come from, most exact first:
    out pay and its period from the quoted words itself, and takes a deadline only from
    words that say deadline. Pasted text is read the same way.
 
-There is no typing a company and role instead: a pack built from those alone had no job
-to prepare for. A field the posting doesn't state stays empty and the pack names it once;
+There is no typing a company and role instead: a pack built from those alone would have
+no job to prepare for. A field the posting doesn't state stays empty and the pack names it once;
 nothing is guessed. Only fixed board addresses and the link the visitor gave are opened,
 the link with the same public-internet checks as every page FirmFinds reads.
 """

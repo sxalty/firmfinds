@@ -380,10 +380,10 @@ $("#new-password-form").addEventListener("submit", async (event) => {
 $("#sign-in-button").addEventListener("click", () => openSignIn());
 $("#sign-out-button").addEventListener("click", () => auth.auth.signOut());
 
-// A sign-in that arrives in the page's address, as email links do. The page used to accept
-// any it found, so a link made from someone else's account signed the visitor in to it
-// silently, and what they researched next was saved where the link's sender could read it.
-// Now the page asks first, naming the account.
+// A sign-in that arrives in the page's address, as email links do. The page asks first,
+// naming the account: accepting any it found would let a link made from someone else's
+// account sign the visitor in to it silently, and what they researched next would be saved
+// where the link's sender could read it.
 function signInFromAddress() {
   const sent = new URLSearchParams(location.hash.slice(1));
   const [access_token, refresh_token] = [sent.get("access_token"), sent.get("refresh_token")];
@@ -447,8 +447,8 @@ async function setUpAccounts() {
     let signedInAs; // whose settings, uses, and briefs are showing (undefined: nobody's yet)
     auth.auth.onAuthStateChange((event, session) => {
       // Fires on page load (twice), sign-in, sign-out, each token refresh, and each time
-      // the tab comes back into view. Only a different account reloads what's shown: the
-      // repeats once asked for "uses left" so often it was refused, hiding Dashboard.
+      // the tab comes back into view. Only a different account reloads what's shown:
+      // reloading on every repeat asks for "uses left" so often it's refused, hiding Dashboard.
       accessToken = session?.access_token ?? null;
       showAccount(session);
       showSettingsAccount();

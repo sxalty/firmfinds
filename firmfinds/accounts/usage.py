@@ -15,8 +15,8 @@ Rules:
   practice interview answers, with a generous pool of their own.
 - Guests can't take the day from accounts (one guest script could otherwise use all 40 of
   a day's uses in 13 hours): all guests together get half of each pool's uses a day. No
-  credits are held back from guests or kept in reserve: that paused guests for days at a
-  time near the month's end, so someone without an account couldn't try the site.
+  credits are held back from guests or kept in reserve: that would pause guests for days at
+  a time near the month's end, so someone without an account couldn't try the site.
 
 Checking and recording happen under one lock, so simultaneous requests can't all pass the
 same check (Kettle 2023, race conditions). Without DATABASE_URL (tests, or a laptop
@@ -203,8 +203,8 @@ class MemoryStore:
 
 
 # At most this many open database connections, shared by every request. Opening one per
-# request let a flood of cheap requests use up Supabase's connections, and then nothing
-# could start (OWASP API4:2023).
+# request lets a flood of cheap requests use up Supabase's connections, and then nothing
+# can start (OWASP API4:2023).
 MAX_DATABASE_CONNECTIONS = 4
 
 
@@ -267,7 +267,7 @@ class PostgresStore:
         the account; this is a second lock, so a query that loses its filter reads or
         changes nothing of anyone else's. The role and the account last only
         until the transaction ends. The setup is one message (the account quoted by
-        psycopg), as each trip to the database took about 50 ms from a laptop."""
+        psycopg), as each trip to the database takes about 50 ms from a laptop."""
         setup = sql.SQL(
             "SET LOCAL ROLE firmfinds_account; SELECT set_config('firmfinds.user_id', {}, true)"
         ).format(sql.Literal(user_id))
@@ -316,7 +316,7 @@ class TavilyCreditsLeft:
     """Free search credits left this month, from Tavily's own counter (free to ask), asked
     at most every 5 minutes. A read that fails keeps the last count and is tried again
     after a minute (Tavily refuses reads that come too often): making the count unknown
-    switched the credit limits off for the whole 5 minutes. None only
+    would switch the credit limits off for the whole 5 minutes. None only
     while no read has worked yet: then this check doesn't block, and the per-person and
     hourly limits still apply. One read at a time: anyone asking during a read gets the
     last count rather than a second read (Tavily refuses reads that come too often)."""

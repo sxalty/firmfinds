@@ -88,8 +88,7 @@ class TavilyService:
 
     def _call(self, params: dict, step: StepRecord) -> dict:
         """One search, from the 24-hour cache in the database when it's fresh. Only the
-        database: Render's disk is wiped whenever the free server sleeps. The key starts
-        with "search" as it always has, so saved results stay valid."""
+        database: Render's disk is wiped whenever the free server sleeps."""
         cache_key = hashlib.sha256(
             json.dumps(["search", params], sort_keys=True).encode()
         ).hexdigest()

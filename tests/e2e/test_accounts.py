@@ -164,9 +164,9 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
 
 
 # ----- A sign-in that arrives by link -----
-# Email links come back with a sign-in in the page's address, and the page used to accept
-# any it found. So a link made from someone else's account signed the visitor in to it
-# silently, and whatever they prepared next was saved where its sender could read it.
+# Email links come back with a sign-in in the page's address. Accepting any it found would
+# let a link made from someone else's account sign the visitor in to it silently, and
+# whatever they prepared next would be saved where its sender could read it.
 
 
 def link_signing_in_as(app: FirmFinds, email: str, kind: str = "signup") -> str:

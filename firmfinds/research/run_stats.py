@@ -5,7 +5,7 @@ the posting was read, how the company's website was found, the fields it stated,
 points and questions kept and dropped, values and interview steps found, and the whole
 run's cost and time. A posting that couldn't be read saves its site ("kind": "refused").
 They name the company but never who ran it. The dashboard is built from those: see
-`dashboard_data`. Older rows that summarize a research run's brief are skipped.
+`dashboard_data`. Rows of any other kind are skipped.
 """
 
 import json

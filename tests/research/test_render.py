@@ -35,7 +35,6 @@ def test_sources_are_numbered_in_reading_order_with_no_gaps():
 
 
 def test_sources_over_a_year_old_are_flagged():
-    # Found by a fake-bug run: nothing tested the "older than 12 months" flag.
     from datetime import UTC, datetime, timedelta
 
     now = datetime.now(UTC)

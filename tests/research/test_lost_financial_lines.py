@@ -1,4 +1,4 @@
-"""True financial lines the checks used to remove, found by replaying saved briefs:
+"""True financial lines a stricter check would remove, found in saved briefs:
 a figure written another way, printed only on the cited page, or sharing a
 line with one wrong number. Invented figures must still go."""
 

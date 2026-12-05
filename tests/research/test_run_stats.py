@@ -153,8 +153,8 @@ def test_the_dashboard_compares_a_period_with_the_one_before():
         stats.add(sheet(days_ago, seconds=seconds))
     stats.add(sheet(0.5, errors=2))
     stats.add(refused_summary("https://www.linkedin.com/jobs/view/1", NOW - timedelta(hours=2)))
-    stats.add({"started_at": NOW.isoformat(), "company": "Acme", "mode": "full"})  # an old
-    # brief summary isn't a sheet
+    stats.add({"started_at": NOW.isoformat(), "company": "Acme", "mode": "full"})  # no kind:
+    # not a sheet
 
     data = dashboard_data(stats, NOW, credits_left=476, credit_reserve=100)
 

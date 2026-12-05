@@ -1,8 +1,7 @@
 """What every route shares: the stores, the limits, and who is asking.
 
 create_app (web/app.py) makes one Server for the app; each route in routes/ is handed it by
-FastAPI (`server: ServerDep`). Until then every route was written inside create_app, which
-grew to one function of 510 lines.
+FastAPI (`server: ServerDep`).
 """
 
 import contextlib

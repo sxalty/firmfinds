@@ -91,7 +91,7 @@
   --shadow-overlay: 0 8px 24px rgb(15 23 42 / 0.18);
   --shadow-raised: 0 1px 2px rgb(15 23 42 / 0.06), 0 24px 48px -16px rgb(15 23 42 / 0.22);
   /* Focus on a box you type in: a brass glow only, a tight ring and a wide soft halo, with
-     the box's edge left as it is (the accent edge plus a ring looked off). */
+     the box's edge left as it is (the accent edge plus a ring looks off). */
   --ring: 0 0 0 3px color-mix(in srgb, var(--gold) 40%, transparent),
     0 0 22px 2px color-mix(in srgb, var(--gold) 30%, transparent);
   --message-border: 1px solid color-mix(in srgb, currentColor 30%, transparent);

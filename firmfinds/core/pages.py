@@ -39,7 +39,7 @@ MAX_SOURCE_CHARS = 6000
 # capped so one source can't slow every search through the sources.
 MAX_PAGE_CHARS = 100_000
 # "April 2, 2026", "Mar 05, 2026", "25 May 2023", "2026-04-02". Press releases put their
-# date on a short line of its own, which the menu filter used to drop.
+# date on a short line of its own, which the menu filter would otherwise drop.
 MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?"
 DATE = re.compile(
     rf"\b{MONTH} \d{{1,2}},? \d{{4}}\b|\b\d{{1,2}} {MONTH} \d{{4}}\b|\b\d{{4}}-\d{{2}}-\d{{2}}\b",

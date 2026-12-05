@@ -7,11 +7,11 @@ and only where the site's robots.txt allows it. Pages we can't read (PDFs, sites
 refuse or say no in robots.txt, pages with almost no text without JavaScript) keep their
 search snippet; Tavily never reads them ("Sustainability is more important than
 slight improvements"; in 6 briefs, about a quarter of the cited sources were such pages).
-Searching is unchanged: Tavily still searches.
+Searching stays with Tavily.
 
-Articles are reduced to their text with Trafilatura, as Tavily does:
-the first try kept whole pages, sidebars and "related stories" included, and a brief
-then mixed in another company (Notion's brief named Cursor's CEO). A site's homepage and
+Articles are reduced to their text with Trafilatura, as Tavily does: kept whole,
+sidebars and "related stories" included, they made a brief mix in another company
+(Notion's brief named Cursor's CEO). A site's homepage and
 about page are kept whole: they aren't articles,
 and Trafilatura dropped their blocks (Datadog's leaders and awards; measured on 5 briefs,
 it kept 89% of the details their bullets cited, whole pages 99%).

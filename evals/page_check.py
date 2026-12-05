@@ -379,7 +379,7 @@ def show_dashboard(page, base: str) -> None:
     page.goto(base)
     page.wait_for_selector("#sign-out-button:not([hidden])")
     # Regression: a refused check hid Dashboard until the next sign-in; it's
-    # now asked again 30 seconds later.
+    # asked again 30 seconds later.
     page.wait_for_function("document.querySelector('#uses').textContent.includes('Too many')")
     page.clock.run_for(31_000)
     page.wait_for_selector("#dashboard-button", state="attached")
@@ -616,7 +616,7 @@ def main() -> int:
             page = browser.new_page(
                 viewport={"width": width, "height": height}, color_scheme=scheme
             )
-            # Regression: a script error on load (past briefs read the sign-in
+            # Regression: a script error on load (a script read the sign-in
             # token before it existed) left the page half working.
             script_errors: list[str] = []
             page.on("pageerror", lambda error, found=script_errors: found.append(str(error)))

@@ -327,8 +327,8 @@ def test_with_no_time_left_the_ai_steps_are_skipped_not_run_late(monkeypatch):
 
 
 def test_long_pages_are_kept_whole_for_retrieval():
-    # RAG part A: pages used to be cut at 6,000 characters; facts deep in annual reports
-    # and leadership pages were never seen.
+    # Cut at 6,000 characters, a page hides the facts deep in annual reports and
+    # leadership pages.
     long_page = "Acme grew its business in every region last year. " * 300 + "CFO: Maria Gomez."
 
     class LongPages(FakeSearch):

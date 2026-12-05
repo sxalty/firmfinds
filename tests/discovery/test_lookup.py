@@ -172,8 +172,7 @@ def test_a_misspelled_name_gets_a_did_you_mean_without_a_search():
 
 def test_a_correct_name_is_never_offered_as_a_correction():
     # The model gave the typed name back with different letter case, and the site prints
-    # that spelling: not a misspelling, so no "Did you mean" (a fake-bug run showed the
-    # old version of this test passed for another reason).
+    # that spelling: not a misspelling, so no "Did you mean".
     matches, searches, _, did_you_mean = lookup(
         "Tiny Startup",
         [("Tiny startup", "tinystartup.com")],

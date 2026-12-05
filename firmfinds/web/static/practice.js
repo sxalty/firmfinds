@@ -64,7 +64,7 @@ function practiceItems(pack) {
   return questions;
 }
 
-// An older sheet, or one with no questions, has no practice.
+// A sheet with no practice questions (some saved ones have none) has no practice.
 function addPracticeButton(body, pack) {
   const items = practiceItems(pack);
   if (!pack.practice?.questions?.length) return;

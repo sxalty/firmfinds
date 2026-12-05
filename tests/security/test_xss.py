@@ -71,9 +71,9 @@ def parts(fragment: str) -> list[tuple]:
 
 
 HOSTILE_LINES = [
-    # A bare address inside a Markdown link's address or title used to be turned into a
-    # second link inside the attribute, so its quote ended the attribute early and the
-    # rest of the address became a live event handler (browsers read
+    # A bare address inside a Markdown link's address or title must not become a second
+    # link inside the attribute: its quote would end the attribute early and the rest of
+    # the address would become a live event handler (browsers read
     # <a href="#"https://x/onmouseover=... as an onmouseover attribute).
     "[x](https://x/onmouseover=onerror=alert;throw/1///)",
     '[x](https://ok.example "https://x/onfocus=alert;// autofocus")',
@@ -91,15 +91,15 @@ HOSTILE_LINES = [
     'see https://a.example/"onmouseover="alert(1)',
     "`<img src=x onerror=alert(1)>`",
     'a@b.example" onclick="x',
-    # A source number inside a link's address or title used to become a citation link
-    # inside the attribute, whose quotes ended it early.
+    # A source number inside a link's address or title must not become a citation link
+    # inside the attribute, whose quotes would end it early.
     '[x](https://a.example "t[1]u")',
     "[x](https://a.example/[1])",
     "[x]([1])",
-    # The last step used to rewrite href="…" wherever it found one. After a title ending
-    # in "href=", it took the title's closing quotation mark for the start of an address,
-    # read on to the next quotation mark in the text, and left the words after that one
-    # as attributes of the link.
+    # Rewriting href="…" wherever it appears breaks on a title ending in "href=": the
+    # title's closing quotation mark reads as the start of an address, up to the next
+    # quotation mark in the text, and the words after that one become attributes of the
+    # link.
     '[a" onmouseover=alert(1) b](https://evil.example "t href=")',
     '[a](https://evil.example "t href=") said "hello" onmouseover=alert(1) style=color:red',
     'the tag href="x" onmouseover=alert(1)',
@@ -146,8 +146,8 @@ def test_a_page_line_ending_in_href_cannot_turn_the_briefs_text_into_attributes(
 
 
 def test_href_and_a_quotation_mark_in_the_text_leave_the_citations_alone():
-    """Text holding href=" used to take everything up to the next quotation mark with it,
-    the start of the citation link included, so the link's inside showed as text."""
+    """Text holding href=" must not take everything up to the next quotation mark with it,
+    the start of the citation link included, which would show the link's inside as text."""
     markdown = (
         '## TL;DR\n- look href=" [1] and "more" [2]\n\n## Sources\n'
         "[1] Title — https://ok.example/a · d\n[2] Other — https://ok.example/b · d\n"

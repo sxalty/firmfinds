@@ -273,8 +273,8 @@ class RunOutput {
       this.title.textContent = `${title} · ${this.stages.size} steps in ${this.seconds()}s`;
       this.toggle.hidden = false;
       this.showSteps(false);
-      // Only now: scrolling while the checklist was open aimed at where the sheet was
-      // before it folded, about 700 px too far.
+      // Only now: scrolling while the checklist is open aims at where the sheet is before
+      // it folds, about 700 px too far.
       if (!this.result.hidden) this.scrollToResult();
     } else {
       this.title.textContent = title;

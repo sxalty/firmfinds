@@ -3,8 +3,9 @@ models answer it (`job`, ai/lumen.py), the progress line the page shows while it
 (`stage`, web/runs.py), and how a note about a backup AI model names it when its name
 doesn't read well (`title`).
 
-The names used to be typed where each step runs and matched as text elsewhere, so renaming
-the writer's step would have moved it to the fast models, with every test still passing.
+Typed where each step runs and matched as text elsewhere, a name could change in one place
+and not the other: renaming the writer's step would move it to the fast models, with every
+test still passing.
 
 A brief's own steps start with a number and a prep sheet's with "P": that tells which
 backup-model note names a step (is_research_step, is_sheet_step).

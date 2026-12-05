@@ -45,7 +45,7 @@ def stem(word: str) -> str:
     """A word without its ending, so "settled" matches "settlement" and "expanding"
     matches "expansion": the first suffix that leaves at least 4 letters, then a final
     "e". Numbers, figures (~128) and emails are kept as they are. Snowball, the usual
-    stemmer, measured no better on the test set (68 of 71 lines either way) and keeps
+    stemmer, measured no better on a test set (68 of 71 lines either way) and keeps
     "settlement" whole."""
     if not word.isalpha():
         return word

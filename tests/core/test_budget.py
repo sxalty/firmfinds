@@ -1,6 +1,5 @@
-"""Per-run limits. Aimed at mutants that survived
-mutation testing (Meta's mutation-guided method): each test fails if the money
-arithmetic is changed."""
+"""Per-run limits: each test fails if the money arithmetic is changed (mutation-guided,
+as in Meta's method)."""
 
 import pytest
 

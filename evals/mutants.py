@@ -127,7 +127,7 @@ FAKE_BUGS = [
         "firmfinds/research/graph.py",
         '            if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):',
         '            if text := readable_text(texts.get(source.url, ""), MAX_SOURCE_CHARS):',
-        "long pages are cut at 6,000 characters again",
+        "long pages are cut at 6,000 characters",
     ),
     (
         "firmfinds/core/chunks.py",
@@ -193,7 +193,7 @@ FAKE_BUGS = [
         "firmfinds/research/render.py",
         "return self.numbers.setdefault(source_id, len(self.numbers) + 1)",
         "return self.numbers.setdefault(source_id, source_id)",
-        "source numbers look random again",
+        "source numbers look random",
     ),
 ]
 
@@ -495,7 +495,7 @@ FAKE_BUGS += [
     ),
 ]
 
-# Security fixes.
+# Limits, connections, what browsers may do, and the dashboard.
 FAKE_BUGS += [
     (
         "firmfinds/accounts/usage.py",
@@ -642,7 +642,7 @@ FAKE_BUGS += [
         "firmfinds/web/pages.py",
         'MOVED_TO_HOME = ("/new", "/prep", ',
         'MOVED_TO_HOME = ("/new", ',
-        "an old link to Prep for a job shows the page-not-found screen",
+        "a saved link to Prep for a job shows the page-not-found screen",
     ),
     (
         "firmfinds/web/static/app.js",
@@ -685,7 +685,7 @@ FAKE_BUGS += [
         "firmfinds/prep/pack.py",
         "return [row for row in all_job_rows(posting) if row[1]]",
         "return all_job_rows(posting)",
-        "the job section fills with empty rows again",
+        "the job section fills with empty rows",
     ),
     (
         "firmfinds/prep/pack.py",
@@ -795,7 +795,7 @@ FAKE_BUGS += [
         "firmfinds/prep/pack.py",
         "    shown = list(dict.fromkeys([*fits[:1], *heads[:1]]))",
         "    shown = list(dict.fromkeys([*fits, *heads, *people]))",
-        "People to know lists every executive again, not the two who matter to the job",
+        "People to know lists every executive, not the two who matter to the job",
     ),
     (
         "firmfinds/prep/pack.py",
@@ -832,13 +832,13 @@ FAKE_BUGS += [
     ),
 ]
 
-# Fixes from a code review.
+# Wrong websites, pay periods, outside answers, and moving between views.
 FAKE_BUGS += [
     (
         "firmfinds/web/runs.py",
         "    try:\n        check_unless_listed(start, services, known)\n",
         "    record_use()\n    try:\n        check_unless_listed(start, services, known)\n",
-        "a website that isn't the company's costs one of the hour's uses again",
+        "a website that isn't the company's costs one of the hour's uses",
     ),
     (
         "firmfinds/web/server.py",

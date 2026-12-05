@@ -283,8 +283,8 @@ def test_the_sitemap_lists_only_the_real_public_addresses(client):
 
 
 @pytest.mark.parametrize("path", ["/new", "/prep", "/companies", "/jobs", "/ask", "/saved"])
-def test_the_old_sites_addresses_open_the_home_page(client, path):
-    """/new was the home page's trial address. Old links still work."""
+def test_moved_addresses_open_the_home_page(client, path):
+    """Each opens the home page, so links saved or shared to it still work."""
     answer = client.get(path, follow_redirects=False)
 
     assert answer.status_code == 301 and answer.headers["location"] == "/"

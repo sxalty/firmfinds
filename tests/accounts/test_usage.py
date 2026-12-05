@@ -152,7 +152,7 @@ def test_whoever_asks_during_a_read_gets_the_last_count_without_a_second_read():
 
 
 def test_a_failed_read_keeps_the_last_count_and_is_tried_again_soon():
-    """One failed read used to make the count unknown for 5 minutes, which switched the
+    """Making the count unknown for 5 minutes after one failed read would switch the
     credit limits off for that long."""
     now = [0.0]
     answers = iter([514, None, None, 500])
@@ -212,7 +212,7 @@ def test_tavily_is_asked_again_only_after_5_minutes_from_any_start_time():
 
 
 def test_all_guests_share_one_pool_so_faking_an_address_gains_nothing(clock):
-    # X-Forwarded-For spoofing CVEs 2025-2026: each fake address used to be a new guest.
+    # X-Forwarded-For spoofing (CVEs of 2025-2026): a fake address must not be a new guest.
     usage = make_usage(clock)
     started = [usage.try_start(guest(f"198.51.100.{n}", "s"), "research") for n in range(10)]
 

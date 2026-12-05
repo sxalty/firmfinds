@@ -29,7 +29,7 @@ alter table usage_events enable row level security;
 -- The kinds of use: prep sheets ('research'), website lookups and their paid fallback search,
 -- and practice interview answers.
 -- Dropping and re-adding the rule makes this file safe to run again. 'discover', 'jobs' and
--- 'ask' were tools the site no longer has; older rows still have them.
+-- 'ask' are kinds the site doesn't use; some rows hold them.
 alter table usage_events drop constraint if exists usage_events_kind_check;
 alter table usage_events add constraint usage_events_kind_check
   check (kind in ('research', 'discover', 'lookup', 'lookup_search', 'jobs', 'ask', 'practice'));
@@ -86,9 +86,9 @@ create index if not exists run_stats_recent on run_stats (started_at desc);
 -- Like the tables above: only the server, connected as the database owner, can use it.
 alter table run_stats enable row level security;
 
--- A reader's settings (theme, text size and the rest), so every device looks the same
--- (font and spacing were removed; old rows keep them, and the server ignores
--- them). Deleting the account deletes them.
+-- A reader's settings (theme, text size and the rest), so every device looks the same.
+-- The server ignores names it doesn't know, which some rows hold. Deleting the account
+-- deletes them.
 create table if not exists user_settings (
   user_id uuid primary key references auth.users (id) on delete cascade,
   settings jsonb not null,

@@ -1,21 +1,21 @@
 """Retrieval within a page: split a page's clean text into
 chunks and find the ones that matter for a question.
 
-Pages used to be cut at 6,000 characters, which hid 74% of the readable text in our
-cached pages (annual reports, SEC filings, long leadership pages). Now the whole clean
-page is kept (up to MAX_PAGE_CHARS), and each reader sees the part that matters to it:
+Cut at 6,000 characters, sampled pages lost 74% of their readable text (annual reports,
+SEC filings, long leadership pages), so the whole clean page is kept (up to
+MAX_PAGE_CHARS), and each reader sees the part that matters to it:
 
     chunk_text   ~800-character chunks along headings and paragraphs; a heading starts
                  a chunk, so "## Sara Varni" stays with "Chief Marketing Officer"
     rank         BM25, the standard word-matching score: rare shared words count more,
                  repeats count less, long chunks don't win by size alone
-    focus        what a reader sees of a long page: its opening, as before (the
-                 first 6,000 characters), plus the best chunk for each of its questions
+    focus        what a reader sees of a long page: its opening (the first
+                 6,000 characters), plus the best chunk for each of its questions
                  in turn from the rest (2,500 more characters, plus 5% of a longer
                  page's length, up to 5,000), in page order
 
-The opening is kept whole because pages lead with what matters: a first try that chose
-every chunk by score let board members' bios (they mention "CEO" and "President" of
+The opening is kept whole because pages lead with what matters: choosing every chunk
+by score let board members' bios (they mention "CEO" and "President" of
 other companies) push Datadog's executives out of the People analyst's reading.
 
 Words only, no embeddings (start without them; add them only if measurements show
@@ -24,7 +24,7 @@ matches that need meaning). Job-title abbreviations are expanded, so "CFO" also 
 "$1.28 billion" finds a table's "$1,280" (millions) and "$401.3 million" finds
 "401,305" (thousands); an email matches that exact email.
 
-Chosen by measurement on a test set since removed, over diversity
+Chosen by measurement, over diversity
 (MMR), pseudo-relevance feedback, and always keeping a page's last chunk, which did
 worse or no better.
 """

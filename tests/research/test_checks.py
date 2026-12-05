@@ -633,7 +633,7 @@ def test_a_revenue_line_already_as_new_as_the_facts_stays_as_written():
 
 @pytest.mark.parametrize(
     "claim, when",
-    [  # Each of these was added to a real saved brief by a looser version of this check.
+    [  # Regression: a looser check put each of these in a real brief's Revenue line.
         ("Notion guided to Q4 2026 revenue of $1.19 billion.", "2026-11-04"),
         ("Notion is targeting $900 million in revenue by the end of 2026.", "2026-07"),
         ("In its 2019 IPO filing Notion reported 2018 revenue of $198 million.", "2026-07"),

@@ -79,7 +79,7 @@ TOOL_PAGES = {
         content="legal.html",
     ),
 }
-# Addresses the site no longer uses, which open the home page so old links still work.
+# Addresses that open the home page, so links saved or shared to them still work.
 MOVED_TO_HOME = ("/new", "/prep", "/companies", "/jobs", "/ask", "/saved")
 
 
@@ -208,8 +208,8 @@ def visitor_address(request: Request) -> str:
     Cloudflare puts the visitor's address in CF-Connecting-IP and rejects requests that
     try to set it themselves, so that header is used first. X-Forwarded-For can't be
     trusted the same way: its left entries are whatever the visitor sent, and its
-    rightmost entry is one of Render's proxies, which changes from request to request
-    (seen live). Without CF-Connecting-IP (a laptop, the tests), the rightmost
+    rightmost entry is one of Render's proxies, which changes from request to request.
+    Without CF-Connecting-IP (a laptop, the tests), the rightmost
     X-Forwarded-For entry or the direct connection is used."""
     cloudflare = request.headers.get("cf-connecting-ip", "").strip()
     if is_ip_address(cloudflare):
