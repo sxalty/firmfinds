@@ -3,8 +3,8 @@
 Researching a company again should reuse what is still fresh, to use fewer Tavily credits
 and tokens. Saved with each signed-in brief, this record holds the analysts' facts with a
 short passage from each fact's sources (so a reused fact can show its quote and be checked
-again), and the cited sources without their full pages. Some records also hold
-contact details, which nothing reads. A later run on the company updates only what
+again), and the cited sources without their full pages. Some saved records also
+carry a `contacts` key, which nothing reads. A later run on the company updates only what
 goes stale quickly (research/update.py). Guests' runs keep none: their browser keeps only
 the prep sheet.
 """
