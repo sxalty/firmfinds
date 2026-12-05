@@ -172,8 +172,8 @@ def test_a_pages_planted_contacts_never_show_in_a_hover_quote(monkeypatch):
 
 
 def test_the_people_analyst_keeps_its_cto_when_the_shared_pool_is_spent(monkeypatch):
-    """The run above, with the other analysts' page reads done first: the People analyst's
-    own read finds the shared pool spent, and like any agent it carries on without it."""
+    """The run above, with the other analysts' searches done first: the shared pool is
+    spent, and the People analyst still reads the page and keeps its CTO."""
     spent = {"people": 1, "analysts": 0}
     monkeypatch.setattr(harness, "Budget", lambda: Budget(pool_credits=dict(spent)))
 

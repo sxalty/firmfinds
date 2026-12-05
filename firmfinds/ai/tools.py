@@ -1,7 +1,8 @@
 """Tools the ReAct agents can call. Each schema's docstring is what the model reads.
 
 Every tool takes a `reason`: the agent's reasoning step, written before it acts.
-Web tools spend credits from a named pool in the Budget.
+SearchWeb spends credits from a named pool in the Budget; ReadPage is free, since the app
+reads pages itself (research/page_reader.py).
 """
 
 import re
@@ -33,7 +34,7 @@ class SearchWeb(BaseModel):
 
 class ReadPage(BaseModel):
     """Read the full text of a web page, usually one returned by SearchWeb, when its
-    snippet is not enough. Costs 1 shared credit."""
+    snippet is not enough. Free: it uses no credits."""
 
     url: str = Field(description="The page's full https:// URL.")
     reason: str = REASON
@@ -47,8 +48,8 @@ def describe(source: Source, content: str) -> str:
 def web_tools(
     services: "Services", pools: tuple[str, ...], group: ResearchGroup, touched: list[Source]
 ) -> list[AgentTool]:
-    """SearchWeb and ReadPage, paid from the first of `pools` with credit left. Sources
-    they find are numbered and added to `touched`."""
+    """SearchWeb, paid from the first of `pools` with credit left, and ReadPage, which is
+    free. Sources they find are numbered and added to `touched`."""
     budget = services.budget
 
     def remember(source: Source) -> Source:
@@ -84,7 +85,7 @@ def web_tools(
             return "Refused: give a full https:// URL."
         if group == "financials" and is_weak_financial_source(args.url):
             return "Refused: videos and social posts aren't used for financial facts."
-        pages = pay_from_pool(step, lambda: services.search.extract([args.url], step))
+        pages = services.search.extract([args.url], step)
         text = readable_text(pages.get(args.url, ""), MAX_PAGE_CHARS)
         if not text:
             return "Could not read that page (blocked, empty, or needs JavaScript)."
