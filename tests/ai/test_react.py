@@ -171,6 +171,18 @@ def test_plain_text_replies_count_toward_the_limit():
     assert budget.llm_calls == 3  # two counted turns, then the forced finish turn
 
 
+def test_invalid_answers_count_toward_the_limit():
+    # Regression: an invalid answer could be retried for free, so a model that kept
+    # sending one used every AI call in the run and the brief failed.
+    chat = ScriptedChat(*[call("Answer", f"c{i}", text=None) for i in range(3)])
+    budget = Budget()
+
+    with pytest.raises(AgentGaveUp, match="invalid final answer"):
+        run(chat, max_tool_calls=2, budget=budget)
+
+    assert budget.llm_calls == 3  # two counted turns, then the forced finish turn
+
+
 def test_an_unknown_tool_and_a_failing_tool_become_observations():
     def broken(args, step):
         raise ConnectionError("reset by peer")
