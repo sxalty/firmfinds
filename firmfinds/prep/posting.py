@@ -111,7 +111,9 @@ class Posting:
     link: str = ""
     website: str = ""  # the employer's own site, when the page's job block names it
     read_from: str = ""  # "Greenhouse", "the page", "the pasted text"
-    text: str = ""  # the posting's own words, for the AI; never shown or saved
+    # The posting's own words, for the AI. Never shown; a sheet saves only its job lines
+    # (prep/pack.py, job_lines), for practice feedback.
+    text: str = ""
 
     def __post_init__(self) -> None:
         # A department's internal number, as Stripe files interns under "5112 General
