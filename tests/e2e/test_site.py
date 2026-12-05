@@ -21,18 +21,36 @@ def expect_home(app: FirmFinds) -> None:
     expect(app.home_bar).to_be_visible()
 
 
-@pytest.mark.parametrize("path", ["/about", "/legal"])
-def test_text_pages_open_with_a_band_and_their_contents_start_below_it(app: FirmFinds, path):
-    """Every page opens with the home page's dotted band, the title in it."""
+@pytest.mark.parametrize(
+    ("path", "heading"),
+    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms")],
+)
+def test_text_pages_keep_the_main_pages_frame(app: FirmFinds, path, heading):
+    app.open()
+    card = app.page.locator("#main").bounding_box()
     app.open(path)
+
+    # They open with the home page's dotted band, the title in it, and their contents start
+    # below it.
     band = app.page.locator("#page-content > .page-band")
     expect(band.get_by_role("heading", level=1)).to_be_visible()
-
     contents = app.page.get_by_role("navigation", name="On this page")
     expect(contents).to_be_visible()
     band_box, contents_box = band.bounding_box(), contents.bounding_box()
     assert band_box and contents_box
     assert contents_box["y"] >= band_box["y"] + band_box["height"]
+    # They fill the main page's middle column, the text running to its right edge, where the
+    # page's boxes end.
+    column = app.page.locator("#main").bounding_box()
+    paragraph = app.page.locator("#page-content > p:not(.hint)").first.bounding_box()
+    assert (column["x"], column["width"]) == (card["x"], card["width"])
+    assert abs(paragraph["x"] + paragraph["width"] - (column["x"] + column["width"] - 16)) < 1
+    # They keep the top bar and leave the tabs out.
+    expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
+    expect(app.panel).to_be_hidden()
+    expect(app.page.locator("#sign-in-button")).to_be_visible()
+    expect(app.button("Find on this page")).to_be_visible()
+    expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
 
 
 def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
@@ -42,20 +60,6 @@ def test_about_explains_what_is_in_a_prep_sheet(app: FirmFinds):
 
     expect(app.page).to_have_url(re.compile("/about$"))
     expect(app.page.get_by_role("heading", name=ABOUT_HEADING)).to_be_visible()
-
-
-@pytest.mark.parametrize(
-    ("path", "heading"),
-    [("/about", "About FirmFinds"), ("/legal", "Privacy and Terms")],
-)
-def test_text_pages_keep_the_top_bar_and_leave_the_tabs_out(app: FirmFinds, path, heading):
-    app.open(path)
-
-    expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
-    expect(app.panel).to_be_hidden()
-    expect(app.page.locator("#sign-in-button")).to_be_visible()
-    expect(app.button("Find on this page")).to_be_visible()
-    expect(app.open_menu().get_by_role("link", name="Settings")).to_be_visible()
 
 
 @pytest.mark.parametrize(
@@ -81,20 +85,6 @@ def test_a_text_page_lists_its_sections_on_the_left(
     )
     text = app.page.locator("#page-content").bounding_box()
     assert text and contents.bounding_box()["x"] + contents.bounding_box()["width"] <= text["x"]
-
-
-@pytest.mark.parametrize("path", ["/about", "/legal"])
-def test_a_text_page_fills_the_same_middle_column_as_the_main_page(app: FirmFinds, path: str):
-    app.open()
-    card = app.page.locator("#main").bounding_box()
-    app.open(path)
-
-    column = app.page.locator("#main").bounding_box()
-    paragraph = app.page.locator("#page-content > p:not(.hint)").first.bounding_box()
-
-    assert (column["x"], column["width"]) == (card["x"], card["width"])
-    # The text runs to the column's right edge, where the page's boxes end.
-    assert abs(paragraph["x"] + paragraph["width"] - (column["x"] + column["width"] - 16)) < 1
 
 
 def test_a_phone_finds_a_text_pages_sections_in_the_menu(phone: FirmFinds):
