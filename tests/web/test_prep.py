@@ -20,6 +20,7 @@ from firmfinds.messages import (
     NOTHING_GIVEN,
     POSTING_FAILED,
     READ_AGAIN,
+    UNREADABLE,
     UNREADABLE_REQUEST,
 )
 from firmfinds.prep.company_pages import TOPICS
@@ -211,6 +212,25 @@ def test_a_link_that_no_longer_opens_its_posting_says_so(page):
     assert answer.status_code == 422 and answer.json() == {"error": CLOSED}
     assert uses(usage, "research") == 0
     assert not stats.rows  # not a site refusing FirmFinds
+
+
+def test_a_page_that_refuses_firmfinds_is_counted_as_a_refusal():
+    """Regression: a page answering 403 was taken for a closed posting, so the dashboard
+    didn't count the site among those refusing FirmFinds."""
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    def pages(url: str) -> tuple[str, str]:
+        if url.endswith("/robots.txt"):
+            return missing(url)
+        raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)  # type: ignore[arg-type]
+
+    stats = MemoryRunStats()
+    _, client = make_client(run_stats=stats, job_pages=pages)
+
+    answer = client.post("/api/prep/posting", json={"link": JOB_LINK})
+
+    assert answer.status_code == 422 and answer.json() == {"error": UNREADABLE}
+    assert [(row["kind"], row["reason"]) for row in stats.rows] == [("refused", "unreadable")]
 
 
 def test_a_redirect_that_keeps_the_jobs_number_is_still_read():

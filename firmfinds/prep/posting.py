@@ -596,7 +596,9 @@ def page_posting(link: str, get: GetText | None) -> Posting:
     try:
         landed, page = reader.get(link)
     except urllib.error.HTTPError as error:
-        raise PostingClosed(CLOSED if error.code in (404, 410) else UNREADABLE) from None
+        if error.code in (404, 410):
+            raise PostingClosed(CLOSED) from None
+        raise PostingUnreadable(UNREADABLE) from None
     except Exception:
         raise PostingUnreadable(UNREADABLE) from None
     words = plain_text(page)
