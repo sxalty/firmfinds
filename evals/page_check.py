@@ -7,10 +7,10 @@ One-time setup: uv run --with playwright python -m playwright install firefox
 Runs FirmFinds with the offline fakes (no API keys, no credits), opens it in headless
 Firefox, and goes through each screen: the home page, the sign-in and create-account views,
 a pasted posting as read, a finished prep sheet and its PDF, the menu, Settings, About,
-Privacy and Terms, and the admin dashboard. For each it
-reports sideways scrolling, tap targets smaller than 44 x 44 px (Apple's and Google's
-minimum; links inside sentences are exempt), and accessibility problems found by axe,
-the standard automated checker. Screenshots go to runs/page_check/.
+Privacy and Terms, and the admin dashboard. For each it reports sideways scrolling, tap
+targets smaller than 44 x 44 px (Apple's minimum; links inside sentences are exempt), and
+accessibility problems found by axe, the standard automated checker. Screenshots go to
+runs/page_check/.
 """
 
 import json
