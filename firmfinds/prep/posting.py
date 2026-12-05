@@ -22,6 +22,7 @@ the link with the same public-internet checks as every page FirmFinds reads.
 import html
 import json
 import re
+import urllib.error
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -78,6 +79,12 @@ NOTHING_GIVEN = "Paste the job's link or the whole posting."
 CLOSED = (
     "That posting looks closed: its careers board no longer lists it. If you saved the "
     "posting's text, paste it instead."
+)
+# A link that opens no posting: a missing page, a redirect elsewhere (a careers page, the
+# company's job list), or a page that says the job is gone.
+GONE = (
+    "That link doesn't open the posting anymore: it may have closed or moved. If you saved "
+    "the posting's text, paste it instead."
 )
 TOO_SHORT = (
     "That's too short to be a posting. Paste the job's link, or copy the whole posting: "
@@ -592,21 +599,68 @@ def block_pay(pay: Any) -> tuple[float | None, float | None, str, PayPeriod | No
 
 
 def page_posting(link: str, get: GetText | None) -> Posting:
-    """The posting from its page, read once as FirmFinds if robots.txt allows."""
-    page = SiteReader(get, max_pages=1).read(link)
-    if page is None:
+    """The posting from its page, read once as FirmFinds if robots.txt allows. A page with
+    no job block must be the page linked to and must not say the job is gone: a closed
+    posting's link often leads to a careers page or job list, which has plenty of text and
+    would pass for the posting."""
+    reader = SiteReader(get, max_pages=1)
+    if not reader.allowed(link):
         raise PostingUnreadable(UNREADABLE)
-    words = plain_text(page[1])
-    blocks = job_blocks(page[1])
+    try:
+        landed, page = reader.get(link)
+    except urllib.error.HTTPError as error:
+        raise PostingClosed(GONE if error.code in (404, 410) else UNREADABLE) from None
+    except Exception:
+        raise PostingUnreadable(UNREADABLE) from None
+    words = plain_text(page)
+    blocks = job_blocks(page)
     if blocks:
         posting = from_job_block(blocks[0])
         if posting.role:
             # The block's description is the posting itself; the page adds its header.
             text = f"{posting.text}\n{words}" if posting.text else words
             return replace(posting, link=link, read_from=READ_FROM_PAGE, text=text)
+    if not same_page(link, landed) or says_gone(page, words):
+        raise PostingClosed(GONE)
     if len(words) < MIN_READABLE_CHARS:
         raise PostingUnreadable(UNREADABLE)
     return Posting(link=link, read_from=READ_FROM_PAGE, text=words)
+
+
+# A run of 4+ digits or a UUID: a job's number, which a site's redirects keep (to add a
+# language, a slug or a slash), unlike a redirect to a careers page or job list.
+JOB_MARK = re.compile(r"\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+
+
+def same_page(link: str, landed: str) -> bool:
+    """Whether a redirect kept to the page linked to: the same site, and the same path or
+    the link's job number still in the address."""
+    if domain_of(landed) != domain_of(link):
+        return False
+    asked, final = urlsplit(link), urlsplit(landed)
+    if asked.path.rstrip("/") == final.path.rstrip("/"):
+        return True
+    marks = JOB_MARK.findall(f"{asked.path}?{asked.query}")
+    return any(mark.lower() in landed.lower() for mark in marks)
+
+
+# What a careers site shows for a job it no longer has, with a 200 answer. Read only in
+# the page's title and opening, where such a notice stands.
+GONE_NOTICE = re.compile(
+    r"\b(?:page not found|(?:job|posting|position|role) not found|no longer (?:available|"
+    r"accepting applications|open|active|exists)|(?:job|posting|position|role) (?:has been|"
+    r"is|was) (?:filled|closed|removed)|(?:job|posting|position) (?:has )?expired)\b",
+    re.IGNORECASE,
+)
+TITLE = re.compile(r"<title[^>]{0,200}>([^<]{0,300})", re.IGNORECASE)
+NOTICE_CHARS = 1_500
+
+
+def says_gone(page: str, words: str) -> bool:
+    """Whether the page's title or opening says the job is gone ("Job not found",
+    "This position is no longer available"); a title of "404" too."""
+    title = (found[1] if (found := TITLE.search(page)) else "").strip()
+    return bool(GONE_NOTICE.search(f"{title}\n{words[:NOTICE_CHARS]}") or "404" in title.split())
 
 
 # ----- 3. The AI points, code decides -----

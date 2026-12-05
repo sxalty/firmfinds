@@ -3,6 +3,7 @@ in the code), save it, reopen it. Offline: the AI, search, careers boards and we
 fakes."""
 
 import json
+import urllib.error
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -14,7 +15,7 @@ from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.models import Brief, Bullet
 from firmfinds.prep.company_pages import TOPICS
-from firmfinds.prep.posting import CLOSED, NOTHING_GIVEN, PostingFields
+from firmfinds.prep.posting import CLOSED, GONE, NOTHING_GIVEN, PostingFields
 from firmfinds.web.app import UNREADABLE_REQUEST
 from firmfinds.web.routes.prep import POSTING_FAILED, POSTING_GONE
 from firmfinds.web.routes.saved import CLAIM_GONE
@@ -40,6 +41,13 @@ def boards(answers: dict[str, object]):
         return answers[url]
 
     return fetch
+
+
+def robots_refused(url: str) -> tuple[str, str]:
+    """A site that asks robots to stay away, as LinkedIn does."""
+    if url.endswith("/robots.txt"):
+        return url, "User-agent: *\nDisallow: /"
+    raise AssertionError(f"a page robots.txt refuses was opened: {url}")
 
 
 def discord_board():
@@ -117,7 +125,7 @@ def test_a_job_link_is_read_into_its_fields():
 
 
 def test_a_link_that_cannot_be_read_says_what_to_do_instead():
-    _, client = make_client()
+    _, client = make_client(job_pages=robots_refused)
 
     answer = client.post("/api/prep/posting", json={"link": "https://www.linkedin.com/jobs/view/1"})
 
@@ -153,6 +161,65 @@ def test_a_closed_posting_says_so_instead_of_reading_the_careers_page():
     assert answer.json() == {"error": CLOSED}
     assert opened == [] and uses(usage, "research") == 0
     assert not stats.rows  # a closed posting isn't a site refusing FirmFinds
+
+
+CAREERS_TEXT = "<p>" + "Life at Acme: our teams, our offices and our benefits. " * 30 + "</p>"
+JOB_LINK = "https://careers.acme.example/jobs/4711-data-analyst-intern"
+
+
+def missing(url: str) -> tuple[str, str]:
+    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        pytest.param(missing, id="the page is missing"),
+        pytest.param(
+            lambda url: ("https://careers.acme.example/", CAREERS_TEXT),
+            id="it redirects to the careers page",
+        ),
+        pytest.param(
+            lambda url: ("https://acme.example/careers?error=true", CAREERS_TEXT),
+            id="it redirects to another site's job list",
+        ),
+        pytest.param(
+            lambda url: (url, "<title>Job not found | Acme</title>" + CAREERS_TEXT),
+            id="the page says the job is gone",
+        ),
+    ],
+)
+def test_a_link_that_no_longer_opens_its_posting_says_so(page):
+    """Regression: any page with enough text passed for the posting, so a closed job's
+    link (Greenhouse sent one to figma.com/careers) became a sheet with no job in it, at the
+    cost of a use."""
+    from firmfinds.research.run_stats import MemoryRunStats
+
+    def pages(url: str) -> tuple[str, str]:
+        return missing(url) if url.endswith("/robots.txt") else page(url)
+
+    usage, stats = Usage(MemoryStore(), lambda: None), MemoryRunStats()
+    _, client = make_client(usage=usage, run_stats=stats, job_pages=pages)
+
+    answer = client.post("/api/prep/posting", json={"link": JOB_LINK})
+
+    assert answer.status_code == 422 and answer.json() == {"error": GONE}
+    assert uses(usage, "research") == 0
+    assert not stats.rows  # not a site refusing FirmFinds
+
+
+def test_a_redirect_that_keeps_the_jobs_number_is_still_read():
+    """A site adding a language or a slash to the address is the same posting."""
+    landed = "https://careers.acme.example/en-us/jobs/4711/"
+
+    def pages(url: str) -> tuple[str, str]:
+        return missing(url) if url.endswith("/robots.txt") else (landed, CAREERS_TEXT)
+
+    _, client = make_client(job_pages=pages)
+
+    answer = client.post("/api/prep/posting", json={"link": JOB_LINK})
+
+    assert answer.status_code == 200 and answer.json()["posting"]["read_from"] == "the page"
 
 
 @pytest.mark.parametrize(
@@ -659,7 +726,7 @@ def test_each_sheet_and_each_refused_link_is_counted_for_the_dashboard():
     from firmfinds.research.run_stats import MemoryRunStats
 
     stats = MemoryRunStats()
-    _, client = make_client(run_stats=stats, job_boards=discord_board())
+    _, client = make_client(run_stats=stats, job_boards=discord_board(), job_pages=robots_refused)
     token = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["token"]
     build(client, token, company="Discord", website="discord.example", found_by="search")
     client.post("/api/prep/posting", json={"link": "https://www.linkedin.com/jobs/view/1"})
