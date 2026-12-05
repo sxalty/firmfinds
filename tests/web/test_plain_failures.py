@@ -121,9 +121,11 @@ class BrokenSearch(FakeSearch):
 
 
 class BrokenLLM(FakeLLM):
-    """Every AI call fails the way an overloaded service does."""
+    """Every AI call fails the way an overloaded service does, once the posting is read."""
 
     def structured(self, schema, system, user, step):
+        if schema is PostingFields:
+            return super().structured(schema, system, user, step)
         raise RuntimeError("503 UNAVAILABLE: high demand")
 
     def run_agent(self, *args, **kwargs):
@@ -131,9 +133,11 @@ class BrokenLLM(FakeLLM):
 
 
 class GarbageLLM(FakeLLM):
-    """Every AI answer is unreadable."""
+    """Every AI answer is unreadable, once the posting is read."""
 
     def structured(self, schema, system, user, step):
+        if schema is PostingFields:
+            return super().structured(schema, system, user, step)
         raise ValueError("The AI returned an unreadable answer: 10 errors")
 
 

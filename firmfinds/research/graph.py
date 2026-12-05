@@ -377,9 +377,9 @@ def extract_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
             if text := readable_text(texts.get(source.url, ""), MAX_PAGE_CHARS):
                 source.content = text
             if source.url not in already_read and not state.get("previous"):
-                # The company's own pages are already routed by path in step 4, and the
-                # Wikipedia article goes to the overview only; an update's pages go only
-                # to the analyst whose search found them (fewer tokens).
+                # The company's own pages already go to every analyst (step 4), and the
+                # Wikipedia article to the overview only; an update's pages go only to
+                # the analyst whose search found them (fewer tokens).
                 source.groups = groups_for(source)
     return {"sources": sources}
 
@@ -511,7 +511,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
 WRITER_FAILED_PREFIX = "Couldn't write the brief"
 NO_SOURCES = (
     "We couldn't reach the web search, so there was nothing to research. "
-    "Check your internet connection and try again."
+    "Please try again in a few minutes."
 )
 NOTHING_WRITTEN = (
     "The AI couldn't write this brief (it may be busy or over its free limit). "

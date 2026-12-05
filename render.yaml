@@ -9,8 +9,8 @@ services:
     branch: main
     # Render provides Python and uv (versions pinned below); uv installs into .venv.
     buildCommand: uv sync --frozen --no-dev
-    # No --proxy-headers: the app reads the visitor's address itself, from the entry
-    # Render's proxy adds (see visitor_address in firmfinds/web/pages.py).
+    # No --proxy-headers: the app reads the visitor's address itself, from Cloudflare's
+    # CF-Connecting-IP header (see visitor_address in firmfinds/web/pages.py).
     startCommand: '.venv/bin/uvicorn firmfinds.web.app:app --host 0.0.0.0 --port $PORT --no-proxy-headers'
     healthCheckPath: /health
     envVars:

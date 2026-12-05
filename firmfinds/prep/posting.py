@@ -111,7 +111,9 @@ class Posting:
     link: str = ""
     website: str = ""  # the employer's own site, when the page's job block names it
     read_from: str = ""  # "Greenhouse", "the page", "the pasted text"
-    text: str = ""  # the posting's own words, for the AI; never shown or saved
+    # The posting's own words, for the AI. Never shown; a sheet saves only its job lines
+    # (prep/pack.py, job_lines), for practice feedback.
+    text: str = ""
 
     def __post_init__(self) -> None:
         # A department's internal number, as Stripe files interns under "5112 General
@@ -596,7 +598,8 @@ POSTING_TAG = re.compile(r"<\s{0,3}/?\s{0,3}posting\b[^<>]{0,100}>?", re.IGNOREC
 
 def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Posting:
     """The fields code couldn't read, from one AI call on the posting's words; each value
-    is kept only if the words state it. A failed call keeps what code read."""
+    is kept only if the words state it. A failed call keeps what code read, or raises if
+    code read no company: the page would say the posting names none, not to try again."""
     words = posting.text
     if not words.strip():
         return posting
@@ -606,6 +609,8 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
             PostingFields, POSTING_SYSTEM, f"<posting>\n{quoted}\n</posting>", step
         )
     except Exception as error:
+        if not posting.company:
+            raise
         step.error = f"{type(error).__name__}: {error}"
         return posting
     stated_pay = posting.pay_min is not None or posting.pay_max is not None

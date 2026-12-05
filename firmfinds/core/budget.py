@@ -65,6 +65,10 @@ class Budget:
                 raise BudgetExceeded(f"AI call limit reached ({self.max_llm_calls} calls)")
             self.llm_calls += 1
 
+    def refund_llm_call(self) -> None:
+        with self._lock:
+            self.llm_calls -= 1
+
     def add_tokens(self, tokens: int) -> None:
         with self._lock:
             self.tokens += tokens

@@ -14,9 +14,9 @@ its valid items: rejecting the whole answer threw away 13 good facts from a Data
 brief and left it with no deals. Before the forced turn, the model is asked to
 fix the mistake instead.
 
-Repeated actions and replies with no tool call are refused and still count toward
-the limit, and a tool that runs out of budget reports that as its observation
-instead of crashing the loop.
+Repeated actions, invalid answers and replies with no tool call are refused and still
+count toward the limit, and a tool that runs out of budget reports that as its
+observation instead of crashing the loop.
 """
 
 import json
@@ -93,6 +93,7 @@ def react_loop[T: BaseModel](
                         messages.append(
                             _observation(call, f"Invalid answer, fix and retry: {error}")
                         )
+                        tool_calls_used += 1
                         continue
                     answer = valid_items(finish, call["args"])
                     if answer is None:

@@ -162,6 +162,8 @@ class LumenLLM:
             except Exception as error:
                 if not is_unavailable(error):
                     raise
+                # A model that can't be used doesn't use up a call: a lookup has only one.
+                self.budget.refund_llm_call()
                 tried.append(f"{model} ({str(error)[:80]})")
                 continue
             if model != self.models[job][0]:

@@ -18,7 +18,7 @@ Built with FastAPI, LangGraph, Tavily and Lumen's open models, on free tiers.
 
 ```
 uv run uvicorn firmfinds.web.app:app        # http://127.0.0.1:8000, as Render runs it
-uv run python -m evals.local_server         # same, but uses unlimited and counted in memory: safe with the live DATABASE_URL
+uv run python -m evals.local_server         # same, but with unlimited uses, counted in memory: safe with the live DATABASE_URL
 ```
 
 ## Deploy

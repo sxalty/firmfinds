@@ -43,7 +43,7 @@ create table if not exists saved_briefs (
   -- Deleting the account deletes its briefs.
   user_id uuid not null references auth.users (id) on delete cascade,
   company text not null,
-  -- What the page shows: the brief's HTML, its Markdown, and its numbered sources.
+  -- The brief's Markdown, HTML and numbered sources, and the research record behind it.
   brief jsonb not null,
   saved_at timestamptz not null default now()
 );

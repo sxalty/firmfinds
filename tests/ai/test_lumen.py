@@ -47,10 +47,10 @@ def no_waiting(monkeypatch):
     monkeypatch.setattr("time.sleep", lambda seconds: None)
 
 
-def lumen(chats: dict[str, FakeChat], careful=("first", "second")) -> LumenLLM:
+def lumen(chats: dict[str, FakeChat], careful=("first", "second"), budget=None) -> LumenLLM:
     return LumenLLM(
         "sk-test",
-        Budget(),
+        budget or Budget(),
         chat_for=lambda model: chats[model],
         models={"fast": ("fast-model",), "careful": careful, "check": careful},
     )
@@ -98,6 +98,18 @@ def test_an_unavailable_model_is_skipped_at_once_and_the_model_used_is_logged(er
     assert step.model == "second" and step.tokens == 12
     assert chats["first"].calls == 1
     assert not is_busy(error)
+
+
+def test_a_model_that_cant_be_used_gives_its_call_back_so_a_one_call_lookup_reaches_the_backup():
+    # Regression: a lookup has one AI call and the down model used it up, so while the
+    # first model was down every pasted posting came back unread.
+    chats = {"first": FakeChat([DOWN]), "second": FakeChat()}
+    budget = Budget(max_llm_calls=1)
+
+    llm = lumen(chats, budget=budget)
+
+    assert llm.structured(ClaimChecks, "system", "user", fact_check_step()) == ANSWER
+    assert budget.llm_calls == 1
 
 
 def test_a_busy_model_is_retried_not_skipped():
