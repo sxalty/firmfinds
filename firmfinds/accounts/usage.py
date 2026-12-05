@@ -40,6 +40,15 @@ from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from firmfinds.core.budget import Budget
+from firmfinds.messages import (
+    EVERYONE_DAILY_LIMIT,
+    EVERYONE_HOURLY_LIMIT,
+    GUEST_LIMIT,
+    GUESTS_DAILY_LIMIT,
+    GUESTS_HOURLY_LIMIT,
+    MY_LIMIT,
+    SEARCHING_PAUSED,
+)
 
 UseKind = Literal["research", "lookup", "lookup_search", "practice"]
 WINDOW = timedelta(hours=1)
@@ -355,10 +364,6 @@ class TavilyCreditsLeft:
             return None
 
 
-SEARCHING_PAUSED = (
-    "New research is paused: FirmFinds has used this month's free web searches. It works "
-    "again when the monthly allowance resets."
-)
 COUNTER_UNREADABLE = (
     "Tavily's credit counter can't be read right now, so the credit limits aren't applied. "
     "The hourly and daily limits still are."
@@ -513,39 +518,27 @@ class Usage:
         if len(mine) >= allowed:
             wait = in_words((mine[0] + WINDOW - now).total_seconds())
             if person.signed_in:
-                return (
-                    f"You've used your {allowed} {what} for this hour. "
-                    f"The next one comes back in {wait}."
-                )
-            return (
-                f"Guests get {allowed} {what} an hour, and they're used up. Sign in for "
-                f"{pool.per_account} an hour, or try again in {wait}."
+                return MY_LIMIT.format(allowed=allowed, what=what, wait=wait)
+            return GUEST_LIMIT.format(
+                allowed=allowed, what=what, per_account=pool.per_account, wait=wait
             )
         if not person.signed_in and (
             self.store.count_since(now - WINDOW, pool.kinds, guests_only=True) >= pool.all_guests
         ):
-            return (
-                f"Guests together get {pool.all_guests} {what} an hour, and they're used up. "
-                f"Sign in for your own {pool.per_account} an hour."
+            return GUESTS_HOURLY_LIMIT.format(
+                allowed=pool.all_guests, what=what, per_account=pool.per_account
             )
         if not person.signed_in and (
             self.store.count_since(now - DAY, pool.kinds, guests_only=True)
             >= pool.all_guests_per_day
         ):
-            return (
-                f"Guests together get {pool.all_guests_per_day} {what} a day, and they're "
-                f"used up. Sign in for your own {pool.per_account} an hour."
+            return GUESTS_DAILY_LIMIT.format(
+                allowed=pool.all_guests_per_day, what=what, per_account=pool.per_account
             )
         if self.store.count_since(now - WINDOW, pool.kinds) >= pool.everyone:
-            return (
-                f"The app allows {pool.everyone} {what} an hour for everyone together, "
-                "and they're used up. Please try again later this hour."
-            )
+            return EVERYONE_HOURLY_LIMIT.format(allowed=pool.everyone, what=what)
         if self.store.count_since(now - DAY, pool.kinds) >= pool.everyone_per_day:
-            return (
-                f"The app allows {pool.everyone_per_day} {what} a day for everyone together, "
-                "and they're used up. Please try again tomorrow."
-            )
+            return EVERYONE_DAILY_LIMIT.format(allowed=pool.everyone_per_day, what=what)
         if pool.spends_credits and (self.searching_paused() if paused is None else paused):
             return SEARCHING_PAUSED
         return None

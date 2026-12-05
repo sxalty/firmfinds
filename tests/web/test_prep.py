@@ -14,11 +14,16 @@ from firmfinds.accounts.briefs import MemoryBriefs
 from firmfinds.accounts.prep_packs import MemoryPacks
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.core.models import Brief, Bullet
+from firmfinds.messages import (
+    CLAIM_GONE,
+    CLOSED,
+    NOTHING_GIVEN,
+    POSTING_FAILED,
+    READ_AGAIN,
+    UNREADABLE_REQUEST,
+)
 from firmfinds.prep.company_pages import TOPICS
-from firmfinds.prep.posting import CLOSED, NOTHING_GIVEN, PostingFields
-from firmfinds.web.app import UNREADABLE_REQUEST
-from firmfinds.web.routes.prep import POSTING_FAILED, POSTING_GONE
-from firmfinds.web.routes.saved import CLAIM_GONE
+from firmfinds.prep.posting import PostingFields
 from firmfinds.web.runs import BRIEF_STEPS, PACK_STEPS, GuestSheets
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, FakeSearch, posting_text
 from tests.web.test_app import OneAccount, events, make_client
@@ -427,7 +432,7 @@ def test_a_posting_that_was_never_read_or_is_someone_elses_starts_nothing():
     )
 
     for answer in (made_up, as_guest):
-        assert answer.status_code == 410 and answer.json()["error"] == POSTING_GONE
+        assert answer.status_code == 410 and answer.json()["error"] == READ_AGAIN
     assert uses(usage, "research") == 0
 
 

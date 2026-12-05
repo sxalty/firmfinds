@@ -4,9 +4,9 @@ stands, so the score follows the answer and the feedback quotes only the person'
 import pytest
 
 from firmfinds.core.run_log import StepRecord
+from firmfinds.messages import ANSWER_TOO_SHORT
 from firmfinds.prep.practice import (
     MISSING,
-    TOO_SHORT,
     AnswerReview,
     PartCheck,
     PracticeQuestion,
@@ -87,7 +87,7 @@ def test_a_follow_up_that_is_not_a_question_or_holds_a_link_is_dropped():
 
 @pytest.mark.parametrize("answer", ["", "Yes.", "I did a project once at work."])
 def test_a_too_short_answer_is_asked_for_more_before_any_ai_call(answer):
-    assert answer_problem(answer) == TOO_SHORT
+    assert answer_problem(answer) == ANSWER_TOO_SHORT
 
 
 def test_the_answer_and_posting_reach_the_ai_as_quoted_text():

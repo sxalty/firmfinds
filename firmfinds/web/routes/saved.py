@@ -5,11 +5,8 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from firmfinds.messages import CLAIM_GONE, PACK_NOT_FOUND, PACKS_UNAVAILABLE
 from firmfinds.web.server import ServerDep, or_unavailable
-
-PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
-CLAIM_GONE = "This prep sheet couldn't be saved to your account. Copy or download it to keep it."
-PACKS_UNAVAILABLE = "Couldn't reach your saved prep sheets right now. Please try again in a minute."
 
 router = APIRouter()
 

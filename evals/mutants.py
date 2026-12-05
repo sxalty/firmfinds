@@ -499,8 +499,8 @@ FAKE_BUGS += [
 FAKE_BUGS += [
     (
         "firmfinds/accounts/usage.py",
-        "            >= pool.all_guests_per_day\n        ):\n            return (",
-        "            >= 10**9\n        ):\n            return (",
+        "            >= pool.all_guests_per_day\n        ):\n            return GUESTS_DAILY_LIMIT",
+        "            >= 10**9\n        ):\n            return GUESTS_DAILY_LIMIT",
         "a guest script takes the whole day's uses from accounts",
     ),
     (

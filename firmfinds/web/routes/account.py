@@ -7,11 +7,15 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
 from firmfinds.accounts.settings import BadSettings, clean_settings
-from firmfinds.web.server import TOO_MANY_REQUESTS, USAGE_UNAVAILABLE, ServerDep, or_unavailable
+from firmfinds.messages import (
+    SETTINGS_UNAVAILABLE,
+    TOO_MANY_REQUESTS,
+    TYPE_TO_DELETE,
+    USAGE_UNAVAILABLE,
+)
+from firmfinds.web.server import ServerDep, or_unavailable
 
-SETTINGS_UNAVAILABLE = "Couldn't reach your settings right now. Please try again in a minute."
 DELETE_CONFIRMATION = "delete my account"
-TYPE_TO_DELETE = f'To delete your account, type "{DELETE_CONFIRMATION}".'
 
 router = APIRouter()
 
@@ -62,7 +66,9 @@ def delete_account(request: Request, sent: AccountDeletion, server: ServerDep) -
     typed the confirmation; the page then signs out."""
     user_id = server.account(request)
     if sent.confirm.strip().lower() != DELETE_CONFIRMATION:
-        return JSONResponse({"error": TYPE_TO_DELETE}, status_code=400)
+        return JSONResponse(
+            {"error": TYPE_TO_DELETE.format(phrase=DELETE_CONFIRMATION)}, status_code=400
+        )
     try:
         server.briefs.delete_all(user_id)
         server.packs.delete_all(user_id)

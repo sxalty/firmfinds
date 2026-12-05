@@ -34,6 +34,7 @@ from firmfinds.core.steps import (
     step_named,
 )
 from firmfinds.discovery.known_websites import KnownWebsites
+from firmfinds.messages import BUSY, FULL, NOT_SET_UP, PACK_FAILED, RUN_FAILED, SEARCH_LIMIT
 from firmfinds.prep.company_pages import CompanyPages, company_pages
 from firmfinds.prep.pack import Pack, build_pack, job_lines
 from firmfinds.prep.posting import Posting, posting_view
@@ -53,8 +54,6 @@ from firmfinds.research.shared_links import LinkStore, fresh_links, useful_links
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.sheet_html import brief_html, pack_html
 
-BUSY = "Your other prep sheet is still running. Please wait for it to finish, then try again."
-FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
 # Runs mostly wait on Tavily and the AI, so several at once are light for the server; what
 # they may spend is limited by the uses (accounts/usage.py). Measured with
 # evals/parallel.py: 5 real briefs at once took 81 s in all (one alone takes 65-95 s) and
@@ -160,11 +159,6 @@ class GuestSheets(Held[tuple[str, dict]]):
         return self.held(token)
 
 
-PACK_FAILED = (
-    "The company was researched, but the prep sheet couldn't be put together. Please try again."
-)
-
-
 # How many steps with a progress line (core/steps.py) a run will show, for "Step 5 of 13".
 # Updating a brief skips its overview and people analysts; a prep pack adds its own steps
 # (P…) to the brief's.
@@ -199,12 +193,12 @@ def sse(kind: str, data: dict[str, Any]) -> str:
 
 def friendly_error(error: Exception) -> str:
     if isinstance(error, MissingKeyError):
-        return f"The app isn't set up yet: {error}"
+        return NOT_SET_UP.format(problem=error)
     if isinstance(error, BudgetExceeded):
-        return f"This search hit its free-tier limit ({error}). Try again later."
+        return SEARCH_LIMIT.format(problem=error)
     if isinstance(error, InvalidInput | Refused):
         return str(error)
-    return "Something went wrong while searching. Please try again in a minute."
+    return RUN_FAILED
 
 
 def begin_run(slots: RunSlots, key: str, may_start: Callable[[], None]) -> None:

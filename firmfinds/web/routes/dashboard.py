@@ -5,10 +5,9 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
+from firmfinds.messages import DASHBOARD_UNAVAILABLE, NOT_FOUND
 from firmfinds.research.run_stats import dashboard_data
 from firmfinds.web.server import ServerDep
-
-DASHBOARD_UNAVAILABLE = "Couldn't load the dashboard right now. Please try again in a minute."
 
 router = APIRouter()
 
@@ -23,7 +22,7 @@ def dashboard(request: Request, server: ServerDep, days: int = 7) -> Response:
     "admin" field reveals to them only."""
     visitor = server.person(request)
     if not visitor.user_id or visitor.user_id not in server.admins:
-        return JSONResponse({"error": "Not found."}, status_code=404)
+        return JSONResponse({"error": NOT_FOUND}, status_code=404)
     usage = server.usage
     try:
         data = dashboard_data(

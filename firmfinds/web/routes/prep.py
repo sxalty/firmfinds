@@ -16,6 +16,7 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import READ_POSTING
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.lookup import lookup_budget
+from firmfinds.messages import POSTING_FAILED, READ_AGAIN
 from firmfinds.prep.posting import (
     PostingClosed,
     PostingUnreadable,
@@ -28,9 +29,6 @@ from firmfinds.research.run_stats import refused_summary
 from firmfinds.research.update import UPDATE_AFTER, can_update, same_website
 from firmfinds.web.runs import prep_work, stream_run
 from firmfinds.web.server import Server, ServerDep
-
-POSTING_GONE = "That posting needs to be read again. Please press the button once more."
-POSTING_FAILED = "Couldn't read the posting right now. Please try again in a minute."
 
 router = APIRouter()
 
@@ -126,7 +124,7 @@ def prep(
     visitor = server.person(request)
     read = server.postings.get(posting, visitor.key)
     if read is None:
-        return JSONResponse({"error": POSTING_GONE}, status_code=410)
+        return JSONResponse({"error": READ_AGAIN}, status_code=410)
     try:
         start = research_input(company or read.company, website)
     except InvalidInput as error:

@@ -5,8 +5,8 @@ import pytest
 
 from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
 from firmfinds.core.pages import MAX_SOURCE_CHARS
+from firmfinds.messages import NO_SOURCES
 from firmfinds.research.graph import (
-    NO_SOURCES,
     PROFILE_PATHS,
     InvalidInput,
     brief_problem,

@@ -56,6 +56,15 @@ from firmfinds.core.urls import (
     on_host,
 )
 from firmfinds.discovery.websites import homepage
+from firmfinds.messages import (
+    COMPANY_NOT_PLAIN,
+    COMPANY_TOO_LONG,
+    NO_COMPANY,
+    NO_SOURCES,
+    NOT_A_WEBSITE,
+    NOTHING_WRITTEN,
+    WRONG_WEBSITE,
+)
 from firmfinds.research.amounts import with_standard_amounts
 from firmfinds.research.checks import (
     check_brief,
@@ -129,11 +138,11 @@ class WrongWebsite(InvalidInput):
 def clean_company_name(raw: str) -> str:
     name = " ".join(raw.split())
     if not name:
-        raise InvalidInput("Enter a company name.")
+        raise InvalidInput(NO_COMPANY)
     if len(name) > 100:
-        raise InvalidInput("Company names must be 100 characters or fewer.")
+        raise InvalidInput(COMPANY_TOO_LONG)
     if has_control_characters(name):
-        raise InvalidInput("Company names can only contain letters, numbers, and punctuation.")
+        raise InvalidInput(COMPANY_NOT_PLAIN)
     return name
 
 
@@ -141,7 +150,7 @@ def clean_website(raw: str) -> str:
     """Accept 'datadoghq.com' or a full URL; return 'https://datadoghq.com'."""
     if site := homepage(raw):
         return site
-    raise InvalidInput(f"“{raw}” doesn't look like a website, e.g. datadoghq.com.")
+    raise InvalidInput(NOT_A_WEBSITE.format(typed=raw))
 
 
 # ----- Nodes -----
@@ -509,15 +518,6 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
 
 
 WRITER_FAILED_PREFIX = "Couldn't write the brief"
-NO_SOURCES = (
-    "We couldn't reach the web search, so there was nothing to research. "
-    "Please try again in a few minutes."
-)
-NOTHING_WRITTEN = (
-    "The AI couldn't write this brief (it may be busy or over its free limit). "
-    "Please try again in a few minutes: the searches are saved for 24 hours, so trying "
-    "again uses fewer search credits."
-)
 
 
 def empty_brief() -> Brief:
@@ -701,10 +701,7 @@ def check_website_belongs(start: ResearchState, services: Services) -> None:
     block visits or don't open are let through, since they can't be checked."""
     company, website = start["company"], start["website"]
     if services.check_site(website, company).status == "name_not_on_page":
-        raise WrongWebsite(
-            f"{domain_of(website)} doesn't mention “{company}”, so it may be another "
-            "company's website. Check the website, or clear it and we'll find it."
-        )
+        raise WrongWebsite(WRONG_WEBSITE.format(domain=domain_of(website), company=company))
 
 
 def run_research(company: str, website: str, services: Services) -> ResearchState:

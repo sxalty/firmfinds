@@ -11,8 +11,8 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
+from firmfinds.messages import NOTHING_WRITTEN
 from firmfinds.prep.posting import PostingFields
-from firmfinds.research.graph import NOTHING_WRITTEN
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
 from firmfinds.web.sheet_html import TAG_TIPS, TAG_TONES, brief_html

@@ -8,7 +8,6 @@ import pytest
 from psycopg.conninfo import conninfo_to_dict
 
 from firmfinds.accounts.usage import (
-    SEARCHING_PAUSED,
     MemoryStore,
     Person,
     PostgresStore,
@@ -18,6 +17,7 @@ from firmfinds.accounts.usage import (
     guest,
     in_words,
 )
+from firmfinds.messages import SEARCHING_PAUSED
 from tests.fakes import Clock
 
 PAT = Person(user_id="0b6f…")

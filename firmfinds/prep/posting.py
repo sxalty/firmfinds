@@ -55,6 +55,15 @@ from firmfinds.jobs.sources import (
     pay_period,
 )
 from firmfinds.jobs.sources import text as one_line
+from firmfinds.messages import (
+    BAD_LINK,
+    CLOSED,
+    NOTHING_GIVEN,
+    TEXT_NOT_PLAIN,
+    TEXT_TOO_LONG,
+    TOO_SHORT,
+    UNREADABLE,
+)
 from firmfinds.research.graph import InvalidInput
 from firmfinds.research.page_reader import MIN_READABLE_CHARS
 
@@ -71,22 +80,6 @@ MIN_TEXT_CHARS = 200
 MAX_AI_CHARS = 12_000
 MAX_JOB_BLOCKS = 20
 
-UNREADABLE = (
-    "Couldn't read that link: the site needs a sign-in, builds its page in the browser, "
-    "or asks robots to stay away. Copy the whole posting from the page and paste it instead."
-)
-NOTHING_GIVEN = "Paste the job's link or the whole posting."
-# A link that no longer opens its posting: the board has no such job, the page is missing,
-# it redirects elsewhere (a careers page, the company's job list), or it says the job is gone.
-CLOSED = (
-    "That posting looks closed: its link no longer opens it. If you saved the posting's "
-    "text, paste it instead."
-)
-TOO_SHORT = (
-    "That's too short to be a posting. Paste the job's link, or copy the whole posting: "
-    "its title, the company, and what the job involves."
-)
-BAD_LINK = "Paste the job's full link, starting with https://."
 
 READ_FROM_TEXT = "the pasted text"
 READ_FROM_PAGE = "the page"
@@ -197,13 +190,11 @@ def clean_link(raw: str) -> str:
 def clean_text(raw: str) -> str:
     text = raw.strip()
     if len(text) > MAX_TEXT_CHARS:
-        raise InvalidInput(
-            f"That text is too long. Paste just the posting, up to {MAX_TEXT_CHARS:,} characters."
-        )
+        raise InvalidInput(TEXT_TOO_LONG.format(limit=MAX_TEXT_CHARS))
     lines = [" ".join(line.split()) for line in text.splitlines()]
     text = "\n".join(line for line in lines if line)
     if has_control_characters(text.replace("\n", " ")):
-        raise InvalidInput("The pasted text can only contain letters, numbers, and punctuation.")
+        raise InvalidInput(TEXT_NOT_PLAIN)
     if text and len(text) < MIN_TEXT_CHARS:
         raise InvalidInput(TOO_SHORT)
     return text

@@ -23,17 +23,11 @@ from firmfinds.accounts.usage import Person, Usage, UseKind, guest
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import GetText
 from firmfinds.jobs.sources import FetchJson
+from firmfinds.messages import SIGN_IN_TO_SAVE, TOO_MANY_REQUESTS, USAGE_UNAVAILABLE
 from firmfinds.research.run_stats import RunStatsStore
 from firmfinds.research.shared_links import LinkStore
 from firmfinds.web.pages import visitor_address
 from firmfinds.web.runs import GuestSheets, MakeServices, ReadPostings, Refused, RunSlots
-
-TOO_MANY_REQUESTS = "Too many requests. Please wait a minute, then try again."
-SIGN_IN_TO_SAVE = "Sign in to keep your prep sheets on any device."
-USAGE_UNAVAILABLE = (
-    "Couldn't check your remaining uses right now, so nothing was started. "
-    "Please try again in a minute."
-)
 
 
 class RequestRate:
