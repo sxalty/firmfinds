@@ -131,7 +131,7 @@ async function saveSettingsToAccount() {
     });
     keepSettings();
   } catch (error) {
-    settingsStatus(`${error.message} They still apply in this browser.`);
+    settingsStatus(`${problemText(error)} They still apply in this browser.`);
   }
 }
 
@@ -242,7 +242,7 @@ function confirmScreen({ title, message, confirmLabel, phrase = "", danger = tru
       await action($("#confirm-input").value);
       dialog.close();
     } catch (problem) {
-      $("#confirm-error").textContent = problem.message;
+      $("#confirm-error").textContent = problemText(problem);
       $("#confirm-error").hidden = false;
       $("#confirm-ok").disabled = false;
     }

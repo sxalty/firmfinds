@@ -140,6 +140,11 @@ const scrollMotion = () =>
 const ASLEEP =
   "Couldn't reach FirmFinds. It may be waking up, which takes about a minute. Please try again soon.";
 const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again.";
+// What to show for a failed request: its own words, or OFFLINE when nothing came back.
+// fetch then fails with a TypeError, whose text differs by browser ("Failed to fetch");
+// Supabase's sign-in passes that text on with status 0.
+const problemText = (error) =>
+  error instanceof TypeError || error.status === 0 ? OFFLINE : error.message;
 const CUT_OFF =
   "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
 // As the server's BUSY, which says it when the sheet runs in another tab.

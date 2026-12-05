@@ -145,7 +145,7 @@ async function findPrepWebsite(company) {
   try {
     body = await requestJson(`/api/website?${new URLSearchParams({ company })}`);
   } catch (error) {
-    setPrepLookup(error.status ? error.message : OFFLINE, "warn");
+    setPrepLookup(problemText(error), "warn");
     return false;
   }
   const matches = body.matches || [];
@@ -199,7 +199,7 @@ async function readPrepPosting() {
     return true;
   } catch (error) {
     setPrepLookup("");
-    formError(prepForm, error.status ? error.message : OFFLINE, prepBox("posting"));
+    formError(prepForm, problemText(error), prepBox("posting"));
     return false;
   } finally {
     button.disabled = outputs.prep.running;
@@ -427,7 +427,7 @@ async function downloadAllPacks() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000); // after the browser has it
     settingsStatus(`Downloaded ${sheets.length} prep sheet${sheets.length === 1 ? "" : "s"}.`);
   } catch (error) {
-    settingsStatus(error.message);
+    settingsStatus(problemText(error));
   } finally {
     button.disabled = false;
   }
@@ -444,7 +444,7 @@ async function showSavedPacks() {
     items = await place.list();
   } catch (error) {
     if (request === savedPacksRequest) {
-      empty.textContent = error.message;
+      empty.textContent = problemText(error);
       empty.hidden = false;
     }
     return;
@@ -473,7 +473,7 @@ function savedPackItem(place, item) {
       // To the sheet's top, not the page's: the job box sits above it.
       outputs.prep.scrollToResult();
     } catch (error) {
-      $("#saved-packs-empty").textContent = error.message;
+      $("#saved-packs-empty").textContent = problemText(error);
       $("#saved-packs-empty").hidden = false;
     }
   });

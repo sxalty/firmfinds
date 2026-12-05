@@ -613,7 +613,7 @@ export async function openDashboard() {
       // With the sign-in as it is now: Supabase renews it every hour while the page is open.
       shown = await requestJson(`/api/dashboard?days=${days}`);
     } catch (error) {
-      status.textContent = error.status ? error.message : OFFLINE;
+      status.textContent = problemText(error);
       return;
     }
     content.replaceChildren(...render(shown));

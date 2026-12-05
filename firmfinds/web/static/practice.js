@@ -299,7 +299,7 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
     showPracticeFeedback(feedback, { item, answer, isFollowUp: Boolean(earlier) });
   } catch (error) {
     if (screen !== practiceScreen) return;
-    problem.textContent = error.message;
+    problem.textContent = problemText(error);
     problem.hidden = false;
     button.disabled = false;
     button.textContent = label;

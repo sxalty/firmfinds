@@ -64,7 +64,7 @@ async function refreshUses() {
   try {
     uses = await requestJson("/api/limits");
   } catch (error) {
-    uses = { error: error.status ? error.message : OFFLINE };
+    uses = { error: problemText(error) };
   }
   showUses();
   showSignInUses();
@@ -263,7 +263,7 @@ async function tryAuth(call, done) {
   signInMessage("Working…");
   const { error } = await call();
   if (error) {
-    signInMessage(error.message, true);
+    signInMessage(problemText(error), true);
     return false;
   }
   if (done) signInMessage(done);
@@ -330,7 +330,7 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   if (accountsUnavailable()) return;
   signInMessage("Working…");
   const { data, error } = await auth.auth.signUp({ email, password, options: backHere() });
-  if (error) signInMessage(error.message, true);
+  if (error) signInMessage(problemText(error), true);
   else if (data.session)
     signInDialog.close(); // signed in straight away
   else signInMessage("Check your email and click the link to confirm your account.");
