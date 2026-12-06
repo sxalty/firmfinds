@@ -22,7 +22,9 @@ const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
 // posting's text.
 const LINK_ONLY = /^(?:https?:\/\/|www\.)\S+$/i;
 
-let prepRead = null; // { given, token, posting }: the posting read for what the box holds
+// { given, token, posting }: the posting read for what the box holds; token is null once the
+// server has forgotten it.
+let prepRead = null;
 let prepCompany = ""; // the company the pack is for: the posting's, or the one chosen
 let prepWebsite = ""; // its website, found or typed
 let prepFoundBy = ""; // how: "lookup", "search" (its paid search ran) or "typed", for the dashboard
@@ -180,6 +182,9 @@ async function findPrepWebsite(company) {
 
 async function readPrepPosting() {
   const given = prepGiven();
+  // Read again because the server forgot it: the company and website chosen for it, and
+  // a website typed for it, still apply.
+  const again = prepRead?.given === given;
   const button = prepBox("button");
   button.disabled = true;
   setPrepLookup("Reading the posting…", "busy");
@@ -190,10 +195,11 @@ async function readPrepPosting() {
       body: JSON.stringify(prepSent()),
     });
     prepRead = { given, token: read.token, posting: read.posting };
+    setPrepLookup("");
+    if (again) return true;
     prepCompany = read.posting.company || "";
     prepWebsite = read.website ? read.website.replace(/^https:\/\//, "") : "";
     prepFoundBy = ""; // the posting named it, or the lookup will say
-    setPrepLookup("");
     showPrepWebsiteBox(false);
     showPrepJob(read.posting);
     return true;
@@ -215,7 +221,8 @@ prepForm.addEventListener("submit", async (event) => {
     return;
   }
   formError(prepForm, "");
-  if (prepRead?.given !== prepGiven() && !(await readPrepPosting())) return;
+  const unread = prepRead?.given !== prepGiven() || !prepRead.token;
+  if (unread && !(await readPrepPosting())) return;
   if (!prepCompany) {
     formError(prepForm, NO_COMPANY_NAMED, prepBox("posting"));
     prepBox("posting").focus();
@@ -244,10 +251,11 @@ prepForm.addEventListener("submit", async (event) => {
     {
       pack: (pack) => showPack(pack),
       error: (problem) => problem.field === "website" && askForWebsite(problem),
+      // Gone (410): the server no longer has the posting (it restarted, or an hour passed),
+      // so the next press reads it again.
+      refused: (refusal) => refusal.status === 410 && (prepRead.token = null),
     },
   );
-  // The server no longer has the posting (it restarted): the next press reads it again.
-  if (/read again/.test(prepBox("form-error").textContent)) prepRead = null;
 });
 
 prepBox("website").addEventListener("input", () => {

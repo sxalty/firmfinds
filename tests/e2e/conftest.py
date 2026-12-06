@@ -36,6 +36,7 @@ from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research.run_stats import MemoryRunStats
 from firmfinds.services import Services
 from firmfinds.web.app import create_app
+from firmfinds.web.runs import ReadPostings
 from tests.e2e.fake_supabase import AUTH_URL, PUBLISHABLE_KEY, FakeSupabase
 from tests.e2e.firmfinds_page import FirmFinds
 from tests.fakes import FakeLLM, FakeSearch, site_result
@@ -102,6 +103,7 @@ class Site:
     job_boards: dict[str, Any] = field(default_factory=dict)
     job_pages: dict[str, str] = field(default_factory=dict)
     usage: Usage | None = None
+    server: Any = None  # the app's own state (web/server.py)
     url: str = ""
 
     def website_status(self, name: str | None, url: str | None = None) -> str:
@@ -111,6 +113,10 @@ class Site:
 
     def uses(self, kind: str = "research") -> int:
         return sum(row["kind"] == kind for row in self.usage.store.rows)
+
+    def forget_postings(self) -> None:
+        """Forgets every posting read, as the server does when it restarts."""
+        self.server.postings = ReadPostings()
 
     def job_board(self, url: str) -> Any:
         if url not in self.job_boards:
@@ -152,6 +158,7 @@ def _serve(site: Site) -> uvicorn.Server:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
+    site.server = app.state.server
     site.url = f"http://127.0.0.1:{port}"
     server = uvicorn.Server(
         uvicorn.Config(

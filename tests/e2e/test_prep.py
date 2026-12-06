@@ -11,6 +11,7 @@ import pytest
 from playwright.sync_api import expect
 
 from firmfinds.core.models import Brief
+from firmfinds.messages import READ_AGAIN
 from firmfinds.prep.posting import PostingFields
 from tests.e2e.firmfinds_page import FirmFinds, eventually
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, posting_text
@@ -111,6 +112,43 @@ def test_the_posting_is_shown_as_read_before_the_pack_is_built(app: FirmFinds):
     app.button("Build prep sheet").click()
     app.expect_pack()
     assert app.site.uses() == 1 and app.site.uses("lookup") == 2  # the posting, the website
+
+
+def test_a_posting_the_server_forgot_is_read_again_on_the_next_press(app: FirmFinds):
+    """The server forgets read postings when it restarts: the first press says so and costs
+    no use, and the next press reads the posting again and builds the sheet."""
+    with_discord(app).open("/")
+    app.prep(DISCORD_LINK)
+    expect(app.page.get_by_label("Employer's website")).to_be_visible()
+
+    app.site.forget_postings()
+    app.page.get_by_label("Employer's website").fill("discord.example")
+    app.button("Build prep sheet").click()
+    expect(app.page.locator("#prep-form-error")).to_have_text(READ_AGAIN)
+    assert app.site.uses() == 0
+
+    app.button("Build prep sheet").click()
+    app.expect_pack()
+    assert app.site.uses() == 1 and app.site.uses("lookup") == 3  # read twice, one website
+
+
+def test_a_company_chosen_for_a_forgotten_posting_is_still_used_after_reading_it_again(
+    app: FirmFinds,
+):
+    app.site.llm.website_options = {
+        "Acme": [("Acme Software", "https://acme.example"), ("Acme Anvils", "https://acme.test")]
+    }
+    app.open("/")
+    app.prep(posting_text())
+    app.button("Acme Anvils", exact=False).click()
+
+    app.site.forget_postings()
+    app.button("Build prep sheet").click()
+    expect(app.page.locator("#prep-form-error")).to_have_text(READ_AGAIN)
+    app.button("Build prep sheet").click()
+
+    app.expect_pack()
+    expect(app.pack).to_contain_text("acme.test")  # not asked which Acme again
 
 
 def test_a_shared_company_name_asks_which_one_then_builds(app: FirmFinds):

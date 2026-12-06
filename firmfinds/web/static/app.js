@@ -443,8 +443,9 @@ async function run(output, form, url, title, doneTitle, handlers) {
   output.start(title);
   let finished = false;
   let failed = false;
-  // `handlers.error`, if given, runs after the error is shown, with all the server sent.
-  const { error: onError, ...more } = handlers;
+  // `handlers.error`, if given, runs after the error is shown, with all the server sent;
+  // `handlers.refused`, after a refusal before the run began is shown, with that refusal.
+  const { error: onError, refused: onRefused, ...more } = handlers;
   try {
     await streamRun(url, {
       plan: ({ steps }) => output.setTotal(steps),
@@ -469,6 +470,7 @@ async function run(output, form, url, title, doneTitle, handlers) {
     // Bad input comes back before the run starts, so show it next to the form.
     if (started) output.showError(message);
     else formError(form, message);
+    if (error.status) onRefused?.(error);
   } finally {
     output.setBusy(false);
     refreshUses();
