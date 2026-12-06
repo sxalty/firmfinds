@@ -3,8 +3,9 @@
 Each says what happened, then what to do: "Couldn't read that link: the site needs a
 sign-in… Copy the whole posting from the page and paste it instead." A message with a
 number or a name in it is a template, filled in with .format() where those are known.
-The page's own messages (when it can't reach the server) are at the top of
-web/static/app.js.
+The page's own messages (when it can't reach the server, and what it checks before
+asking) are at the top of web/static/app.js; those both sides show read the same, which
+tests/web/test_same_in_both.py checks.
 """
 
 
@@ -79,8 +80,8 @@ EVERYONE_LIMIT = (
     "Please try again {when}."
 )
 SEARCHING_PAUSED = (
-    "New research is paused: FirmFinds has used this month's free web searches. It works "
-    "again when the monthly allowance resets."
+    "New prep sheets are paused: FirmFinds has used this month's free web searches. They "
+    "work again when the monthly allowance resets."
 )
 
 # ----- Practice interview (prep/practice.py, web/routes/practice.py) -----
@@ -95,7 +96,7 @@ PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed 
 CLAIM_GONE = "This prep sheet couldn't be saved to your account. Copy or download it to keep it."
 # The database didn't answer: saved sheets, settings, deleting the account, the dashboard.
 ACCOUNT_UNAVAILABLE = try_again("reach your account")
-TYPE_TO_DELETE = 'To delete your account, type "{phrase}".'
+TYPE_TO_DELETE = 'Please type "{phrase}" to confirm.'
 NOT_FOUND = "Not found."
 
 # ----- Requests the server can't take (web/app.py, web/pages.py) -----

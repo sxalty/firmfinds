@@ -6,6 +6,7 @@ setting the server refuses."""
 
 import re
 
+from firmfinds import messages
 from firmfinds.accounts.settings import CHOICES, DEFAULTS
 from firmfinds.ai.language_model import BACKUP_NOTE_START
 from firmfinds.core.steps import STEPS
@@ -93,3 +94,30 @@ def test_a_practice_answer_has_the_servers_limits():
 
     assert number(practice, "MAX_ANSWER_CHARS") == MAX_ANSWER_CHARS
     assert number(practice, "MIN_PRACTICE_WORDS") == MIN_ANSWER_WORDS
+
+
+# The page's message (app.js) and the server's (messages.py) for the same moment.
+SAME_MESSAGE = {
+    "STILL_RUNNING": "BUSY",
+    "NOTHING_GIVEN": "NOTHING_GIVEN",
+    "PACK_NOT_FOUND": "PACK_NOT_FOUND",
+    "CLAIM_FAILED": "CLAIM_GONE",
+    "ANSWER_TOO_SHORT": "ANSWER_TOO_SHORT",
+    "SEARCHING_PAUSED": "SEARCHING_PAUSED",
+}
+
+
+def test_the_page_and_the_server_word_each_message_alike():
+    """A visitor can get either side's message for the same moment, sometimes both at once
+    (a refused sheet under the box, the page's own notice above it)."""
+    app = script("app.js")
+    page = {}
+    for name in SAME_MESSAGE:
+        found = re.search(rf'const {name} =\s*"([^"]+)";', app)
+        assert found, f"no {name} in app.js"
+        page[name] = found[1]
+    typed = re.search(r"const typeToConfirm = \(phrase\) => `([^`]+)`;", app)
+    assert typed
+
+    assert page == {name: getattr(messages, server) for name, server in SAME_MESSAGE.items()}
+    assert typed[1].replace("${phrase}", "{phrase}") == messages.TYPE_TO_DELETE

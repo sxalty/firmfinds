@@ -4,7 +4,7 @@
 
 // ----- A sheet's tools -----
 
-// When a backup AI model wrote part of the brief, say so at its top, not only in the
+// When a backup AI model wrote part of the sheet, say so at its top, not only in the
 // Reliability notes at its end. A warning with an icon, a signal word,
 // and a warning color is noticed far more (Ebert et al. 2022: about 65% more protective
 // action); it shows only when it happened, which is rare, so people don't learn to skip it.
@@ -29,7 +29,7 @@ function showBackupNote(brief) {
   brief.insertBefore(note, firstSection);
 }
 
-// The brief as readable text for an email or a doc: no "**" or "##".
+// The sheet as readable text for an email or a doc: no "**" or "##".
 // Headings stay on lines of their own, bullets become "•", citations [1] and the source
 // list stay, so every fact can still be checked.
 function briefAsText(markdown) {
@@ -92,12 +92,11 @@ function copyTextButton(markdown) {
   return copy;
 }
 
-// What a brief's HTML may hold: the tags, attributes, and classes the server writes
+// What a sheet's HTML may hold: the tags, attributes, and classes the server writes
 // (SAFE_TAGS and SAFE_CLASSES in web/sheet_html.py; tests/web/test_same_in_both.py checks
-// they match). The server already sends only these, but a saved brief keeps the HTML made
+// they match). The server already sends only these, but a saved sheet keeps the HTML made
 // the day it was saved, in the account or in this browser, so a later fix on the server
-// never reaches it. Every brief is cleaned here too, just
-// before it is shown.
+// never reaches it. Every sheet is cleaned here too, just before it is shown.
 const BRIEF_TAGS = {
   A: ["href", "target", "rel", "class", "title", "data-source", "data-quote"],
   BUTTON: ["type", "class", "data-copy", "data-tip"],
@@ -125,7 +124,7 @@ const BRIEF_VALUES = {
   "data-source": (value) => /^\d+$/.test(value),
 };
 
-// The brief's HTML as page content holding only what a brief is made of. It is read into a
+// The sheet's HTML as page content holding only what a sheet is made of. It is read into a
 // template, where nothing loads or runs, and everything else is taken out there.
 function cleanBrief(html) {
   const template = document.createElement("template");
@@ -133,7 +132,7 @@ function cleanBrief(html) {
   for (const node of [...template.content.querySelectorAll("*")]) {
     const allowed = Object.hasOwn(BRIEF_TAGS, node.tagName) ? BRIEF_TAGS[node.tagName] : null;
     if (!allowed) {
-      node.remove(); // with all inside it: a brief never has such a tag
+      node.remove(); // with all inside it: a sheet never has such a tag
       continue;
     }
     for (const name of node.getAttributeNames()) {

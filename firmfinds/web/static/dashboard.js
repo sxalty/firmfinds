@@ -13,8 +13,9 @@
 // 2012); and a way to copy or download what's shown, since dashboard users mostly take
 // numbers out to share them (Tory et al., 2021).
 //
-// It shares the page's scope, so it uses the page's helpers: element, requestJson and
-// OFFLINE (app.js), choice (settings.js) and the dashboard view (accounts.js).
+// It shares the page's scope, so it uses the page's helpers: element, requestJson,
+// problemText and COPY_FAILED (app.js), choice (settings.js) and the dashboard view
+// (accounts.js).
 
 const number = (value, digits = 0) =>
   value === null || value === undefined

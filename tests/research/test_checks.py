@@ -436,6 +436,7 @@ def test_a_financial_summary_with_a_figure_not_shown_is_removed_and_explained():
     "summary, kept",
     [
         ("Growing over 40% a year: likely still hiring.", True),  # 43% shown (Figma)
+        ("Growing over 35% a year: likely still hiring.", True),  # under two steps below 43%
         ("Growing nearly 45% a year: likely still hiring.", True),
         ("Growing over 30% a year: likely still hiring.", False),  # too far below 43%
         ("Growing over 50% a year: likely still hiring.", False),  # above every figure
