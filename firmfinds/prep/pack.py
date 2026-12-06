@@ -168,15 +168,15 @@ MONEY_WORDS = re.compile(
     r"fees?|commissions?|advertis\w+|pricing|charges?|sells?|sales of)\b",
     re.IGNORECASE,
 )
-# The latest revenue and its trend; the outlook and other figures stay in the full brief,
-# since a candidate needs whether the company is growing, not its guidance.
+# The latest revenue and its trend; the outlook and other figures are left out, since a
+# candidate needs whether the company is growing, not its guidance.
 GROWTH_LABELS = ("Revenue", "Growth trend")
 
 
 def does_and_money(tldr: list[Line]) -> tuple[list[Line], list[Line]]:
     """The TL;DR split into what the company does (its first line) and how it makes money
-    (the last line speaking of it). The lines between, on products and customers, stay in
-    the full brief."""
+    (the last line speaking of it). The lines between, on products and customers, are left
+    out."""
     money = next((line for line in reversed(tldr[1:]) if MONEY_WORDS.search(line.text)), None)
     return tldr[:1], [money] if money else []
 
@@ -322,7 +322,7 @@ def team_title_words(posting: Posting) -> set[str]:
 def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bool]:
     """(the leaders to show, whether one fits the role's team): the leader whose title is
     closest to the job's team, and the CEO (or else a founder). A candidate rarely meets
-    the rest of the executives; the full brief lists them."""
+    the rest of the executives, so they are left out."""
     words = team_title_words(posting)
 
     def title(line: Line) -> str:
@@ -903,7 +903,7 @@ def notes_about(notes: list[str], facts: list[Line], company: str) -> list[str]:
     so a caveat about a line it doesn't show would only confuse: a Discord pack listed
     eight, three about nothing in it. A caveat stays when it shares a name or a
     number, and at least two words, with the lines shown. Claims the brief's fact check
-    removed aren't in the pack, so those notes stay in the full brief."""
+    removed aren't in the pack, so the notes about them are left out too."""
     shown = " ".join(fact.plain for fact in facts)
     # The company's name is in nearly every note, and title words and small numbers in
     # most, so none of them says which line a note is about: Datadog's sheet kept
@@ -1000,8 +1000,8 @@ def build_pack(
         interview=interview,
         page_quotes=page_quotes,
         pages_checked=(pages or CompanyPages()).checked,
-        # A claim the brief's fact check removed isn't in the pack either; the full brief
-        # lists them.
+        # A claim the brief's fact check removed isn't in the pack either, so neither is
+        # the note about it.
         notes=[],
         sources=brief.sources,
         made=now or datetime.now().astimezone(),
