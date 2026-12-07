@@ -33,7 +33,8 @@ IMAGE = re.compile(r"!\[[^\]\n]{0,500}+\]\([^)\n]{0,2000}+\)")
 LINK = re.compile(r"\[([^\]\[]{0,2000}+)\]\(((?:[^()]++|\([^()]*+\))*+)\)")
 MIN_WORDS_PER_LINE = 8
 LIST_MARKERS = ("*", "-", "+", "#", "|", "[")
-# How much of each page an analyst reads at once (its best chunks).
+# How much of a page's opening a reader sees; chunks that match its questions come on top
+# (core/chunks.py, focus).
 MAX_SOURCE_CHARS = 6000
 # How much of a page is kept: whole pages, but a 1.4-million-character SEC filing is
 # capped so one source can't slow every search through the sources.

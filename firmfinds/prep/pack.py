@@ -6,7 +6,7 @@ The company facts are not researched here. A pack is cut by code from a finished
 fact-checked brief (research/graph.py), line for line with the brief's own citations:
 
     Company snapshot   what they do and how they make money (the brief's TL;DR), growing
-                       or shrinking (its revenue and growth trend), 3-5 dated news items
+                       or shrinking (its revenue and growth trend), up to 5 dated news items
                        (its developments and deals, newest first)
     People to know     the leader closest to the role's team, and the CEO
 
@@ -17,15 +17,16 @@ pack's numbered facts, with the posting's own
 lines among them, and the level the title names (intern, early career, experienced), and
 must say which facts each item rests on. Code decides what stays (`why_dropped`): an item
 that names a fact the pack doesn't have, or a number, date or name its facts don't state,
-or that shares no words with them, is dropped. A question that states nothing about the
+or that shares fewer than two words with them, is dropped. A question that states nothing about the
 company may rest on no fact. What the code rule keeps gets an AI check against its own
 facts (`checked_talk`), for claims with nothing to match on: "revenue fell", "the largest".
 An item is left out only when a second look agrees.
 
 Questions are about the job, at its level: an intern shouldn't ask how success is measured
 "where Q4 fiscal 2026 revenue reached $68.1 billion". So code also leaves out a question
-about money or the company's finances, and keeps at most one question of each kind that
-draws on company news (`why_trimmed`).
+about money or the company's finances, and keeps few questions of each kind that draw on
+company news: one for each kind asked of a recruiter or manager, three of those they may ask
+you (`why_trimmed`).
 """
 
 import re
@@ -888,9 +889,9 @@ def job_footnote(posting: Posting) -> str:
     return f"{note} The posting doesn't say: {', '.join(missing)}." if missing else note
 
 
-# Notes about the run itself, kept whatever they mention: a backup AI model, a step that
-# failed, a fact check that couldn't finish.
-RUN_NOTES = ("The main AI model", STEP_PROBLEM, "The fact check")
+# Notes about the run itself, kept whatever they mention: a backup AI model, or a step
+# that failed (a fact check that couldn't finish among them).
+RUN_NOTES = (BACKUP_NOTE_START, STEP_PROBLEM)
 COMMON_TITLE_WORDS = {
     "chief", "officer", "president", "vice", "head", "senior", "director", "manager",
     "executive", "technology", "technical", "product", "financial", "operating", "marketing",

@@ -185,7 +185,8 @@ def visit(request: urllib.request.Request, max_bytes: int) -> tuple[str, bytes]:
 
 
 def homepage(url: str) -> str | None:
-    """'calabrio.com' or 'http://www.calabrio.com/x' -> 'https://www.calabrio.com'."""
+    """'calabrio.com' -> 'https://calabrio.com'; 'http://www.calabrio.com/x' ->
+    'https://www.calabrio.com'."""
     text = url.strip()
     if not re.match(r"^https?://", text, re.IGNORECASE):  # phones type "Https://"
         text = "https://" + text

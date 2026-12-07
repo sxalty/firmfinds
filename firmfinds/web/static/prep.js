@@ -348,7 +348,8 @@ function storePacksInBrowser(packs) {
   }
 }
 
-// One sheet per job: its link, else its company and role (as accounts' sheets are kept).
+// One sheet per job: its link, else its company and role. (An account's sheets are kept
+// by the link without its tracking parts: accounts/prep_packs.py, job_key.)
 function packKey(pack) {
   return (pack.posting?.link || `${pack.company}|${pack.role}`).toLowerCase();
 }

@@ -191,7 +191,7 @@ def company_as_written(name: str, pages: dict[str, str], references: list[Source
 
 def wikipedia_source(state: ResearchState, services: Services) -> list[Source]:
     """The company's Wikipedia article as a source for the overview analyst only, or none.
-    A failed lookup never stops a brief: it is researched as before."""
+    A failed lookup never stops a brief: it is researched without the article."""
     if services.find_article is None:
         return []
     with services.log.step(WIKIPEDIA.name) as step:
@@ -446,8 +446,8 @@ class AnalystTask(TypedDict):
 
 
 def format_sources(sources: list[Source], about: str | list[str]) -> str:
-    """Numbered sources for a model to read: each long source shows only its first chunk
-    and its chunks that best match `about`, within MAX_SOURCE_CHARS."""
+    """Numbered sources for a model to read: each long source shows its opening
+    (MAX_SOURCE_CHARS) and the chunks after it that best match `about`."""
     blocks = []
     for source in sources:
         header = f"[{source.id}] {source.title} ({source.url})"
@@ -587,9 +587,9 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
 def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[9] Fact-checker: a model call judges whether each claim's cited sources say it, and
     a second call looks again at each claim it would remove. Unsupported and contradicted
-    claims are removed when the second look agrees; partly supported ones, and removals it
-    doesn't repeat, are labeled. If the first call fails, the brief is kept and the problem
-    is noted."""
+    claims are removed unless the second look keeps them (then they are labeled, as partly
+    supported ones are); if it fails or skips a claim, the first look stands. If the first
+    call fails, the brief is kept and the problem is noted."""
     services = runtime.context
     brief = state["brief"].model_copy(deep=True)
     claims = claims_to_check(brief)

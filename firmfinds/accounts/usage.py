@@ -11,7 +11,7 @@ Rules:
   consumption). Nothing that searches starts when Tavily has fewer free credits left this
   month than one brief can spend (15): the month's credits are out.
 - Website lookups (one small AI call; reading a posting counts as one) and their paid
-  fallback search are counted the same way, with their own, smaller pools, and so are
+  fallback search are counted the same way, each with a pool of its own, and so are
   practice interview answers, with a generous pool of their own.
 - Guests can't take the day from accounts (one guest script could otherwise use all 40 of
   a day's uses in 13 hours): all guests together get half of each pool's uses a day. No

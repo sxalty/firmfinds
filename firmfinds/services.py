@@ -36,7 +36,8 @@ class Services:
     budget: Budget
     log: RunLog
     sources: SourceRegistry = field(default_factory=SourceRegistry)
-    # Visits a company website and checks the name is on it (discovery only).
+    # Visits a company website and checks the name is on it: for a lookup, and before
+    # every brief.
     check_site: Callable[[str | None, str], SiteResult] = verify_website
     # The company's Wikipedia article (research/wikipedia.py); None in tests, which must
     # never reach the real Wikipedia.

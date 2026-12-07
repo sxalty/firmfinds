@@ -34,8 +34,8 @@ WEBSITE_FOUND_BY = ("posting", "list", "lookup", "search", "typed")
 # Where a sheet's company facts came from: new research, an update of the account's brief,
 # or the account's brief from the last day, reused as it was.
 BRIEF_KINDS = ("new", "update", "reused")
-# A sheet for a company with no saved research or shared links: about 5 planned searches,
-# 1 to 3 by the analysts, and 2 for the company's own pages. Used when a period has no
+# A sheet for a company with no saved research or shared links: 5 or 6 planned searches,
+# up to 3 by the analysts, and 2 for the company's own pages. Used when a period has no
 # such sheet to measure: it decides how many new sheets the month's credits hold.
 CREDITS_PER_NEW_SHEET = 11
 MODEL_JOBS = {

@@ -4,7 +4,7 @@ period, location, deadline, link.
 Where the fields come from, most exact first:
 
 1. A link to Greenhouse, Lever, Ashby, SmartRecruiters or Workday: the board's own public
-   JSON for that one posting (jobs/sources.py).
+   JSON for the posting (jobs/sources.py).
 2. Any other link: the page is read as FirmFinds, only where its robots.txt allows, and
    its schema.org JobPosting block is used when it has one (many careers sites print it
    for search engines).

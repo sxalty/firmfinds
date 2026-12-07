@@ -165,9 +165,9 @@ def security_headers(policy: str) -> dict[str, str]:
     }
 
 
-# Every body the page sends (a report, settings, a saved job) is under 3 KB. Starlette reads
-# a whole body into memory, so without a limit a few 100 MB bodies could use up the free
-# server's 512 MB.
+# The largest body the page sends is a pasted posting (at most 20,000 characters).
+# Starlette reads a whole body into memory, so without a limit a few 100 MB bodies could
+# use up the free server's 512 MB.
 MAX_BODY_BYTES = 64_000
 
 

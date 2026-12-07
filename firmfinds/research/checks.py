@@ -103,8 +103,7 @@ CURRENCY_INSIDE = re.compile(CURRENCY_MARK)
 CURRENCY_TOUCHING = re.compile(rf"\b(Rp|RM|{CURRENCY_CODES})(?=\d)")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 # Bounded repeats keep these fast on long runs of spaces or characters: a typed citation
-# lists at most 20 numbers of up to 3 digits, and an email
-# has at most 64 characters before the @ and 63 per domain label (RFC 5321).
+# lists at most 20 numbers of up to 3 digits.
 TYPED_CITATION = re.compile(r"\s{0,3}\[(\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\]")
 # The same numbers typed in round brackets, "…from idea to ship (5, 9)."
 # Removed only when every number is one of the bullet's own sources, so a count such as

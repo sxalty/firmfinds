@@ -183,7 +183,8 @@ CITED_SECTIONS = ("tldr", "financials", "developments", "deals", "people")
 
 
 class ResearchState(TypedDict, total=False):
-    # Given when a run starts; every other field is filled in by the workflow's steps.
+    # Given when a run starts, with `previous` and `shared_links` when there are any;
+    # every other field is filled in by the workflow's steps.
     company: Required[str]
     website: Required[str]
     # The last brief's research record, when this run updates it (research/update.py).

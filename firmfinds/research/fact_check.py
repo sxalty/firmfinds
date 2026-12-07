@@ -12,8 +12,9 @@ sources; one model call judges every claim from those passages only.
 
 A claim marked for removal gets a second look in a second call. Given the same input the
 checker flipped keep-or-remove on about 2% of real claims, so a true claim could
-go by chance. It goes only if the second look agrees; otherwise it stays, labeled "⚠ Partly
-confirmed", since the checker doubted it once.
+go by chance. It goes unless the second look keeps it, and then it stays, labeled "⚠ Partly
+confirmed", since the checker doubted it once. If the second look fails or skips a claim,
+the first look stands.
 """
 
 import re

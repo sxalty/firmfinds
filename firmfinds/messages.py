@@ -4,7 +4,7 @@ Each says what happened, then what to do: "Couldn't read that link: the site nee
 sign-in… Copy the whole posting from the page and paste it instead." A message with a
 number or a name in it is a template, filled in with .format() where those are known.
 The page's own messages (when it can't reach the server, and what it checks before
-asking) are at the top of web/static/app.js; those both sides show read the same, which
+asking) are in the Messages part of web/static/app.js; those both sides show read the same, which
 tests/web/test_same_in_both.py checks.
 """
 
