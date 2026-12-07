@@ -127,9 +127,15 @@ def test_no_waiting_when_the_run_is_almost_out_of_time():
     from firmfinds.ai.language_model import call_patiently
 
     budget = Budget(max_seconds=10)  # less time than a wait plus the next step needs
+    calls = []
+
+    def busy():
+        calls.append(1)
+        raise Exception("503")
 
     with pytest.raises(Exception, match="503"):
-        call_patiently(lambda: (_ for _ in ()).throw(Exception("503")), budget)
+        call_patiently(busy, budget)
+    assert len(calls) == 1  # given up at once, not retried
 
 
 def test_the_same_page_found_twice_keeps_one_number_both_groups_and_the_longer_text():

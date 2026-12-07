@@ -720,14 +720,16 @@ def test_how_the_website_is_typed_does_not_stop_the_reuse():
     build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN, website="acme.example")
     searches = len(search.queries)
 
-    build(
+    received = build(
         client,
         pasted(client, SIGNED_IN, role="Marketing Intern")["token"],
         SIGNED_IN,
         website="https://WWW.Acme.example/about",
     )
 
+    assert "error" not in dict(received)
     assert only_company_pages(search.queries[searches:])
+    assert "No new research was needed" in pack_of(received)["markdown"]
 
 
 # ----- The page -----
