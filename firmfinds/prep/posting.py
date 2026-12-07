@@ -683,6 +683,11 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         return posting
     stated_pay = posting.pay_min is not None or posting.pay_max is not None
     pay = None if stated_pay else pay_stated(answer.pay, words)
+    # A name made from the link's address ("capitalone" -> "Capitalone") takes the
+    # posting's own spelling when the AI read the same letters there ("Capital One").
+    company = stated(answer.company, words)
+    if not (company and same_letters_only(company, posting.company)):
+        company = posting.company or company
     low, high, currency, period = pay or (
         posting.pay_min,
         posting.pay_max,
@@ -691,7 +696,7 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
     )
     return replace(
         posting,
-        company=posting.company or stated(answer.company, words),
+        company=company,
         role=posting.role or stated(answer.role, words),
         team=posting.team or stated(answer.team, words),
         skills=posting.skills or stated_skills(answer.skills, words),
@@ -702,6 +707,11 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         location=posting.location or stated(answer.location, words),
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
     )
+
+
+def same_letters_only(name: str, other: str) -> bool:
+    """Whether two names have the same letters and digits, spaces and capitals aside."""
+    return re.sub(r"[\W_]", "", name.casefold()) == re.sub(r"[\W_]", "", other.casefold())
 
 
 SAME_CHARACTERS = str.maketrans(

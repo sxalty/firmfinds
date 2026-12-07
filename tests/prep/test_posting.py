@@ -217,6 +217,27 @@ def test_workday_posting():
     assert ai.calls == 1
 
 
+def test_a_name_from_the_link_takes_the_postings_own_spelling():
+    """Regression: Workday's address names the company with its words run together
+    ("capitalone"), and that beat the AI's "Capital One" from the posting, so the card, the
+    sheet and the website check all used "Capitalone"."""
+    link = "https://capitalone.wd12.myworkdayjobs.com/Capital_One/job/McLean-VA/Intern_R1"
+    api = (
+        "https://capitalone.wd12.myworkdayjobs.com/wday/cxs/capitalone/Capital_One/job/"
+        "McLean-VA/Intern_R1"
+    )
+    answer = {
+        "jobPostingInfo": {
+            "title": "Technology Intern",
+            "location": "McLean, VA",
+            "jobDescription": "<p>At Capital One, interns build real software.</p>",
+        }
+    }
+    ai = FakeAI(PostingFields(company="Capital One"))
+    posting = read(link, fetch=board({api: answer}), ai=ai)
+    assert posting.company == "Capital One"
+
+
 @pytest.mark.parametrize(
     ("link", "address"),
     [
