@@ -19,7 +19,7 @@
 
 import re
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Literal
 
 from firmfinds.core.models import CITED_SECTIONS, Brief, Bullet, Fact, Source
@@ -400,7 +400,10 @@ def rounded_from_written_out(text: str, facts: list[Fact]) -> set[str]:
 def rounds_to(value: Decimal, written: Decimal, power: int) -> bool:
     """Whether `written`, in this unit and to the decimals it shows, is `value` rounded."""
     step = Decimal(1).scaleb(written.as_tuple().exponent)  # type: ignore[arg-type]
-    return value.scaleb(-power).quantize(step, rounding=ROUND_HALF_UP) == written
+    try:
+        return value.scaleb(-power).quantize(step, rounding=ROUND_HALF_UP) == written
+    except InvalidOperation:  # over 28 digits, from a garbled page: no one rounds that
+        return False
 
 
 def restore_rounded_amounts(text: str, facts: list[Fact]) -> str:
@@ -488,7 +491,8 @@ TYPED_TAG = re.compile(
 )
 
 
-PERCENT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s?%")
+# Bounded, so a garbled page's 30-digit "percentage" can't break the rounding below.
+PERCENT = re.compile(r"(?<![\d.])(\d{1,6}(?:\.\d{1,6})?)\s?%")
 
 
 def rounded_percents(summary: str, shown: list[str]) -> set[str]:
@@ -507,7 +511,7 @@ def rounded_percents(summary: str, shown: list[str]) -> set[str]:
 # means" (Stripe "over 30%" for 33%, Figma "over 40%" for 43%).
 HEDGED_PERCENT = re.compile(
     r"\b(over|more than|above|at least|nearly|almost|about|around|roughly|approximately)\s+"
-    r"(\d+)\s?%",
+    r"(\d{1,6})\s?%",
     re.IGNORECASE,
 )
 ROUND_STEP = 5
@@ -655,6 +659,8 @@ def trim_unsupported_parts(
     text = text.rstrip(" ;,")
     if bullet.text.rstrip().endswith(".") and not text.endswith("."):
         text += "."
+    if not text:
+        return []  # only an empty part is backed up ("Revenue: ; $5 million"): left whole
     bullet.text = label + text[0].upper() + text[1:]
     return [
         f"financials: {', '.join(sorted(wrong))} not found in any sourced fact or cited page, "

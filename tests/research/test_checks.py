@@ -810,3 +810,26 @@ def test_a_reused_sources_short_passage_keeps_its_date():
     facts = [Fact(section="developments", claim=ACQUIRED, source_ids=[1])]
 
     assert check_brief(brief, facts, [source])[0].developments[0].text.startswith("March 2026")
+
+
+@pytest.mark.parametrize(
+    ("claim", "text"),
+    [
+        # Regression: a number over 28 digits raised decimal.InvalidOperation.
+        ("Acme said its pipeline is worth $" + "9" * 40 + ".", "Revenue: $1.25 thousand in 2025."),
+        # Regression: only the empty part after the label was backed up: IndexError.
+        ("Acme sells anvils.", "Revenue: ; $5 million"),
+    ],
+)
+def test_garbled_figures_never_stop_the_check(claim, text):
+    financials_after_check(claim, text)  # no exception: the run goes on
+
+
+def test_a_garbled_percentage_never_stops_the_summary_check():
+    # Regression: a 29-digit "percentage" raised decimal.InvalidOperation when rounded.
+    growth = "1" * 29
+    bullet = Bullet(text=f"Growth: up {growth}% in 2025.", source_ids=[1], tag="reported")
+    brief = brief_with(financials=[bullet]).model_copy(
+        update={"financial_summary": f"Growing about {growth}%."}
+    )
+    check_financial_summary(brief)  # no exception: the run goes on
