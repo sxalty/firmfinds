@@ -89,6 +89,10 @@ def connect_to_public(address: tuple[str, int], timeout=None, _source_address=No
         raise
     if (watched := getattr(_visit, "connections", None)) is not None:
         watched.append(connection.dup())  # TLS takes over `connection`; a copy can cut it
+        # Opened after the limit (a redirect to a host slow to answer): nothing would cut it.
+        if _visit.cut.is_set():
+            connection.close()
+            raise TimeoutError("the site took too long")
     return connection
 
 
@@ -110,7 +114,7 @@ def time_limit(seconds: float) -> Iterator[None]:
 
     timer = threading.Timer(seconds, cut_all)
     timer.daemon = True
-    _visit.connections = connections
+    _visit.connections, _visit.cut = connections, cut
     timer.start()
     try:
         yield

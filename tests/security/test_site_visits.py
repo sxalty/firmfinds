@@ -3,6 +3,7 @@ them open. The website box, the lookup, careers links, the
 analysts' ReadPage tool, and the careers boards' and Wikipedia's JSON all end in
 websites.open_public_page."""
 
+import contextlib
 import datetime
 import socket
 import ssl
@@ -254,3 +255,28 @@ def test_a_trickling_json_answer_is_given_up_on(trickling_site, read):
     result = within_seconds(5, lambda: read("https://slow.example/api"))
 
     assert isinstance(result, BoardUnavailable | TimeoutError)
+
+
+def test_a_connection_opened_after_the_visits_time_limit_is_cut_at_once(monkeypatch):
+    # Regression: the limit cut only the connections open when it fired, so a redirect
+    # just before it, to a host slow to answer, opened one nothing cut; a site trickling
+    # its answer then held the visit, and a brief's run slot, for as long as it liked.
+    listener = socket.create_server(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+    monkeypatch.setattr(
+        websites.socket,
+        "getaddrinfo",
+        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))],
+    )
+    monkeypatch.setattr(websites, "is_public_address", lambda _: True)
+
+    refused = []
+    with contextlib.suppress(TimeoutError), websites.time_limit(0.05):
+        time.sleep(0.2)  # the limit passes while the site's name is being looked up
+        try:
+            connect_to_public(("slow.example", 443), timeout=1)
+        except TimeoutError:
+            refused.append(True)
+    listener.close()
+
+    assert refused  # refused as it opened, not left to the end of the visit
