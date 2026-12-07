@@ -13,13 +13,13 @@
 - Each person appears once in People to know, with every title, and only if a source
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
-- No email address or phone number appears in the writer's text. Prep sheets show no
-  contact details, so none are collected.
+- No email address or phone number appears in the brief's lines, notes or summary. Prep
+  sheets show no contact details, so none are collected.
 """
 
 import re
 from datetime import date, datetime, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Literal
 
 from firmfinds.core.models import CITED_SECTIONS, Brief, Bullet, Fact, Source
@@ -103,8 +103,7 @@ CURRENCY_INSIDE = re.compile(CURRENCY_MARK)
 CURRENCY_TOUCHING = re.compile(rf"\b(Rp|RM|{CURRENCY_CODES})(?=\d)")
 YEAR = re.compile(r"\b(?:19|20)\d\d\b")
 # Bounded repeats keep these fast on long runs of spaces or characters: a typed citation
-# lists at most 20 numbers of up to 3 digits, and an email
-# has at most 64 characters before the @ and 63 per domain label (RFC 5321).
+# lists at most 20 numbers of up to 3 digits.
 TYPED_CITATION = re.compile(r"\s{0,3}\[(\d{1,3}(?:\s{0,3},\s{0,3}\d{1,3}){0,20})\]")
 # The same numbers typed in round brackets, "…from idea to ship (5, 9)."
 # Removed only when every number is one of the bullet's own sources, so a count such as
@@ -400,7 +399,10 @@ def rounded_from_written_out(text: str, facts: list[Fact]) -> set[str]:
 def rounds_to(value: Decimal, written: Decimal, power: int) -> bool:
     """Whether `written`, in this unit and to the decimals it shows, is `value` rounded."""
     step = Decimal(1).scaleb(written.as_tuple().exponent)  # type: ignore[arg-type]
-    return value.scaleb(-power).quantize(step, rounding=ROUND_HALF_UP) == written
+    try:
+        return value.scaleb(-power).quantize(step, rounding=ROUND_HALF_UP) == written
+    except InvalidOperation:  # over 28 digits, from a garbled page: no one rounds that
+        return False
 
 
 def restore_rounded_amounts(text: str, facts: list[Fact]) -> str:
@@ -488,7 +490,8 @@ TYPED_TAG = re.compile(
 )
 
 
-PERCENT = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s?%")
+# Bounded, so a garbled page's 30-digit "percentage" can't break the rounding below.
+PERCENT = re.compile(r"(?<![\d.])(\d{1,6}(?:\.\d{1,6})?)\s?%")
 
 
 def rounded_percents(summary: str, shown: list[str]) -> set[str]:
@@ -507,7 +510,7 @@ def rounded_percents(summary: str, shown: list[str]) -> set[str]:
 # means" (Stripe "over 30%" for 33%, Figma "over 40%" for 43%).
 HEDGED_PERCENT = re.compile(
     r"\b(over|more than|above|at least|nearly|almost|about|around|roughly|approximately)\s+"
-    r"(\d+)\s?%",
+    r"(\d{1,6})\s?%",
     re.IGNORECASE,
 )
 ROUND_STEP = 5
@@ -655,6 +658,8 @@ def trim_unsupported_parts(
     text = text.rstrip(" ;,")
     if bullet.text.rstrip().endswith(".") and not text.endswith("."):
         text += "."
+    if not text:
+        return []  # only an empty part is backed up ("Revenue: ; $5 million"): left whole
     bullet.text = label + text[0].upper() + text[1:]
     return [
         f"financials: {', '.join(sorted(wrong))} not found in any sourced fact or cited page, "
@@ -936,6 +941,29 @@ def tidy_title(title: str) -> str:
             word if word in SMALL_WORDS else word.capitalize() for word in title.split()
         )
     return title
+
+
+def without_contact_details(brief: Brief) -> tuple[Brief, list[str]]:
+    """The brief with no email address or phone number left anywhere, run once its text is
+    final: judge_bullet sees only the writer's lines, not its notes and summary, nor the
+    Revenue line rewritten from a fact. Notes say what was removed, never the detail."""
+    cleaned = brief.model_copy(deep=True)
+    removed = []
+    for section in CITED_SECTIONS:
+        bullets = getattr(cleaned, section)
+        kept = [bullet for bullet in bullets if not contact_detail_in(bullet.text)]
+        removed += [f"{section}: a bullet containing an email or phone number"] * (
+            len(bullets) - len(kept)
+        )
+        setattr(cleaned, section, kept)
+    kept_caveats = [caveat for caveat in cleaned.caveats if not contact_detail_in(caveat)]
+    if len(kept_caveats) < len(cleaned.caveats):
+        removed.append("a reliability note containing an email or phone number")
+        cleaned.caveats = kept_caveats
+    if contact_detail_in(cleaned.financial_summary):
+        removed.append("the financial summary: it contained an email or phone number")
+        cleaned.financial_summary = ""
+    return cleaned, removed
 
 
 def contact_detail_in(text: str) -> str | None:

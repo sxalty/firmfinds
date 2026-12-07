@@ -146,9 +146,7 @@ def test_summary_claims_get_more_of_their_source_than_single_facts():
 def test_the_checker_explains_before_it_decides():
     # Regression (fact-check test set): with the verdict first, the model wrote "the
     # passages do not state her current title" and still answered "supported". Writing
-    # the reason first fixed it (51/60 -> 59/60 planted errors caught).
-    from firmfinds.core.models import ClaimCheck
-
+    # the reason first fixed it.
     assert list(ClaimCheck.model_fields) == ["claim_id", "reason", "verdict"]
 
 

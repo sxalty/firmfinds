@@ -2,8 +2,8 @@
 
 The regexes in firmfinds/ run over text fetched from web pages, which an attacker controls
 (they own a page the research step fetches or extracts). A pattern with catastrophic
-backtracking lets one small page hang the run, burn its 150 s budget and CPU, and — because
-runs share one global lock — stall every other visitor.
+backtracking lets one small page hang the run, burn its 150 s budget and CPU, and stall
+every other visitor: nothing else is answered while a pattern runs.
 
 The vulnerable work runs in a child process killed after a timeout, so a failing test
 reports the ReDoS instead of hanging the whole suite.

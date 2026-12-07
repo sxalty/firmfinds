@@ -1,6 +1,6 @@
 -- FirmFinds's database (Supabase Postgres).
 -- Run once in Supabase: SQL Editor → New query → paste this file → Run.
--- Safe to run again: it only creates what doesn't exist yet.
+-- Safe to run again: it creates only what doesn't exist yet, and re-adds its rules.
 
 -- One row for each use someone starts: a prep sheet, a website lookup or its paid search,
 -- or a practice answer. The server counts a person's rows from the last hour to know how

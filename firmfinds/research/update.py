@@ -3,7 +3,7 @@
 When an account's last brief on the company is at least a day old and its last full
 research under two weeks old, a run reuses that brief's research record
 (research/history.py) for what changes slowly and searches only for what changes fast:
-    reused     overview and people facts, and their sources' cited passages
+    reused     all of the last brief's facts, and their sources' cited passages
     searched   new financial results, news, and deals, limited to the past week or month
     skipped    reading the company's own site, and the overview and people analysts
 The writer, code checks, and fact-checker run as usual over old and new facts together.

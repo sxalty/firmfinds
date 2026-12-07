@@ -75,7 +75,7 @@ def test_an_update_searches_only_what_changes_fast_and_only_recently():
 
 
 def test_reused_facts_cite_renumbered_sources_and_contacts_are_ignored():
-    """A record may hold contact details; they're never reused."""
+    """An old record may carry a `contacts` key; nothing reuses it."""
     sources = reused_sources(record())
     findings = reused_findings(record())
 
@@ -96,7 +96,7 @@ def test_an_update_run_skips_the_site_and_the_slow_analysts():
     state = build_research_graph().invoke(start, context=services)
     steps = {step.name: step for step in services.log.steps}
 
-    assert len(search.queries) == 3  # instead of 9
+    assert len(search.queries) == 3  # instead of 6
     assert state["profile_pages"] == {}  # the site isn't read again
     assert sorted(n for n in steps if n.startswith("6 analyst")) == [
         "6 analyst (financials)",

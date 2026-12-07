@@ -75,9 +75,8 @@ def checked_sites(
 
 
 def unchecked_sites(name: str, visited: list[tuple[WebsiteMatch, SiteCheck]]) -> list[WebsiteMatch]:
-    """Sites that refused our visit but hold the typed name in their address: meta.com
-    for "Meta" (Meta refuses every automated visit, so the model's right answer was
-    dropped and a search offered tavily.com and Wikipedia instead)."""
+    """Sites that refused our visit but hold the typed name in their address: many large
+    companies refuse every automated visit, so a refusal says nothing against the site."""
     return [
         match
         for match, status in visited

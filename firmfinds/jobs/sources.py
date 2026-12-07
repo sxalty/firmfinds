@@ -1,5 +1,6 @@
 """Asking a careers board for one job posting: the public JSON that Greenhouse, Lever,
-Ashby, SmartRecruiters and Workday publish for each job, read with no signup or key.
+Ashby, SmartRecruiters and Workday publish (Ashby a whole board at once), read with no
+signup or key.
 prep/posting.py reads each board's answer; the helpers here tell what its pay is per.
 
 Only fixed https addresses are opened, built from parts of the posting's own link, and only
@@ -51,7 +52,7 @@ FetchJson = Callable[[str], Any]
 
 class BoardUnavailable(Exception):
     """A careers board couldn't be asked, or its answer couldn't be read: the posting's own
-    page is read instead (prep/posting.py)."""
+    page is read instead (prep/posting.py), unless the posting is gone (PostingGone)."""
 
 
 class PostingGone(BoardUnavailable):

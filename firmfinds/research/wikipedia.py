@@ -9,7 +9,7 @@ developments and past deals, so old events could read as recent.
 The company is found on Wikidata and used only if Wikidata's official website for it is
 the one being researched, so a same-name organization (Meta Department in Colombia, for
 Meta Platforms at meta.com) is never used. Companies without a matching article are
-researched exactly as before.
+researched without one.
 """
 
 import json

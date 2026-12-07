@@ -124,7 +124,7 @@ def test_the_practice_hint_counts_the_listed_questions_and_names_why_this_compan
 
 
 def test_a_full_example_scores_higher_than_a_vague_answer_and_is_quoted(app: FirmFinds):
-    """Manual check: a vague answer and a full example; the full one scores higher and the
+    """A vague answer and a full example: the full one scores higher and the
     feedback quotes the person's own words."""
     dialog = open_practice(app)
 
@@ -223,7 +223,7 @@ def test_a_sheet_without_questions_they_may_ask_has_no_practice(app: FirmFinds):
 
 
 def test_why_this_company_comes_first_and_credits_a_fact_from_the_sheet(app: FirmFinds):
-    """Manual check: a generic answer, then one with a fact from the sheet; the second scores
+    """A generic answer, then one with a fact from the sheet: the second scores
     higher and the feedback names a fact to use."""
     dialog = open_practice(app, skip_why=False)
     expect(dialog.locator(".practice-count")).to_have_text("Question 1 of 2")
@@ -271,7 +271,7 @@ def test_the_answer_box_looks_like_the_sites_other_boxes(app: FirmFinds):
 
 
 def test_the_answer_shows_how_long_it_takes_to_say_as_it_is_typed(app: FirmFinds):
-    """Manual check: a two-line answer is "a bit short", a long paste "too long"; most
+    """A two-line answer is "a bit short", a long paste "too long": most
     interview answers run 1 to 2 minutes."""
     dialog = open_practice(app)
     guide = dialog.locator(".length-guide")

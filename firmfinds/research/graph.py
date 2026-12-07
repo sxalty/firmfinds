@@ -70,6 +70,7 @@ from firmfinds.research.checks import (
     check_financial_summary,
     facts_with_strong_sources,
     lead_with_newest_revenue,
+    without_contact_details,
 )
 from firmfinds.research.fact_check import (
     after_second_look,
@@ -190,7 +191,7 @@ def company_as_written(name: str, pages: dict[str, str], references: list[Source
 
 def wikipedia_source(state: ResearchState, services: Services) -> list[Source]:
     """The company's Wikipedia article as a source for the overview analyst only, or none.
-    A failed lookup never stops a brief: it is researched as before."""
+    A failed lookup never stops a brief: it is researched without the article."""
     if services.find_article is None:
         return []
     with services.log.step(WIKIPEDIA.name) as step:
@@ -285,12 +286,13 @@ def ranking_score(result: SearchResult, official_domain: str) -> float:
 
 
 def merged_results(
-    state: ResearchState, official_domain: str, profile_urls: set[str]
+    state: ResearchState, official_domain: str, already_read: set[str]
 ) -> dict[str, dict]:
-    """One entry per URL, with every group and query that found it and its best score."""
+    """One entry per URL not already read, with every group and query that found it and
+    its best score."""
     merged: dict[str, dict] = {}
     for result in state.get("search_results", []):
-        if result.url in profile_urls:
+        if result.url in already_read:
             continue
         if result.group == "financials" and is_weak_financial_source(result.url):
             continue  # leaves its place to a page with a report behind its figures
@@ -310,7 +312,11 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     MIN_SOURCES_PER_GROUP, then the remaining places go to the highest scores.
     """
     official_domain = domain_of(state["website"])
-    merged = merged_results(state, official_domain, set(state.get("profile_pages", {})))
+    # Pages already read: the company's own, and its Wikipedia article, which a shared
+    # link or a search may bring back as an empty copy.
+    already_read = set(state.get("profile_pages", {}))
+    already_read |= {source.url for source in state.get("reference_sources", [])}
+    merged = merged_results(state, official_domain, already_read)
     ranked = sorted(merged.values(), key=lambda entry: entry["score"], reverse=True)
     chosen: list[dict] = []
     for query in state.get("queries", []):
@@ -440,8 +446,8 @@ class AnalystTask(TypedDict):
 
 
 def format_sources(sources: list[Source], about: str | list[str]) -> str:
-    """Numbered sources for a model to read: each long source shows only its first chunk
-    and its chunks that best match `about`, within MAX_SOURCE_CHARS."""
+    """Numbered sources for a model to read: each long source shows its opening
+    (MAX_SOURCE_CHARS) and the chunks after it that best match `about`."""
     blocks = []
     for source in sources:
         header = f"[{source.id}] {source.title} ({source.url})"
@@ -574,15 +580,16 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         brief = lead_with_newest_revenue(
             brief, facts_with_strong_sources(facts, sources), state["company"]
         )
-    return {"brief": brief, "removed_claims": removed}
+        brief, contacts = without_contact_details(brief)
+    return {"brief": brief, "removed_claims": removed + contacts}
 
 
 def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:
     """[9] Fact-checker: a model call judges whether each claim's cited sources say it, and
     a second call looks again at each claim it would remove. Unsupported and contradicted
-    claims are removed when the second look agrees; partly supported ones, and removals it
-    doesn't repeat, are labeled. If the first call fails, the brief is kept and the problem
-    is noted."""
+    claims are removed unless the second look keeps them (then they are labeled, as partly
+    supported ones are); if it fails or skips a claim, the first look stands. If the first
+    call fails, the brief is kept and the problem is noted."""
     services = runtime.context
     brief = state["brief"].model_copy(deep=True)
     claims = claims_to_check(brief)

@@ -6,17 +6,35 @@ import urllib.error
 import pytest
 
 from firmfinds.jobs import sources
-from firmfinds.jobs.sources import BoardUnavailable, fetch_json, greenhouse_pay_period
+from firmfinds.jobs.sources import (
+    BoardUnavailable,
+    PostingGone,
+    fetch_json,
+    greenhouse_pay_period,
+)
 
 
-@pytest.mark.parametrize("code", [404, 429, 500])
-def test_a_board_that_refuses_is_unavailable_so_the_page_is_read_instead(monkeypatch, code):
+def failing_with(monkeypatch, code: int) -> None:
     def fail(*_, **__):
         raise urllib.error.HTTPError("https://api.greenhouse.io", code, "no", None, None)  # type: ignore[arg-type]
 
     monkeypatch.setattr(sources, "visit", fail)
 
-    with pytest.raises(BoardUnavailable):
+
+@pytest.mark.parametrize("code", [429, 500])
+def test_a_busy_or_failing_board_is_unavailable_not_a_closed_posting(monkeypatch, code):
+    failing_with(monkeypatch, code)
+
+    with pytest.raises(BoardUnavailable) as raised:
+        fetch_json(f"https://api.greenhouse.io/v1/boards/b{code}/jobs")
+    assert not isinstance(raised.value, PostingGone)  # a busy board never says "closed"
+
+
+@pytest.mark.parametrize("code", [404, 410])
+def test_a_board_that_has_no_such_job_says_the_posting_is_gone(monkeypatch, code):
+    failing_with(monkeypatch, code)
+
+    with pytest.raises(PostingGone):
         fetch_json(f"https://api.greenhouse.io/v1/boards/b{code}/jobs")
 
 

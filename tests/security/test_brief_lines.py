@@ -10,7 +10,7 @@ from firmfinds.research.render import render_markdown
 from firmfinds.web.sheet_html import brief_html
 
 PAGE = "https://attacker.example/page"
-BREAKS = ["\n", "\r\n", "\r", " ", " ", "\x0b", "\x0c", "\x85"]
+BREAKS = ["\n", "\r\n", "\r", "\u2028", "\u2029", "\x0b", "\x0c", "\x85"]
 
 
 def brief_of(**parts) -> Brief:

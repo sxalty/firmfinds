@@ -18,7 +18,7 @@ Built with FastAPI, LangGraph, Tavily and Lumen's open models, on free tiers.
 
 ```
 uv run uvicorn firmfinds.web.app:app        # http://127.0.0.1:8000, as Render runs it
-uv run python -m evals.local_server         # same, but with unlimited uses, counted in memory: safe with the live DATABASE_URL
+uv run python -m evals.local_server         # same, but with unlimited uses, counted in memory: needs DATABASE_URL (Setup step 3); safe with the live one
 ```
 
 ## Deploy
@@ -41,7 +41,7 @@ uv run --with bandit bandit -q -r firmfinds
 uv run --with vulture vulture firmfinds --min-confidence 80
 ```
 
-Tests fake Tavily, the AI and Supabase, so they need no keys. A failed browser test leaves a trace in `runs/e2e-failures/` (`uv run playwright show-trace <trace.zip>`). Database tests run with `TEST_DATABASE_URL` set to a throwaway database, never the live one.
+Tests fake Tavily, the AI and Supabase, so they need no keys; the first browser-test run downloads a browser and the Supabase script, so it needs the network once. A failed browser test leaves a trace in `runs/e2e-failures/` (`uv run playwright show-trace <trace.zip>`). Database tests run with `TEST_DATABASE_URL` set to a throwaway database, never the live one.
 
 Evaluations (`evals/`):
 
@@ -51,9 +51,10 @@ Evaluations (`evals/`):
 | `uv run --with playwright --with axe-playwright-python python -m evals.page_check` | every screen at phone to desktop sizes, accessibility | free |
 | `uv run python -m evals.fact_check 3` | fact-checker on planted hallucinations | Lumen |
 | `uv run python -m evals.prep_talk [check]` | talking points and questions on planted errors | free / Lumen |
-| `uv run python -m evals.lumen_pressure load\|hard 3` | Lumen under load and on trick cases | Lumen |
+| `uv run python -m evals.lumen_pressure load` | Lumen under load | Lumen |
+| `uv run python -m evals.lumen_pressure hard 3` | Lumen on trick cases, 3 times each | Lumen |
 | `uv run python -m evals.models` | compares Lumen's models | Lumen |
 | `uv run python -m evals.parallel [accounts] [--real]` | several accounts at once, times and memory | free / ~11 Tavily credits a sheet |
 | `uv run python -m evals.shared_links "Notion" notion.so` | credits saved by shared links | ~13 Tavily credits |
-| `uv run python -m evals.known_websites` | the well-known websites list | Lumen + Tavily |
+| `uv run python -m evals.known_websites` | the well-known websites list (needs DATABASE_URL) | Lumen + Tavily |
 | `uv run --no-project --python 3.12 --with pgserver --with httpx python evals/load_test.py 10,25,50` | people at once on Render-sized limits | free |

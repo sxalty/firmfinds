@@ -45,7 +45,7 @@ def test_text_pages_keep_the_main_pages_frame(app: FirmFinds, path, heading):
     paragraph = app.page.locator("#page-content > p:not(.hint)").first.bounding_box()
     assert (column["x"], column["width"]) == (card["x"], card["width"])
     assert abs(paragraph["x"] + paragraph["width"] - (column["x"] + column["width"] - 16)) < 1
-    # They keep the top bar and leave the tabs out.
+    # They keep the top bar and leave the home page's prep box out.
     expect(app.page.get_by_role("heading", name=heading, exact=True)).to_be_visible()
     expect(app.panel).to_be_hidden()
     expect(app.page.locator("#sign-in-button")).to_be_visible()

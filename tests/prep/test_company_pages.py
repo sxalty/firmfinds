@@ -212,3 +212,22 @@ def test_a_line_must_say_what_its_quote_says():
     item = PageItem(text="Ownership: we start new every day", page=1, quote="Customers come first")
 
     assert kept_line(item, [("https://acme.example/values", page)]) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        ("Take-home exercise: a short project.", "Take-home exercise: a short project"),
+        ("On-site interviews with the team.", "On-site interviews with the team"),
+        ("AT&T puts customers first.", "At AT&T we put customers first"),
+    ],
+)
+def test_a_line_with_a_hyphenated_or_ampersand_name_stays_when_its_page_says_it(text, quote):
+    # Regression: "Take-home" read as "take home", which no single page word matched.
+    page = (
+        "How we hire. Take-home exercise: a short project you do at home. On-site "
+        "interviews with the team follow. At AT&T we put customers first."
+    )
+    item = PageItem(text=text, page=1, quote=quote)
+
+    assert kept_line(item, [("https://acme.example/careers", page)]) is not None

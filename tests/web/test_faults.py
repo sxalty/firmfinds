@@ -11,7 +11,7 @@ from tests.web.test_app import build, events, make_client, read_posting
     [
         ("A" * 10_000, 400),  # far too long
         ("   ", 400),  # only spaces
-        ("Café ☕ 株式会社 ​", 200),  # accents, emoji, Japanese, a zero-width space
+        ("Café ☕ 株式会社 \u200b", 200),  # accents, emoji, Japanese, a zero-width space
         ("<script>alert(1)</script><img src=x onerror=alert(2)>", 200),  # HTML in a name
     ],
 )

@@ -14,8 +14,10 @@ from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.react import AgentGaveUp, AgentTool, react_loop
+from firmfinds.ai.tools import web_tools
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
+from tests.fakes import FakeSearch, fake_services
 
 
 class Done(BaseModel):
@@ -84,31 +86,25 @@ def test_injected_repeated_tool_calls_are_bounded_by_max_tool_calls():
 
 
 def test_injected_paid_searches_cannot_exceed_the_run_credit_pool():
-    charged = []
-
-    def run(args, step):
-        # Mirrors web_tools: take 1 credit from the shared pool; raise when it's empty.
-        budget.reserve_pool(("analysts",), 1)
-        charged.append(args.query)
-        return "results"
-
-    tool = AgentTool(args_schema=PaidSearch, run=run)
-    budget = Budget()  # default pool: analysts=2
-    pool_size = budget.pool_credits["analysts"]
+    # The analysts' real SearchWeb tool, so the test fails if it stops paying from the pool.
+    services = fake_services(search=FakeSearch())  # each search costs 1 credit
+    tool = next(
+        t for t in web_tools(services, ("analysts",), "overview", []) if t.name == "SearchWeb"
+    )
+    pool_size = services.budget.pool_credits["analysts"]
     react_loop(
-        InjectedModel("PaidSearch"),
+        InjectedModel("SearchWeb"),
         system="system",
         user="user",
         tools=[tool],
         finish=Done,
         step=_step(),
-        budget=budget,
+        budget=services.budget,
         max_tool_calls=12,  # the model is willing to search 12 times
     )
+    searched = len(services.search.queries)
     # Safe: paid searches are capped by the per-run pool, not by how often the page asks.
-    assert len(charged) <= pool_size, (
-        f"{len(charged)} paid searches ran; the run pool allows {pool_size}"
-    )
+    assert searched <= pool_size, f"{searched} paid searches ran; the run pool allows {pool_size}"
 
 
 def test_a_model_that_never_finishes_still_terminates():

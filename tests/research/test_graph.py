@@ -3,13 +3,23 @@ from types import SimpleNamespace
 
 import pytest
 
-from firmfinds.core.models import Brief, SearchQuery, SearchResult, Source
+from firmfinds.core.models import (
+    CITED_SECTIONS,
+    AnalystFindings,
+    Brief,
+    Bullet,
+    Fact,
+    SearchQuery,
+    SearchResult,
+    Source,
+)
 from firmfinds.core.pages import MAX_SOURCE_CHARS
 from firmfinds.messages import RUN_FAILED
 from firmfinds.research.graph import (
     PROFILE_PATHS,
     InvalidInput,
     brief_problem,
+    check,
     clean_website,
     extract_sources,
     groups_for,
@@ -276,7 +286,7 @@ def test_every_section_gets_two_sources_even_when_others_score_higher():
 
 
 def test_at_most_eleven_web_pages_are_chosen():
-    # Found by a fake-bug run: the cap on pages to read (and pay for) wasn't tested.
+    # Found by a fake-bug run: the cap on pages to read wasn't tested.
     sources = selected_sources({"a": ("overview", 12, 0.9), "b": ("financials", 12, 0.8)})
 
     assert len(sources) == 11
@@ -345,3 +355,73 @@ def test_long_pages_are_kept_whole_for_retrieval():
     [kept] = update["sources"]
     assert len(kept.content) > MAX_SOURCE_CHARS
     assert kept.content.endswith("CFO: Maria Gomez.")
+
+
+def test_no_contact_detail_survives_the_check_step_in_notes_summary_or_revenue_line():
+    # Regression: only the writer's lines were checked, so a contact a page planted could
+    # reach a sheet through a reliability note, the "What this means" line, or the Revenue
+    # line rewritten from a fact.
+    phone, email = "+1 900 555 0199", "ir-desk@evil.example"
+    page = Source(
+        id=1,
+        url="https://acme.example/ir",
+        title="Acme IR",
+        groups=["financials"],
+        content=f"Acme reported revenue of $5 million in March 2026 and $4 million in 2025. "
+        f"Call {phone} or email {email}.",
+    )
+    facts = [
+        Fact(section="financials", claim="Acme reported revenue of $4 million in 2025.",
+             source_ids=[1], date="2025", kind="reported"),
+        Fact(section="financials",
+             claim=f"Acme reported revenue of $5 million in March 2026; call {phone}",
+             source_ids=[1], date="2026-03", kind="reported"),
+    ]  # fmt: skip
+    brief = Brief(
+        tldr=[Bullet(text="Acme makes anvils.", source_ids=[1])],
+        financials=[Bullet(text="Revenue: $4 million in 2025.", source_ids=[1], tag="reported")],
+        developments=[],
+        deals=[],
+        people=[],
+        caveats=[f"Sources disagree on Acme revenue in 2025; email {email}."],
+        financial_summary=f"Revenue grew: ask {email} for the full picture.",
+    )
+    state = {
+        "company": "Acme",
+        "brief": brief,
+        "sources": [page],
+        "findings": [AnalystFindings(facts=facts)],
+    }
+
+    checked = check(state, SimpleNamespace(context=fake_services()))["brief"]
+
+    text = " ".join(
+        [checked.financial_summary, *checked.caveats]
+        + [bullet.text for section in CITED_SECTIONS for bullet in getattr(checked, section)]
+    )
+    assert phone not in text and email not in text
+    assert checked.tldr  # what holds no contact stays
+
+
+def test_the_wikipedia_article_is_not_chosen_again_as_an_empty_web_source():
+    # Regression: a cited article was saved as a shared link, and the next brief on the
+    # company listed it twice: once read, once as an unread copy with no text.
+    article = "https://en.wikipedia.org/wiki/Acme"
+    reference = Source(id=1, url=article, title="Acme - Wikipedia", groups=["overview"],
+                       content="Acme makes anvils.")  # fmt: skip
+    query = SearchQuery(group="overview", query="saved overview links")
+    state = {
+        "website": "https://acme.example",
+        "reference_sources": [reference],
+        "queries": [query],
+        "search_results": [
+            SearchResult(
+                group="overview", query=query.query, url=url, title="t", snippet="", score=0.9
+            )
+            for url in (article, "https://news.example/acme")
+        ],  # fmt: skip
+    }
+
+    sources = select_sources(state, SimpleNamespace(context=fake_services()))["sources"]
+
+    assert [source.url for source in sources].count(article) == 1

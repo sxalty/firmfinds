@@ -67,7 +67,7 @@ def test_a_long_page_keeps_its_opening_and_adds_its_best_parts_from_the_rest():
 
     read = focus(page, "fiscal year revenue")
 
-    assert read.startswith(opening[: MAX_SOURCE_CHARS - CHUNK_CHARS])  # the opening, as before
+    assert read.startswith(opening[: MAX_SOURCE_CHARS - CHUNK_CHARS])  # the opening is kept
     assert "Revenue for fiscal 2025 was $3.4 billion" in read  # found deep in the page
     assert GAP in read  # leaders in between were left out
     assert len(read) <= MAX_SOURCE_CHARS + CHUNK_CHARS + RETRIEVED_CHARS
