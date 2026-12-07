@@ -157,6 +157,15 @@ $("#jump-toggle").addEventListener("click", () => {
 });
 menuDrawer.addEventListener("close", () => savedPacksHome.after($("#saved-packs")));
 // A click on the dimmed page beside the panel closes it, as people expect of a side panel.
+// Clicks on the panel's own blank space also land on the dialog itself, so the click's
+// position, not its target, tells the two apart.
 menuDrawer.addEventListener("click", (event) => {
-  if (event.target === menuDrawer) menuDrawer.close();
+  if (event.target !== menuDrawer) return;
+  const box = menuDrawer.getBoundingClientRect();
+  const inside =
+    event.clientX >= box.left &&
+    event.clientX <= box.right &&
+    event.clientY >= box.top &&
+    event.clientY <= box.bottom;
+  if (!inside) menuDrawer.close();
 });

@@ -117,6 +117,19 @@ def test_the_menu_offers_saved_sheets_only_on_the_home_page(phone: FirmFinds):
     expect(menu.get_by_role("button", name="On this page")).to_be_hidden()  # it has none
 
 
+def test_the_menu_stays_open_on_a_click_in_its_blank_space(phone: FirmFinds):
+    """Only the dimmed page beside the menu closes it, not the menu's own empty space."""
+    phone.open("/about")
+    menu = phone.open_menu()
+    box = menu.bounding_box()
+    assert box
+    phone.page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] - 10)
+    expect(menu).to_be_visible()
+
+    phone.page.mouse.click(box["x"] + box["width"] + 10, box["y"] + box["height"] / 2)
+    expect(menu).to_be_hidden()
+
+
 def test_the_site_name_leaves_a_text_page(app: FirmFinds):
     app.open("/legal")
 
