@@ -10,7 +10,7 @@ Rules:
 - Everyone together: at most 20 an hour and 40 a day (OWASP LLM10:2025, unbounded
   consumption). Nothing that searches starts when Tavily has fewer free credits left this
   month than one brief can spend (15): the month's credits are out.
-- Website lookups (one small AI call; reading a posting counts as one) and their paid
+- Lookups (a website lookup or a posting read, one small AI call each) and their paid
   fallback search are counted the same way, each with a pool of its own, and so are
   practice interview answers, with a generous pool of their own.
 - Guests can't take the day from accounts (one guest script could otherwise use all 40 of
@@ -117,7 +117,7 @@ POOLS: dict[str, Pool] = {
         spends_credits=True,
     ),
     "lookups": Pool(
-        "website lookups",
+        "lookups",  # website lookups and posting reads: "your 10 lookups"
         ("lookup",),
         per_account=20,
         per_guest=10,
