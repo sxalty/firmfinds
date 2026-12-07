@@ -71,7 +71,9 @@ MAX_LINK_CHARS = 2000
 MAX_FIELD_CHARS = 120
 MAX_SKILLS = 12
 MAX_SKILL_CHARS = 40
-# Pasted text. A long posting is about 8,000 characters; requests stop at 64,000 bytes.
+# A posting's words. A long posting is about 8,000 characters; requests stop at 64,000
+# bytes. Pasted text over it is refused, and a posting read from a link or board keeps
+# only this much (Posting), as a page can hold a million characters.
 MAX_TEXT_CHARS = 20_000
 # Shorter than this is a company and a title, not a posting (the shortest of the saved
 # postings in tests/prep is about 600 characters).
@@ -122,6 +124,11 @@ class Posting:
     text: str = ""
 
     def __post_init__(self) -> None:
+        # Regression: a link to a page of a million characters kept all of it for an hour
+        # (web/runs.py, ReadPostings), copied several times while the AI's fields were
+        # checked; forty such links at once outgrew the server's 512 MB. The AI reads only
+        # the first MAX_AI_CHARS, so nothing past this was used.
+        object.__setattr__(self, "text", self.text[:MAX_TEXT_CHARS])
         # A department's internal number, as Stripe files interns under "5112 General
         # University": questions asked about "the 5112 General University team".
         object.__setattr__(self, "team", DEPARTMENT_CODE.sub("", self.team))

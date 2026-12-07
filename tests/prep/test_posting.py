@@ -620,3 +620,14 @@ def test_a_skill_must_be_a_whole_word_on_the_page():
 )
 def test_a_departments_internal_number_is_left_off_the_team(team, shown):
     assert Posting(team=team).team == shown
+
+
+def test_a_posting_read_from_a_huge_page_keeps_only_a_postings_worth_of_text():
+    """Regression: a link to a page of a million characters kept them all in the server's
+    memory for an hour; forty such links at once outgrew the server's 512 MB."""
+    link = "https://jobs.example/role"
+    words = "Engineer wanted to build data tools. " * 25_000
+    page = f"<html><body><p>{words}</p></body></html>"
+    posting = read(link, get=site({link: page}))
+    assert len(posting.text) == MAX_TEXT_CHARS
+    assert posting.text.startswith("Engineer wanted")
