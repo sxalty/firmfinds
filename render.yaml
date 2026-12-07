@@ -18,11 +18,6 @@ services:
         value: 3.14.10
       - key: UV_VERSION
         value: 0.13.4
-      # The C memory allocator gives each thread its own pool and keeps what it frees
-      # there; with dozens of request threads, ten large careers-board reads left about
-      # 180 MB held on a 512 MB server, against 70 MB with two pools.
-      - key: MALLOC_ARENA_MAX
-        value: "2"
       - key: TAVILY_API_KEY
         sync: false
       - key: LUMEN_API_KEY
