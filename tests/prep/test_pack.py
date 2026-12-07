@@ -272,6 +272,27 @@ def test_a_sales_role_gets_the_sales_leaders():
     assert [line.text.split(",")[0] for line in shown] == ["Darren Grasby", "Dr. Lisa Su"]
 
 
+DATADOG_BRIEF = (Path(__file__).parents[2] / "evals" / "prep_briefs" / "datadog.md").read_text()
+
+
+@pytest.mark.parametrize(
+    ("brief", "role", "leader"),
+    [
+        (AMD_BRIEF, "Marketing Analyst", "Ariel Kelman"),  # the CMO
+        (DATADOG_BRIEF, "Financial Analyst", "David Obstler"),  # the CFO
+        (DATADOG_BRIEF, "Marketing Analyst", "Sara Varni"),  # the CMO
+        (DATADOG_BRIEF, "Data Analyst", "Alexis Lê-Quôc"),  # data still goes to the CTO
+    ],
+    ids=["AMD marketing", "Datadog finance", "Datadog marketing", "Datadog data"],
+)
+def test_an_analyst_gets_the_leader_of_their_own_area(brief, role, leader):
+    """Regression: "analyst" counted as a data job, whose leaders include the CTO, so a
+    Marketing or Financial Analyst was shown the CTO whenever the brief listed them first."""
+    people = read_brief(brief).sections["People to know"]
+    shown, fit = ordered_people(people, posting(role=role, team=""))
+    assert fit and shown[0].text.startswith(leader)
+
+
 def test_no_leader_for_the_team_is_said_plainly():
     built = pack(role="Veterinary Technician", team="Animal Care")
     assert not built.people_fit_team

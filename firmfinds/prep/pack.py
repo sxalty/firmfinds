@@ -243,7 +243,7 @@ TEAM_AREAS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("engineering", "technology", "technical", "cto", "r&d", "product development"),
     ),
     "data": (
-        ("data", "analytics", "analyst", "machine learning", "ml", "ai", "scientist", "research"),
+        ("data", "analytics", "machine learning", "ml", "ai", "scientist", "research"),
         ("data", "analytics", "ai", "science", "scientist", "research", "technology", "cto"),
     ),
     "product": (("product", "ux", "design", "designer"), ("product", "design", "experience")),
