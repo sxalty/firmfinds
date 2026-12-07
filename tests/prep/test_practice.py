@@ -35,7 +35,7 @@ def review(answer: str, asked: PracticeQuestion = ASKED):
 
 
 def test_a_full_example_scores_higher_than_a_vague_answer():
-    """Manual check: a vague answer and a full example; the full one scores higher."""
+    """A vague answer and a full example: the full one scores higher."""
     vague, full = review(VAGUE), review(FULL)
 
     assert full.score > vague.score
@@ -146,7 +146,7 @@ SPECIFIC = (
 
 
 def test_why_this_company_credits_a_sheet_fact_not_praise_that_fits_any_company():
-    """Manual check: a generic answer, then one naming a fact; the second scores higher and
+    """A generic answer, then one naming a fact: the second scores higher and
     the feedback names a fact to use."""
     generic = review(GENERIC, WHY)
     specific = review(SPECIFIC, WHY)

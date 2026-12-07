@@ -286,7 +286,7 @@ def test_every_section_gets_two_sources_even_when_others_score_higher():
 
 
 def test_at_most_eleven_web_pages_are_chosen():
-    # Found by a fake-bug run: the cap on pages to read (and pay for) wasn't tested.
+    # Found by a fake-bug run: the cap on pages to read wasn't tested.
     sources = selected_sources({"a": ("overview", 12, 0.9), "b": ("financials", 12, 0.8)})
 
     assert len(sources) == 11

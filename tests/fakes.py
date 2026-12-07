@@ -231,9 +231,7 @@ def group_in(system: str) -> str:
 
 def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
     """Call one of the agent's real tools the way the ReAct loop does (ai/react.py), which
-    answers a tool out of credits with a note instead of failing.
-    Regression: this raised, so when the other analysts' page reads had used
-    up the shared pool, the People analyst failed and lost its CTO (about 1 run in 300)."""
+    answers a tool out of credits with a note instead of failing."""
     tool = next(t for t in tools if t.name == name)
     try:
         observation = tool.run(tool.args_schema(**args), step)
@@ -442,16 +440,16 @@ def fake_why_review(request: str) -> WhyReview:
     )
 
 
-def site_result(url: str | None, answer: str | SiteResult) -> SiteResult:
-    """What a fake website visit finds: 'missing' without a URL, else the given answer."""
+def site_result(url: str | None, status: str) -> SiteResult:
+    """What a fake website visit finds: 'missing' without a URL, else the given status."""
     if not url:
         return SiteResult(status="missing")
-    return answer if isinstance(answer, SiteResult) else SiteResult(status=answer)
+    return SiteResult(status=status)
 
 
 def fake_services(search=None, llm=None, sites=None) -> Services:
     """`sites` maps a company name to what visiting its website finds: a status such as
-    "blocked", or a full SiteResult (default: confirmed)."""
+    "blocked" (default: confirmed)."""
     sites = sites or {}
     return Services(
         search=search or FakeSearch(),

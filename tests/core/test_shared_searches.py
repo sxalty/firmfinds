@@ -61,7 +61,7 @@ def no_waiting(monkeypatch):
 
 
 def test_a_search_is_free_after_the_server_restarts(tmp_path, monkeypatch):
-    """Manual check: research a company, let the server sleep, research it again."""
+    """Research a company, let the server sleep, research it again."""
     monkeypatch.chdir(tmp_path)
     client, table = FakeClient(), FakeTable()
     before_sleep = server(client, table)

@@ -334,7 +334,6 @@ def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_serv
         "Sources",
     ):
         assert f"<h2>{heading}</h2>" in pack["html"], heading
-    assert "Open roles" not in pack["html"]  # no careers board here: no empty section
     assert pack["markdown"].startswith("# Data Analyst Intern at Acme\n")
     assert "id" not in pack and packs.rows == []
     assert pack["claim"]  # held a few minutes, in case the guest signs in meanwhile

@@ -154,7 +154,7 @@ def test_greenhouse_link_on_the_companys_own_site_is_found_by_its_job_number():
 
 def test_a_guessed_board_that_has_no_such_job_falls_back_to_the_page():
     """A gh_jid link's board is guessed from the site's name, so its 404 may be a wrong
-    guess, not a closed posting: the page is read as before."""
+    guess, not a closed posting: the page is read instead."""
     link = "https://acme.example/careers/listing?gh_jid=8172508"
     api = "https://boards-api.greenhouse.io/v1/boards/acme/jobs/8172508?pay_transparency=true"
     page = "<h1>Data Analyst Intern</h1><p>" + "Acme is hiring a data analyst intern. " * 20

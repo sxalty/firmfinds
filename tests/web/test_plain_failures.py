@@ -116,7 +116,7 @@ class BrokenSearch(FakeSearch):
     def search(self, query, step):
         raise TimeoutError("The read operation timed out")
 
-    def extract(self, urls, step, **options):
+    def extract(self, urls, step):
         raise TimeoutError("The read operation timed out")
 
 
@@ -171,7 +171,7 @@ class TavilyOutOfCredits(FakeSearch):
     def search(self, query, step):
         raise RuntimeError("432 UsageLimitExceededError: plan limit tvly-secret")
 
-    def extract(self, urls, step, **options):
+    def extract(self, urls, step):
         raise RuntimeError("432 UsageLimitExceededError: plan limit tvly-secret")
 
 

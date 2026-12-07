@@ -48,7 +48,7 @@ def test_a_refused_run_takes_no_slot_and_records_no_use():
 
     assert refused.status_code == 429
     assert sum(row["kind"] == "research" for row in usage.store.rows) == 3
-    assert run_slot_freed(app)  # a finished run keeps its slot until its log is saved
+    assert run_slot_freed(app)  # the run gives its slot back as it ends
 
 
 # ----- Who is who: one visitor can't become many (X-Forwarded-For CVEs 2025-2026) -----

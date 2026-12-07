@@ -73,7 +73,7 @@ def test_the_sheet_appears_right_below_the_landing_on_the_home_page(app: FirmFin
     assert app.site.uses() == 1
     # Both read at the same moment: the page is still scrolling smoothly to the sheet, and
     # two separate reads caught two points of that scroll, so the sheet seemed to start
-    # inside the landing (failed in 2 of 2 full runs; it was 234 px below).
+    # inside the landing.
     gap = app.page.evaluate(SHEET_BELOW_LANDING)
     assert gap > 0
 

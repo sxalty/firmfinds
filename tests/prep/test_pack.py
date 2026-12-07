@@ -193,7 +193,7 @@ def test_how_they_make_money_is_not_found_rather_than_guessed():
 def test_growing_or_shrinking_is_the_financial_checklist_shortened():
     built = pack()
     starts = [line.plain.split(":")[0] for line in built.growth]
-    # The outlook, profitability, cash flow and "not found" lines stay in the full brief.
+    # The outlook, profitability, cash flow and "not found" lines are left out of the sheet.
     assert starts == ["Revenue"]
     # AMD's line ("ample budget for enterprise partnerships") was written for sellers.
     assert built.analysis == ""
@@ -267,7 +267,7 @@ def test_a_sales_role_gets_the_sales_leaders():
     people = read_brief(AMD_BRIEF).sections["People to know"]
     shown, fit = ordered_people(people, posting(role="Account Executive", team="Sales"))
     assert fit
-    # The sales leader, then the CEO; the other executives stay in the full brief.
+    # The sales leader, then the CEO; the other executives are left out of the sheet.
     assert [line.text.split(",")[0] for line in shown] == ["Darren Grasby", "Dr. Lisa Su"]
 
 
