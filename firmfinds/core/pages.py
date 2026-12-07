@@ -96,7 +96,9 @@ def is_name_heading(line: str) -> bool:
 
 # ----- Pages read directly (research/page_reader.py) -----
 
-SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template", "iframe", "head"}
+# The title, not the whole head: a page may leave out "</head>" (HTML5 allows it), and
+# the rest of the head is scripts, styles and tags without text.
+SKIPPED_TAGS = {"script", "style", "noscript", "svg", "template", "iframe", "title"}
 BLOCK_TAGS = {
     "p", "div", "section", "article", "main", "header", "footer", "nav", "aside", "ul",
     "ol", "table", "tr", "blockquote", "address", "figure", "figcaption", "dl", "dt", "dd",

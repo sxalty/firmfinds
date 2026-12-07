@@ -110,3 +110,15 @@ def test_a_sites_about_page_is_kept_whole():
     )["https://acme.example/about"]
 
     assert "Jane Doe" in text and "Ravi Rao" in text and "Chief Financial Officer" in text
+
+
+def test_a_page_that_leaves_out_the_end_of_its_head_still_has_its_text():
+    # Regression: everything after "<head>" was skipped until "</head>", which HTML5 lets
+    # a page leave out, so such a homepage read as empty and was dropped from the brief.
+    html = (
+        "<html><head><title>Acme</title><style>p {}</style>"
+        "<body><h1>Acme builds routers</h1><p>Acme makes routers for schools.</p></body>"
+    )
+    markdown = html_to_markdown(html, "https://acme.example/")
+
+    assert markdown == "# Acme builds routers\nAcme makes routers for schools."
