@@ -192,7 +192,9 @@ def kept_line(item: PageItem, pages: list[tuple[str, str]]) -> PageLine | None:
     if set(NUMBER.findall(text)) - set(NUMBER.findall(quote)):
         return None  # whole numbers: "4-hour" isn't in "45-minute"
     page_words = set(on_page.split())
-    if any(plain(name) not in page_words for name in NAME.findall(text)):
+    # Word by word: "Take-home" reads as "take home", and "AT&T" as "at t".
+    names = (word for name in NAME.findall(text) for word in plain(name).split())
+    if any(word not in page_words for word in names):
         return None
     return PageLine(text, url, quote)
 
