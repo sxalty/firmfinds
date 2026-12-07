@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urlsplit
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
-from firmfinds.core.pages import DATE
+from firmfinds.core.pages import MONTH
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
@@ -71,7 +71,9 @@ MAX_LINK_CHARS = 2000
 MAX_FIELD_CHARS = 120
 MAX_SKILLS = 12
 MAX_SKILL_CHARS = 40
-# Pasted text. A long posting is about 8,000 characters; requests stop at 64,000 bytes.
+# A posting's words. A long posting is about 8,000 characters; requests stop at 64,000
+# bytes. Pasted text over it is refused, and a posting read from a link or board keeps
+# only this much (Posting), as a page can hold a million characters.
 MAX_TEXT_CHARS = 20_000
 # Shorter than this is a company and a title, not a posting (the shortest of the saved
 # postings in tests/prep is about 600 characters).
@@ -122,6 +124,11 @@ class Posting:
     text: str = ""
 
     def __post_init__(self) -> None:
+        # Regression: a link to a page of a million characters kept all of it for an hour
+        # (web/runs.py, ReadPostings), copied several times while the AI's fields were
+        # checked; forty such links at once outgrew the server's 512 MB. The AI reads only
+        # the first MAX_AI_CHARS, so nothing past this was used.
+        object.__setattr__(self, "text", self.text[:MAX_TEXT_CHARS])
         # A department's internal number, as Stripe files interns under "5112 General
         # University": questions asked about "the 5112 General University team".
         object.__setattr__(self, "team", DEPARTMENT_CODE.sub("", self.team))
@@ -676,6 +683,11 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         return posting
     stated_pay = posting.pay_min is not None or posting.pay_max is not None
     pay = None if stated_pay else pay_stated(answer.pay, words)
+    # A name made from the link's address ("capitalone" -> "Capitalone") takes the
+    # posting's own spelling when the AI read the same letters there ("Capital One").
+    company = stated(answer.company, words)
+    if not (company and same_letters_only(company, posting.company)):
+        company = posting.company or company
     low, high, currency, period = pay or (
         posting.pay_min,
         posting.pay_max,
@@ -684,7 +696,7 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
     )
     return replace(
         posting,
-        company=posting.company or stated(answer.company, words),
+        company=company,
         role=posting.role or stated(answer.role, words),
         team=posting.team or stated(answer.team, words),
         skills=posting.skills or stated_skills(answer.skills, words),
@@ -695,6 +707,11 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         location=posting.location or stated(answer.location, words),
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
     )
+
+
+def same_letters_only(name: str, other: str) -> bool:
+    """Whether two names have the same letters and digits, spaces and capitals aside."""
+    return re.sub(r"[\W_]", "", name.casefold()) == re.sub(r"[\W_]", "", other.casefold())
 
 
 SAME_CHARACTERS = str.maketrans(
@@ -750,6 +767,14 @@ JOIN_MARKS = r"[\s$€£¥₹A-Z]{0,8}"  # " CA$", " USD "
 RANGE_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}(?:-|to){JOIN_MARKS}")
 AND_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}and{JOIN_MARKS}")
 BETWEEN = re.compile(r"\bbetween\b", re.IGNORECASE)
+# Amazon's "$25.00/hr in our lowest geographic market up to $49.00/hr in our highest": a
+# range when the words between end in "up to" and the second amount's currency.
+MAX_UP_TO_GAP = 80
+UP_TO_BETWEEN = re.compile(r"\bup to\s{0,3}(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD)\s?$", re.I)
+# An amount the currency marks as money: "$45", "USD 120,000", "45 EUR". Other numbers in
+# the quote ("12-week internship", "2027 interns", "Level 2") come before it.
+MARK_RIGHT_BEFORE = re.compile(r"(?:[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY))\s?$")
+CODE_RIGHT_AFTER = re.compile(r"\s?(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)\b")
 # Words right before a lone amount that make it the most, or the least, the job pays.
 MARK_BEFORE = r"\s*(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)?\s*$"
 UP_TO = re.compile(rf"\b(?:up to|maximum(?: of)?){MARK_BEFORE}", re.IGNORECASE)
@@ -800,6 +825,7 @@ def is_range(quote: str, first: tuple[float, int, int], second: tuple[float, int
     return bool(
         RANGE_BETWEEN.fullmatch(joined)
         or (BETWEEN.search(quote[: first[1]]) and AND_BETWEEN.fullmatch(joined))
+        or (len(joined) <= MAX_UP_TO_GAP and UP_TO_BETWEEN.search(joined))
     )
 
 
@@ -831,6 +857,11 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
     for found in AMOUNT.finditer(quote):
         if found[3]:
             continue  # a percentage: equity or a 401(k) match, not pay
+        if not amounts and not (
+            MARK_RIGHT_BEFORE.search(quote[max(0, found.start() - 4) : found.start()])
+            or CODE_RIGHT_AFTER.match(quote, found.end())
+        ):
+            continue  # a number before the pay: "12-week internship", "2027 interns"
         units.append({"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1))
         amounts.append((float(found[1].replace(",", "")) * units[-1], found.start(), found.end()))
     if not amounts:
@@ -856,13 +887,24 @@ DEADLINE_WORDS = re.compile(
 )
 
 
+# A deadline's date as postings write it: "January 15, 2027", "January 15th, 2027",
+# "31st October 2026", "2027-01-15" or "12/01/2026" (shown as printed, so a day and month
+# in either order read as the posting meant them).
+ORDINAL = r"(?:st|nd|rd|th)?"
+DEADLINE_DATE = re.compile(
+    rf"\b{MONTH} \d{{1,2}}{ORDINAL},? \d{{4}}\b|\b\d{{1,2}}{ORDINAL} (?:of )?{MONTH},? \d{{4}}\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{4}\b",
+    re.IGNORECASE,
+)
+
+
 def deadline_stated(quote: str, page: str) -> str:
     """The date in words the posting contains that say deadline, as printed; else "". A
     posted date or a start date is not a deadline, whatever the AI calls it."""
     quote = one_line(quote)
     if not on_page(quote, page) or not DEADLINE_WORDS.search(quote):
         return ""
-    date = DATE.search(quote)
+    date = DEADLINE_DATE.search(quote)
     return date[0] if date else ""
 
 

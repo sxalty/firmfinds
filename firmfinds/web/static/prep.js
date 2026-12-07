@@ -239,6 +239,8 @@ prepForm.addEventListener("submit", async (event) => {
     company: prepCompany,
     website: prepWebsite,
     found_by: prepFoundBy,
+    // Minutes ahead of UTC, so the sheet is dated by the visitor's clock, not the server's.
+    utc_offset: -new Date().getTimezoneOffset(),
   });
   const role = prepRead.posting.role;
   const title = role ? `${role} at ${prepCompany}` : prepCompany;

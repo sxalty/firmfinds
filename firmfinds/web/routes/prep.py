@@ -3,7 +3,7 @@
 import contextlib
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone, tzinfo
 from functools import partial
 
 from fastapi import APIRouter, Request
@@ -62,6 +62,17 @@ def account_history(
     return (lambda brief: briefs.save(user_id, brief["company"], brief)), previous
 
 
+def visitor_zone(utc_offset: str) -> tzinfo:
+    """The visitor's time zone from the minutes ahead of UTC the page sends, so a sheet
+    built in the evening isn't dated tomorrow (the server runs in UTC). Real offsets are
+    UTC-12 to UTC+14; anything else is UTC."""
+    try:
+        minutes = int(utc_offset)
+    except ValueError:
+        return UTC
+    return timezone(timedelta(minutes=minutes)) if -12 * 60 <= minutes <= 14 * 60 else UTC
+
+
 def note_refused(server: Server, link: str, failed: bool = False) -> None:
     """A posting that couldn't be read, for the dashboard; never stops the answer."""
     with contextlib.suppress(Exception):
@@ -116,6 +127,7 @@ def prep(
     company: str = "",
     website: str = "",
     found_by: str = "",
+    utc_offset: str = "",
 ) -> Response:
     """A prep pack for a posting read a moment ago: one use, like a brief. The company
     is researched as a brief is (an update when that applies), unless the account's
@@ -172,6 +184,7 @@ def prep(
             shared=server.shared_links,
             known=known_websites,
             wrong_website=partial(server.charge_wrong_website, visitor),
+            zone=visitor_zone(utc_offset),
         ),
         partial(server.use, visitor, "research", record=False),
     )

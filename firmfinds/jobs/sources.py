@@ -10,6 +10,7 @@ visit).
 
 import json
 import re
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -24,6 +25,11 @@ PayPeriod = Literal["year", "month", "half month", "two weeks", "week", "day", "
 # A large company's careers page with descriptions is ~6 MB; OpenAI's was 14.5 MB of text
 # and 46 MB in memory.
 MAX_RESPONSE_BYTES = 20_000_000
+# Board answers read at once, and how long another waits its turn. Ashby's is a whole
+# board, so ten lookups at once of OpenAI's (anyone can ask, with a made-up id) would
+# outgrow the server's 512 MB. One that can't wait reads the posting's page instead.
+BOARDS_AT_ONCE = threading.BoundedSemaphore(2)
+BOARD_WAIT_SECONDS = 20
 # Greenhouse states no pay period of its own, only a title for the range ("SF Bay Area
 # Hourly Rate") that many leave plain. No yearly pay is under MIN_YEARLY_PAY. A plain range
 # under that is hourly only if its text says so and it could be an hourly rate: some boards
@@ -68,6 +74,8 @@ def fetch_json(url: str) -> Any:
     request = urllib.request.Request(
         url, headers={"Accept": "application/json", "User-Agent": USER_AGENT}
     )
+    if not BOARDS_AT_ONCE.acquire(timeout=BOARD_WAIT_SECONDS):
+        raise BoardUnavailable(url)
     try:
         # As every page FirmFinds reads: plain urllib follows a redirect anywhere, plain
         # http and this network included, and an answer sent slowly would hold the run for
@@ -80,6 +88,8 @@ def fetch_json(url: str) -> Any:
         raise BoardUnavailable(url) from error
     except (OSError, ValueError) as error:
         raise BoardUnavailable(url) from error
+    finally:
+        BOARDS_AT_ONCE.release()
 
 
 # ----- What a board's pay is per -----

@@ -10,6 +10,7 @@ import ssl
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 
 import pytest
 from cryptography import x509
@@ -173,29 +174,31 @@ def self_signed() -> tuple[bytes, bytes]:
     )
 
 
-@pytest.fixture
-def trickling_site(tmp_path, monkeypatch):
-    """An https site on localhost that answers its headers one byte every 50 ms, forever
-    (a "slowloris" reply). Address checks are switched off: this is about time."""
+def local_site(tmp_path, monkeypatch, answer) -> Callable[[], None]:
+    """An https site on localhost, standing in for a public one: every address resolves
+    to it and address checks are off. `answer(tls)` answers each connection; the
+    returned function stops the site."""
     certificate, key = self_signed()
     (tmp_path / "cert.pem").write_bytes(certificate)
     (tmp_path / "key.pem").write_bytes(key)
     server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     server_tls.load_cert_chain(tmp_path / "cert.pem", tmp_path / "key.pem")
     listener = socket.create_server(("127.0.0.1", 0))
-    stop = threading.Event()
+
+    def serve_one(connection):
+        with (
+            contextlib.suppress(OSError),
+            server_tls.wrap_socket(connection, server_side=True) as tls,
+        ):
+            answer(tls)
 
     def serve():
-        connection, _ = listener.accept()
-        with server_tls.wrap_socket(connection, server_side=True) as tls:
-            tls.recv(4096)
-            tls.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
-            while not stop.is_set():
-                try:
-                    tls.sendall(b"a")
-                except OSError:
-                    return
-                time.sleep(0.05)
+        while True:
+            try:
+                connection, _ = listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=serve_one, args=(connection,), daemon=True).start()
 
     threading.Thread(target=serve, daemon=True).start()
     port = listener.getsockname()[1]
@@ -210,10 +213,27 @@ def trickling_site(tmp_path, monkeypatch):
         h for h in websites._PUBLIC_OPENER.handlers if isinstance(h, websites.PublicHTTPSHandler)
     )
     monkeypatch.setattr(handler, "tls", client_tls)
+    return listener.close
+
+
+@pytest.fixture
+def trickling_site(tmp_path, monkeypatch):
+    """A site that answers its headers one byte every 50 ms, forever (a "slowloris"
+    reply)."""
+    stop = threading.Event()
+
+    def answer(tls):
+        tls.recv(4096)
+        tls.sendall(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+        while not stop.is_set():
+            tls.sendall(b"a")
+            time.sleep(0.05)
+
+    close = local_site(tmp_path, monkeypatch, answer)
     monkeypatch.setattr(websites, "MAX_VISIT_SECONDS", 1)
     yield
     stop.set()
-    listener.close()
+    close()
 
 
 def within_seconds(seconds: float, visit) -> object:
@@ -280,3 +300,47 @@ def test_a_connection_opened_after_the_visits_time_limit_is_cut_at_once(monkeypa
     listener.close()
 
     assert refused  # refused as it opened, not left to the end of the visit
+
+
+REDIRECT_BODY_MB = 50
+
+
+@pytest.fixture
+def redirect_with_huge_body(tmp_path, monkeypatch):
+    """A site whose homepage redirects to /home with 50 MB after the redirect's headers;
+    /home names Acme. Yields how many bytes of that body the site managed to send."""
+    sent = [0]
+    megabyte = b"a" * (1 << 20)
+
+    def answer(tls):
+        path = tls.recv(4096).split(b" ")[1]
+        if path != b"/":
+            page = b"<html><body><p>Acme makes things.</p></body></html>"
+            tls.sendall(
+                b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n"
+                + f"Content-Length: {len(page)}\r\n\r\n".encode()
+                + page
+            )
+            return
+        tls.sendall(
+            b"HTTP/1.1 302 Found\r\nLocation: https://slow.example/home\r\n"
+            b"Content-Type: text/html\r\nConnection: close\r\n\r\n"
+        )
+        for _ in range(REDIRECT_BODY_MB):
+            tls.sendall(megabyte)
+            sent[0] += len(megabyte)
+
+    close = local_site(tmp_path, monkeypatch, answer)
+    yield sent
+    close()
+
+
+def test_a_redirects_own_body_is_never_read(redirect_with_huge_body):
+    """Regression: Python's redirect handling read a redirect's whole body, with no size
+    limit, before following it: a site answering with a 302 and hundreds of megabytes
+    could take the server past Render's 512 MB."""
+    result = within_seconds(10, lambda: verify_website("slow.example", "Acme"))
+
+    assert getattr(result, "status", None) == "confirmed"  # the redirect is still followed
+    time.sleep(0.5)  # the site's last writes fail once the visit has hung up
+    assert redirect_with_huge_body[0] < REDIRECT_BODY_MB * (1 << 20) / 5

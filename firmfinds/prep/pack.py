@@ -41,6 +41,7 @@ from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.steps import CHECK_TALK, TALKING_POINTS, is_sheet_step
 from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.posting import Posting, pay_text
+from firmfinds.research.checks import PLANTED, planted_detail_in
 from firmfinds.research.dates import item_date
 from firmfinds.research.evidence import stems
 from firmfinds.research.leaders import OUTDATED
@@ -242,7 +243,7 @@ TEAM_AREAS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("engineering", "technology", "technical", "cto", "r&d", "product development"),
     ),
     "data": (
-        ("data", "analytics", "analyst", "machine learning", "ml", "ai", "scientist", "research"),
+        ("data", "analytics", "machine learning", "ml", "ai", "scientist", "research"),
         ("data", "analytics", "ai", "science", "scientist", "research", "technology", "cto"),
     ),
     "product": (("product", "ux", "design", "designer"), ("product", "design", "experience")),
@@ -534,6 +535,11 @@ def why_dropped(
 ) -> str | None:
     """Why code drops a talking point or question, or None when it may stay. `facts` are
     the pack's numbered facts; an item's own `facts` are the numbers it rests on."""
+    # Regression: a posting's line ("verify your identity at https://… or call …") came
+    # back as a recruiter question, a live link with the number. The posting's own words
+    # count as known, and the AI check passes a question that assumes nothing of the company.
+    if planted_detail_in(item.text):
+        return f"it holds {PLANTED}"
     if any(n < 1 or n > len(facts) for n in item.facts):
         return "it rests on a fact the pack doesn't have"
     if not question and all(facts[n - 1].from_posting for n in item.facts):

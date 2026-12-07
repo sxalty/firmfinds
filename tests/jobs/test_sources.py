@@ -1,6 +1,7 @@
 """Reading a careers page's JSON for a posting (jobs/sources.py), with answers faked:
 failures and pay periods."""
 
+import threading
 import urllib.error
 
 import pytest
@@ -43,6 +44,40 @@ def test_an_answer_that_is_not_json_is_unavailable(monkeypatch):
 
     with pytest.raises(BoardUnavailable):
         fetch_json("https://api.greenhouse.io/v1/boards/broken/jobs")
+
+
+def test_only_two_board_answers_are_read_at_once_and_a_third_reads_the_page_instead(
+    monkeypatch,
+):
+    # Regression: each lookup of an Ashby link downloads and parses the whole board (OpenAI's
+    # is 14.5 MB of text), with no limit on how many at once, so one guest's ten lookups
+    # with made-up ids could run the server out of memory and restart it.
+    monkeypatch.setattr(sources, "BOARD_WAIT_SECONDS", 0.2)
+    downloading, finish = threading.Barrier(3), threading.Event()
+    downloads = []
+
+    def slow_board(request, max_bytes):
+        downloads.append(request.full_url)
+        if len(downloads) <= 2:
+            downloading.wait()
+            finish.wait(timeout=5)
+        return request.full_url, b'{"jobs": []}'
+
+    monkeypatch.setattr(sources, "visit", slow_board)
+    board = "https://api.ashbyhq.com/posting-api/job-board/openai"
+    first_two = [threading.Thread(target=fetch_json, args=(board,)) for _ in range(2)]
+    for lookup in first_two:
+        lookup.start()
+    downloading.wait(timeout=5)  # both are downloading
+
+    with pytest.raises(BoardUnavailable):  # its posting's page is read instead
+        fetch_json(board)
+    assert len(downloads) == 2  # the third never downloaded the board
+
+    finish.set()
+    for lookup in first_two:
+        lookup.join(timeout=5)
+    assert fetch_json(board) == {"jobs": []}  # once they're done, a lookup reads the board
 
 
 @pytest.mark.parametrize(

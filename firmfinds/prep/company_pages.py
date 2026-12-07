@@ -30,6 +30,7 @@ from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import FIND_COMPANY_PAGES, PICK_VALUES_AND_STEPS
 from firmfinds.core.urls import site_domain
+from firmfinds.research.checks import contact_detail_in
 from firmfinds.research.evidence import stems
 from firmfinds.services import Services
 
@@ -176,8 +177,9 @@ LINK_OR_CITATION = re.compile(r"https?://|www\.|\[\d+\]|\]\(", re.IGNORECASE)
 def kept_line(item: PageItem, pages: list[tuple[str, str]]) -> PageLine | None:
     """The item as a sheet line, or None when it can't be trusted: its quote isn't on the
     page it names; it shares fewer than two words with its quote; it has a number the
-    quote doesn't; a capitalized word in it ("Bias", "Google") isn't on the page; or it
-    holds a link or a typed source number."""
+    quote doesn't; a capitalized word in it ("Bias", "Google") isn't on the page; it
+    holds a link or a typed source number; or it holds an email or phone number, which a
+    sheet never shows (research/checks.py)."""
     if not 1 <= item.page <= len(pages):
         return None
     url, page = pages[item.page - 1]
@@ -186,6 +188,8 @@ def kept_line(item: PageItem, pages: list[tuple[str, str]]) -> PageLine | None:
         return None
     on_page = plain(page)
     if LINK_OR_CITATION.search(text) or plain(quote) not in on_page:
+        return None
+    if contact_detail_in(text):
         return None
     if len(stems(text) & stems(quote)) < MIN_SHARED_WORDS:
         return None

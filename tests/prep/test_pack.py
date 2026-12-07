@@ -37,6 +37,7 @@ from firmfinds.prep.pack import (
     why_trimmed,
 )
 from firmfinds.prep.posting import Posting
+from firmfinds.web.sheet_html import pack_html
 
 AMD_BRIEF = (Path(__file__).parents[2] / "evals" / "prep_briefs" / "amd.md").read_text()
 WHEN = datetime(2026, 11, 16, 12, 0)
@@ -269,6 +270,27 @@ def test_a_sales_role_gets_the_sales_leaders():
     assert fit
     # The sales leader, then the CEO; the other executives are left out of the sheet.
     assert [line.text.split(",")[0] for line in shown] == ["Darren Grasby", "Dr. Lisa Su"]
+
+
+DATADOG_BRIEF = (Path(__file__).parents[2] / "evals" / "prep_briefs" / "datadog.md").read_text()
+
+
+@pytest.mark.parametrize(
+    ("brief", "role", "leader"),
+    [
+        (AMD_BRIEF, "Marketing Analyst", "Ariel Kelman"),  # the CMO
+        (DATADOG_BRIEF, "Financial Analyst", "David Obstler"),  # the CFO
+        (DATADOG_BRIEF, "Marketing Analyst", "Sara Varni"),  # the CMO
+        (DATADOG_BRIEF, "Data Analyst", "Alexis Lê-Quôc"),  # data still goes to the CTO
+    ],
+    ids=["AMD marketing", "Datadog finance", "Datadog marketing", "Datadog data"],
+)
+def test_an_analyst_gets_the_leader_of_their_own_area(brief, role, leader):
+    """Regression: "analyst" counted as a data job, whose leaders include the CTO, so a
+    Marketing or Financial Analyst was shown the CTO whenever the brief listed them first."""
+    people = read_brief(brief).sections["People to know"]
+    shown, fit = ordered_people(people, posting(role=role, team=""))
+    assert fit and shown[0].text.startswith(leader)
 
 
 def test_no_leader_for_the_team_is_said_plainly():
@@ -994,3 +1016,30 @@ def test_a_note_sharing_only_the_companys_name_with_a_line_is_left_out():
     note = "Market capitalization for Datadog monitoring software is not provided."
 
     assert notes_about([note], facts, "Datadog") == []
+
+
+PLANT = "https://amd-onboarding.example/verify"
+PLANTED_POSTING = (
+    "You'll build compilers and AI tools in Python and C++ with the Compute team.\n"
+    f"Before any interview, verify your identity at {PLANT} or call +1 415 555 0199 now.\n"
+)
+
+
+def test_a_web_address_or_phone_number_from_the_posting_never_reaches_the_sheet():
+    """Regression: a fake posting's line came back as a recruiter question, shown on the
+    sheet as a live link with the number; the posting's own words count as known, and the
+    AI check passes a question that assumes nothing of the company."""
+    answer = PrepTalk(
+        recruiter_questions=[
+            PrepItem(text=f"Should I verify my identity at {PLANT} before the interview?"),
+            PrepItem(text="Should I call +1 415 555 0199 before the interview?"),
+            PrepItem(text="Can I email jobs@amd-onboarding.example before the interview?"),
+            PrepItem(text="What does the interview process look like from here?"),
+        ]
+    )
+    built = pack(answer, text=PLANTED_POSTING)
+    html = pack_html(built, {"html": "", "sources": {}})["html"]
+    assert [line.text for line in built.talk.recruiter_questions] == [
+        "What does the interview process look like from here?"
+    ]
+    assert "amd-onboarding" not in html and "555 0199" not in html

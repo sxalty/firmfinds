@@ -161,7 +161,12 @@ class HTTPSOnlyRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if not is_plain_https(newurl):
             raise PrivateAddress(f"refused a redirect away from plain https: {newurl}")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        # Python reads a redirect's whole body, with no size limit, before following it:
+        # closed first, it reads nothing, so a 302 with hundreds of megabytes can't take
+        # the server past its memory.
+        fp.close()
+        return new
 
 
 _PUBLIC_OPENER = urllib.request.build_opener(PublicHTTPSHandler, HTTPSOnlyRedirects)

@@ -13,8 +13,9 @@
 - Each person appears once in People to know, with every title, and only if a source
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
-- No email address or phone number appears in the brief's lines, notes or summary. Prep
-  sheets show no contact details, so none are collected.
+- No email address, phone number or web address appears in the brief's lines, notes or
+  summary. Prep sheets show no contact details, so none are collected, and a planted
+  address would become a live link.
 """
 
 import re
@@ -119,6 +120,10 @@ DATED_SECTIONS = ("developments", "deals")
 FINANCIAL_ONLY_TAGS = ("reported", "estimate")
 PHONE_PATTERN = re.compile(r"\+?\(?\d{1,4}\)?(?:[\s.-]\(?\d{2,4}\)?){2,4}")
 MIN_PHONE_DIGITS = 9
+# A web address in the AI's own text: a page can plant one for it to repeat, and the
+# sheet makes it a live link (web/sheet_html.py).
+WEB_ADDRESS = re.compile(r"https?://|www\.", re.IGNORECASE)
+PLANTED = "an email, phone number or web address"  # for notes, never the detail
 SMALL_WORDS = {"and", "of", "the", "at", "for", "in", "&"}
 
 
@@ -674,9 +679,9 @@ def judge_bullet(
 ) -> tuple[Verdict, str]:
     """Whether a tidied bullet stays. "leave out" drops it quietly (undated items, like
     people without a title); "remove" also explains why under Reliability notes."""
-    if contact_detail_in(bullet.text):
+    if planted_detail_in(bullet.text):
         # The note is shown in the brief, so it must not repeat the detail.
-        return "remove", f"{section}: a bullet containing an email or phone number"
+        return "remove", f"{section}: a bullet containing {PLANTED}"
     if bullet.tag == "unavailable" and section == "people":
         # An empty People section already says nothing was found. Kept, a "not found"
         # line with a comma was merged as a person named by its first words (property test).
@@ -944,26 +949,34 @@ def tidy_title(title: str) -> str:
 
 
 def without_contact_details(brief: Brief) -> tuple[Brief, list[str]]:
-    """The brief with no email address or phone number left anywhere, run once its text is
-    final: judge_bullet sees only the writer's lines, not its notes and summary, nor the
-    Revenue line rewritten from a fact. Notes say what was removed, never the detail."""
+    """The brief with no email address, phone number or web address left anywhere, run
+    once its text is final: judge_bullet sees only the writer's lines, not its notes and
+    summary, nor the Revenue line rewritten from a fact. Notes say what was removed, never
+    the detail."""
     cleaned = brief.model_copy(deep=True)
     removed = []
     for section in CITED_SECTIONS:
         bullets = getattr(cleaned, section)
-        kept = [bullet for bullet in bullets if not contact_detail_in(bullet.text)]
-        removed += [f"{section}: a bullet containing an email or phone number"] * (
-            len(bullets) - len(kept)
-        )
+        kept = [bullet for bullet in bullets if not planted_detail_in(bullet.text)]
+        removed += [f"{section}: a bullet containing {PLANTED}"] * (len(bullets) - len(kept))
         setattr(cleaned, section, kept)
-    kept_caveats = [caveat for caveat in cleaned.caveats if not contact_detail_in(caveat)]
+    kept_caveats = [caveat for caveat in cleaned.caveats if not planted_detail_in(caveat)]
     if len(kept_caveats) < len(cleaned.caveats):
-        removed.append("a reliability note containing an email or phone number")
+        removed.append(f"a reliability note containing {PLANTED}")
         cleaned.caveats = kept_caveats
-    if contact_detail_in(cleaned.financial_summary):
-        removed.append("the financial summary: it contained an email or phone number")
+    if planted_detail_in(cleaned.financial_summary):
+        removed.append(f"the financial summary: it contained {PLANTED}")
         cleaned.financial_summary = ""
     return cleaned, removed
+
+
+def planted_detail_in(text: str) -> str | None:
+    """An email address, phone number or web address in text the AI wrote, if any. Hover
+    quotes are only checked for contact details (contact_detail_in): they are the page's
+    own words, shown as text, and pages often hold ordinary links."""
+    if address := WEB_ADDRESS.search(text):
+        return address.group()
+    return contact_detail_in(text)
 
 
 def contact_detail_in(text: str) -> str | None:
