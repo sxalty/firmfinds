@@ -401,3 +401,27 @@ def test_no_contact_detail_survives_the_check_step_in_notes_summary_or_revenue_l
     )
     assert phone not in text and email not in text
     assert checked.tldr  # what holds no contact stays
+
+
+def test_the_wikipedia_article_is_not_chosen_again_as_an_empty_web_source():
+    # Regression: a cited article was saved as a shared link, and the next brief on the
+    # company listed it twice: once read, once as an unread copy with no text.
+    article = "https://en.wikipedia.org/wiki/Acme"
+    reference = Source(id=1, url=article, title="Acme - Wikipedia", groups=["overview"],
+                       content="Acme makes anvils.")  # fmt: skip
+    query = SearchQuery(group="overview", query="saved overview links")
+    state = {
+        "website": "https://acme.example",
+        "reference_sources": [reference],
+        "queries": [query],
+        "search_results": [
+            SearchResult(
+                group="overview", query=query.query, url=url, title="t", snippet="", score=0.9
+            )
+            for url in (article, "https://news.example/acme")
+        ],  # fmt: skip
+    }
+
+    sources = select_sources(state, SimpleNamespace(context=fake_services()))["sources"]
+
+    assert [source.url for source in sources].count(article) == 1

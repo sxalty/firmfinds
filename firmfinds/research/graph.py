@@ -286,12 +286,13 @@ def ranking_score(result: SearchResult, official_domain: str) -> float:
 
 
 def merged_results(
-    state: ResearchState, official_domain: str, profile_urls: set[str]
+    state: ResearchState, official_domain: str, already_read: set[str]
 ) -> dict[str, dict]:
-    """One entry per URL, with every group and query that found it and its best score."""
+    """One entry per URL not already read, with every group and query that found it and
+    its best score."""
     merged: dict[str, dict] = {}
     for result in state.get("search_results", []):
-        if result.url in profile_urls:
+        if result.url in already_read:
             continue
         if result.group == "financials" and is_weak_financial_source(result.url):
             continue  # leaves its place to a page with a report behind its figures
@@ -311,7 +312,11 @@ def select_sources(state: ResearchState, runtime: Runtime[Services]) -> dict:
     MIN_SOURCES_PER_GROUP, then the remaining places go to the highest scores.
     """
     official_domain = domain_of(state["website"])
-    merged = merged_results(state, official_domain, set(state.get("profile_pages", {})))
+    # Pages already read: the company's own, and its Wikipedia article, which a shared
+    # link or a search may bring back as an empty copy.
+    already_read = set(state.get("profile_pages", {}))
+    already_read |= {source.url for source in state.get("reference_sources", [])}
+    merged = merged_results(state, official_domain, already_read)
     ranked = sorted(merged.values(), key=lambda entry: entry["score"], reverse=True)
     chosen: list[dict] = []
     for query in state.get("queries", []):
