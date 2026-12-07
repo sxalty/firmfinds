@@ -16,7 +16,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from typing import Any, cast
 
 from fastapi.responses import Response, StreamingResponse
@@ -345,11 +345,21 @@ def pack_for_page(
     pages: CompanyPages,
     services: Services,
     notes: list[str],
+    zone: tzinfo = UTC,
 ) -> tuple[dict, Pack]:
     """The pack for a posting from the company's brief as sent to the page (or saved), and
     the pack itself (for the dashboard's summary). The company's own pages come in read:
-    the questions they may ask draw on its values."""
-    pack = build_pack(posting, brief["markdown"], services.llm, services.log, notes, pages=pages)
+    the questions they may ask draw on its values. The sheet is dated in the visitor's
+    time `zone`."""
+    pack = build_pack(
+        posting,
+        brief["markdown"],
+        services.llm,
+        services.log,
+        notes,
+        now=datetime.now(zone),
+        pages=pages,
+    )
     view = {
         "company": pack.company,
         "role": pack.posting.role,
@@ -433,6 +443,7 @@ def prep_work(
     shared: LinkStore,
     known: KnownWebsites | None,
     wrong_website: Callable[[], None],
+    zone: tzinfo = UTC,
 ) -> Callable:
     """A prep pack: the company's brief (research/graph.py), then the pack cut from it.
 
@@ -449,7 +460,7 @@ def prep_work(
     signed-in account, or a guest's token to claim it with (GuestSheets). A failed save,
     of the brief or the pack, is recorded as its step's error and never stops the pack.
     `stats` keeps the sheet's summary for the dashboard, with `found_by` saying how the
-    company's website was found."""
+    company's website was found. `zone` is the visitor's time zone, which dates the sheet."""
 
     def work(services: Services, emit: Callable[[str, dict], None]) -> None:
         with PagesReader(posting.company, start["website"], services) as pages:
@@ -458,7 +469,7 @@ def prep_work(
     def run(services: Services, emit: Callable[[str, dict], None], pages: "PagesReader") -> None:
         def send_pack(brief: dict, notes: list[str], kind: str) -> None:
             try:
-                pack, made = pack_for_page(posting, brief, pages.result(), services, notes)
+                pack, made = pack_for_page(posting, brief, pages.result(), services, notes, zone)
             except Exception:
                 emit("error", {"message": RUN_FAILED})
                 return
@@ -474,12 +485,13 @@ def prep_work(
         if recent:
             record_use()
             brief, saved_at = recent
+            saved_on = saved_at.astimezone(zone)
             emit("plan", {"steps": PACK_STEPS})
             pages.start()
             send_pack(
                 brief,
                 [
-                    f"The company facts are from your brief of {saved_at:%Y-%m-%d}, under a "
+                    f"The company facts are from your brief of {saved_on:%Y-%m-%d}, under a "
                     "day old. No new research was needed."
                 ],
                 "reused",

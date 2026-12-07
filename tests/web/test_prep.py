@@ -5,7 +5,7 @@ fakes."""
 import json
 import urllib.error
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -338,6 +338,23 @@ def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_serv
     assert "id" not in pack and packs.rows == []
     assert pack["claim"]  # held a few minutes, in case the guest signs in meanwhile
     assert uses(usage, "research") == 1
+
+
+@pytest.mark.parametrize("minutes_ahead", [14 * 60, -12 * 60])
+def test_a_sheet_is_dated_by_the_visitors_clock_not_the_servers(minutes_ahead):
+    """Regression: the server runs in UTC, so a sheet built at 8 pm in Urbana said it was
+    generated the next day, beside a list that said today. UTC+14 and UTC-12 are always
+    on different dates, so one of them would fail if the server's date were used."""
+    _, client = make_client()
+    received = build(client, pasted(client)["token"], utc_offset=str(minutes_ahead))
+    today = datetime.now(timezone(timedelta(minutes=minutes_ahead)))
+    assert f"Prep sheet generated {today:%Y-%m-%d}" in pack_of(received)["markdown"]
+
+
+def test_a_sheet_without_a_usable_time_zone_is_dated_in_utc():
+    _, client = make_client()
+    received = build(client, pasted(client)["token"], utc_offset="9999")
+    assert f"Prep sheet generated {datetime.now(UTC):%Y-%m-%d}" in pack_of(received)["markdown"]
 
 
 def test_progress_names_the_packs_own_steps():
