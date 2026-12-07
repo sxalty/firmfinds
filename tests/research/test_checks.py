@@ -70,7 +70,7 @@ def test_writer_text_with_an_email_or_phone_is_removed_but_figures_and_dates_are
 
     assert cleaned.people == []
     assert len(cleaned.developments) == 1
-    assert removed == ["people: a bullet containing an email or phone number"] * 2
+    assert removed == ["people: a bullet containing an email, phone number or web address"] * 2
 
 
 def test_the_same_person_is_listed_once_with_all_titles_and_sources():

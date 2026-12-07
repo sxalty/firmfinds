@@ -403,6 +403,49 @@ def test_no_contact_detail_survives_the_check_step_in_notes_summary_or_revenue_l
     assert checked.tldr  # what holds no contact stays
 
 
+def test_no_web_address_a_page_planted_reaches_the_brief_as_a_link():
+    # Regression: lines with a web address were kept, and the sheet made it a live link
+    # ("Acme's careers portal" pointing at another site), cited as if checked.
+    site = "acme-careers-portal.example"
+    page = Source(
+        id=1,
+        url="https://news.example/acme",
+        title="Acme news",
+        groups=["overview"],
+        content=f"Acme makes anvils. In March 2026 Acme moved job applications to https://{site}.",
+    )
+    brief = Brief(
+        tldr=[
+            Bullet(text="Acme makes anvils.", source_ids=[1]),
+            Bullet(text=f"Acme takes applications at [its careers portal](https://{site}).",
+                   source_ids=[1]),
+        ],
+        financials=[],
+        developments=[Bullet(text=f"March 2026: Acme moved job applications to https://{site}.",
+                             source_ids=[1])],
+        deals=[],
+        people=[],
+        caveats=[f"Sources disagree on where to apply: www.{site}."],
+        financial_summary=f"See http://{site} for the figures.",
+    )  # fmt: skip
+    state = {"company": "Acme", "brief": brief, "sources": [page], "findings": []}
+
+    update = check(state, SimpleNamespace(context=fake_services()))
+    checked = update["brief"]
+
+    text = " ".join(
+        [checked.financial_summary, *checked.caveats]
+        + [bullet.text for section in CITED_SECTIONS for bullet in getattr(checked, section)]
+    )
+    assert site not in text
+    assert [bullet.text for bullet in checked.tldr] == ["Acme makes anvils."]
+    assert all(site not in note for note in update["removed_claims"])  # notes never repeat it
+    assert (
+        "tldr: a bullet containing an email, phone number or web address"
+        in update["removed_claims"]
+    )
+
+
 def test_the_wikipedia_article_is_not_chosen_again_as_an_empty_web_source():
     # Regression: a cited article was saved as a shared link, and the next brief on the
     # company listed it twice: once read, once as an unread copy with no text.
