@@ -635,6 +635,11 @@ def test_pay_period_may_follow_the_quote_on_the_page():
         ("Applications close on January 15, 2027", "January 15, 2027"),
         ("Deadline: 2026-12-01", "2026-12-01"),
         ("Apply by 5 Dec 2026", "5 Dec 2026"),
+        # Regression: a date with "15th" or in numbers was dropped, and the sheet said the
+        # posting doesn't state a deadline.
+        ("Applications close on January 15th, 2027", "January 15th, 2027"),
+        ("Deadline: 31st October 2026", "31st October 2026"),
+        ("Applications due 12/01/2026", "12/01/2026"),
         ("Posted 15 November 2026", ""),
         ("Start date: June 1, 2027", ""),
         ("Applications are reviewed on a rolling basis", ""),

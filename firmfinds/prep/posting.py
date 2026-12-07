@@ -34,7 +34,7 @@ from urllib.parse import parse_qs, urlsplit
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
-from firmfinds.core.pages import DATE
+from firmfinds.core.pages import MONTH
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
@@ -887,13 +887,24 @@ DEADLINE_WORDS = re.compile(
 )
 
 
+# A deadline's date as postings write it: "January 15, 2027", "January 15th, 2027",
+# "31st October 2026", "2027-01-15" or "12/01/2026" (shown as printed, so a day and month
+# in either order read as the posting meant them).
+ORDINAL = r"(?:st|nd|rd|th)?"
+DEADLINE_DATE = re.compile(
+    rf"\b{MONTH} \d{{1,2}}{ORDINAL},? \d{{4}}\b|\b\d{{1,2}}{ORDINAL} (?:of )?{MONTH},? \d{{4}}\b"
+    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{4}\b",
+    re.IGNORECASE,
+)
+
+
 def deadline_stated(quote: str, page: str) -> str:
     """The date in words the posting contains that say deadline, as printed; else "". A
     posted date or a start date is not a deadline, whatever the AI calls it."""
     quote = one_line(quote)
     if not on_page(quote, page) or not DEADLINE_WORDS.search(quote):
         return ""
-    date = DATE.search(quote)
+    date = DEADLINE_DATE.search(quote)
     return date[0] if date else ""
 
 
