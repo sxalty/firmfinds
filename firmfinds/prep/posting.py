@@ -757,6 +757,14 @@ JOIN_MARKS = r"[\s$€£¥₹A-Z]{0,8}"  # " CA$", " USD "
 RANGE_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}(?:-|to){JOIN_MARKS}")
 AND_BETWEEN = re.compile(rf"{FIRST_RATE}{JOIN_MARKS}and{JOIN_MARKS}")
 BETWEEN = re.compile(r"\bbetween\b", re.IGNORECASE)
+# Amazon's "$25.00/hr in our lowest geographic market up to $49.00/hr in our highest": a
+# range when the words between end in "up to" and the second amount's currency.
+MAX_UP_TO_GAP = 80
+UP_TO_BETWEEN = re.compile(r"\bup to\s{0,3}(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD)\s?$", re.I)
+# An amount the currency marks as money: "$45", "USD 120,000", "45 EUR". Other numbers in
+# the quote ("12-week internship", "2027 interns", "Level 2") come before it.
+MARK_RIGHT_BEFORE = re.compile(r"(?:[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY))\s?$")
+CODE_RIGHT_AFTER = re.compile(r"\s?(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)\b")
 # Words right before a lone amount that make it the most, or the least, the job pays.
 MARK_BEFORE = r"\s*(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)?\s*$"
 UP_TO = re.compile(rf"\b(?:up to|maximum(?: of)?){MARK_BEFORE}", re.IGNORECASE)
@@ -807,6 +815,7 @@ def is_range(quote: str, first: tuple[float, int, int], second: tuple[float, int
     return bool(
         RANGE_BETWEEN.fullmatch(joined)
         or (BETWEEN.search(quote[: first[1]]) and AND_BETWEEN.fullmatch(joined))
+        or (len(joined) <= MAX_UP_TO_GAP and UP_TO_BETWEEN.search(joined))
     )
 
 
@@ -838,6 +847,11 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
     for found in AMOUNT.finditer(quote):
         if found[3]:
             continue  # a percentage: equity or a 401(k) match, not pay
+        if not amounts and not (
+            MARK_RIGHT_BEFORE.search(quote[max(0, found.start() - 4) : found.start()])
+            or CODE_RIGHT_AFTER.match(quote, found.end())
+        ):
+            continue  # a number before the pay: "12-week internship", "2027 interns"
         units.append({"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1))
         amounts.append((float(found[1].replace(",", "")) * units[-1], found.start(), found.end()))
     if not amounts:

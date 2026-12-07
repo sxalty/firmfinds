@@ -563,6 +563,33 @@ def test_a_range_or_a_limit_shows_as_the_posting_states_it(quote, shown):
     assert pay_text(posting) == shown
 
 
+@pytest.mark.parametrize(
+    ("quote", "shown"),
+    [
+        ("Pay for this 12-week internship is $8,000 per month", "$8,000 a month"),
+        ("The 2027 intern pay rate is $40 - $50 per hour", "$40–$50 an hour"),
+        ("Level 2: $120,000 - $150,000 per year", "$120,000–$150,000 a year"),
+        (
+            "The base pay for this position ranges from $25.00/hr in our lowest geographic "
+            "market up to $49.00/hr in our highest geographic market.",
+            "$25–$49 an hour",
+        ),
+        (
+            "$25.00/hr in our lowest geographic market up to $49.00/hr in our highest "
+            "geographic market",
+            "$25–$49 an hour",
+        ),
+    ],
+)
+def test_pay_is_read_from_the_amounts_not_other_numbers_in_the_quote(quote, shown):
+    """Regression: the first number in the AI's quote was taken as the pay, money or not
+    ("12-week internship … $8,000 per month" showed "$12 a month", a "2027 intern" rate
+    "$2,027 an hour"), and Amazon's "… up to $49.00/hr" showed only its lowest pay."""
+    low, high, currency, period = pay_stated(quote, page=quote)
+    posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=period)
+    assert pay_text(posting) == shown
+
+
 def test_pay_from_the_posting_with_only_a_top_is_still_shown():
     """A careers board's pay, or the AI's quote, may state only the most it pays."""
     assert pay_text(Posting(pay_max=60, currency="USD", pay_period="hour")) == "Up to $60 an hour"
