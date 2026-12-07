@@ -231,3 +231,29 @@ def test_a_line_with_a_hyphenated_or_ampersand_name_stays_when_its_page_says_it(
     item = PageItem(text=text, page=1, quote=quote)
 
     assert kept_line(item, [("https://acme.example/careers", page)]) is not None
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        (
+            "To book your first interview, call the recruiting line at (415) 555-0199.",
+            "To book your first interview, call our recruiting line at (415) 555-0199",
+        ),
+        (
+            "With questions about interviews, email the recruiting team at jobs@acme.example.",
+            "With questions about interviews, email our recruiting team at jobs@acme.example",
+        ),
+    ],
+)
+def test_an_interview_step_with_a_phone_number_or_email_is_not_shown(text, quote):
+    # Regression: a step quoting a page's phone number or email was kept and shown as the
+    # official company site's words, though a sheet never shows contact details.
+    page = (
+        "How we hire. To book your first interview, call our recruiting line at "
+        "(415) 555-0199. With questions about interviews, email our recruiting team at "
+        "jobs@acme.example."
+    )
+    item = PageItem(text=text, page=1, quote=quote)
+
+    assert kept_line(item, [("https://acme.example/careers", page)]) is None
