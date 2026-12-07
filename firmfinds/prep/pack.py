@@ -285,7 +285,7 @@ TEAM_AREAS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("finance", "financial", "cfo", "accounting", "treasurer", "treasury"),
     ),
     "legal": (
-        ("legal", "counsel", "compliance", "contract", "paralegal", "regulatory", "policy"),
+        ("legal", "counsel", "compliance", "paralegal", "regulatory", "policy"),
         ("legal", "counsel", "compliance", "regulatory", "policy"),
     ),
     "people": (
@@ -320,8 +320,8 @@ def team_title_words(posting: Posting) -> set[str]:
 
 
 def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bool]:
-    """(the leaders to show, whether one fits the role's team): the leader whose title is
-    closest to the job's team, and the CEO (or else a founder). A candidate rarely meets
+    """(the leaders to show, whether one fits the role's team): the first leader whose
+    title fits the job's team, and the CEO (or else a founder). A candidate rarely meets
     the rest of the executives, so they are left out."""
     words = team_title_words(posting)
 

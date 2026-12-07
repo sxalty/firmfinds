@@ -779,6 +779,18 @@ def test_a_mobile_engineer_still_gets_the_engineering_leaders():
     assert fit and shown[0].text.startswith("Stan Vee")
 
 
+@pytest.mark.parametrize("role", ["Software Engineer (Contract)", "Contract Software Engineer"])
+def test_a_contract_role_gets_its_teams_leader_not_the_general_counsel(role):
+    # Regression: "contract" counted as a legal word, so the General Counsel was shown.
+    people = [
+        Line("Hu Sak, Chief Executive Officer", (3,)),
+        Line("Omar Diaz, General Counsel", (2,)),
+        Line("Stan Vee, Chief Technology Officer", (1,)),
+    ]
+    shown, fit = ordered_people(people, posting(role=role, team=""))
+    assert fit and [line.text.split(",")[0] for line in shown] == ["Stan Vee", "Hu Sak"]
+
+
 def test_a_hyphenated_word_made_from_the_companys_name_is_not_an_invented_name():
     """ "Discord-native developers" was dropped as naming "discord-native"."""
     built = pack()
