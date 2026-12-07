@@ -70,6 +70,7 @@ from firmfinds.research.checks import (
     check_financial_summary,
     facts_with_strong_sources,
     lead_with_newest_revenue,
+    without_contact_details,
 )
 from firmfinds.research.fact_check import (
     after_second_look,
@@ -574,7 +575,8 @@ def check(state: ResearchState, runtime: Runtime[Services]) -> dict:
         brief = lead_with_newest_revenue(
             brief, facts_with_strong_sources(facts, sources), state["company"]
         )
-    return {"brief": brief, "removed_claims": removed}
+        brief, contacts = without_contact_details(brief)
+    return {"brief": brief, "removed_claims": removed + contacts}
 
 
 def fact_check(state: ResearchState, runtime: Runtime[Services]) -> dict:

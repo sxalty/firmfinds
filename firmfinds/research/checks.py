@@ -13,8 +13,8 @@
 - Each person appears once in People to know, with every title, and only if a source
   gives one: a line with no title or a vague one ("leadership") is left out, because a
   name alone doesn't help (no blank lines; show it or remove it).
-- No email address or phone number appears in the writer's text. Prep sheets show no
-  contact details, so none are collected.
+- No email address or phone number appears in the brief's lines, notes or summary. Prep
+  sheets show no contact details, so none are collected.
 """
 
 import re
@@ -936,6 +936,29 @@ def tidy_title(title: str) -> str:
             word if word in SMALL_WORDS else word.capitalize() for word in title.split()
         )
     return title
+
+
+def without_contact_details(brief: Brief) -> tuple[Brief, list[str]]:
+    """The brief with no email address or phone number left anywhere, run once its text is
+    final: judge_bullet sees only the writer's lines, not its notes and summary, nor the
+    Revenue line rewritten from a fact. Notes say what was removed, never the detail."""
+    cleaned = brief.model_copy(deep=True)
+    removed = []
+    for section in CITED_SECTIONS:
+        bullets = getattr(cleaned, section)
+        kept = [bullet for bullet in bullets if not contact_detail_in(bullet.text)]
+        removed += [f"{section}: a bullet containing an email or phone number"] * (
+            len(bullets) - len(kept)
+        )
+        setattr(cleaned, section, kept)
+    kept_caveats = [caveat for caveat in cleaned.caveats if not contact_detail_in(caveat)]
+    if len(kept_caveats) < len(cleaned.caveats):
+        removed.append("a reliability note containing an email or phone number")
+        cleaned.caveats = kept_caveats
+    if contact_detail_in(cleaned.financial_summary):
+        removed.append("the financial summary: it contained an email or phone number")
+        cleaned.financial_summary = ""
+    return cleaned, removed
 
 
 def contact_detail_in(text: str) -> str | None:
