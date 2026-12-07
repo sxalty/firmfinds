@@ -76,9 +76,16 @@ def test_one_follow_up_per_question_and_none_after_a_follow_up():
     assert review(FULL, asked).follow_up == ""
 
 
-def test_a_follow_up_that_is_not_a_question_or_holds_a_link_is_dropped():
+def test_a_follow_up_that_is_not_a_question_or_holds_a_link_or_contact_is_dropped():
+    """Regression: the coach reads the posting's lines, which can plant a number or email
+    for it to repeat; only links were dropped."""
     part = PartCheck(shown=False, note="add it")
-    for follow_up in ("Tell me more.", "See https://evil.example?"):
+    for follow_up in (
+        "Tell me more.",
+        "See https://evil.example?",
+        "Did you call +1 415 555 0199 first?",
+        "Did you email jobs@evil.example first?",
+    ):
         review_ = AnswerReview(
             situation=part, action=part, result=part, fit=part, follow_up=follow_up
         )

@@ -35,6 +35,7 @@ from firmfinds.ai.language_model import LanguageModel
 from firmfinds.core.run_log import StepRecord
 from firmfinds.messages import ANSWER_TOO_SHORT
 from firmfinds.prep.company_pages import plain
+from firmfinds.research.checks import planted_detail_in
 from firmfinds.research.evidence import stems
 
 MAX_ANSWER_CHARS = 3_000
@@ -190,13 +191,11 @@ class Feedback:
         }
 
 
-LINK = re.compile(r"https?://|www\.", re.IGNORECASE)
-
-
 def tidy(text: str, limit: int = MAX_NOTE_CHARS) -> str:
-    """One line with no link, or "" when it's too long to be one sentence."""
+    """One line with no web address, email or phone number (the coach reads the posting,
+    which can plant one), or "" when it's too long to be one sentence."""
     text = " ".join(text.split())
-    return "" if len(text) > limit or LINK.search(text) else text
+    return "" if len(text) > limit or planted_detail_in(text) else text
 
 
 # The AI sometimes joins two parts of an answer with "…" ("I pulled … and showed the board
