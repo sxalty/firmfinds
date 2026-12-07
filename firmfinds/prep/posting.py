@@ -827,14 +827,17 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
     if not on_page(quote, page) or not (currency := CURRENCY.search(quote)):
         return None
     amounts: list[tuple[float, int, int]] = []
+    units: list[int] = []
     for found in AMOUNT.finditer(quote):
         if found[3]:
             continue  # a percentage: equity or a 401(k) match, not pay
-        value = float(found[1].replace(",", ""))
-        value *= {"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1)
-        amounts.append((value, found.start(), found.end()))
+        units.append({"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1))
+        amounts.append((float(found[1].replace(",", "")) * units[-1], found.start(), found.end()))
     if not amounts:
         return None
+    if len(amounts) > 1 and units[0] == 1 < units[1] and is_range(quote, *amounts[:2]):
+        # "$120-150k": the unit is written once, after the range.
+        amounts[0] = (amounts[0][0] * units[1], *amounts[0][1:])
     low, high = pay_bounds(quote, amounts)
     if low is not None and high is not None and high < low:
         return None

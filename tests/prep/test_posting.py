@@ -499,6 +499,9 @@ PER_WHAT = "(the posting doesn't say per what)"
     [
         ("$38 - $45 per hour", (38, 45, "$", "hour")),
         ("$150K - $200K", (150000, 200000, "$", None)),
+        # Regression: the k counted only for the top, "$120–$150,000 a year".
+        ("$120-150k per year", (120000, 150000, "$", "year")),
+        ("$1.2 - 1.5M", (1200000, 1500000, "$", None)),
         ("USD 120,000 to 140,000 annually", (120000, 140000, "USD", "year")),
         ("€4,500 a month", (4500, 4500, "€", "month")),
         ("£55,000 per annum", (55000, 55000, "£", "year")),
