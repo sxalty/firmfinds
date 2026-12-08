@@ -34,10 +34,8 @@ NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 # An amount with its unit: "$1.20 billion", "$1,200M", "SEK 27,080m", and the ways filings
 # write them: "$(44) million" and "(286) VND Bn".
 AMOUNT_NUMBER = r"\d+(?:,\d+)*(?:\.\d+)?"
-AMOUNT_UNIT = (
-    r"\)?\s{0,3}(?:[A-Z]{3}\s{1,3})?"
-    r"(trillion|billion|million|thousand|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k)\b"
-)
+AMOUNT_UNITS = r"trillion|billion|million|thousand|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k"
+AMOUNT_UNIT = rf"\)?\s{{0,3}}(?:[A-Z]{{3}}\s{{1,3}})?({AMOUNT_UNITS})\b"
 AMOUNT_PATTERN = re.compile(rf"(?<![\w.,])({AMOUNT_NUMBER}){AMOUNT_UNIT}", re.IGNORECASE)
 # A range may say the unit once: "$1.19 to $1.20 billion" also means $1.19 billion. Only
 # facts are read this way; in a checked text the first number is just a number, because
@@ -1002,9 +1000,10 @@ QUARTER_YEAR = re.compile(r"\bQ([1-4])\s*(?:/|'|’|FY|fiscal)?\s*(?:20)?(\d\d)\
 YEAR_AFTER_QUARTER = re.compile(r"\b([1-4])Q\s*['’]?(?:20)?(\d\d)\b", re.IGNORECASE)
 FISCAL_YEAR = re.compile(r"\bFY\s*['’]?(?:20)?(\d\d)\b", re.IGNORECASE)
 BARE_YEAR = re.compile(r"(?<!\d)(20\d\d)(?!\d)")
+# Any currency the amount checks above know ("¥48.0 trillion", "INR 1,62,990 crore").
 REVENUE_AMOUNT = re.compile(
-    r"(?:revenue|\bARR\b|annual recurring)[^.;]{0,30}?(?:\$|€|£|VND ?)\d"
-    r"|(?:\$|€|£|VND ?)\d[\d.,]*\s*(?:thousand|million|billion|trillion|[mbk]n?)?\b"
+    rf"(?:revenue|\bARR\b|annual recurring)[^.;]{{0,30}}?(?:{CURRENCY_MARK})\s?\d"
+    rf"|(?:{CURRENCY_MARK})\s?\d[\d.,]*\s*(?:{AMOUNT_UNITS})?\b"
     r"[^.;]{0,20}?(?:revenue|\bARR\b|annual recurring)",
     re.IGNORECASE,
 )

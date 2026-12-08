@@ -195,6 +195,37 @@ FAKE_BUGS = [
         "return self.numbers.setdefault(source_id, source_id)",
         "source numbers look random",
     ),
+    (
+        "firmfinds/prep/posting.py",
+        'level=answer.level if stated(answer.level_words, f"{heading}\\n{words}") else "",',
+        "level=answer.level,",
+        "a level the posting never states steers the sheet's questions",
+    ),
+    (
+        "firmfinds/prep/posting.py",
+        "    if cut_from(code, letters(stated_name)) or not in_text:",
+        "    if not in_text:",
+        'University of Westbrook\'s Workday code "uw" names the company "Uw"',
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "    fits = team_named_in(people, posting, posting.company) or [",
+        "    fits = [",
+        "an investment banking analyst is shown the CFO, not the head of banking",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "            and not PAY_LINE.search(line)\n",
+        "",
+        "the posting's pay lines reach the talking-point writer",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "    if about_you and not draws_on_company(item, facts)"
+        " and not names_company(item.text, company):",
+        "    if about_you and not draws_on_company(item, facts):",
+        "an interviewer question inventing a company merger is kept",
+    ),
 ]
 
 
@@ -378,8 +409,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/checks.py",
-        "|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k)",
-        "|tn|bn|mn|mm|t|b|m)",
+        '|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k"',
+        '|tn|bn|mn|mm|t|b|m"',
         "$500K is accepted for a fact of $500 million",
     ),
     (
@@ -1021,8 +1052,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/prep/pack.py",
-        r'    ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp)\b"',
-        r'    ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp'
+        r'    ("experienced", re.compile(r"\b(?:senior|sr|principal|director|head|vp)\b"',
+        r'    ("experienced", re.compile(r"\b(?:senior|sr|principal|director|head|vp'
         r'|lead|manager)\b"',
         "a new grad's sheet asks questions for an experienced hire",
     ),

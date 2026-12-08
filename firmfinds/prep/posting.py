@@ -28,7 +28,7 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from html.parser import HTMLParser
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel, Field
@@ -96,9 +96,11 @@ class PostingClosed(PostingUnreadable):
     FirmFinds, so the dashboard doesn't count it as one."""
 
 
-# "5112 General University", "R-102 Data Platform"; a year ("2027 Interns") stays.
+# "5112 General University", "R-102 Data Platform": an internal number of four digits, or
+# letters with three. Shorter ones are often the name ("F-35 Program", "360 Marketing"),
+# and a year ("2027 Interns") stays.
 DEPARTMENT_CODE = re.compile(
-    r"^\s*(?:(?!(?:19|20)\d\d\b)\d{3,}|[A-Z]{1,3}-?\d{2,})\s*[-–:·]?\s+(?=\S)"
+    r"^\s*(?:(?!(?:19|20)\d\d\b)\d{4,}|[A-Z]{1,3}-?\d{3,})\s*[-–:·]?\s+(?=\S)"
 )
 
 
@@ -118,6 +120,9 @@ class Posting:
     deadline: str = ""
     link: str = ""
     website: str = ""  # the employer's own site, when the page's job block names it
+    # "intern", "early career" or "experienced", when the posting's words state it; else
+    # the sheet reads the title (prep/pack.py, level_of). Never shown.
+    level: str = ""
     read_from: str = ""  # "Greenhouse", "the page", "the pasted text"
     # The posting's own words, for the AI. Never shown; a sheet saves only its job lines
     # (prep/pack.py, job_lines), for practice feedback.
@@ -156,6 +161,10 @@ class PostingFields(BaseModel):
             '"Applications close on January 15, 2027".'
         ),
     )
+    level: Literal["intern", "early career", "experienced", ""] = Field(
+        default="", description="Who the job is for, as level_words state it."
+    )
+    level_words: str = Field(default="", description="The exact words that say who the job is for.")
 
 
 POSTING_SYSTEM = """You read one job posting and copy out fixed fields.
@@ -175,7 +184,13 @@ posting doesn't state it. Never guess, and never use what you know about the com
 - pay: the exact words stating the pay, with its period if written ("$38 - $45 per hour").
 - location: where the job is, as written.
 - deadline: the exact words stating the application deadline with its date ("Applications
-  close on January 15, 2027"). Not the date it was posted, and not the start date."""
+  close on January 15, 2027"). Not the date it was posted, and not the start date.
+- level: who the job is for. "intern": a program for current students (an internship,
+  co-op or summer program, whatever its title). "early career": recent graduates or
+  little experience. "experienced": years of experience or a senior title. "" if the
+  posting doesn't say.
+- level_words: the exact words that say it ("for students graduating in 2028", "0-2 years
+  of experience", "Senior")."""
 
 
 # ----- What the visitor gave -----
@@ -673,7 +688,9 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
     words = posting.text
     if not words.strip():
         return posting
-    quoted = POSTING_TAG.sub(" ", words[:MAX_AI_CHARS])
+    # A board gives the title and team apart from the text: they say the level too.
+    heading = "\n".join(part for part in (posting.role, posting.team) if part)
+    quoted = POSTING_TAG.sub(" ", f"{heading}\n{words[:MAX_AI_CHARS]}".strip())
     try:
         answer = llm.structured(
             PostingFields, POSTING_SYSTEM, f"<posting>\n{quoted}\n</posting>", step
@@ -685,13 +702,7 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         return posting
     stated_pay = posting.pay_min is not None or posting.pay_max is not None
     pay = None if stated_pay else pay_stated(answer.pay, words)
-    # A name made from the link's address ("capitalone" -> "Capitalone") takes the
-    # posting's own spelling when the AI read the same letters there ("Capital One").
-    company = stated(answer.company, words)
-    if not (
-        company and (same_letters_only(company, posting.company) or link_code(posting, company))
-    ):
-        company = posting.company or company
+    company = company_named(posting, stated(answer.company, words))
     low, high, currency, period = pay or (
         posting.pay_min,
         posting.pay_max,
@@ -710,28 +721,50 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         pay_period=period,
         location=posting.location or stated(answer.location, words),
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
+        level=answer.level if stated(answer.level_words, f"{heading}\n{words}") else "",
     )
 
 
 NAMED_BY_LINK = {"Lever", "Ashby", "Workday"}
 
 
-def link_code(posting: Posting, company: str) -> bool:
-    """Whether the name taken from the link is a code, not the company's name: one the
-    posting never uses as a word (Bank of America's Workday address is "ghr"), or the
-    initials of `company`, the name the posting states. Regression: Morgan Stanley's is
-    "ms", and a posting asking for "MS Excel" or a "BS/MS" was researched as "Ms"."""
-    name = normal(posting.company)
-    initials = "".join(word[0] for word in re.findall(r"[a-z0-9]+", normal(company)))
-    return posting.read_from in NAMED_BY_LINK and (
-        name == initials
-        or not re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", normal(posting.text))
+def company_named(posting: Posting, stated_name: str) -> str:
+    """The company's name, from what code read (a board's own name, or a name made from
+    the link: "capitalone" -> "Capitalone") and the name the posting states, if any.
+
+    A board's own name stands; the posting's spelling of it only fixes its capitals. A
+    name made from the link is a code for the company, so the posting's name wins when
+    the code is a word of it ("nvidia" in "NVIDIA Corporation": that word as written),
+    could be cut from it ("ms" for Morgan Stanley, "uw" for University of Westbrook,
+    "capitalone"), or never appears in the posting at all (Bank of America's "ghr"). Else
+    the posting names someone else, such as a client, and the link's company stands."""
+    if not stated_name:
+        return posting.company
+    if not posting.company:
+        return stated_name
+    code = letters(posting.company)
+    if posting.read_from not in NAMED_BY_LINK:
+        return stated_name if letters(stated_name) == code else posting.company
+    for word in stated_name.split():
+        if letters(word) == code:
+            return word
+    in_text = re.search(
+        rf"(?<![a-z0-9]){re.escape(normal(posting.company))}(?![a-z0-9])", normal(posting.text)
     )
+    if cut_from(code, letters(stated_name)) or not in_text:
+        return stated_name
+    return posting.company
 
 
-def same_letters_only(name: str, other: str) -> bool:
-    """Whether two names have the same letters and digits, spaces and capitals aside."""
-    return re.sub(r"[\W_]", "", name.casefold()) == re.sub(r"[\W_]", "", other.casefold())
+def letters(name: str) -> str:
+    """A name's letters and digits, spaces and capitals aside."""
+    return re.sub(r"[\W_]", "", name.casefold())
+
+
+def cut_from(code: str, name: str) -> bool:
+    """Whether the code's letters are the name's, in order, starting with its first."""
+    rest = iter(name)
+    return bool(code) and name[:1] == code[:1] and all(letter in rest for letter in code)
 
 
 SAME_CHARACTERS = str.maketrans(

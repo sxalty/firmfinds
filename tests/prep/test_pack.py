@@ -892,10 +892,16 @@ def test_only_the_postings_own_lines_are_kept_and_marked_as_the_posting():
         ("Senior Associate", "", "experienced"),
         ("Associate Director, Strategy", "", "experienced"),
         ("Lead Data Scientist", "", "experienced"),
+        ("Staff Accountant", "", "not stated"),  # a first job in accounting
     ],
 )
 def test_the_level_comes_from_the_title_then_the_team(role, team, level):
     assert level_of(Posting(role=role, team=team)) == level
+
+
+def test_the_level_the_posting_states_comes_before_the_title():
+    posting = Posting(role="Staff Accountant", level="early career")
+    assert level_of(posting) == "early career"
 
 
 def test_a_question_about_money_or_finances_is_left_out():

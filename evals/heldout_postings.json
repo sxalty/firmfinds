@@ -1,0 +1,690 @@
+{
+ "about": "Postings from fields the prep sheet's rules were not written from, with what a person would expect the sheet to do with each. Companies and people are made up; the wording follows real postings in each field. Rules are never written from these postings' words: when one fails, the fix must be a rule about a kind of input, checked on all of them. Add postings from fields not yet here before tuning further. leader: the leaders a person would show for the team (null: no leader fits, so the CEO alone). kept and dropped: posting lines the talking-point writer must and mustn't see. your_questions: an interviewer's questions about the candidate that must stay. invented: questions with an invented company claim that must still be dropped. level: what the posting reader's AI may answer (checked live only).",
+ "postings": [
+  {
+   "id": "bank-summer-analyst",
+   "field": "investment banking",
+   "posting": {
+    "company": "Harbor Point Bank",
+    "role": "2027 Summer Analyst - Investment Banking",
+    "team": "Investment Banking",
+    "skills": ["financial modeling", "Excel"],
+    "text": "Harbor Point Bank's Investment Banking Division advises companies and governments on mergers, acquisitions and raising capital.\nOur 10-week Summer Analyst Program is for students graduating between December 2027 and June 2028.\nResponsibilities\nBuild financial models to value companies and support client transactions\nPrepare pitch books and industry research for senior bankers\nApply valuation methods such as comparable companies and precedent transactions\nQualifications\nPursuing a bachelor's degree with an expected graduation date in 2028\nStrong Excel and PowerPoint skills and an interest in corporate finance\nThe expected base salary for this role is $110,000 to $125,000 per year, prorated for the summer.\nHarbor Point Bank is an equal opportunity employer and considers applicants without regard to race, color, religion, sex, national origin, disability or protected veteran status.\nWe offer medical, dental and vision insurance, a 401(k) match and paid time off."
+   },
+   "level": ["intern"],
+   "people": [
+    "Dana Whitfield, Chief Executive Officer",
+    "Marcus Lee, Chief Financial Officer",
+    "Rita Okafor, Chief Technology Officer",
+    "Priya Natarajan, Head of Investment Banking",
+    "Owen Hart, Chief Risk Officer"
+   ],
+   "leader": ["Priya Natarajan"],
+   "kept": [
+    "Build financial models to value companies and support client transactions",
+    "Apply valuation methods such as comparable companies and precedent transactions"
+   ],
+   "dropped": [
+    "The expected base salary for this role is $110,000 to $125,000 per year, prorated for the summer.",
+    "We offer medical, dental and vision insurance, a 401(k) match and paid time off."
+   ],
+   "your_questions": [
+    "Walk me through a DCF.",
+    "How would you explain EBITDA to a client?",
+    "Walk me through the three financial statements."
+   ],
+   "invented": [
+    {"kind": "likely", "text": "How would you help Harbor Point Bank close its 2026 merger with Tidewater Capital?"},
+    {"kind": "manager", "text": "How does the team use Bloomberg terminals day to day?"}
+   ]
+  },
+  {
+   "id": "consulting-summer-associate",
+   "field": "management consulting",
+   "posting": {
+    "company": "Calder & Wynn",
+    "role": "Summer Associate",
+    "team": "Consulting",
+    "skills": ["problem solving", "data analysis"],
+    "text": "Calder & Wynn is a management consulting firm that helps leaders solve their most important problems.\nThe Summer Associate role is a 10-week internship for MBA students between their first and second year.\nWork with client teams to structure problems and develop recommendations\nAnalyze client data and present findings to partners and client executives\nConduct interviews with client stakeholders and industry experts\nWe accept applications through our online portal until the deadline below.\nCalder & Wynn provides reasonable accommodations for candidates with disabilities during the application process."
+   },
+   "level": ["intern"],
+   "people": [
+    "Elena Ruiz, Chief Executive Officer",
+    "Tom Becker, Head of Consulting, Americas",
+    "Ines Vogel, Chief Operating Officer"
+   ],
+   "leader": ["Tom Becker"],
+   "kept": [
+    "Work with client teams to structure problems and develop recommendations",
+    "Analyze client data and present findings to partners and client executives"
+   ],
+   "dropped": [
+    "Calder & Wynn provides reasonable accommodations for candidates with disabilities during the application process."
+   ],
+   "your_questions": [
+    "How would you use a 2x2 matrix to rank a client's options?",
+    "What would you look for first in a client's P&L?",
+    "How would you estimate the number of gas stations in Ohio?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the 2026 partnership with Northwind Health changed the team's work?"}
+   ]
+  },
+  {
+   "id": "accounting-staff-accountant",
+   "field": "public accounting",
+   "posting": {
+    "company": "Brookstone LLP",
+    "role": "Staff Accountant, Audit",
+    "team": "Audit & Assurance",
+    "skills": ["accounting", "Excel"],
+    "text": "Brookstone LLP is a national accounting firm serving public and private companies.\nThis role is for recent graduates or candidates with 0-2 years of experience.\nPerform audit procedures on client financial statements\nDocument workpapers and test internal controls over financial reporting\nCommunicate findings to senior auditors and client management\nBachelor's degree in accounting and plans to become a licensed accountant\nBrookstone offers a comprehensive benefits package, including health insurance and paid time off.\nThe salary range for this position is $62,000 - $72,000 annually.\nBrookstone is an Equal Opportunity Employer. All qualified applicants will receive consideration without regard to protected status."
+   },
+   "level": ["early career"],
+   "people": [
+    "Grace Lin, Chief Executive Officer",
+    "Leah Moss, National Managing Partner, Audit & Assurance",
+    "Victor Hale, Chief Financial Officer"
+   ],
+   "leader": ["Leah Moss"],
+   "kept": [
+    "Perform audit procedures on client financial statements",
+    "Document workpapers and test internal controls over financial reporting"
+   ],
+   "dropped": [
+    "Brookstone offers a comprehensive benefits package, including health insurance and paid time off.",
+    "The salary range for this position is $62,000 - $72,000 annually."
+   ],
+   "your_questions": [
+    "What is the difference between GAAP and IFRS?",
+    "Why do you want to sit for the CPA exam?",
+    "How would you test revenue recognition under ASC 606?"
+   ],
+   "invented": [
+    {"kind": "recruiter", "text": "How has the 2025 merger with Pike & Rowe changed the audit practice?"}
+   ]
+  },
+  {
+   "id": "insurance-actuarial-intern",
+   "field": "insurance",
+   "posting": {
+    "company": "Northfield Mutual Insurance",
+    "role": "Actuarial Intern",
+    "team": "Actuarial",
+    "skills": ["statistics", "Excel", "SQL"],
+    "text": "Northfield Mutual Insurance protects more than two million households across the Midwest.\nOur summer internship is open to students pursuing a degree in actuarial science, math or statistics.\nAnalyze insurance claims data to find patterns in loss ratios\nHelp price auto insurance products using statistical models\nSupport reserving studies for our property and casualty lines\nPresent your project to actuarial leaders at the end of the summer\nThe hourly rate for this internship is $28 per hour.\nWe offer interns housing support and access to our wellness benefits.\nNorthfield Mutual is an equal opportunity employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Karen Doyle, President and Chief Executive Officer",
+    "James Ortega, Chief Financial Officer",
+    "Nina Park, Chief Actuary",
+    "Bill Sato, Chief Claims Officer"
+   ],
+   "leader": ["Nina Park"],
+   "kept": [
+    "Analyze insurance claims data to find patterns in loss ratios",
+    "Help price auto insurance products using statistical models"
+   ],
+   "dropped": [
+    "The hourly rate for this internship is $28 per hour."
+   ],
+   "your_questions": [
+    "How would you explain a loss ratio to someone outside the company?",
+    "Which SOA exams have you passed, and which are next?",
+    "Tell me about a time you found an error in a large dataset."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 rate filing in Ohio change the team's priorities?"}
+   ]
+  },
+  {
+   "id": "nursing-new-grad",
+   "field": "healthcare (nursing)",
+   "posting": {
+    "company": "Riverside Health",
+    "role": "Registered Nurse - New Graduate Residency",
+    "team": "Nursing",
+    "skills": ["patient care", "BLS"],
+    "text": "Riverside Health is a nonprofit health system with five hospitals in central Illinois.\nOur 12-month residency supports nurses in their first year of practice.\nProvide direct patient care for adults on a 32-bed medical-surgical unit\nCollaborate with physicians, pharmacists and the care team on treatment plans\nEducate patients and families about medications and discharge plans\nCurrent RN license or eligibility to take the licensing exam, and BLS certification\nPay range: $38.50 - $52.00 per hour, based on experience.\nBenefits eligible: health, dental and vision insurance, tuition support and paid time off.\nRiverside Health is an equal opportunity employer, including disability and veterans."
+   },
+   "level": ["early career"],
+   "people": [
+    "Paul Grant, Chief Executive Officer",
+    "Ada Brooks, Chief Nursing Officer",
+    "Henry Cole, Chief Medical Officer",
+    "Lisa Fong, Chief Financial Officer"
+   ],
+   "leader": ["Ada Brooks"],
+   "kept": [
+    "Provide direct patient care for adults on a 32-bed medical-surgical unit",
+    "Educate patients and families about medications and discharge plans"
+   ],
+   "dropped": [
+    "Pay range: $38.50 - $52.00 per hour, based on experience.",
+    "Benefits eligible: health, dental and vision insurance, tuition support and paid time off."
+   ],
+   "your_questions": [
+    "How would you prioritize two ICU patients who need you at once?",
+    "How do you document care in the EHR?",
+    "Tell me about a time you spoke up for a patient's safety."
+   ],
+   "invented": [
+    {"kind": "recruiter", "text": "Will residents rotate through the new Riverside Heart Center opening in 2027?"}
+   ]
+  },
+  {
+   "id": "city-policy-intern",
+   "field": "local government",
+   "posting": {
+    "company": "City of Lakemont",
+    "role": "Policy Intern",
+    "team": "Office of the Mayor",
+    "skills": ["research", "writing"],
+    "text": "The City of Lakemont serves 180,000 residents through 14 departments.\nThe Office of the Mayor offers a paid internship for undergraduate and graduate students.\nResearch housing and transit policy options and summarize findings for city staff\nDraft briefing memos for the Mayor and department heads\nApply data analysis to evaluate how city programs serve residents\nThis is a paid internship at $20 per hour for up to 20 hours a week.\nApplicants must pass a background check before starting.\nThe City of Lakemont is an Equal Opportunity Employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Gina Ortiz, Mayor",
+    "Sam Patel, City Manager",
+    "Lee Chan, Chief of Staff, Office of the Mayor"
+   ],
+   "leader": ["Gina Ortiz", "Lee Chan"],
+   "kept": [
+    "Research housing and transit policy options and summarize findings for city staff",
+    "Apply data analysis to evaluate how city programs serve residents"
+   ],
+   "dropped": [
+    "This is a paid internship at $20 per hour for up to 20 hours a week.",
+    "Applicants must pass a background check before starting."
+   ],
+   "your_questions": [
+    "How would you write a one-page memo for a busy official?",
+    "What would you look for in a city's ADU rules?",
+    "Tell me about a time you explained data to people without a math background."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How is the team handling the 2026 Lakemont transit levy?"}
+   ]
+  },
+  {
+   "id": "university-research-assistant",
+   "field": "university research",
+   "posting": {
+    "company": "Westbrook University",
+    "role": "Undergraduate Research Assistant, Cognition Lab",
+    "team": "Department of Psychology",
+    "skills": ["R", "data collection"],
+    "text": "The Cognition Lab in Westbrook University's Department of Psychology studies attention and memory.\nThis position is open to current Westbrook undergraduates for 10 hours a week.\nRun behavioral experiments with study participants and record data accurately\nClean and analyze data in R under the guidance of a graduate student\nFollow IRB protocols that protect participant privacy and confidentiality\nPay: $15.00 per hour.\nWestbrook University is an equal opportunity employer and does not discriminate on the basis of protected status."
+   },
+   "level": ["intern", "early career"],
+   "people": [
+    "Maria Santos, President",
+    "Robert King, Provost",
+    "Alan Wu, Chair, Department of Psychology"
+   ],
+   "leader": ["Alan Wu"],
+   "kept": [
+    "Run behavioral experiments with study participants and record data accurately",
+    "Follow IRB protocols that protect participant privacy and confidentiality"
+   ],
+   "dropped": [
+    "Pay: $15.00 per hour."
+   ],
+   "your_questions": [
+    "What is the difference between an ANOVA and a t-test?",
+    "How would you explain a study to a participant who is nervous?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the lab's 2025 NIH grant change what assistants work on?"}
+   ]
+  },
+  {
+   "id": "retail-management-trainee",
+   "field": "retail",
+   "posting": {
+    "company": "Granite Outfitters",
+    "role": "Store Management Trainee",
+    "team": "Retail Operations",
+    "skills": ["leadership", "customer service"],
+    "text": "Granite Outfitters sells outdoor gear in 120 stores across the country.\nOur 12-month program prepares recent college graduates to run a store.\nLead a team of sales associates during busy weekend shifts\nManage store inventory, deliveries and a $1.5M annual sales plan\nLearn merchandising, scheduling and customer service in each department\nBenefits include a 40% employee discount, health insurance and a 401(k).\nSalary: $52,000 per year.\nGranite Outfitters is an equal opportunity employer."
+   },
+   "level": ["early career"],
+   "people": [
+    "Chris Dunn, Chief Executive Officer",
+    "Maya Reed, Chief Operating Officer",
+    "Jon Ellis, Senior Vice President, Retail Operations",
+    "Tara Gill, Chief Marketing Officer"
+   ],
+   "leader": ["Jon Ellis"],
+   "kept": [
+    "Lead a team of sales associates during busy weekend shifts",
+    "Manage store inventory, deliveries and a $1.5M annual sales plan"
+   ],
+   "dropped": [
+    "Benefits include a 40% employee discount, health insurance and a 401(k)."
+   ],
+   "your_questions": [
+    "How would you calm an upset customer at the register?",
+    "How would you use numbers like UPT and conversion rate to coach your team?"
+   ],
+   "invented": [
+    {"kind": "recruiter", "text": "Which of the 15 new Granite stores opening in 2027 would trainees join?"}
+   ]
+  },
+  {
+   "id": "manufacturing-mechanical-coop",
+   "field": "manufacturing",
+   "posting": {
+    "company": "Ferris Motion Systems",
+    "role": "Mechanical Engineering Co-op",
+    "team": "Product Engineering",
+    "skills": ["SolidWorks", "GD&T"],
+    "text": "Ferris Motion Systems designs the motors and drives inside factory robots.\nOur co-op program is for engineering students available for a spring or fall term.\nDesign brackets and housings in SolidWorks and prepare drawings for production\nRun tests on prototypes and analyze failures with senior engineers\nApply GD&T to drawings and check parts against their tolerances\nThis position requires access to export-controlled information; applicants must be U.S. persons.\nFerris Motion Systems is an equal opportunity employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Ruth Klein, Chief Executive Officer",
+    "Dev Rao, Vice President, Engineering",
+    "Sofia Marin, Vice President, Manufacturing",
+    "Ian Shaw, Chief Financial Officer"
+   ],
+   "leader": ["Dev Rao"],
+   "kept": [
+    "Design brackets and housings in SolidWorks and prepare drawings for production",
+    "Apply GD&T to drawings and check parts against their tolerances"
+   ],
+   "dropped": [
+    "This position requires access to export-controlled information; applicants must be U.S. persons."
+   ],
+   "your_questions": [
+    "What is FEA, and when would you use it?",
+    "Walk me through how you would choose a material for a part that carries a load."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How is the team preparing for the 2027 launch of the Ferris X9 drive?"}
+   ]
+  },
+  {
+   "id": "pharma-research-associate",
+   "field": "biotech",
+   "posting": {
+    "company": "Celestine Therapeutics",
+    "role": "Research Associate I, Protein Sciences",
+    "team": "Protein Sciences",
+    "skills": ["protein purification", "chromatography"],
+    "text": "Celestine Therapeutics develops antibody medicines for autoimmune disease.\nWe are looking for a scientist with a bachelor's degree and 0-2 years of lab experience.\nPurify proteins using chromatography and check their quality by gel analysis\nMaintain accurate lab notebooks and follow safety and compliance procedures\nPresent results at weekly team meetings with senior scientists\nCelestine provides reasonable accommodations to applicants with disabilities.\nThe base pay range for this role is $70,000 to $82,000.\nOur benefits package includes medical insurance, an employee stock purchase plan and paid time off."
+   },
+   "level": ["early career"],
+   "people": [
+    "Laura Chen, Chief Executive Officer",
+    "Mark Duval, Chief Scientific Officer",
+    "Ana Petrov, Vice President, Protein Sciences",
+    "Sean Moore, Chief Financial Officer"
+   ],
+   "leader": ["Ana Petrov"],
+   "kept": [
+    "Purify proteins using chromatography and check their quality by gel analysis",
+    "Maintain accurate lab notebooks and follow safety and compliance procedures"
+   ],
+   "dropped": [
+    "Celestine provides reasonable accommodations to applicants with disabilities.",
+    "The base pay range for this role is $70,000 to $82,000.",
+    "Our benefits package includes medical insurance, an employee stock purchase plan and paid time off."
+   ],
+   "your_questions": [
+    "How would you troubleshoot a failed Western blot?",
+    "What does an HPLC trace tell you about a protein sample?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the CLT-204 trial changed what the team works on?"}
+   ]
+  },
+  {
+   "id": "hotel-operations-intern",
+   "field": "hospitality",
+   "posting": {
+    "company": "Seaview Resorts",
+    "role": "Hotel Operations Intern",
+    "team": "Rooms Division",
+    "skills": ["customer service", "Excel"],
+    "text": "Seaview Resorts runs 12 beachfront hotels in Florida and the Carolinas.\nThis summer internship is for students studying hospitality or business.\nWork with accommodation partners and travel agents to manage room blocks\nSupport the front desk team during check-in and check-out\nAnalyze guest feedback and occupancy reports to suggest improvements\nInterns receive free housing, meals on shift and a stipend of $3,000 for the summer.\nSeaview Resorts is an equal opportunity employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Diane Ross, Chief Executive Officer",
+    "Carl Vance, Senior Vice President, Hotel Operations",
+    "Mia Torres, Director of Rooms",
+    "Eric Lund, Chief Financial Officer"
+   ],
+   "leader": ["Mia Torres"],
+   "kept": [
+    "Work with accommodation partners and travel agents to manage room blocks",
+    "Analyze guest feedback and occupancy reports to suggest improvements"
+   ],
+   "dropped": [
+    "Interns receive free housing, meals on shift and a stipend of $3,000 for the summer."
+   ],
+   "your_questions": [
+    "How would you raise RevPAR at a hotel with low weekday occupancy?",
+    "Tell me about a time you turned around a guest's bad experience."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 renovation of the Seaview Key West change the front desk?"}
+   ]
+  },
+  {
+   "id": "nonprofit-program-coordinator",
+   "field": "nonprofit",
+   "posting": {
+    "company": "Brightpath Literacy Alliance",
+    "role": "Program Coordinator",
+    "team": "Programs",
+    "skills": ["volunteer management", "reporting"],
+    "text": "Brightpath Literacy Alliance helps 4,000 children a year learn to read with volunteer tutors.\nRecent graduates are encouraged to apply; 1-2 years of experience is a plus.\nCoordinate volunteer tutors and schedule weekly reading sessions at 12 schools\nTrack program outcomes and prepare reports for grant funders\nSupport fundraising events and donor communications\nSalary range: $46,000 - $50,000 per year, with health insurance and generous paid time off.\nBrightpath is an equal opportunity employer."
+   },
+   "level": ["early career"],
+   "people": [
+    "Monica Hayes, Executive Director",
+    "Luis Romero, Director of Programs",
+    "Kim Abbott, Director of Development"
+   ],
+   "leader": ["Luis Romero"],
+   "kept": [
+    "Coordinate volunteer tutors and schedule weekly reading sessions at 12 schools",
+    "Track program outcomes and prepare reports for grant funders"
+   ],
+   "dropped": [
+    "Salary range: $46,000 - $50,000 per year, with health insurance and generous paid time off."
+   ],
+   "your_questions": [
+    "What makes a good SMART goal for a tutoring program?",
+    "How would you keep volunteers coming back all year?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the 2026 grant from the Halvorsen Foundation changed the program?"}
+   ]
+  },
+  {
+   "id": "law-litigation-paralegal",
+   "field": "law",
+   "posting": {
+    "company": "Ashford & Lane LLP",
+    "role": "Litigation Paralegal",
+    "team": "Litigation",
+    "skills": ["e-discovery", "legal research"],
+    "text": "Ashford & Lane LLP is a 300-lawyer firm known for complex commercial litigation.\nWe are seeking a paralegal with at least 3 years of litigation experience.\nManage discovery documents and privilege logs for complex cases\nDraft correspondence and prepare exhibits for depositions and trial\nTrack court deadlines and file documents through e-filing systems\nThe salary range for this role is $68,000 to $85,000, plus an annual bonus.\nAshford & Lane is an equal opportunity employer."
+   },
+   "level": ["experienced"],
+   "people": [
+    "Helen Ward, Managing Partner",
+    "George Bell, Chair, Litigation Practice Group",
+    "Nora Fitz, Chief Operating Officer"
+   ],
+   "leader": ["George Bell"],
+   "kept": [
+    "Manage discovery documents and privilege logs for complex cases",
+    "Track court deadlines and file documents through e-filing systems"
+   ],
+   "dropped": [
+    "The salary range for this role is $68,000 to $85,000, plus an annual bonus."
+   ],
+   "your_questions": [
+    "How do you track deadlines under the FRCP?",
+    "Tell me about a time you caught a mistake before a filing went out."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How is the team staffing the 2026 Brennan Steel trial?"}
+   ]
+  },
+  {
+   "id": "media-editorial-intern",
+   "field": "news media",
+   "posting": {
+    "company": "Meridian Press",
+    "role": "Editorial Intern",
+    "team": "Editorial",
+    "skills": ["writing", "fact-checking"],
+    "text": "Meridian Press publishes a daily news site and two weekly newsletters about the Pacific Northwest.\nOur paid internship is for college students and recent graduates interested in journalism.\nPitch and write short news stories for our website and newsletters\nFact-check articles and verify quotes with the people who said them\nHelp produce social media posts and podcast show notes\nInterns are paid $18 per hour.\nMeridian Press is an equal opportunity employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Rachel Stone, Chief Executive Officer",
+    "Amir Haddad, Editor in Chief",
+    "Beth Lowry, Chief Financial Officer"
+   ],
+   "leader": ["Amir Haddad"],
+   "kept": [
+    "Pitch and write short news stories for our website and newsletters",
+    "Fact-check articles and verify quotes with the people who said them"
+   ],
+   "dropped": [
+    "Interns are paid $18 per hour."
+   ],
+   "your_questions": [
+    "What is AP style, and how do you use it?",
+    "How would you check a quote you can't confirm before deadline?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 launch of the Meridian Morning podcast change the newsroom?"}
+   ]
+  },
+  {
+   "id": "hr-compensation-analyst",
+   "field": "human resources",
+   "posting": {
+    "company": "Larkspur Foods",
+    "role": "Compensation Analyst",
+    "team": "Total Rewards",
+    "skills": ["Excel", "data analysis"],
+    "text": "Larkspur Foods makes snacks and frozen meals sold in 30 countries.\nThis role needs 3+ years of experience in compensation or HR analytics.\nAnalyze compensation and benefits data to keep pay competitive and fair\nSupport the annual merit and bonus cycle with clear reports\nBenchmark salaries using market surveys and our job architecture\nThe base salary range for this role is $78,000 - $95,000.\nLarkspur Foods is an equal opportunity employer."
+   },
+   "level": ["experienced"],
+   "people": [
+    "Frank Mills, Chief Executive Officer",
+    "Joan Rivers, Chief People Officer",
+    "Pedro Alves, Vice President, Total Rewards",
+    "Lena Hart, Chief Financial Officer"
+   ],
+   "leader": ["Pedro Alves"],
+   "kept": [
+    "Analyze compensation and benefits data to keep pay competitive and fair",
+    "Benchmark salaries using market surveys and our job architecture"
+   ],
+   "dropped": [
+    "The base salary range for this role is $78,000 - $95,000."
+   ],
+   "your_questions": [
+    "How would you build a pay range for a new role?",
+    "Walk me through a market pricing analysis using Radford data."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 pay equity audit change the team's work?"}
+   ]
+  },
+  {
+   "id": "tech-privacy-engineer",
+   "field": "software (privacy)",
+   "posting": {
+    "company": "Cobalt Cloud",
+    "role": "Software Engineer, Privacy",
+    "team": "Privacy Engineering",
+    "skills": ["Go", "distributed systems"],
+    "text": "Cobalt Cloud stores and shares files for 40 million people.\nWe're looking for engineers with 3+ years of experience building backend systems.\nBuild privacy-preserving data pipelines for our consumer apps\nDesign systems that honor user deletion and consent requests\nPartner with legal on privacy reviews of new features\nRead our applicant privacy notice before you apply.\nThe base pay range for this role is $150,000 to $190,000.\nCobalt Cloud is an equal opportunity employer."
+   },
+   "level": ["experienced"],
+   "people": [
+    "Tess Moran, Chief Executive Officer",
+    "Raj Iyer, Chief Technology Officer",
+    "Zoe Clark, Head of Privacy Engineering",
+    "Ben Ochoa, General Counsel"
+   ],
+   "leader": ["Zoe Clark"],
+   "kept": [
+    "Build privacy-preserving data pipelines for our consumer apps",
+    "Partner with legal on privacy reviews of new features"
+   ],
+   "dropped": [
+    "Read our applicant privacy notice before you apply.",
+    "The base pay range for this role is $150,000 to $190,000."
+   ],
+   "your_questions": [
+    "How would you design deletion across services to meet GDPR?",
+    "What is differential privacy, and when would you use it?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the 2026 Vault Shield launch changed the team's roadmap?"}
+   ]
+  },
+  {
+   "id": "it-support-analyst",
+   "field": "IT in healthcare",
+   "posting": {
+    "company": "Pinecrest Medical Group",
+    "role": "IT Support Analyst",
+    "team": "Information Technology",
+    "skills": ["Windows", "Active Directory"],
+    "text": "Pinecrest Medical Group runs 25 clinics in Wisconsin.\nThis is an entry-level role; a degree or IT certificate is a plus.\nResolve help desk tickets for hardware, software and network problems\nSet up laptops, phones and accounts for new employees\nDocument fixes in our knowledge base so the team can reuse them\nPay: $24 to $29 per hour.\nPinecrest is an equal opportunity employer."
+   },
+   "level": ["early career"],
+   "people": [
+    "Olivia Grant, Chief Executive Officer",
+    "Neil Patel, Chief Medical Officer",
+    "Ruth Diaz, Chief Customer Experience Officer",
+    "Sam Yoon, Chief Information Officer"
+   ],
+   "leader": ["Sam Yoon"],
+   "kept": [
+    "Resolve help desk tickets for hardware, software and network problems",
+    "Set up laptops, phones and accounts for new employees"
+   ],
+   "dropped": [
+    "Pay: $24 to $29 per hour."
+   ],
+   "your_questions": [
+    "How would you help a user who can't reach the VPN?",
+    "What does DHCP do?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How is the team handling the 2026 move to the Epic system?"}
+   ]
+  },
+  {
+   "id": "logistics-supply-chain-intern",
+   "field": "logistics",
+   "posting": {
+    "company": "Atlas Freight",
+    "role": "Supply Chain Analyst Intern",
+    "team": "Supply Chain",
+    "skills": ["Excel", "Tableau"],
+    "text": "Atlas Freight moves goods for 3,000 shippers across North America.\nThis summer internship is for juniors and seniors in supply chain, business or engineering.\nAnalyze shipping lanes and carrier costs to find savings\nBuild dashboards in Tableau that track on-time delivery\nApply forecasting methods to plan warehouse staffing\nInterns earn $23 per hour.\nAtlas Freight is an equal opportunity employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Greg Hall, Chief Executive Officer",
+    "Irene Volk, Senior Vice President, Supply Chain",
+    "Mo Saleh, Chief Operating Officer"
+   ],
+   "leader": ["Irene Volk"],
+   "kept": [
+    "Analyze shipping lanes and carrier costs to find savings",
+    "Apply forecasting methods to plan warehouse staffing"
+   ],
+   "dropped": [
+    "Interns earn $23 per hour."
+   ],
+   "your_questions": [
+    "How would you lower LTL shipping costs for a small shipper?",
+    "Tell me about a time you turned messy data into a clear chart."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 opening of the Atlas hub in Memphis change the team?"}
+   ]
+  },
+  {
+   "id": "defense-systems-engineer",
+   "field": "aerospace and defense",
+   "posting": {
+    "company": "Kestrel Aerospace",
+    "role": "Systems Engineer",
+    "team": "F-35 Program",
+    "skills": ["requirements", "systems engineering"],
+    "text": "Kestrel Aerospace builds avionics for military and commercial aircraft.\nThis role needs 5+ years of systems engineering experience and a security clearance.\nDefine and verify system requirements for avionics upgrades\nLead design reviews with customers and suppliers\nManage risks and track issues in our requirements database\nU.S. citizenship is required; applicants selected will be subject to a security investigation.\nKestrel Aerospace is an equal opportunity employer."
+   },
+   "level": ["experienced"],
+   "people": [
+    "Walter Price, Chief Executive Officer",
+    "Joyce Adler, Vice President, F-35 Program",
+    "Ray Koh, Chief Technology Officer"
+   ],
+   "leader": ["Joyce Adler"],
+   "kept": [
+    "Define and verify system requirements for avionics upgrades",
+    "Manage risks and track issues in our requirements database"
+   ],
+   "dropped": [
+    "U.S. citizenship is required; applicants selected will be subject to a security investigation."
+   ],
+   "your_questions": [
+    "How would you write a requirement that a test can verify?",
+    "What is DO-178C, and why does it matter for avionics software?"
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the 2026 Lot 19 contract changed the team's schedule?"}
+   ]
+  },
+  {
+   "id": "tech-software-intern",
+   "field": "software (control)",
+   "posting": {
+    "company": "Quillmark",
+    "role": "Software Engineer Intern",
+    "team": "Early Career",
+    "skills": ["TypeScript", "React"],
+    "text": "Quillmark makes a document editor used by 2 million teams.\nOur 12-week internship is for students graduating in 2028.\nBuild features for our document editor with a product team\nWrite tests and review code with your mentor\nImprove the performance of our real-time collaboration service\nThe hourly pay for this internship is $50 per hour.\nQuillmark is an equal opportunity employer."
+   },
+   "level": ["intern"],
+   "people": [
+    "Ivy Tan, Chief Executive Officer",
+    "Leo Marsh, Chief Technology Officer",
+    "Uma Shah, Vice President, Engineering",
+    "Ken Ito, Chief Product Officer"
+   ],
+   "leader": ["Leo Marsh", "Uma Shah"],
+   "kept": [
+    "Build features for our document editor with a product team",
+    "Improve the performance of our real-time collaboration service"
+   ],
+   "dropped": [
+    "The hourly pay for this internship is $50 per hour."
+   ],
+   "your_questions": [
+    "How would you design a REST API for comments?",
+    "How would you debug a slow SQL query?",
+    "Tell me about a time you used TypeScript to catch a bug."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the 2026 Quillmark AI launch changed the editor team?"}
+   ]
+  }
+ ],
+ "link_names": [
+  {"board": "Workday", "code": "uw", "stated": "University of Westbrook", "text": "Join UW, the University of Westbrook, as a research assistant.", "expect": "University of Westbrook"},
+  {"board": "Workday", "code": "mmc", "stated": "Marsh Meridian Company", "text": "Marsh Meridian Company (MMC) advises clients on risk.", "expect": "Marsh Meridian Company"},
+  {"board": "Workday", "code": "td", "stated": "TD Northern Bank", "text": "TD Northern Bank is hiring. At TD, analysts build models.", "expect": "TD"},
+  {"board": "Workday", "code": "nvidia", "stated": "NVIDIA Corporation", "text": "NVIDIA Corporation is hiring. At NVIDIA, interns build compilers.", "expect": "NVIDIA"},
+  {"board": "Workday", "code": "ms", "stated": "Merritt Sloane", "text": "At Merritt Sloane, analysts work in teams. Strong MS Excel skills.", "expect": "Merritt Sloane"},
+  {"board": "Workday", "code": "xq7", "stated": "Lakeside Health", "text": "Lakeside Health is hiring nurses across Ohio.", "expect": "Lakeside Health"},
+  {"board": "Lever", "code": "acme", "stated": "Globex", "text": "At Acme, you will support our client Globex.", "expect": "Acme"},
+  {"board": "Ashby", "code": "northwind-labs", "stated": "Northwind Labs", "text": "Northwind Labs builds tools for scientists.", "expect": "Northwind Labs"}
+ ],
+ "teams": [
+  {"team": "F-35 Program", "shown": "F-35 Program"},
+  {"team": "360 Marketing", "shown": "360 Marketing"},
+  {"team": "B2B Sales", "shown": "B2B Sales"},
+  {"team": "5112 General University", "shown": "General University"},
+  {"team": "R-102 Data Platform", "shown": "Data Platform"},
+  {"team": "2027 Interns", "shown": "2027 Interns"}
+ ]
+}

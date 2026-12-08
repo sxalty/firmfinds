@@ -281,7 +281,6 @@ TEAM_AREAS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
             "treasury",
             "audit",
             "tax",
-            "investment",
             "fp&a",
         ),
         ("finance", "financial", "cfo", "accounting", "treasurer", "treasury"),
@@ -299,7 +298,23 @@ TEAM_AREAS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
         ("operations", "operating", "coo", "supply", "manufacturing", "quality"),
     ),
     "security": (("security", "trust", "abuse", "fraud", "risk"), ("security", "risk", "trust")),
-    "support": (("support", "customer service", "helpdesk"), ("support", "customer", "service")),
+    "it": (
+        (
+            "it",
+            "information technology",
+            "help desk",
+            "helpdesk",
+            "service desk",
+            "desktop support",
+            "technical support",
+            "systems administrator",
+        ),
+        ("information", "cio", "it", "technology"),
+    ),
+    "support": (
+        ("customer support", "customer service", "customer success", "customer care"),
+        ("support", "customer", "service"),
+    ),
 }
 CEO = re.compile(r"\b(?:CEO|chief executive)\b", re.IGNORECASE)
 FOUNDER = re.compile(r"\bfounder\b", re.IGNORECASE)
@@ -321,16 +336,54 @@ def team_title_words(posting: Posting) -> set[str]:
     }
 
 
+# Words that say what kind of unit or title it is, not which area: "Investment Banking
+# Division" and "Head of Banking" share "banking", not "division" and "head".
+UNIT_WORDS = {
+    "team", "teams", "group", "division", "department", "organization", "unit", "office",
+    "function", "early", "career", "careers", "university", "campus", "intern", "interns",
+    "internship", "students", "graduate", "general", "corporate", "global",
+}  # fmt: skip
+TITLE_RANK_WORDS = {
+    "chief", "officer", "senior", "vice", "president", "executive", "head", "director",
+    "manager", "managing", "partner", "general", "global", "group", "corporate", "chair",
+    "chairman", "founder", "co-founder", "member", "lead", "principal", "board", "national",
+}  # fmt: skip
+
+
+def area_keys(text: str, rank_words: set[str]) -> set[str]:
+    """The words naming an area, compared by their first six letters once stemmed, so
+    "Actuarial" meets "Chief Actuary" and "Editorial" meets "Editor in Chief"."""
+    words = {word.casefold() for word in re.findall(r"[\w&-]+", text)} - rank_words
+    return {key[:6] for word in words for key in stems(word)}
+
+
+def team_named_in(people: list[Line], posting: Posting, company: str) -> list[Line]:
+    """The leaders whose titles name the posting's team ("Investment Banking" -> "Head of
+    Investment Banking"), most shared words first. Only the team: a role's words ("Software
+    Development Engineer") name a job, and would meet "Corporate Development"."""
+    team = area_keys(posting.team, UNIT_WORDS) - area_keys(company, set())
+    if not team:
+        return []
+    scored = [
+        (len(team & area_keys(line.text.partition(",")[2], TITLE_RANK_WORDS)), n, line)
+        for n, line in enumerate(people)
+    ]
+    return [line for shared, _, line in sorted(scored, key=lambda s: (-s[0], s[1])) if shared]
+
+
 def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bool]:
     """(the leaders to show, whether one fits the role's team): the first leader whose
-    title fits the job's team, and the CEO (or else a founder). A candidate rarely meets
-    the rest of the executives, so they are left out."""
+    title names the team, else whose title fits the job's area (TEAM_AREAS), and the CEO
+    (or else a founder). A candidate rarely meets the rest of the executives, so they are
+    left out."""
     words = team_title_words(posting)
 
     def title(line: Line) -> str:
         return line.text.partition(",")[2]
 
-    fits = [line for line in people if any(has_word(title(line), word) for word in words)]
+    fits = team_named_in(people, posting, posting.company) or [
+        line for line in people if any(has_word(title(line), word) for word in words)
+    ]
     heads = [line for line in people if CEO.search(title(line))] or [
         line for line in people if FOUNDER.search(title(line))
     ]
@@ -342,12 +395,14 @@ def ordered_people(people: list[Line], posting: Posting) -> tuple[list[Line], bo
 
 # ----- The job's level and the posting's own lines -----
 
+# Only when the posting reader's AI found no words stating the level (prep/posting.py).
 # In order: words that say the level outright come before titles that usually mean
 # experience, so a "New Grad Account Manager" or an "Associate Product Manager" is early
-# career and a "Senior Associate" isn't.
+# career and a "Senior Associate" isn't. Not "staff": a Staff Engineer is senior, a Staff
+# Accountant starts there.
 LEVELS = (
     ("intern", re.compile(r"\b(?:intern(?:ship)?s?|co-?op|apprentice(?:ship)?|placement)\b", re.I)),
-    ("experienced", re.compile(r"\b(?:senior|sr|staff|principal|director|head|vp)\b", re.I)),
+    ("experienced", re.compile(r"\b(?:senior|sr|principal|director|head|vp)\b", re.I)),
     (
         "early career",
         re.compile(
@@ -359,8 +414,11 @@ LEVELS = (
 
 
 def level_of(posting: Posting) -> str:
-    """ "intern", "early career", "experienced", or "not stated", from the title (then the
-    team: Figma files interns under "Early Career")."""
+    """ "intern", "early career", "experienced", or "not stated": as the posting's own words
+    state it (read by the posting reader), else from the title, then the team (Figma files
+    interns under "Early Career")."""
+    if posting.level:
+        return posting.level
     for words in (posting.role, posting.team):
         for level, pattern in LEVELS:
             if pattern.search(words):
@@ -369,11 +427,23 @@ def level_of(posting: Posting) -> str:
 
 
 BULLET = re.compile(r"^[\s•·▪●◦○*>–—-]+")
+# Legal notices, benefits and how to apply, by the phrases that say them: single words
+# such as "insurance", "privacy" or "apply" are also an insurer's, a privacy engineer's
+# or anyone's duties ("Apply forecasting methods…").
 BOILERPLATE = re.compile(
-    r"equal (?:employment )?opportunity|\beeo|accommodation|disabilit|veteran|gender identity|"
-    r"sexual orientation|national origin|privacy|cookie|e-verify|background check|"
-    r"pay transparency|salary range|compensation|benefits|401\(?k|insurance|applicants?\b|"
-    r"apply\b|\$\s?\d",
+    r"equal (?:employment )?opportunit|\beeo\b|affirmative action|without regard to|"
+    r"protected (?:veteran|status|class)|gender identity|sexual orientation|national origin|"
+    r"accommodations? (?:to|for) (?:applicants|candidates|individuals)|reasonable accommodation|"
+    r"e-verify|background (?:check|investigation)|security investigation|"
+    r"privacy (?:notice|policy|statement)|cookie|pay transparency|401\(?k|paid time off|"
+    r"(?:medical|health|dental|vision|life) insurance|benefits (?:package|eligib|include)|"
+    r"stock purchase plan|\bapplicants?\b|apply (?:now|today|online|here|by|before)",
+    re.IGNORECASE,
+)
+# Pay: an amount with a word that makes it pay. "a $1.5M annual sales plan" is a duty.
+PAY_LINE = re.compile(
+    r"[$€£¥₹]\s?\d.{0,80}(?:\b(?:per|an?|/)\s?(?:hour|hr|year|yr|annum)\b|annually|hourly)"
+    r"|\b(?:salary|salaries|pay|wages?|compensation|stipend|earn|paid)\b.{0,60}[$€£¥₹]\s?\d",
     re.IGNORECASE,
 )
 
@@ -390,6 +460,7 @@ def job_lines(posting: Posting) -> list[Line]:
         if (
             MIN_JOB_LINE_CHARS <= len(line) <= MAX_JOB_LINE_CHARS
             and not BOILERPLATE.search(line)
+            and not PAY_LINE.search(line)
             and key not in seen
         ):
             seen.add(key)
@@ -530,11 +601,29 @@ def names_in(text: str) -> set[str]:
     return names
 
 
+def names_company(text: str, company: str) -> bool:
+    """Whether the text names the company, by any word of its name written as a name
+    ("Harbor Point"; "the City's budget" for the City of Lakemont, not "a city's rules")."""
+    return any(
+        re.search(rf"(?<![\w-]){re.escape(word[:1].upper() + word[1:])}(?![\w-])", text)
+        for word in re.findall(r"\w{3,}", company)
+    )
+
+
 def why_dropped(
-    item: PrepItem, facts: list[Line], posting: Posting, company: str, question: bool
+    item: PrepItem,
+    facts: list[Line],
+    posting: Posting,
+    company: str,
+    question: bool,
+    about_you: bool = False,
 ) -> str | None:
     """Why code drops a talking point or question, or None when it may stay. `facts` are
-    the pack's numbered facts; an item's own `facts` are the numbers it rests on."""
+    the pack's numbered facts; an item's own `facts` are the numbers it rests on.
+    `about_you` marks a question an interviewer may ask the candidate: one that rests on no
+    company fact and doesn't name the company claims nothing about it, so its figures and
+    names are the field's ("Walk me through a DCF", "two ICU patients") and need no fact.
+    What it may still take for granted about the company is left to the AI check."""
     # Regression: a posting's line ("verify your identity at https://… or call …") came
     # back as a recruiter question, a live link with the number. The posting's own words
     # count as known, and the AI check passes a question that assumes nothing of the company.
@@ -551,6 +640,8 @@ def why_dropped(
     job = " ".join(
         [company, posting.role, posting.team, posting.location, *posting.skills, *posting_words]
     )
+    if about_you and not draws_on_company(item, facts) and not names_company(item.text, company):
+        return too_few_shared_words(item, behind, company)
     text = EVERYDAY_SPAN.sub(" ", item.text)
     known_numbers = number_keys(behind) | number_keys(job)
     if invented := number_keys(text) - known_numbers:
@@ -560,9 +651,14 @@ def why_dropped(
     }
     if invented := names_in(text) - known_words:
         return f"its facts don't name {', '.join(sorted(invented))}"
+    return too_few_shared_words(item, behind, company)
+
+
+def too_few_shared_words(item: PrepItem, behind: str, company: str) -> str | None:
+    """An item resting on facts must share at least two words with them, the company's
+    name aside."""
     if item.facts:
-        company_words = stems(company)
-        shared = (stems(item.text) & stems(behind)) - company_words
+        shared = (stems(item.text) & stems(behind)) - stems(company)
         if len(shared) < MIN_SHARED_WORDS:
             return "it shares too few words with the facts it rests on"
     return None
@@ -645,7 +741,7 @@ def kept_items(
         if not text or len(text) > MAX_ITEM_CHARS:
             continue
         item = PrepItem(text=text, facts=list(dict.fromkeys(item.facts)))
-        if why := why_dropped(item, facts, posting, company, question):
+        if why := why_dropped(item, facts, posting, company, question, asked_of_you):
             talk.dropped.append(f"{text} ({why})")
         elif question and why_trimmed(
             item,

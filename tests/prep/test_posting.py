@@ -11,6 +11,7 @@ import pytest
 
 from firmfinds.core.run_log import StepRecord
 from firmfinds.jobs.sources import BoardUnavailable, PostingGone
+from firmfinds.prep.pack import level_of
 from firmfinds.prep.posting import (
     MAX_SKILLS,
     MAX_TEXT_CHARS,
@@ -256,6 +257,36 @@ def test_a_link_code_the_posting_never_uses_takes_the_postings_name(tenant, comp
     }
     posting = read(link, fetch=board({api: answer}), ai=FakeAI(PostingFields(company=company)))
     assert posting.company == company
+
+
+def workday_summer_analyst(ai: FakeAI) -> Posting:
+    """A bank's Workday posting whose title, not its text, says what kind of job it is."""
+    link = "https://hpb.wd1.myworkdayjobs.com/External/job/New-York/Summer-Analyst_R1"
+    api = "https://hpb.wd1.myworkdayjobs.com/wday/cxs/hpb/External/job/New-York/Summer-Analyst_R1"
+    answer = {
+        "jobPostingInfo": {
+            "title": "2027 Summer Analyst - Investment Banking",
+            "location": "New York, NY",
+            "jobDescription": "<p>At Harbor Point Bank, analysts build financial models.</p>",
+        }
+    }
+    return read(link, fetch=board({api: answer}), ai=ai)
+
+
+def test_the_level_the_posting_states_is_kept_even_from_its_title():
+    """A bank's "Summer Analyst" is an internship though no word of it says "intern": the
+    AI reads the level, and code keeps it because the words it points at are the title's."""
+    ai = FakeAI(PostingFields(level="intern", level_words="2027 Summer Analyst"))
+    posting = workday_summer_analyst(ai)
+    assert posting.level == "intern"
+    assert level_of(posting) == "intern"
+
+
+def test_a_level_from_words_the_posting_does_not_have_is_dropped():
+    ai = FakeAI(PostingFields(level="experienced", level_words="5+ years of banking experience"))
+    posting = workday_summer_analyst(ai)
+    assert posting.level == ""
+    assert level_of(posting) == "not stated"  # the title alone doesn't say
 
 
 @pytest.mark.parametrize(
