@@ -1052,10 +1052,9 @@ def people_note(pack: Pack) -> str:
     team = pack.posting.team or pack.posting.role
     if pack.people_fit_team or not pack.people or not team:
         return ""
-    return (
-        f"_No leader named for {one_line(team)} was found in the sources; these are the "
-        "company's leaders._"
-    )
+    # Only one leader is shown then, and a team name or a job title read badly inside the
+    # sentence ("No leader named for Marketing Intern…").
+    return "_The sources don't name who leads this team, so here is the company's leader instead._"
 
 
 def cited_markdown(pack: Pack) -> str:

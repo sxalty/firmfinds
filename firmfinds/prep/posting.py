@@ -251,8 +251,10 @@ SMARTRECRUITERS_PATH = re.compile(rf"/({SLUG_PART})/(\d{{6,20}})(?:-[^/]*)?/?")
 WORKDAY_HOST = re.compile(r"([a-z0-9][a-z0-9_-]{0,62})\.(wd\d{1,3})\.myworkdayjobs\.com")
 WORKDAY_PART = r"[A-Za-z0-9_.~%-]{1,200}"
 WORKDAY_PATH = re.compile(
-    rf"/(?:[a-z]{{2}}-[A-Z]{{2}}/)?({WORKDAY_PART})/job/({WORKDAY_PART}(?:/{WORKDAY_PART}){{0,3}})/?"
+    rf"/(?:[a-z]{{2}}-[A-Z]{{2}}/)?({WORKDAY_PART})/(?:job|details)/({WORKDAY_PART}(?:/{WORKDAY_PART}){{0,3}})/?"
 )
+# A careers page links a job as ".../job/<place>/<title>_<id>" or ".../details/<title>_<id>";
+# Workday's JSON answers for either under /job/.
 
 BoardReader = Callable[[Any, str, str], "Posting | None"]
 
@@ -686,7 +688,9 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
     # A name made from the link's address ("capitalone" -> "Capitalone") takes the
     # posting's own spelling when the AI read the same letters there ("Capital One").
     company = stated(answer.company, words)
-    if not (company and same_letters_only(company, posting.company)):
+    if not (
+        company and (same_letters_only(company, posting.company) or link_code(posting, company))
+    ):
         company = posting.company or company
     low, high, currency, period = pay or (
         posting.pay_min,
@@ -706,6 +710,22 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         pay_period=period,
         location=posting.location or stated(answer.location, words),
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
+    )
+
+
+NAMED_BY_LINK = {"Lever", "Ashby", "Workday"}
+
+
+def link_code(posting: Posting, company: str) -> bool:
+    """Whether the name taken from the link is a code, not the company's name: one the
+    posting never uses as a word (Bank of America's Workday address is "ghr"), or the
+    initials of `company`, the name the posting states. Regression: Morgan Stanley's is
+    "ms", and a posting asking for "MS Excel" or a "BS/MS" was researched as "Ms"."""
+    name = normal(posting.company)
+    initials = "".join(word[0] for word in re.findall(r"[a-z0-9]+", normal(company)))
+    return posting.read_from in NAMED_BY_LINK and (
+        name == initials
+        or not re.search(rf"(?<![a-z0-9]){re.escape(name)}(?![a-z0-9])", normal(posting.text))
     )
 
 

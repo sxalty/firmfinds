@@ -239,6 +239,62 @@ def test_a_name_from_the_link_takes_the_postings_own_spelling():
 
 
 @pytest.mark.parametrize(
+    ("tenant", "company"), [("ghr", "Bank of America"), ("ms", "Morgan Stanley")]
+)
+def test_a_link_code_the_posting_never_uses_takes_the_postings_name(tenant, company):
+    """Regression: Bank of America's Workday address is "ghr", so its card and sheet said
+    "Ghr", and the run refused bankofamerica.com for not mentioning "Ghr". ("ms" is
+    inside words like "teams": only a whole word counts.)"""
+    link = f"https://{tenant}.wd1.myworkdayjobs.com/External/job/Charlotte/Analyst_R1"
+    api = f"https://{tenant}.wd1.myworkdayjobs.com/wday/cxs/{tenant}/External/job/Charlotte/Analyst_R1"
+    answer = {
+        "jobPostingInfo": {
+            "title": "Analyst",
+            "location": "Charlotte, NC",
+            "jobDescription": f"<p>At {company}, analysts work in teams on systems.</p>",
+        }
+    }
+    posting = read(link, fetch=board({api: answer}), ai=FakeAI(PostingFields(company=company)))
+    assert posting.company == company
+
+
+@pytest.mark.parametrize(
+    "asks", ["Strong MS Excel and PowerPoint skills.", "Pursuing a BS/MS in Finance."]
+)
+def test_a_link_code_that_is_the_postings_initials_takes_its_name(asks):
+    """Regression: a Morgan Stanley posting asking for "MS Excel" or a "BS/MS" uses its
+    Workday code "ms" as a word, so its card and sheet said "Ms"."""
+    link = "https://ms.wd5.myworkdayjobs.com/External/job/New-York/Analyst_JR1"
+    api = "https://ms.wd5.myworkdayjobs.com/wday/cxs/ms/External/job/New-York/Analyst_JR1"
+    answer = {
+        "jobPostingInfo": {
+            "title": "Analyst",
+            "location": "New York, NY",
+            "jobDescription": f"<p>At Morgan Stanley, analysts build models. {asks}</p>",
+        }
+    }
+    ai = FakeAI(PostingFields(company="Morgan Stanley"))
+    posting = read(link, fetch=board({api: answer}), ai=ai)
+    assert posting.company == "Morgan Stanley"
+
+
+def test_a_link_name_the_posting_uses_stays():
+    """A company the posting calls by its link's name keeps it over another name the AI
+    picked from the text (a client or partner)."""
+    link = "https://acme.wd1.myworkdayjobs.com/External/job/Austin/Analyst_R1"
+    api = "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/External/job/Austin/Analyst_R1"
+    answer = {
+        "jobPostingInfo": {
+            "title": "Analyst",
+            "location": "Austin, TX",
+            "jobDescription": "<p>At Acme, you will support our client Globex.</p>",
+        }
+    }
+    posting = read(link, fetch=board({api: answer}), ai=FakeAI(PostingFields(company="Globex")))
+    assert posting.company == "Acme"
+
+
+@pytest.mark.parametrize(
     ("link", "address"),
     [
         (
@@ -252,6 +308,12 @@ def test_a_name_from_the_link_takes_the_postings_own_spelling():
         (
             "https://jobs.ashbyhq.com/ramp/f564dcf9-9390-4a3f-896f-8047a5086040/application",
             "https://api.ashbyhq.com/posting-api/job-board/ramp?includeCompensation=true",
+        ),
+        # Regression: a ".../details/..." link was read as a plain page, whose block names
+        # the legal employer ("94-1687665 Bank of America, National Association").
+        (
+            "https://ghr.wd1.myworkdayjobs.com/en-US/Lateral-US/details/Analyst_26042726",
+            "https://ghr.wd1.myworkdayjobs.com/wday/cxs/ghr/Lateral-US/job/Analyst_26042726",
         ),
     ],
 )

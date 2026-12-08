@@ -205,6 +205,8 @@ function showSettingsAccount() {
   const signedIn = Boolean(accessToken);
   $("#settings-account").hidden = !signedIn;
   $("#settings-guest-note").hidden = signedIn;
+  // Only an account keeps company research; a guest's sheets are this browser's alone.
+  $("#settings-delete-research").hidden = !signedIn;
 }
 
 $("#menu-settings-button").addEventListener("click", (event) => {

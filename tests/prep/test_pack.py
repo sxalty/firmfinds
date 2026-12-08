@@ -298,7 +298,7 @@ def test_no_leader_for_the_team_is_said_plainly():
     assert not built.people_fit_team
     assert built.people[0].text.startswith("Dr. Lisa Su")
     text = pack_parts(built)["markdown"]
-    assert "_No leader named for Animal Care was found in the sources" in text
+    assert "_The sources don't name who leads this team, so here is the company's leader" in text
 
 
 def test_ai_in_a_team_name_does_not_match_inside_other_words():

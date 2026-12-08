@@ -17,7 +17,7 @@ const prepForm = $("#prep-form");
 const PACKS_KEY = "firmfinds.prepPacks";
 const MAX_PACKS = 12; // in a guest's browser; an account keeps 50 (accounts/prep_packs.py)
 // "Try an example" fills the box with this link: a real Figma intern posting on Greenhouse.
-const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6178851004";
+const EXAMPLE_POSTING = "https://boards.greenhouse.io/figma/jobs/6143238004";
 // A link alone in the box: one word that starts like an address. Anything else is the
 // posting's text.
 const LINK_ONLY = /^(?:https?:\/\/|www\.)\S+$/i;
@@ -384,7 +384,8 @@ async function claimPack(claim, result) {
 }
 
 const browserPacks = {
-  where: "Saved in this browser only. Sign in to keep them on any device. Opening one is free.",
+  where:
+    "Saved in this browser only. Sheets you build while signed in are kept on any device. Opening one is free.",
   list: async () =>
     packsInBrowser()
       .sort(packOrder)
