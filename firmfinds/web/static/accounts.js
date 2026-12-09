@@ -431,6 +431,10 @@ async function offerSignInFromLink({ failed, access_token, refresh_token, newPas
   });
 }
 
+// Settles once the page knows who is signed in, or that no one can be (prep.js waits on it).
+let knowAccount;
+const accountKnown = new Promise((done) => (knowAccount = done));
+
 async function setUpAccounts() {
   const fromLink = signInFromAddress();
   let settings = {};
@@ -453,8 +457,10 @@ async function setUpAccounts() {
       showSettingsAccount();
       if (session && !settingNewPassword && signInDialog.open) signInDialog.close();
       const account = session?.user?.id ?? null;
+      knowAccount();
       if (account === signedInAs) return;
       if (signedInAs) {
+        localStorage.removeItem(RUN_KEY); // the account's sheet being built isn't the next person's
         // Signed out, or into another account (in this tab or another): start the page
         // afresh, so nothing of the last account's (a sheet, a practice, a form) stays on
         // screen for the next person at this computer. A guest signing in needs no reload:
@@ -473,6 +479,7 @@ async function setUpAccounts() {
   } else {
     showAccount(null);
     refreshUses();
+    knowAccount();
   }
 }
 

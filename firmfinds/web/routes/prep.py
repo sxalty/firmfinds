@@ -16,7 +16,7 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import READ_POSTING
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.lookup import lookup_budget
-from firmfinds.messages import AI_PAUSED, NO_JOB_TITLE, POSTING_FAILED, READ_AGAIN
+from firmfinds.messages import AI_PAUSED, NO_JOB_TITLE, POSTING_FAILED, READ_AGAIN, RUN_GONE
 from firmfinds.prep.posting import (
     PostingClosed,
     PostingUnreadable,
@@ -122,6 +122,20 @@ def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Re
     )
 
 
+@router.get("/api/prep/run/{token}")
+def prep_run(token: str, server: ServerDep) -> Response:
+    """A run's progress and outcome for a page that lost its stream (RunResults): 202 with
+    the steps so far while it runs, then its sheet or error with them; 410 once it's no
+    longer held."""
+    progress = server.run_results.progress(token)
+    if progress is None:
+        return JSONResponse({"error": RUN_GONE}, status_code=410)
+    events, outcome = progress
+    if outcome is None:
+        return JSONResponse({"events": events}, status_code=202)
+    return JSONResponse(outcome | {"events": events})
+
+
 @router.get("/api/prep")
 def prep(
     request: Request,
@@ -193,4 +207,5 @@ def prep(
             zone=visitor_zone(utc_offset),
         ),
         partial(server.use, visitor, "research", record=False),
+        server.run_results,
     )

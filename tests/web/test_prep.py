@@ -21,6 +21,7 @@ from firmfinds.messages import (
     NOTHING_GIVEN,
     POSTING_FAILED,
     READ_AGAIN,
+    RUN_GONE,
     UNREADABLE,
     UNREADABLE_REQUEST,
 )
@@ -337,7 +338,8 @@ def test_a_guest_gets_the_full_pack_for_one_use_and_nothing_is_saved_on_the_serv
     kinds = [kind for kind, _ in received]
     pack = pack_of(received)
 
-    assert kinds[0] == "plan" and dict(received)["plan"] == {"steps": BRIEF_STEPS + PACK_STEPS}
+    assert kinds[:2] == ["run", "plan"]
+    assert dict(received)["plan"] == {"steps": BRIEF_STEPS + PACK_STEPS}
     assert kinds[-1] == "done" and "error" not in kinds and "brief" not in kinds
     assert pack["company"] == "Acme" and pack["role"] == "Data Analyst Intern"
     for heading in (
@@ -963,3 +965,41 @@ def test_a_line_keeps_its_hover_quote_when_its_whole_section_cites_one_page():
     html = pack_of(build(client, pasted(client)["token"]))["html"]
     money = html.split("<li>Revenue was", 1)[1].split("</li>", 1)[0]  # amounts show in words
     assert 'data-quote="Revenue was $2,684 million in 2025."' in money
+
+
+def test_a_page_that_lost_the_stream_gets_its_sheet_with_the_runs_token():
+    """Regression: reloading or leaving the page while a sheet was built lost it, though
+    its use was spent; building again spent another."""
+    from tests.web.test_app import research
+
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(usage=usage)
+    received = events(research(client))
+    token = dict(received)["run"]["token"]
+
+    again = client.get(f"/api/prep/run/{token}")
+
+    assert again.status_code == 200
+    assert again.json()["pack"]["markdown"] == dict(received)["pack"]["markdown"]
+    assert uses(usage, "research") == 1
+    gone = client.get("/api/prep/run/not-a-token")
+    assert gone.status_code == 410 and gone.json() == {"error": RUN_GONE}
+
+
+def test_a_runs_steps_and_outcome_are_held_ten_minutes_after_it_ends():
+    from firmfinds.web.runs import RunResults
+
+    now = [0.0]
+    results = RunResults(clock=lambda: now[0])
+    token = results.start()
+    now[0] = 5.0
+    results.note(token, "step", {"phase": "start", "stage": "Searching the web"})
+    now[0] = 20.0
+    step = {"kind": "step", "data": {"phase": "start", "stage": "Searching the web"}}
+    assert results.progress(token) == ([step | {"ago": 15.0}], None)  # running
+    now[0] = 140.0
+    results.finish(token, {"error": {"message": "x"}})
+    now[0] = 140.0 + 599
+    assert results.progress(token) == ([step | {"ago": 734.0}], {"error": {"message": "x"}})
+    now[0] = 140.0 + 600
+    assert results.progress(token) is None

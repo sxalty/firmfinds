@@ -1,7 +1,8 @@
 """Running a prep sheet: one run per person, its progress streamed to the page.
 
-The run streams Server-Sent Events to the page: "plan" (the steps to come), "step"
-(progress in plain English), then "pack" (the result), "error", and finally "done".
+The run streams Server-Sent Events to the page: "run" (its token, RunResults), "plan" (the
+steps to come), "step" (progress in plain English), then "pack" (the result), "error", and
+finally "done".
 Each person has one run at a time, and at most MAX_RUNS_AT_ONCE run in all (RunSlots), so
 a second click can't spend the free credits twice. A posting read a moment ago
 (ReadPostings) and a guest's new sheet (GuestSheets) are each kept a while under a random
@@ -159,6 +160,47 @@ class GuestSheets(Held[tuple[str, dict]]):
         return self.held(token)
 
 
+class RunResults(Held[dict]):
+    """Each run's progress ("plan" and "step" events, each with when it happened) and what
+    it ended with ({"pack": …} or {"error": …}), held under a random token the page gets
+    first, before anything is spent. A page that lost the stream (reloaded, left and came
+    back, a phone that slept) asks with the token (GET /api/prep/run/…): it shows the steps
+    it missed and then the sheet, instead of building again and spending another use. The
+    token alone opens it: a guest's network address, which counts their uses, changes when a
+    phone moves from Wi-Fi to mobile data. Held 10 minutes after the run ends."""
+
+    def __init__(self, most: int = 50, seconds: float = 600, clock=time.monotonic):
+        super().__init__(most, seconds, clock)
+
+    def start(self) -> str:
+        return self.hold({"events": [], "outcome": None})
+
+    def note(self, token: str, kind: str, data: dict) -> None:
+        """A progress event, with when it happened."""
+        with self.lock:
+            if kept := self.kept.get(token):
+                kept[1]["events"].append((kind, data, self.clock()))
+
+    def finish(self, token: str, outcome: dict) -> None:
+        """The run's sheet or error, held for 10 minutes from now."""
+        with self.lock:
+            if kept := self.kept.get(token):
+                self.kept[token] = (self.clock(), kept[1] | {"outcome": outcome})
+
+    def progress(self, token: str) -> tuple[list[dict], dict | None] | None:
+        """(the progress events so far, each with how many seconds ago it happened; the
+        outcome, or None while it runs), or None once the run isn't held."""
+        held = self.held(token)
+        if held is None:
+            return None
+        with self.lock:
+            now = self.clock()
+            events = [
+                {"kind": kind, "data": data, "ago": now - at} for kind, data, at in held["events"]
+            ]
+            return events, held["outcome"]
+
+
 # How many steps with a progress line (core/steps.py) a run will show, for "Step 5 of 13".
 # Updating a brief skips its overview and people analysts; a prep pack adds its own steps
 # (P…) to the brief's.
@@ -221,13 +263,21 @@ def stream_run(
     label: str,
     work: Callable[[Services, Callable[[str, dict], None]], None],
     may_start: Callable[[], None],
+    results: RunResults,
 ) -> Response:
     """Run `work` in the background and stream its events; one run per person, and only
-    within the usage limits. `may_start` raises Refused when the person can't start now."""
+    within the usage limits. `may_start` raises Refused when the person can't start now.
+    Its sheet or error is also held in `results`, for a page that lost the stream."""
     begin_run(slots, key, may_start)
     events: queue.Queue[tuple[str, dict]] = queue.Queue()
+    token = results.start()
+    events.put(("run", {"token": token}))
 
     def emit(kind: str, data: dict) -> None:
+        if kind in ("pack", "error"):
+            results.finish(token, {kind: data})
+        elif kind in ("plan", "step"):
+            results.note(token, kind, data)
         events.put((kind, data))
 
     def watch(phase: str, step: StepRecord) -> None:

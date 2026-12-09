@@ -191,7 +191,7 @@ def test_missing_api_keys_are_reported_in_plain_words():
 
     received = events(research(client))
 
-    assert received[0] == (
+    assert received[1] == (
         "error",
         {"message": "The app isn't set up yet: TAVILY_API_KEY is not set."},
     )
@@ -495,8 +495,8 @@ def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits
 
     received = events(research(client))
 
-    assert [kind for kind, _ in received] == ["error", "done"]
-    assert received[0][1]["message"].startswith("acme.example doesn't mention “Acme”")
+    assert [kind for kind, _ in received] == ["run", "error", "done"]
+    assert received[1][1]["message"].startswith("acme.example doesn't mention “Acme”")
     assert search.queries == []  # nothing was searched, so no credits were spent
 
 

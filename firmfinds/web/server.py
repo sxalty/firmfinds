@@ -33,7 +33,14 @@ from firmfinds.messages import (
 from firmfinds.research.run_stats import RunStatsStore
 from firmfinds.research.shared_links import LinkStore
 from firmfinds.web.pages import visitor_address
-from firmfinds.web.runs import GuestSheets, MakeServices, ReadPostings, Refused, RunSlots
+from firmfinds.web.runs import (
+    GuestSheets,
+    MakeServices,
+    ReadPostings,
+    Refused,
+    RunResults,
+    RunSlots,
+)
 
 
 class RequestRate:
@@ -82,6 +89,7 @@ class Server:
     ai_health: AIHealth = field(default_factory=lambda: AI_HEALTH)
     postings: ReadPostings = field(default_factory=ReadPostings)
     guest_sheets: GuestSheets = field(default_factory=GuestSheets)
+    run_results: RunResults = field(default_factory=RunResults)
     # The page asks for uses left a few times per sheet; 30 a minute is far more than that.
     limits_rate: RequestRate = field(default_factory=lambda: RequestRate(per_minute=30))
     known_rate: RequestRate = field(default_factory=lambda: RequestRate(per_minute=60))

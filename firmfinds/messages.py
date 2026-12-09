@@ -42,6 +42,12 @@ NO_JOB_TITLE = (
     "FirmFinds couldn't find a job title in that. Click inside the posting, select all, "
     "copy, and paste it here."
 )
+# A run's outcome asked for after the stream dropped, no longer held (web/runs.py,
+# RunResults): over 10 minutes have passed, or the server restarted.
+RUN_GONE = (
+    "This prep sheet can't be fetched anymore. If you were signed in, look for it in Your "
+    "prep sheets; if it isn't there, please build it again."
+)
 # The posting read a moment ago is no longer held (web/routes/prep.py, server.postings).
 READ_AGAIN = "That posting needs to be read again. Please press the button once more."
 POSTING_FAILED = try_again("read the posting")

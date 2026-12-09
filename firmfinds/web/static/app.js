@@ -145,8 +145,11 @@ const OFFLINE = "Couldn't reach FirmFinds. Check your connection, then try again
 // Supabase's sign-in passes that text on with status 0.
 const problemText = (error) =>
   error instanceof TypeError || error.status === 0 ? OFFLINE : error.message;
-const CUT_OFF =
-  "The connection to FirmFinds dropped before this finished. Please try again in a minute.";
+// A run's stream that ended before its first event, the run's token (web/runs.py).
+const CUT_OFF = "The connection to FirmFinds dropped as this began. Please try again in a minute.";
+// The server's RUN_GONE: a run's outcome asked for after the stream dropped, no longer held.
+const RUN_GONE =
+  "This prep sheet can't be fetched anymore. If you were signed in, look for it in Your prep sheets; if it isn't there, please build it again.";
 // As the server's BUSY, which says it when the sheet runs in another tab.
 const STILL_RUNNING =
   "Your prep sheet is still running. Please wait for it to finish, then try again.";
@@ -332,7 +335,8 @@ class RunOutput {
     }
   }
 
-  onStep({ phase, stage, failed }) {
+  // `at`: when it happened (a page that lost the stream shows the steps it missed late).
+  onStep({ phase, stage, failed }, at = Date.now()) {
     if (!this.stages.has(stage)) {
       const item = document.createElement("li");
       if (STAGE_TIPS[stage]) withTip(item, STAGE_TIPS[stage]);
@@ -343,7 +347,7 @@ class RunOutput {
         failed: false,
         element: item,
         time: null,
-        startedAt: Date.now(),
+        startedAt: at,
         endedAt: null,
       });
       this.announcer.textContent = stage;
@@ -351,6 +355,7 @@ class RunOutput {
     const entry = this.stages.get(stage);
     if (phase === "start") entry.started += 1;
     else entry.finished += 1;
+    if (phase !== "start" && entry.finished >= entry.started) entry.endedAt = at;
     entry.failed ||= failed;
     this.renderStages();
     this.showMeter();
@@ -438,39 +443,113 @@ function stillRunning(output, form) {
   return output.running;
 }
 
-async function run(output, form, url, title, doneTitle, handlers) {
+// The key under which this browser remembers a prep sheet being built: { token, title, at }
+// (prep.js). A page reloaded, or opened again, while it's built shows it once it's ready.
+const RUN_KEY = "firmfinds.run";
+// How often a page that lost its run's stream asks for the outcome, and for how long: the
+// server holds it 10 minutes after the run ends, and a run takes at most a few.
+const RUN_CHECK_MS = 3000;
+const RUN_CHECK_FOR_MS = 15 * 60 * 1000;
+
+// A run's outcome by its token, once it has one: { pack } or { error }, or null when the
+// server no longer holds it (GET /api/prep/run/…, RunResults in web/runs.py). Each answer
+// also gives the run's steps so far, to `onProgress`. No answer (a phone waking up, the
+// server asleep) is asked again.
+async function runOutcome(token, onProgress) {
+  const until = Date.now() + RUN_CHECK_FOR_MS;
+  while (Date.now() < until) {
+    try {
+      const answer = await fetch(`/api/prep/run/${encodeURIComponent(token)}`, {
+        headers: signedInHeaders(),
+      });
+      if (answer.status === 410) return null;
+      if (answer.status === 200 || answer.status === 202) {
+        const body = await answer.json();
+        onProgress(body.events || []);
+        if (answer.status === 200) return body;
+      }
+    } catch {
+      // not reachable just now: ask again
+    }
+    await new Promise((done) => setTimeout(done, RUN_CHECK_MS));
+  }
+  return null;
+}
+
+// Runs a prep sheet at `source.url`, streaming its progress, or picks up the run whose
+// token is `source.token` (a page reloaded while it was built). Either way a dropped
+// stream doesn't lose the sheet: the run goes on at the server, and its outcome is asked
+// for with the token the stream began with.
+async function run(output, form, source, title, doneTitle, handlers) {
   formError(form, "");
   output.setBusy(true);
   output.start(title);
   let finished = false;
   let failed = false;
+  let token = source.token ?? null;
   // `handlers.error`, if given, runs after the error is shown, with all the server sent;
-  // `handlers.refused`, after a refusal before the run began is shown, with that refusal.
-  const { error: onError, refused: onRefused, ...more } = handlers;
+  // `handlers.refused`, after a refusal before the run began is shown, with that refusal;
+  // `handlers.run`, with the run's token as soon as it has one.
+  const { error: onError, refused: onRefused, run: onRun, pack: onPack, ...more } = handlers;
+  const fail = (problem) => {
+    failed = true;
+    output.showError(problem.message);
+    onError?.(problem);
+  };
+  // Finished once the sheet is here, even if the stream drops before its "done".
+  const deliver = (pack) => {
+    finished = true;
+    onPack?.(pack);
+  };
+  // The steps shown so far, and those the server says the run has had: a page that lost
+  // the stream shows the ones it missed, at the times they happened.
+  let shown = 0;
+  const catchUp = (events) => {
+    if (!shown && events.length && source.token) output.started = Date.now() - events[0].ago * 1000;
+    for (const { kind, data, ago } of events.slice(shown)) {
+      if (kind === "plan") output.setTotal(data.steps);
+      else output.onStep(data, Date.now() - ago * 1000);
+    }
+    shown = Math.max(shown, events.length);
+  };
   try {
-    await streamRun(url, {
-      plan: ({ steps }) => output.setTotal(steps),
-      step: (event) => output.onStep(event),
-      error: (problem) => {
-        failed = true;
-        output.showError(problem.message);
-        onError?.(problem);
-      },
-      ...more,
-      done: () => (finished = true),
-    });
-    if (!finished && !failed) output.showError(CUT_OFF);
-    output.stop(failed ? "Couldn't finish" : finished ? doneTitle : "Stopped", finished && !failed);
+    if (source.url) {
+      try {
+        await streamRun(source.url, {
+          run: (started) => {
+            token = started.token;
+            onRun?.(started);
+          },
+          plan: ({ steps }) => {
+            shown += 1;
+            output.setTotal(steps);
+          },
+          step: (event) => {
+            shown += 1;
+            output.onStep(event);
+          },
+          error: fail,
+          pack: deliver,
+          ...more,
+          done: () => (finished = true),
+        });
+      } catch (error) {
+        if (!token) throw error; // refused, or unreachable, before the run began
+      }
+    }
+    if (!finished && !failed) {
+      const outcome = token ? await runOutcome(token, catchUp) : null;
+      if (outcome?.pack) deliver(outcome.pack);
+      else fail(outcome?.error ?? { message: token ? RUN_GONE : CUT_OFF });
+    }
+    output.stop(failed ? "Couldn't finish" : doneTitle, !failed);
   } catch (error) {
     output.stop("Stopped");
-    const started = output.stages.size > 0;
-    output.status.hidden = !started;
+    output.status.hidden = true;
     // An error with a status is the server's own message; without one, the browser's own
-    // wording ("NetworkError…") would mean nothing to a reader.
-    const message = error.status ? error.message : started ? CUT_OFF : OFFLINE;
-    // Bad input comes back before the run starts, so show it next to the form.
-    if (started) output.showError(message);
-    else formError(form, message);
+    // wording ("NetworkError…") would mean nothing to a reader. It comes back before the
+    // run starts, so it shows next to the form.
+    formError(form, error.status ? error.message : OFFLINE);
     if (error.status) onRefused?.(error);
   } finally {
     output.setBusy(false);

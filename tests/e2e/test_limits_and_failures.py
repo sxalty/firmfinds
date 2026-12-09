@@ -77,20 +77,34 @@ def test_a_lost_connection_says_to_check_the_connection(app: FirmFinds):
     expect(app.button("Build prep sheet")).to_be_enabled()
 
 
-def test_a_run_cut_off_midway_says_so_instead_of_hanging(app: FirmFinds):
+def test_a_run_cut_off_before_it_began_says_so_instead_of_hanging(app: FirmFinds):
     def cut_off(route: Route) -> None:
-        step = '{"stage": "Reading the website", "status": "running"}'
-        route.fulfill(
-            status=200,
-            headers={"Content-Type": "text/event-stream"},
-            body=f"event: step\ndata: {step}\n\n",
-        )
+        route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body="")
 
     app.page.route("**/api/prep?*", cut_off)
     ask_for_the_website(app)
 
     app.button("Build prep sheet").click()
 
-    expect(app.page.get_by_role("heading", name="Stopped")).to_be_visible()
-    expect(app.error.first).to_be_visible()
+    expect(app.page.get_by_role("heading", name="Couldn't finish")).to_be_visible()
+    expect(app.error.first).to_contain_text("dropped as this began")
     expect(app.button("Build prep sheet")).to_be_enabled()
+
+
+def test_a_run_cut_off_midway_still_brings_its_sheet(app: FirmFinds):
+    """Regression: a dropped connection (a phone sleeping, a network change) lost the sheet
+    though its use was spent, and the page said to try again, spending another."""
+
+    def cut_off(route: Route) -> None:
+        whole = route.fetch().text()  # the run goes on at the server
+        first_event = whole.split("\n\n")[0] + "\n\n"  # its token, then the line drops
+        route.fulfill(status=200, headers={"Content-Type": "text/event-stream"}, body=first_event)
+
+    app.page.route("**/api/prep?*", cut_off)
+    ask_for_the_website(app)
+
+    app.button("Build prep sheet").click()
+
+    app.expect_pack()
+    expect(app.error).to_be_hidden()
+    assert app.site.uses() == 1

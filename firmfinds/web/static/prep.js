@@ -253,21 +253,39 @@ async function buildPrepSheet() {
     utc_offset: -new Date().getTimezoneOffset(),
   });
   const role = prepRead.posting.role;
-  const title = role ? `${role} at ${prepCompany}` : prepCompany;
-  await run(
-    outputs.prep,
-    prepForm,
-    `/api/prep?${params}`,
-    `Preparing for ${title}`,
-    "Your prep sheet is ready",
-    {
-      pack: (pack) => showPack(pack),
-      error: (problem) => problem.field === "website" && askForWebsite(problem),
-      // Gone (410): the server no longer has the posting (it restarted, or an hour passed),
-      // so the next press reads it again.
-      refused: (refusal) => refusal.status === 410 && (prepRead.token = null),
-    },
-  );
+  const title = `Preparing for ${role ? `${role} at ${prepCompany}` : prepCompany}`;
+  await run(outputs.prep, prepForm, { url: `/api/prep?${params}` }, title, PREP_DONE, {
+    run: ({ token }) =>
+      localStorage.setItem(RUN_KEY, JSON.stringify({ token, title, at: Date.now() })),
+    pack: (pack) => showPack(pack),
+    error: (problem) => problem.field === "website" && askForWebsite(problem),
+    // Gone (410): the server no longer has the posting (it restarted, or an hour passed),
+    // so the next press reads it again.
+    refused: (refusal) => refusal.status === 410 && (prepRead.token = null),
+  });
+  localStorage.removeItem(RUN_KEY); // it arrived, failed, or can't be fetched anymore
+}
+
+const PREP_DONE = "Your prep sheet is ready";
+
+// A sheet still being built when this page was reloaded, or left and opened again: shown
+// once it's ready, without spending another use. Only once the page knows who is signed
+// in, so a guest's sheet is kept in the browser and an account's isn't.
+async function resumeLeftRun() {
+  let left = null;
+  try {
+    left = JSON.parse(localStorage.getItem(RUN_KEY));
+  } catch {
+    // unreadable: nothing to pick up
+  }
+  if (!left?.token || !(Date.now() - left.at < RUN_CHECK_FOR_MS)) {
+    localStorage.removeItem(RUN_KEY);
+    return;
+  }
+  await run(outputs.prep, prepForm, { token: left.token }, left.title, PREP_DONE, {
+    pack: (pack) => showPack(pack),
+  });
+  localStorage.removeItem(RUN_KEY);
 }
 
 prepBox("website").addEventListener("input", () => {
@@ -541,3 +559,4 @@ function confirmDeleteAllPacks() {
 $("#saved-packs-delete-all").addEventListener("click", confirmDeleteAllPacks);
 
 showSavedPacks();
+accountKnown.then(resumeLeftRun);

@@ -322,6 +322,61 @@ def test_the_form_stays_busy_while_the_website_is_found(app: FirmFinds):
     assert app.site.uses() == 1
 
 
+@pytest.mark.parametrize("leave", ["reload", "go elsewhere and back"])
+def test_a_sheet_left_while_it_was_built_arrives_when_the_page_is_back_for_one_use(
+    app: FirmFinds, leave
+):
+    """Regression: reloading, or following a link on the page, while the sheet was built
+    lost it though its use was spent, and the page said to try again, spending another."""
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    app.page.wait_for_timeout(3000)  # the brief has been written for 3 seconds
+
+    if leave == "reload":
+        app.page.reload()
+    else:
+        app.page.goto(f"{app.site.url}/about")
+        expect(app.page).to_have_url(re.compile("/about$"))
+        app.page.go_back()
+    preparing = app.page.get_by_role("heading", name=f"Preparing for {ROLE} at Discord")
+    expect(preparing).to_be_visible()
+    # Not a page that looks stuck: the steps so far are back, the brief still being written,
+    # with its clock counted from when it began, not from the reload.
+    writing = app.page.locator("li.active", has_text="Writing the brief")
+    expect(writing.locator(".step-time")).to_have_text(re.compile(r"^([3-9]|\d{2,})s$"))
+    expect(app.page.locator("li.done", has_text="Searching the web")).to_be_visible()
+    assert app.page.locator("#prep-progress li").count() >= 4
+    writer.go.set()
+
+    app.expect_pack()
+    expect(app.pack.get_by_role("heading", level=1)).to_have_text(f"{ROLE} at Discord")
+    expect(app.prep_packs.get_by_role("listitem")).to_have_count(1)
+    assert app.site.uses() == 1
+    app.page.reload()  # once here, it isn't picked up again
+    expect(app.page.locator("#sign-in-button")).to_be_visible()
+    expect(preparing).to_have_count(0)
+
+
+def test_an_accounts_sheet_being_built_does_not_reach_whoever_uses_the_page_after_log_out(
+    app: FirmFinds,
+):
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    app.sign_in()
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+
+    app.button("Log out").click()
+    expect(app.page.locator("#sign-in-button")).to_be_visible()
+    writer.go.set()
+
+    eventually(lambda: len(app.site.packs.rows) == 1)  # saved to the account, as always
+    expect(app.page.get_by_role("heading", name=re.compile("^Preparing for"))).to_have_count(0)
+    expect(app.page.get_by_text(ROLE)).to_have_count(0)
+
+
 def test_a_guest_who_signs_in_while_the_sheet_is_built_finds_it_saved_to_the_account(
     app: FirmFinds, second_device: Callable[[], FirmFinds]
 ):
