@@ -167,6 +167,9 @@ class PostingFields(BaseModel):
         default="", description="Who the job is for, as level_words state it."
     )
     level_words: str = Field(default="", description="The exact words that say who the job is for.")
+    description_start: str = Field(
+        default="", description="The first sentence of this job's own description, copied exactly."
+    )
 
 
 POSTING_SYSTEM = """You read one job posting and copy out fixed fields.
@@ -192,7 +195,10 @@ posting doesn't state it. Never guess, and never use what you know about the com
   little experience. "experienced": years of experience or a senior title. "" if the
   posting doesn't say.
 - level_words: the exact words that say it ("for students graduating in 2028", "0-2 years
-  of experience", "Senior")."""
+  of experience", "Senior").
+- description_start: the first sentence of this job's own description, copied exactly. A
+  careers page copied whole can start with the site's menus and a list of other jobs: skip
+  those and the job's title bar."""
 
 
 # ----- What the visitor gave -----
@@ -742,8 +748,15 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         posting.currency,
         posting.pay_period,
     )
+    # The fields are checked against all the words (a title sits above its description);
+    # the words kept for the sheet start at the job's own description. A board sends the
+    # job alone.
+    text = words
+    if posting.read_from in (READ_FROM_TEXT, READ_FROM_PAGE):
+        text = from_description(words, answer.description_start)
     return replace(
         posting,
+        text=text,
         company=company,
         role=posting.role or stated(answer.role, words),
         team=posting.team or stated(answer.team, words),
@@ -756,6 +769,31 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
         level=answer.level if stated(answer.level_words, f"{heading}\n{words}") else "",
     )
+
+
+# Shorter starts ("Apply", "Overview") could be any job's, or the site's own words.
+MIN_DESCRIPTION_START_CHARS = 20
+
+
+def from_description(words: str, start: str) -> str:
+    """The words from the line where the job's own description starts, as the AI quoted
+    it; all of them when the quote isn't in them or is too short to tell. Regression: a
+    careers page copied whole (Google's) listed other jobs above the one picked, and every
+    line of the sheet's job section came from those."""
+    key = normal(start)
+    if len(key) < MIN_DESCRIPTION_START_CHARS:
+        return words
+    lines = words.splitlines()
+    joined, line_starts = "", []  # normal(words), and where each line starts in it
+    for line in lines:
+        line_starts.append(len(joined))
+        if part := normal(line):
+            joined += part + " "
+    found = joined.find(key)
+    if found < 0:
+        return words
+    first = max(n for n, at in enumerate(line_starts) if at <= found)
+    return "\n".join(lines[first:])
 
 
 NAMED_BY_LINK = {"Lever", "Ashby", "Workday"}

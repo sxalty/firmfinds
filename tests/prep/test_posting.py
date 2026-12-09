@@ -11,7 +11,7 @@ import pytest
 
 from firmfinds.core.run_log import StepRecord
 from firmfinds.jobs.sources import BoardUnavailable, PostingGone
-from firmfinds.prep.pack import level_of
+from firmfinds.prep.pack import job_lines, level_of
 from firmfinds.prep.posting import (
     MAX_SKILLS,
     MAX_TEXT_CHARS,
@@ -848,3 +848,58 @@ def test_a_posting_read_from_a_huge_page_keeps_only_a_postings_worth_of_text():
     posting = read(link, get=site({link: page}))
     assert len(posting.text) == MAX_TEXT_CHARS
     assert posting.text.startswith("Engineer wanted")
+
+
+# A careers site's page copied whole: its menus and a list of other jobs come before the
+# one picked, whose title bar is followed by its own description.
+CAREERS_PAGE_COPY = "\n".join(
+    ["Careers", "Skip navigation links", "Jobs", "Students", "How we hire"]
+    + [
+        line
+        for title, place in [
+            ("Administrative Business Partner II, Data Center Operations", "Monrovia, IN, USA"),
+            ("Senior Product Manager, Cloud Storage Infrastructure", "Sunnyvale, CA, USA"),
+            ("Technical Account Manager, Enterprise Customers", "Dublin, Ireland"),
+        ]
+        for line in (title, place)
+    ]
+    + [
+        "Showing 1 to 20 of 2858 rows",
+        "MBA Intern, 2027",
+        "Acme",
+        "Shanghai, China",
+        "To be eligible for this program, candidates must be available to work full-time "
+        "for 10-12 weeks during 2027 summer.",
+        "Minimum qualifications:",
+        "Currently enrolled in a MBA program.",
+        "Our MBA interns work on projects that take on business challenges in the industry.",
+    ]
+)
+
+
+def test_a_careers_page_copied_whole_keeps_the_job_lines_of_the_job_picked():
+    """Regression: a whole careers page (Google's) pasted with other jobs listed above the
+    picked one, and the sheet's job section was written from those other jobs."""
+    answer = PostingFields(
+        company="Acme",
+        role="MBA Intern, 2027",
+        location="Shanghai, China",
+        description_start="To be eligible for this program, candidates must be available",
+    )
+    posting = read(text=CAREERS_PAGE_COPY, ai=FakeAI(answer))
+
+    assert (posting.role, posting.location) == ("MBA Intern, 2027", "Shanghai, China")
+    shown = [line.text for line in job_lines(posting)]
+    assert shown[0].startswith("To be eligible for this program")
+    assert not any("Data Center" in line or "Cloud Storage" in line for line in shown)
+
+
+@pytest.mark.parametrize(
+    "start",
+    ["", "Apply", "Words the posting never says, quoted by the AI anyway"],
+    ids=["none given", "too short to tell", "not in the posting"],
+)
+def test_without_a_start_found_in_the_posting_all_its_words_are_kept(start):
+    answer = PostingFields(company="Acme", role="MBA Intern, 2027", description_start=start)
+    posting = read(text=CAREERS_PAGE_COPY, ai=FakeAI(answer))
+    assert posting.text == CAREERS_PAGE_COPY
