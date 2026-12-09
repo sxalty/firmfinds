@@ -35,7 +35,7 @@ function showUses() {
     line.textContent = uses.error;
     return;
   }
-  if (uses.searching_paused) {
+  if (pausedBecause()) {
     line.textContent = ""; // uses left this hour don't matter while new sheets are paused
     return;
   }
@@ -69,7 +69,7 @@ async function refreshUses() {
   showUses();
   showSignInUses();
   showDashboardButton();
-  showSearchingPaused(Boolean(uses?.searching_paused));
+  showPaused(pausedBecause());
   // Keep "in N min" current, and fetch again when the next use comes back. A refused or
   // failed check is tried again in 30 seconds, or Dashboard would stay hidden until the
   // next sign-in.
@@ -84,17 +84,26 @@ async function refreshUses() {
   }
 }
 
-// When the month's web searches are used up, the home page says so before anyone tries,
-// and its button is off; saved prep sheets still open.
-function showSearchingPaused(paused) {
+// Why new prep sheets are paused, or "": the month's web searches are used up, or the AI
+// isn't answering (ai/health.py).
+function pausedBecause() {
+  if (uses?.searching_paused) return SEARCHING_PAUSED;
+  if (uses?.ai_paused) return AI_PAUSED;
+  return "";
+}
+
+// While new sheets are paused, the home page says so before anyone tries, and its button
+// is off; saved prep sheets still open.
+function showPaused(reason) {
   const panel = panels.prep.querySelector(".panel");
   panel.querySelector(".searching-paused")?.remove();
+  const paused = Boolean(reason);
   panels.prep.querySelector("button[type=submit]").disabled = paused || outputs.prep.running;
-  $("#prep-example").disabled = paused; // "Try an example" would only be refused
+  $("#prep-example").disabled = paused || outputs.prep.running; // it would only be refused
   if (!paused) return;
   const note = element("div", "notice searching-paused");
   note.setAttribute("role", "status");
-  note.append(element("p", "", `${SEARCHING_PAUSED} Your saved prep sheets still open.`));
+  note.append(element("p", "", `${reason} Your saved prep sheets still open.`));
   panel.prepend(note);
 }
 

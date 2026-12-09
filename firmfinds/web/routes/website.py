@@ -33,7 +33,10 @@ def website(request: Request, server: ServerDep, company: str = "") -> Response:
         services = server.make_services(name, lookup_budget(), RunLog())
 
         def may_search() -> bool:
-            """The paid fallback search has its own, smaller limits."""
+            """The paid fallback search has its own, smaller limits, and waits while the
+            AI isn't answering: no sheet could be built from what it finds."""
+            if server.ai_health.down():
+                return False
             return usage.try_start(visitor, "lookup_search") is None
 
         lookup = find_company_websites(name, services, may_search)

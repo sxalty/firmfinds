@@ -20,6 +20,7 @@ from firmfinds.accounts.prep_packs import PackStore
 from firmfinds.accounts.settings import SettingsStore
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import Person, Usage, UseKind, guest
+from firmfinds.ai.health import AI_HEALTH, AIHealth
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.discovery.websites import GetText
 from firmfinds.jobs.sources import FetchJson
@@ -78,6 +79,7 @@ class Server:
     job_boards: FetchJson
     job_pages: GetText | None
     runs: RunSlots = field(default_factory=RunSlots)
+    ai_health: AIHealth = field(default_factory=lambda: AI_HEALTH)
     postings: ReadPostings = field(default_factory=ReadPostings)
     guest_sheets: GuestSheets = field(default_factory=GuestSheets)
     # The page asks for uses left a few times per sheet; 30 a minute is far more than that.

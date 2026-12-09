@@ -29,6 +29,18 @@ def test_new_sheets_pause_with_a_note_when_the_monthly_searches_run_out(app: Fir
     expect(app.button("Try an example: Figma Intern")).to_be_disabled()
 
 
+def test_new_sheets_pause_with_a_note_while_the_ai_is_not_answering(app: FirmFinds):
+    from firmfinds.ai.health import AIHealth
+
+    app.site.server.ai_health = health = AIHealth()
+    health.failed()
+    health.failed()
+    app.page.goto(app.site.url)
+
+    expect(app.panel.get_by_role("status").first).to_contain_text("isn't answering")
+    expect(app.button("Build prep sheet")).to_be_disabled()
+
+
 def ask_for_the_website(app: FirmFinds) -> None:
     """A posting whose company's website isn't found, so the page asks for it; the next
     press of the button starts the run itself."""

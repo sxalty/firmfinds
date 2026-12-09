@@ -1,9 +1,12 @@
 """Lumen's model per job, with fake models (no key, no coins)."""
 
+import re
+
 import pytest
 from langchain_core.messages import AIMessage
 
 from firmfinds import services as services_module
+from firmfinds.ai.health import PAUSE_SECONDS, AIHealth
 from firmfinds.ai.language_model import BACKUP_NOTE_START, is_busy, plain_error
 from firmfinds.ai.lumen import (
     DEFAULT_MODELS,
@@ -242,3 +245,42 @@ def test_the_fact_checker_uses_its_own_models_with_the_writers_as_backup(monkeyp
 
     assert lists["check"][0] != lists["careful"][0]
     assert lists["careful"][0] in lists["check"][1:]  # still works if its own model is down
+
+
+OUT_OF_COINS = Exception("Error code: 429 - {'code': 'insufficient_quota'}")
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OUT_OF_COINS, Exception("Request timed out."), Exception("Connection error.")],
+    ids=["coins spent", "no answer in time", "no connection"],
+)
+def test_the_ai_failing_twice_in_a_row_pauses_new_sheets_until_it_answers(error):
+    """Regression: with Lumen's coins spent, every sheet still spent its web searches
+    before its first AI call failed, so an outage could use up the month's credits."""
+    now = [0.0]
+    health = AIHealth(clock=lambda: now[0])
+    chat = FakeChat([error, error])
+    llm = LumenLLM("sk-test", Budget(), chat_for=lambda model: chat, health=health)
+
+    for _ in range(2):
+        with pytest.raises(Exception, match=re.escape(str(error))):
+            llm.structured(ClaimChecks, "system", "user", StepRecord(name="Q1 read_posting"))
+    assert health.down()
+
+    now[0] += PAUSE_SECONDS  # nobody asked the AI meanwhile: the next sheet may try
+    assert not health.down()
+    now[0] = 0.0
+    llm.structured(ClaimChecks, "system", "user", StepRecord(name="Q1 read_posting"))
+    assert not health.down()  # it answered
+
+
+def test_one_failed_call_or_a_bad_request_does_not_pause_sheets():
+    health = AIHealth()
+    chat = FakeChat([OUT_OF_COINS, ValueError("bad request"), ValueError("bad request")])
+    llm = LumenLLM("sk-test", Budget(), chat_for=lambda model: chat, health=health)
+
+    for expected in ("insufficient_quota", "bad request", "bad request"):
+        with pytest.raises(Exception, match=expected):
+            llm.structured(ClaimChecks, "system", "user", StepRecord(name="Q1 read_posting"))
+    assert health.failures == 1 and not health.down()

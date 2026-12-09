@@ -33,6 +33,7 @@ def uses_left(request: Request, server: ServerDep) -> Response:
         allowance = server.usage.allowance(visitor).as_json()
     except Exception:
         return JSONResponse({"error": USES_UNREACHABLE}, status_code=503)
+    allowance["ai_paused"] = server.ai_health.down()
     if visitor.user_id and visitor.user_id in server.admins:
         allowance["admin"] = True  # shows the Dashboard button; absent for everyone else
     return JSONResponse(allowance)

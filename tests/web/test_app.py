@@ -11,7 +11,14 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
-from firmfinds.messages import BUSY, BUSY_ON_NETWORK, RUN_FAILED, SEARCHING_PAUSED, USES_UNREACHABLE
+from firmfinds.messages import (
+    AI_PAUSED,
+    BUSY,
+    BUSY_ON_NETWORK,
+    RUN_FAILED,
+    SEARCHING_PAUSED,
+    USES_UNREACHABLE,
+)
 from firmfinds.prep.posting import PostingFields
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -601,6 +608,7 @@ def test_a_guest_sees_three_and_a_bad_token_is_a_guest():
         "next_back_at": None,
         "signed_in_allowed": 6,
         "searching_paused": False,
+        "ai_paused": False,
     }
 
 
@@ -851,3 +859,27 @@ def test_the_page_is_told_when_searching_is_paused_for_the_month():
     assert client.get("/api/limits").json()["searching_paused"] is True
     refused = research(client)
     assert refused.status_code == 429 and refused.json()["error"] == SEARCHING_PAUSED
+
+
+def test_new_sheets_wait_while_the_ai_is_not_answering_and_spend_nothing():
+    """Regression: with the AI down, each sheet spent a use and its web searches before
+    its first AI call failed."""
+    from firmfinds.ai.health import AIHealth
+
+    store = MemoryStore()
+    app, client = make_client(usage=Usage(store, lambda: None))
+    app.state.server.ai_health = health = AIHealth()
+    token = read_posting(client, None, "Acme")
+    health.failed()
+    health.failed()
+
+    assert client.get("/api/limits").json()["ai_paused"] is True
+    refused = build(client, token, None, "Acme", "acme.example")
+    assert refused.status_code == 503 and refused.json()["error"] == AI_PAUSED
+    assert [row["kind"] for row in store.rows].count("research") == 0
+    looked_up = client.get("/api/website", params={"company": "Nowhere Co"}).json()
+    assert looked_up["searched"] is False  # the paid search waits too
+    assert "lookup_search" not in [row["kind"] for row in store.rows]
+
+    health.answered()
+    assert client.get("/api/limits").json()["ai_paused"] is False

@@ -151,6 +151,8 @@ const CUT_OFF =
 const STILL_RUNNING =
   "Your prep sheet is still running. Please wait for it to finish, then try again.";
 // Shown on the home page before anyone tries; the server's refusal says the same.
+const AI_PAUSED =
+  "New prep sheets are paused: the AI that writes them isn't answering. Please try again in 10 minutes.";
 const SEARCHING_PAUSED =
   "New prep sheets are paused: FirmFinds has used this month's free web searches. They work again when the monthly allowance resets.";
 

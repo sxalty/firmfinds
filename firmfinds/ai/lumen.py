@@ -25,11 +25,14 @@ from typing import Any
 
 from pydantic import BaseModel, SecretStr
 
+from firmfinds.ai.health import AIHealth
 from firmfinds.ai.language_model import (
     BACKUP_NOTE_START,
     MAX_ANSWER_TOKENS,
     MODEL_DOWN,
+    OUT_OF_COINS,
     ask_structured,
+    is_busy,
 )
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import StepRecord
@@ -106,6 +109,20 @@ def is_unavailable(error: Exception) -> bool:
     return any(word in text for word in UNAVAILABLE)
 
 
+def is_service_down(error: Exception) -> bool:
+    """Whether a call failed because the AI service isn't answering (AIHealth), not
+    because of this one call: coins spent, every model down, busy through every retry, or
+    no answer in time ("Request timed out.") or at all ("Connection error.")."""
+    text = str(error)
+    return (
+        isinstance(error, (ModelUnavailableError, TimeoutError))
+        or is_busy(error)
+        or any(word in text for word in OUT_OF_COINS)
+        or "timed out" in text.lower()
+        or "Connection error" in text
+    )
+
+
 # The number a step's name starts with: "9 ", "P2 ", "P5b ", "Q1 ".
 STEP_NUMBER = re.compile(r"^[A-Z]?\d+[a-z]?\s+")
 
@@ -127,8 +144,10 @@ class LumenLLM:
         chat_for: Callable[[str], Any] | None = None,
         models: dict[str, tuple[str, ...]] | None = None,
         temperature: float | None = None,
+        health: AIHealth | None = None,
     ):
         self.budget = budget
+        self.health = health or AIHealth()  # the app passes its one record (ai/health.py)
         self.models = models or model_lists()
         self._chats: dict[str, Any] = {}  # model -> connection
         self._chat_for = chat_for or (lambda model: lumen_chat(api_key, model, temperature))
@@ -161,6 +180,8 @@ class LumenLLM:
                 answer = call(self.chat(model))
             except Exception as error:
                 if not is_unavailable(error):
+                    if is_service_down(error):
+                        self.health.failed()
                     raise
                 # A model that can't be used doesn't use up a call: a lookup has only one.
                 self.budget.refund_llm_call()
@@ -168,7 +189,9 @@ class LumenLLM:
                 continue
             if model != self.models[job][0]:
                 self.downgrades[step.name] = model
+            self.health.answered()
             return answer
+        self.health.failed()
         raise ModelUnavailableError(f"no Lumen model could be used: {'; '.join(tried)}")
 
     def structured[T: BaseModel](

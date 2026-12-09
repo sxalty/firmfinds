@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
+from firmfinds.ai.health import AI_HEALTH
 from firmfinds.ai.language_model import LanguageModel
 from firmfinds.ai.lumen import LumenLLM
 from firmfinds.core.budget import Budget
@@ -80,4 +81,9 @@ def language_model(budget: Budget, steady: bool = False) -> LanguageModel:
     (temperature 0) for practice interview feedback, so the same answer gets the same
     feedback (at a model's default, the same question found its line in only 9 of 10
     runs). Briefs keep the default their models were measured with."""
-    return LumenLLM(read_api_key("LUMEN_API_KEY"), budget, temperature=0.0 if steady else None)
+    return LumenLLM(
+        read_api_key("LUMEN_API_KEY"),
+        budget,
+        temperature=0.0 if steady else None,
+        health=AI_HEALTH,
+    )

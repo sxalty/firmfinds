@@ -16,7 +16,7 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import READ_POSTING
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.lookup import lookup_budget
-from firmfinds.messages import NO_JOB_TITLE, POSTING_FAILED, READ_AGAIN
+from firmfinds.messages import AI_PAUSED, NO_JOB_TITLE, POSTING_FAILED, READ_AGAIN
 from firmfinds.prep.posting import (
     PostingClosed,
     PostingUnreadable,
@@ -140,6 +140,9 @@ def prep(
     read = server.postings.get(posting, visitor.key)
     if read is None:
         return JSONResponse({"error": READ_AGAIN}, status_code=410)
+    if server.ai_health.down():
+        # Before any use or search: the searches run first and would be spent for nothing.
+        return JSONResponse({"error": AI_PAUSED}, status_code=503)
     try:
         start = research_input(company or read.company, website)
     except InvalidInput as error:

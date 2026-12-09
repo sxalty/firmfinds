@@ -90,6 +90,11 @@ EVERYONE_LIMIT = (
     "The app allows {allowed} {what} {per} for everyone together, and they're used up. "
     "Please try again {when}."
 )
+# The AI isn't answering (ai/health.py): a sheet would spend its searches, then fail.
+AI_PAUSED = (
+    "New prep sheets are paused: the AI that writes them isn't answering. Please try again in "
+    "10 minutes."
+)
 SEARCHING_PAUSED = (
     "New prep sheets are paused: FirmFinds has used this month's free web searches. They "
     "work again when the monthly allowance resets."
