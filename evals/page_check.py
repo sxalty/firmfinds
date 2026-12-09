@@ -567,7 +567,7 @@ def failures_in_plain_words(page, base: str) -> None:
     if not page.is_visible("#home-results .error-box"):
         page.fill("#prep-website", "acme.example")
         page.click("#prep-button")
-    page.wait_for_selector("#home-results .error-box:has-text('dropped before')")
+    page.wait_for_selector("#home-results .error-box:has-text('dropped as this began')")
     page.unroute("**/api/prep?*")
 
 

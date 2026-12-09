@@ -183,10 +183,28 @@ def test_a_detail_copies_itself_when_clicked(app: FirmFinds):
     assert app.page.evaluate("window.copied") == "$272,000–$306,000 a year"
     expect(app.page.get_by_text("Copied ✓")).to_be_visible()
 
-    app.pack.get_by_role("button", name="Copy link").click()
-    assert app.page.evaluate("window.copied") == DISCORD_LINK
     app.pack.get_by_role("button", name=ROLE).click()
     assert app.page.evaluate("window.copied") == ROLE
+    # The posting's link is only a link.
+    expect(app.pack.get_by_role("link", name="Open the posting")).to_be_visible()
+    expect(app.pack.get_by_role("button", name="Copy link")).to_have_count(0)
+
+
+def test_a_sheet_saved_with_a_copy_link_button_shows_the_link_alone(app: FirmFinds):
+    app.open("/")
+    saved = (
+        f'<ul><li><strong>Link:</strong> <a href="{DISCORD_LINK}">Open the posting</a> · '
+        f'<button type="button" class="copy" data-copy="{DISCORD_LINK}">Copy link</button></li>'
+        '<li><strong>Pay:</strong> <button type="button" class="copy" data-copy="$5">$5</button>'
+        "</li></ul>"
+    )
+    shown = app.page.evaluate(
+        "(html) => { const div = document.createElement('div');"
+        " div.append(cleanBrief(html)); return div.innerHTML; }",
+        saved,
+    )
+    assert "Copy link" not in shown and "·" not in shown
+    assert 'data-copy="$5"' in shown  # the job's details still copy
 
 
 def test_copy_text_gives_the_whole_pack_as_plain_text(app: FirmFinds):
@@ -585,6 +603,11 @@ def test_the_printed_sheet_shows_the_postings_address_and_no_buttons(app: FirmFi
     posting = app.pack.get_by_role("link", name="Open the posting")
     printed = posting.evaluate("(a) => getComputedStyle(a, '::after').content")
     assert DISCORD_LINK in printed
+    # Regression: a citation right after a label ("Reported: … [3]") printed its address too.
+    labelled = app.pack.locator("li > strong.tag + a.citation")
+    expect(labelled.first).to_be_attached()
+    shown = labelled.evaluate_all("(all) => all.map((a) => getComputedStyle(a, '::after').content)")
+    assert set(shown) == {"none"}
 
 
 def test_a_note_appears_when_a_backup_model_wrote_part_of_the_sheet(app: FirmFinds):

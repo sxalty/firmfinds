@@ -72,9 +72,9 @@ async function refreshUses() {
   showPaused(pausedBecause());
   // Keep "in N min" current, and fetch again when the next use comes back. A refused or
   // failed check is tried again in 30 seconds, or Dashboard would stay hidden until the
-  // next sign-in.
+  // next sign-in; so is a pause, or the button would stay off after it ends.
   clearInterval(usesTimer);
-  if (uses.error) {
+  if (uses.error || pausedBecause()) {
     usesTimer = setInterval(refreshUses, 30000);
   } else if (uses.next_back_at) {
     usesTimer = setInterval(() => {

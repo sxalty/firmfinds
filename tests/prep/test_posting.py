@@ -21,6 +21,7 @@ from firmfinds.prep.posting import (
     board_address,
     clean_link,
     deadline_stated,
+    filled_by_ai,
     from_job_block,
     pay_stated,
     pay_text,
@@ -428,7 +429,8 @@ def test_a_pages_job_block_gives_fields_with_no_ai_guessing():
     assert posting.company == "Hazel"
     assert posting.role == "Full Stack Engineer (TS/SCI)"
     assert pay_text(posting) == "$150,000–$200,000 a year"
-    assert "New York" in posting.location and "Remote" in posting.location
+    # Its block marks it TELECOMMUTE, as sites mark hybrid jobs too: the places alone.
+    assert posting.location == "New York, US / Washington, District of Columbia, US"
     assert posting.website == "https://hazelai.com"
     assert posting.read_from == "the page"
 
@@ -894,6 +896,40 @@ def test_a_careers_page_copied_whole_keeps_the_job_lines_of_the_job_picked():
     assert not any("Data Center" in line or "Cloud Storage" in line for line in shown)
 
 
+# A job page copied whole whose qualifications come between the title and the
+# description: the job's own lines, not a list of other jobs.
+QUALIFICATIONS_FIRST_COPY = "\n".join(
+    [
+        "Careers",
+        "Saved jobs",
+        "Software Engineering Intern, BS, Summer 2027",
+        "Acme",
+        "Chicago, IL, USA",
+        "Minimum qualifications:",
+        "Currently pursuing a Bachelor's degree in Computer Science or a related field.",
+        "Experience with data structures or algorithms gained through coursework or projects.",
+        "About the job",
+        "Our interns work on projects that ship to people who use our products every day.",
+    ]
+)
+
+
+def test_qualifications_above_the_description_are_kept():
+    """Regression: a job page listing its qualifications above "About the job" lost them
+    all, and Practice no longer saw what the job asks for."""
+    answer = PostingFields(
+        company="Acme",
+        role="Software Engineering Intern",
+        description_start="Our interns work on projects that ship to people",
+        requirements_start="Currently pursuing a Bachelor's degree in Computer Science",
+    )
+    posting = read(text=QUALIFICATIONS_FIRST_COPY, ai=FakeAI(answer))
+
+    shown = [line.text for line in job_lines(posting)]
+    assert any("data structures or algorithms" in line for line in shown)
+    assert not any("Saved jobs" in line for line in posting.text.splitlines())
+
+
 @pytest.mark.parametrize(
     "start",
     ["", "Apply", "Words the posting never says, quoted by the AI anyway"],
@@ -903,3 +939,54 @@ def test_without_a_start_found_in_the_posting_all_its_words_are_kept(start):
     answer = PostingFields(company="Acme", role="MBA Intern, 2027", description_start=start)
     posting = read(text=CAREERS_PAGE_COPY, ai=FakeAI(answer))
     assert posting.text == CAREERS_PAGE_COPY
+
+
+RAMP_LINK = "https://jobs.ashbyhq.com/ramp/34413f8d-26bf-4bbc-8ade-eb309a0e2245"
+
+
+def test_an_ashby_page_read_when_the_board_is_slow_says_hybrid_not_remote():
+    """Ashby's board (a whole company's jobs) can take a minute; its job page's block marks
+    a hybrid job TELECOMMUTE. The page's own app data says Hybrid."""
+
+    def slow_board(address: str):
+        raise BoardUnavailable(address)
+
+    page = saved_page("ashby_ramp_hybrid.html")
+    posting = read(RAMP_LINK, fetch=slow_board, get=site({RAMP_LINK: page}))
+    assert posting.read_from == "the page"
+    assert posting.location == "New York, NY (HQ) · Hybrid"
+
+
+def test_a_job_block_with_no_place_and_telecommute_is_remote():
+    block = {"@type": "JobPosting", "title": "Engineer", "jobLocationType": "TELECOMMUTE"}
+    assert from_job_block(block).location == "Remote"
+
+
+@pytest.mark.parametrize(
+    ("words", "shown"),
+    [
+        ("Hybrid: 3 days a week in our Austin office.", "Austin, TX · Hybrid"),
+        ("This role is fully remote within the US.", "Austin, TX · Remote"),
+    ],
+)
+def test_how_the_job_is_worked_comes_from_the_postings_words(words, shown):
+    workplace = "hybrid" if "Hybrid" in words else "remote"
+    ai = FakeAI(PostingFields(workplace=workplace, workplace_words=words.split(".")[0]))
+    text = f"Acme is hiring an engineer in Austin, TX. {words}"
+    posting = filled_by_ai(
+        Posting(company="Acme", role="Engineer", location="Austin, TX", text=text),
+        ai,
+        StepRecord(name="x"),
+    )
+    assert posting.location == shown
+
+
+def test_a_way_of_working_the_posting_does_not_say_is_dropped():
+    ai = FakeAI(PostingFields(workplace="remote", workplace_words="Work from anywhere"))
+    text = "Acme is hiring an engineer in Austin, TX, in the office."
+    posting = filled_by_ai(
+        Posting(company="Acme", role="Engineer", location="Austin, TX", text=text),
+        ai,
+        StepRecord(name="x"),
+    )
+    assert posting.location == "Austin, TX"

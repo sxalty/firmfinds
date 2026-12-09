@@ -41,6 +41,25 @@ def test_new_sheets_pause_with_a_note_while_the_ai_is_not_answering(app: FirmFin
     expect(app.button("Build prep sheet")).to_be_disabled()
 
 
+def test_the_button_comes_back_when_the_ai_pause_ends_without_a_reload(app: FirmFinds):
+    """Regression: the page never checked again, so after the pause the button stayed off
+    and the note still said to try again in 10 minutes."""
+    from firmfinds.ai.health import AIHealth
+
+    app.site.server.ai_health = health = AIHealth()
+    health.failed()
+    health.failed()
+    app.page.clock.install()
+    app.page.goto(app.site.url)
+    expect(app.button("Build prep sheet")).to_be_disabled()
+
+    health.answered()
+    app.page.clock.fast_forward("01:00")
+
+    expect(app.button("Build prep sheet")).to_be_enabled()
+    expect(app.panel.get_by_text("isn't answering")).to_be_hidden()
+
+
 def ask_for_the_website(app: FirmFinds) -> None:
     """A posting whose company's website isn't found, so the page asks for it; the next
     press of the button starts the run itself."""

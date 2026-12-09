@@ -167,8 +167,15 @@ class PostingFields(BaseModel):
         default="", description="Who the job is for, as level_words state it."
     )
     level_words: str = Field(default="", description="The exact words that say who the job is for.")
+    workplace: Literal["remote", "hybrid", "on-site", ""] = Field(
+        default="", description="Where the work is done, as workplace_words state it."
+    )
+    workplace_words: str = Field(default="", description="The exact words that say where.")
     description_start: str = Field(
         default="", description="The first sentence of this job's own description, copied exactly."
+    )
+    requirements_start: str = Field(
+        default="", description="The first requirement this job lists, copied exactly."
     )
 
 
@@ -196,9 +203,16 @@ posting doesn't state it. Never guess, and never use what you know about the com
   posting doesn't say.
 - level_words: the exact words that say it ("for students graduating in 2028", "0-2 years
   of experience", "Senior").
+- workplace: where the work is done. "remote": from anywhere or from home. "hybrid": part
+  of the week in an office. "on-site": in the office or on site. "" if the posting doesn't
+  say.
+- workplace_words: the exact words that say it ("Hybrid", "3 days a week in our NYC
+  office", "This role is fully remote").
 - description_start: the first sentence of this job's own description, copied exactly. A
   careers page copied whole can start with the site's menus and a list of other jobs: skip
-  those and the job's title bar."""
+  those and the job's title bar.
+- requirements_start: the first thing this job requires of applicants (a degree, years of
+  experience, a skill), copied exactly. "" if it lists none."""
 
 
 # ----- What the visitor gave -----
@@ -433,6 +447,15 @@ def lever(data: Any, address: str, posting_id: str) -> Posting | None:
 WORKPLACE_TYPES = {"remote": "Remote", "hybrid": "Hybrid"}
 
 
+def with_arrangement(location: str, workplace_type: Any) -> str:
+    """ "New York, NY · Hybrid": Ashby's workplaceType after the location, unless it says
+    it already."""
+    arrangement = WORKPLACE_TYPES.get(one_line(workplace_type).casefold(), "")
+    if arrangement and arrangement.casefold() not in location.casefold():
+        return f"{location} · {arrangement}" if location else arrangement
+    return location
+
+
 def ashby(data: Any, address: str, posting_id: str) -> Posting | None:
     """Ashby publishes a whole board at once; the posting is the one with the link's id."""
     jobs = data.get("jobs", []) if isinstance(data, dict) else []
@@ -449,11 +472,8 @@ def ashby(data: Any, address: str, posting_id: str) -> Posting | None:
         and pay_period(part.get("interval", "")) == period
     ]
     department, team = one_line(job.get("department")), one_line(job.get("team"))
-    location = one_line(job.get("location"))
     # Ashby's isRemote is true for hybrid jobs too; workplaceType tells them apart.
-    arrangement = WORKPLACE_TYPES.get(one_line(job.get("workplaceType")).casefold(), "")
-    if arrangement and arrangement.casefold() not in location.casefold():
-        location = f"{location} · {arrangement}" if location else arrangement
+    location = with_arrangement(one_line(job.get("location")), job.get("workplaceType"))
     return Posting(
         company=name_from_slug(slug_in(address, "/job-board/")),
         role=one_line(job.get("title")),
@@ -604,7 +624,9 @@ def from_job_block(block: dict) -> Posting:
         website = ""
     places = [place_name(place) for place in as_list(block.get("jobLocation"))]
     places = list(dict.fromkeys(place for place in places if place))
-    if "TELECOMMUTE" in as_list(block.get("jobLocationType")):
+    # Sites mark hybrid jobs TELECOMMUTE too (remote work is possible), so it says remote
+    # only for a job with no place; else the posting's own words say (located).
+    if not places and "TELECOMMUTE" in as_list(block.get("jobLocationType")):
         places.append("Remote")
     low, high, currency, period = block_pay(block.get("baseSalary"))
     return Posting(
@@ -671,12 +693,37 @@ def page_posting(link: str, get: GetText | None) -> Posting:
         if posting.role:
             # The block's description is the posting itself; the page adds its header.
             text = f"{posting.text}\n{words}" if posting.text else words
-            return replace(posting, link=link, read_from=READ_FROM_PAGE, text=text)
+            location = ashby_page_location(link, page) or posting.location
+            return replace(
+                posting, link=link, read_from=READ_FROM_PAGE, text=text, location=location
+            )
     if not same_page(link, landed) or says_gone(page, words):
         raise PostingClosed(CLOSED)
     if len(words) < MIN_READABLE_CHARS:
         raise PostingUnreadable(UNREADABLE)
     return Posting(link=link, read_from=READ_FROM_PAGE, text=words)
+
+
+def ashby_page_location(link: str, page: str) -> str:
+    """An Ashby job page's own location and arrangement ("New York, NY (HQ) · Hybrid"),
+    from the app data the page is built from, as the board reader gives it; "" for another
+    site's page. Read when Ashby's board, a whole company's jobs at once, is too slow to
+    arrive (Ramp's: 3.4 MB, up to a minute): the page's job block says only that remote work
+    is possible, the same for a hybrid job as a remote one."""
+    found = board_address(link)
+    if found is None or found[0] != "Ashby":
+        return ""
+    start = page.find("{", page.find("window.__appData"))
+    if page.find("window.__appData") < 0 or start < 0:
+        return ""
+    try:
+        data, _ = json.JSONDecoder().raw_decode(page, start)
+    except ValueError:
+        return ""
+    posting = data.get("posting") if isinstance(data, dict) else None
+    if not isinstance(posting, dict) or posting.get("id") != found[2]:
+        return ""
+    return with_arrangement(one_line(posting.get("locationName")), posting.get("workplaceType"))
 
 
 # A run of 4+ digits or a UUID: a job's number, which a site's redirects keep (to add a
@@ -753,7 +800,7 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
     # job alone.
     text = words
     if posting.read_from in (READ_FROM_TEXT, READ_FROM_PAGE):
-        text = from_description(words, answer.description_start)
+        text = from_description(words, (answer.description_start, answer.requirements_start))
     return replace(
         posting,
         text=text,
@@ -765,7 +812,9 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         pay_max=high,
         currency=currency,
         pay_period=period,
-        location=posting.location or stated(answer.location, words),
+        location=located(
+            posting.location or stated(answer.location, words), answer, f"{heading}\n{words}"
+        ),
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
         level=answer.level if stated(answer.level_words, f"{heading}\n{words}") else "",
     )
@@ -775,25 +824,40 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
 MIN_DESCRIPTION_START_CHARS = 20
 
 
-def from_description(words: str, start: str) -> str:
-    """The words from the line where the job's own description starts, as the AI quoted
-    it; all of them when the quote isn't in them or is too short to tell. Regression: a
-    careers page copied whole (Google's) listed other jobs above the one picked, and every
-    line of the sheet's job section came from those."""
-    key = normal(start)
-    if len(key) < MIN_DESCRIPTION_START_CHARS:
-        return words
+def from_description(words: str, starts: tuple[str, ...]) -> str:
+    """The words from the first line holding one of the AI's quotes of where the job's own
+    content starts (its description, its requirements); all of them when no quote is in them
+    or long enough to tell. Regression: a careers page copied whole (Google's) listed other
+    jobs above the one picked, and every line of the sheet's job section came from those.
+    Regression: a page listing its qualifications above its description lost them all."""
+    keys = [key for key in map(normal, starts) if len(key) >= MIN_DESCRIPTION_START_CHARS]
     lines = words.splitlines()
     joined, line_starts = "", []  # normal(words), and where each line starts in it
     for line in lines:
         line_starts.append(len(joined))
         if part := normal(line):
             joined += part + " "
-    found = joined.find(key)
+    found = min((at for at in map(joined.find, keys) if at >= 0), default=-1)
     if found < 0:
         return words
     first = max(n for n, at in enumerate(line_starts) if at <= found)
     return "\n".join(lines[first:])
+
+
+ARRANGEMENTS = {"remote": "Remote", "hybrid": "Hybrid", "on-site": "On-site"}
+# A location that already says how the job is worked: "Remote (US)", "NYC · Hybrid".
+SAYS_ARRANGEMENT = re.compile(r"\b(?:remote|hybrid|on-?site|in[- ]office)\b", re.IGNORECASE)
+
+
+def located(location: str, answer: PostingFields, page: str) -> str:
+    """The location, with how the job is worked after it ("Austin, TX · Hybrid") when the
+    posting's words say it and the location doesn't already."""
+    arrangement = ARRANGEMENTS.get(answer.workplace, "")
+    if not arrangement or SAYS_ARRANGEMENT.search(location):
+        return location
+    if not stated(answer.workplace_words, page):
+        return location
+    return f"{location} · {arrangement}" if location else arrangement
 
 
 NAMED_BY_LINK = {"Lever", "Ashby", "Workday"}

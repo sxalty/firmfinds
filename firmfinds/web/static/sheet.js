@@ -109,7 +109,7 @@ for (const tag of "BLOCKQUOTE BR CODE EM H1 H2 H3 H4 H5 H6 HR P PRE UL".split(" 
   BRIEF_TAGS[tag] = [];
 const BRIEF_CLASSES = new Set(
   (
-    "citation copy copy-link partly-mark source-details source-number sources tag " +
+    "citation copy partly-mark source-details source-number sources tag " +
     "tone-confirmed tone-info tone-neutral tone-problem tone-caution tone-ai"
   ).split(" "),
 );
@@ -141,6 +141,13 @@ function cleanBrief(html) {
       if (name === "href" && allowed.includes(name)) node.setAttribute("href", "#");
       else node.removeAttribute(name);
     }
+  }
+  // A "· Copy link" button after the posting's link, in a sheet saved before it was taken
+  // out: the link itself is enough.
+  for (const button of template.content.querySelectorAll("li > a + button.copy")) {
+    const gap = button.previousSibling;
+    if (gap?.nodeType === Node.TEXT_NODE && gap.textContent.trim() === "·") gap.remove();
+    button.remove();
   }
   return template.content;
 }

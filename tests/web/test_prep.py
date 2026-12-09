@@ -393,13 +393,10 @@ def test_the_job_details_copy_on_click_and_missing_ones_are_named_once():
 
     html = pack_of(build(client, token, company="Discord", website="discord.example"))["html"]
 
-    for value in (
-        "Discord",
-        "Account Executive, Mobile Gaming",
-        "$272,000–$306,000 a year",
-        DISCORD_LINK,
-    ):
+    for value in ("Discord", "Account Executive, Mobile Gaming", "$272,000–$306,000 a year"):
         assert f'data-copy="{value}"' in html, value
+    # The posting's link is a plain link: no "Copy link" button after it.
+    assert f'data-copy="{DISCORD_LINK}"' not in html and "Copy link" not in html
     assert "<strong>Deadline:</strong>" not in html and "Not found on the posting" not in html
     assert "Read from Greenhouse. The posting doesn't say: skills, deadline." in html
     assert f'<a href="{DISCORD_LINK}" target="_blank" rel="noopener noreferrer">' in html

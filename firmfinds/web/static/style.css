@@ -1134,8 +1134,7 @@ button.copy:hover {
       .notice,
       .home-section,
       .home-landing,
-      .practice-start,
-      .copy-link
+      .practice-start
     ) {
     display: none !important;
   }
@@ -1144,6 +1143,10 @@ button.copy:hover {
     color: #000 !important;
     background: transparent !important;
     box-shadow: none !important;
+  }
+  /* A label without its color is plain text: no gap before its colon. */
+  body.printing-brief .tag {
+    padding: 0;
   }
   body.printing-brief,
   body.printing-brief main {
@@ -1166,7 +1169,7 @@ button.copy:hover {
   }
 
   body.printing-brief .sources a::after,
-  body.printing-brief .brief li > a:has(+ .copy-link)::after {
+  body.printing-brief .brief li > strong + a:not(.citation)::after {
     content: " " attr(href);
     font-size: 0.85em;
     overflow-wrap: anywhere;
