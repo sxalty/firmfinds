@@ -180,7 +180,7 @@ const LINK_FAILED =
   "to get a new one, or sign in with your password.";
 
 // Practice, copying and speaking
-const ANSWER_TOO_SHORT = "Write a little more first: a sentence or two about a real example.";
+const ANSWER_TOO_SHORT = "Write a little more first: a sentence or two.";
 const COPY_FAILED = "Couldn't copy: select the text and copy it instead.";
 const MIC_BLOCKED =
   "The microphone is blocked. Allow it from your browser's address bar, or type your answer.";
@@ -400,13 +400,12 @@ class RunOutput {
     if (onHomePage()) this.result.scrollIntoView({ behavior: scrollMotion(), block: "start" });
   }
 
-  // Disables the form's button and Clear while the run works.
+  // Disables the form's buttons (its own, Clear, an example) while the press works.
   setBusy(busy) {
     this.running = busy;
     const button = panels[this.name].querySelector("button[type=submit]");
     button.dataset.label ||= button.textContent;
-    button.disabled = busy;
-    panels[this.name].querySelector("[data-clear]").disabled = busy;
+    for (const other of panels[this.name].querySelectorAll("form button")) other.disabled = busy;
     button.textContent = busy ? "Working…" : button.dataset.label;
   }
 }

@@ -158,7 +158,11 @@ def render_markdown(
         source = by_id[source_id]
         details = [source.url]
         if source.published_date:
-            details.append(f"published {one_line(source.published_date)}")
+            # One form for every source: Tavily sends "Mon, 03 Nov 2025 14:02:11 GMT" for
+            # some and ISO for others.
+            published = parse_date(source.published_date)
+            shown = published.date().isoformat() if published else source.published_date
+            details.append(f"published {one_line(shown)}")
         if source.official:
             details.append("official company site")
         if is_stale(source, now):

@@ -36,6 +36,12 @@ CLOSED = (
     "That posting looks closed: its link no longer opens it. If you saved the posting's "
     "text, paste it instead."
 )
+# Read, but no job title in it: often a careers page's menus copied before clicking into a
+# posting shown in a frame, or a page that holds only the site's navigation.
+NO_JOB_TITLE = (
+    "FirmFinds couldn't find a job title in that. Click inside the posting, select all, "
+    "copy, and paste it here."
+)
 # The posting read a moment ago is no longer held (web/routes/prep.py, server.postings).
 READ_AGAIN = "That posting needs to be read again. Please press the button once more."
 POSTING_FAILED = try_again("read the posting")
@@ -54,6 +60,11 @@ WRONG_WEBSITE = (
 
 # One run per person, in this tab or another (the page says the same: STILL_RUNNING).
 BUSY = "Your prep sheet is still running. Please wait for it to finish, then try again."
+# A guest counts by network, so on shared Wi-Fi (a campus, a café) the run may be another's.
+BUSY_ON_NETWORK = (
+    "A prep sheet from your network is still being built: yours, or on shared Wi-Fi someone "
+    "else's. Please try again in a minute, or sign in to build your own."
+)
 FULL = "FirmFinds is busy with other people's prep sheets. Please try again in a minute."
 # Any sheet or website lookup that couldn't finish: no search results, no brief written,
 # no sheet cut from it, or anything unexpected. The visitor's next step is the same.
@@ -86,12 +97,13 @@ SEARCHING_PAUSED = (
 
 # ----- Practice interview (prep/practice.py, web/routes/practice.py) -----
 
-ANSWER_TOO_SHORT = "Write a little more first: a sentence or two about a real example."
+# Short for any question: "Why this company?" has no example to give.
+ANSWER_TOO_SHORT = "Write a little more first: a sentence or two."
 PRACTICE_FAILED = try_again("review your answer") + " Your answer is still here."
 
 # ----- Saved prep sheets, settings and the account (web/routes/, web/server.py) -----
 
-SIGN_IN_TO_SAVE = "Sign in to keep your prep sheets on any device."
+SIGN_IN_TO_SAVE = "Sign in, and the prep sheets you build are kept on every device."
 PACK_NOT_FOUND = "That prep sheet isn't saved anymore. It may have been removed on another device."
 CLAIM_GONE = "This prep sheet couldn't be saved to your account. Copy or download it to keep it."
 # The database didn't answer: saved sheets, settings, deleting the account, the dashboard.

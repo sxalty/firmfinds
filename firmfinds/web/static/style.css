@@ -1133,7 +1133,9 @@ button.copy:hover {
       .toolbar,
       .notice,
       .home-section,
-      .home-landing
+      .home-landing,
+      .practice-start,
+      .copy-link
     ) {
     display: none !important;
   }
@@ -1163,7 +1165,8 @@ button.copy:hover {
     text-decoration: none;
   }
 
-  body.printing-brief .sources a::after {
+  body.printing-brief .sources a::after,
+  body.printing-brief .brief li > a:has(+ .copy-link)::after {
     content: " " attr(href);
     font-size: 0.85em;
     overflow-wrap: anywhere;

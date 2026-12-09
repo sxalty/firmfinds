@@ -131,3 +131,12 @@ def test_every_request_says_who_is_signed_in():
 
     assert len(calls) > len(unsigned) > 0
     assert unsigned == ['"/api/settings")).json(']
+
+
+def test_about_and_privacy_name_the_number_of_sheets_a_browser_keeps():
+    """A guest's browser keeps only the newest sheets (prep.js, MAX_PACKS); the pages that
+    say what's stored give the same number."""
+    kept = re.search(r"const MAX_PACKS = (\d+);", (STATIC_DIR / "prep.js").read_text())[1]
+    for name in ("about.html", "legal.html"):
+        text = " ".join((STATIC_DIR / name).read_text().split())
+        assert f"your newest {kept} prep sheets" in text, name

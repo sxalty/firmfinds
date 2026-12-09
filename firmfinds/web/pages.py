@@ -57,13 +57,13 @@ TOOL_PAGES = {
     # The sign-in pop-up's own addresses open it over the home page.
     "/sign-in": ToolPage(
         "Sign in | FirmFinds",
-        "Sign in to keep your prep sheets on every device.",
+        "Sign in, and the prep sheets you build are kept on every device.",
         listed=False,
         content="home.html",
     ),
     "/create-account": ToolPage(
         "Create an account | FirmFinds",
-        "Create a free FirmFinds account to keep your prep sheets on every device.",
+        "Create a free FirmFinds account, and the prep sheets you build are kept on every device.",
         listed=False,
         content="home.html",
     ),

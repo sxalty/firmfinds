@@ -159,6 +159,11 @@ function showSettings() {
   });
   $("#settings-display").replaceChildren(...sections);
   showSettingsAccount();
+  // The page reloaded after deleting the account (accounts.js): say it was deleted.
+  if (sessionStorage.getItem(ACCOUNT_DELETED_KEY)) {
+    sessionStorage.removeItem(ACCOUNT_DELETED_KEY);
+    settingsStatus(ACCOUNT_DELETED);
+  }
 }
 
 // One setting: its name and hint on the left, its control on the right (below on phones).
@@ -269,11 +274,16 @@ $("#settings-delete-account").addEventListener("click", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ confirm: typed }),
       });
+      // Signing out reloads the page (accounts.js), so the reloaded Settings says it.
+      sessionStorage.setItem(ACCOUNT_DELETED_KEY, "1");
       await auth?.auth.signOut();
-      settingsStatus("Your account and everything kept about it were deleted.");
+      settingsStatus(ACCOUNT_DELETED);
     },
   });
 });
+
+const ACCOUNT_DELETED = "Your account and everything kept about it were deleted.";
+const ACCOUNT_DELETED_KEY = "firmfinds.accountDeleted";
 
 // One option of a segmented control (Settings).
 function choice(name, value, text) {

@@ -11,7 +11,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.core.budget import Budget
 from firmfinds.discovery.known_websites import KnownWebsites
 from firmfinds.jobs.sources import BoardUnavailable
-from firmfinds.messages import BUSY, RUN_FAILED, SEARCHING_PAUSED, USES_UNREACHABLE
+from firmfinds.messages import BUSY, BUSY_ON_NETWORK, RUN_FAILED, SEARCHING_PAUSED, USES_UNREACHABLE
 from firmfinds.prep.posting import PostingFields
 from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.app import create_app
@@ -561,6 +561,19 @@ def test_accounts_run_in_parallel_but_each_one_runs_one_at_a_time():
     assert second_in_same_account.json()["error"] == BUSY
     assert other_account[-1][0] == "done"
     assert [row["kind"] for row in store.rows].count("research") == 1  # account 2's
+
+
+def test_a_guest_whose_network_has_a_sheet_running_is_told_it_may_be_someone_elses():
+    """Regression: guests count by network, so on campus Wi-Fi a student who had built
+    nothing was told "Your prep sheet is still running"."""
+    from firmfinds.web.runs import RunSlots
+
+    slots = RunSlots()
+    slots.take("guest:campus")
+
+    assert slots.take("guest:campus") == BUSY_ON_NETWORK
+    assert slots.take("user:account-1") is None
+    assert slots.take("user:account-1") == BUSY
 
 
 def test_a_signed_in_sheet_uses_one_of_six():

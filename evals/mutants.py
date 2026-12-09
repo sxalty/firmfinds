@@ -683,8 +683,9 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/pages.py",
-        '"Sign in to keep your prep sheets on every device.",\n        listed=False,',
-        '"Sign in to keep your prep sheets on every device.",',
+        '"Sign in, and the prep sheets you build are kept on every device.",\n'
+        "        listed=False,",
+        '"Sign in, and the prep sheets you build are kept on every device.",',
         "the sign-in address is offered to search engines",
     ),
     (
@@ -850,9 +851,10 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/web/pages.py",
-        'FirmFinds account to keep your prep sheets on every device.",\n'
+        'FirmFinds account, and the prep sheets you build are kept on every device.",\n'
         '        listed=False,\n        content="home.html",',
-        'FirmFinds account to keep your prep sheets on every device.",\n        listed=False,',
+        'FirmFinds account, and the prep sheets you build are kept on every device.",\n'
+        "        listed=False,",
         "a link to Create an account opens over an empty page",
     ),
     (

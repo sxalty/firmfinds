@@ -16,7 +16,7 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import READ_POSTING
 from firmfinds.core.urls import host_of
 from firmfinds.discovery.lookup import lookup_budget
-from firmfinds.messages import POSTING_FAILED, READ_AGAIN
+from firmfinds.messages import NO_JOB_TITLE, POSTING_FAILED, READ_AGAIN
 from firmfinds.prep.posting import (
     PostingClosed,
     PostingUnreadable,
@@ -110,6 +110,9 @@ def prep_posting(request: Request, sent: PostingToRead, server: ServerDep) -> Re
     except Exception:
         note_refused(server, sent.link, failed=True)
         return JSONResponse({"error": POSTING_FAILED}, status_code=503)
+    if not posting.role:
+        # A sheet with no job would spend a use and a run's searches on the company alone.
+        return JSONResponse({"error": NO_JOB_TITLE}, status_code=422)
     return JSONResponse(
         {
             "posting": posting_view(posting),

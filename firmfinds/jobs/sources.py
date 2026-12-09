@@ -136,13 +136,14 @@ def greenhouse_pay_period(pay: dict) -> PayPeriod | None:
     return "hour" if says_hourly and MIN_HOURLY_PAY <= highest <= MAX_HOURLY_PAY else None
 
 
-def ashby_salary(compensation: dict) -> dict:
-    """The first salary whose period a card can state."""
-    for tier in compensation.get("compensationTiers") or []:
-        for part in tier.get("components") or []:
-            if part.get("compensationType") == "Salary" and pay_period(part.get("interval")):
-                return part
-    return {}
+def ashby_salaries(compensation: dict) -> list[dict]:
+    """Each tier's salary whose period a card can state (a tier per zone or level)."""
+    return [
+        part
+        for tier in compensation.get("compensationTiers") or []
+        for part in tier.get("components") or []
+        if part.get("compensationType") == "Salary" and pay_period(part.get("interval"))
+    ]
 
 
 # ----- Small helpers -----

@@ -77,6 +77,21 @@ def test_a_new_account_is_told_to_confirm_its_email_when_required(app: FirmFinds
     expect(app.button("Log out")).to_be_hidden()
 
 
+def test_signing_up_again_with_an_email_that_has_an_account_says_how_to_get_in(app: FirmFinds):
+    """Regression: Supabase sends no email when the address already has an account, so the
+    reader waited for a confirmation that never came, with no hint to sign in instead."""
+    app.site.auth.confirm_by_email = True
+    app.site.auth.add_account("new.reader@example.com")
+    app.open()
+    dialog = open_create_account(app)
+
+    create_account(dialog)
+
+    expect(dialog.get_by_role("status")).to_contain_text(
+        "No email? You may already have an account: sign in, or use “Forgot password?”."
+    )
+
+
 def test_passwords_that_differ_are_caught_before_signing_up(app: FirmFinds):
     app.open()
     dialog = open_create_account(app)
@@ -155,7 +170,8 @@ def test_deleting_an_account_needs_the_phrase_and_removes_its_data(app: FirmFind
     assert len(app.site.briefs.rows) == 1  # the company research kept behind the sheet
 
     confirm.get_by_label("Type").fill("delete my account")
-    confirm.get_by_role("button", name="Delete my account").click()
+    with app.page.expect_navigation():  # signing out starts the page afresh
+        confirm.get_by_role("button", name="Delete my account").click()
 
     expect(settings.get_by_role("status")).to_have_text(
         "Your account and everything kept about it were deleted."

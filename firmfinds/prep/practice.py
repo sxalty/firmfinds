@@ -51,10 +51,12 @@ PARTS = (
     ("fit", "Fits the job"),
 )
 # What to say when a part isn't shown, or the AI's claim that it is couldn't be checked.
+# Shown after the part's label and a colon ("How it turned out: …"), so a note neither
+# repeats the label nor has a colon of its own.
 MISSING = {
     "situation": "Say where and when this happened, in a sentence.",
-    "action": "Say what you did yourself, step by step, not only what the team did.",
-    "result": "Say how it turned out: what changed, what was decided, or a number.",
+    "action": "Describe your own steps, one by one, not only what the team did.",
+    "result": "Add what changed, what was decided, or a number.",
     "fit": "Connect it to something this job asks for.",
 }
 WHY_PARTS = (
@@ -64,8 +66,8 @@ WHY_PARTS = (
     ("contribution", "What you'd bring or learn"),
 )
 WHY_MISSING = {
-    "specific": "Name something only this company has: a product, a value, or recent news.",
-    "personal": "Say why that matters to you: an interest, a class, a project.",
+    "specific": "Name something only this company has, such as a product, a value or news.",
+    "personal": "Say why that matters to you, such as an interest, a class or a project.",
     "role": "Say how it connects to this job's work.",
     "contribution": "Say what you'd bring to the team, or what you want to learn there.",
 }

@@ -308,6 +308,10 @@ $("#sign-in-form").addEventListener("submit", (event) => {
   tryAuth(() => auth.auth.signInWithPassword({ email, password }));
 });
 
+const CHECK_EMAIL_TO_CONFIRM =
+  "Check your email and click the link to confirm your account. No email? You may " +
+  "already have an account: sign in, or use “Forgot password?”.";
+
 $("#sign-up-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const email = emailEntered($("#sign-up-email"));
@@ -324,7 +328,8 @@ $("#sign-up-form").addEventListener("submit", async (event) => {
   if (error) signInMessage(problemText(error), true);
   else if (data.session)
     signInDialog.close(); // signed in straight away
-  else signInMessage("Check your email and click the link to confirm your account.");
+  // Supabase answers an email that already has an account the same way, sending nothing.
+  else signInMessage(CHECK_EMAIL_TO_CONFIRM);
 });
 
 // Its own screen, starting with the email already typed on Sign in.
@@ -440,6 +445,14 @@ async function setUpAccounts() {
       if (session && !settingNewPassword && signInDialog.open) signInDialog.close();
       const account = session?.user?.id ?? null;
       if (account === signedInAs) return;
+      if (signedInAs) {
+        // Signed out, or into another account (in this tab or another): start the page
+        // afresh, so nothing of the last account's (a sheet, a practice, a form) stays on
+        // screen for the next person at this computer. A guest signing in needs no reload:
+        // what they have open becomes the account's.
+        location.reload();
+        return;
+      }
       signedInAs = account;
       loadAccountSettings();
       refreshUses();

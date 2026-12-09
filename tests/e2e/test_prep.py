@@ -216,6 +216,7 @@ def test_a_guest_reopens_a_sheet_for_free_after_reloading_and_there_is_no_star(
 
     expect(app.pack.get_by_role("heading", level=1)).to_have_text(f"{ROLE} at Discord")
     expect(app.page.get_by_text("Saved prep sheet from")).to_be_visible()
+    expect(app.page.locator("#saved-packs-where")).to_contain_text("keeps your newest 12")
     # Saved sheets have no star.
     panel = app.panel
     expect(panel.get_by_role("button", name=re.compile("Star"))).to_have_count(0)
@@ -265,6 +266,60 @@ def test_an_accounts_sheets_follow_it_to_another_device(
     assert app.site.uses() == 1
     # The company's brief was saved like any brief's.
     assert "Discord" in [row["company"] for row in app.site.briefs.rows]
+
+
+def test_opening_a_saved_sheet_while_another_is_built_keeps_its_progress_in_view(
+    app: FirmFinds,
+):
+    """Regression: opening a saved sheet hid the running build's steps, so the page seemed
+    stuck until the new sheet replaced it."""
+    build_discord_pack(app)
+    writer = app.site.llm = WriterWaits()
+    acme_is_known(app).prep(posting_text())
+    writing = app.page.locator(".step-label", has_text="Writing the brief")
+    expect(writing).to_be_visible()
+
+    app.page.mouse.wheel(0, 600)  # as a visitor would, so the side panel moves up into view
+    open_saved(app, ROLE)
+
+    expect(writing).to_be_visible()
+    writer.go.set()
+    expect(app.pack.get_by_role("heading", level=1)).to_contain_text("Data Analyst Intern")
+
+
+def test_logging_out_leaves_none_of_the_accounts_sheet_on_screen(app: FirmFinds):
+    """Regression: after Log out the account's sheet stayed open, and the next person at a
+    shared computer could read or copy it."""
+    with_discord(app).open("/")
+    app.sign_in()
+    app.prep(DISCORD_LINK, website="discord.example")
+    app.expect_pack()
+
+    app.button("Log out").click()
+
+    expect(app.page.locator("#sign-in-button")).to_be_visible()
+    expect(app.page.get_by_text(ROLE)).to_have_count(0)
+    expect(app.prep_packs.get_by_role("listitem")).to_have_count(0)
+
+
+def test_the_form_stays_busy_while_the_website_is_found(app: FirmFinds):
+    """Regression: the button came back between reading the posting and finding the
+    website, so a second press started a second build, refused as one already running."""
+    held = []
+    app.page.route("**/api/website?*", lambda route: held.append(route))
+    acme_is_known(app).open("/")
+    app.prep(posting_text())
+    expect(app.page.get_by_text("Finding the company's website…")).to_be_visible()
+
+    form = app.page.locator("#prep-form")
+    for name in ("Working…", "Clear", re.compile("^Try an example")):
+        expect(form.get_by_role("button", name=name)).to_be_disabled()
+    held[0].continue_()
+
+    app.expect_pack()
+    expect(form.get_by_role("button", name="Build prep sheet")).to_be_enabled()
+    expect(form.get_by_role("alert")).to_be_hidden()
+    assert app.site.uses() == 1
 
 
 def test_a_guest_who_signs_in_while_the_sheet_is_built_finds_it_saved_to_the_account(
@@ -461,6 +516,20 @@ def test_download_pdf_prints_the_sheet_under_its_company_and_role(app: FirmFinds
     app.button("Download PDF").click()
 
     assert app.page.evaluate("window.printedAs") == "FirmFinds_Acme_Corp_Data_Analyst_Intern"
+
+
+def test_the_printed_sheet_shows_the_postings_address_and_no_buttons(app: FirmFinds):
+    """Regression: the PDF showed the Practice interview button and "Open the posting ·
+    Copy link", with no address a reader on paper could use."""
+    build_discord_pack(app)
+    app.page.emulate_media(media="print")
+    app.page.evaluate("document.body.classList.add('printing-brief')")
+
+    expect(app.pack.get_by_role("button", name="Practice interview")).to_be_hidden()
+    expect(app.pack.get_by_role("button", name="Copy link")).to_be_hidden()
+    posting = app.pack.get_by_role("link", name="Open the posting")
+    printed = posting.evaluate("(a) => getComputedStyle(a, '::after').content")
+    assert DISCORD_LINK in printed
 
 
 def test_a_note_appears_when_a_backup_model_wrote_part_of_the_sheet(app: FirmFinds):

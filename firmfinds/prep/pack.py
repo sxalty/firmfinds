@@ -39,11 +39,12 @@ from firmfinds.ai.language_model import BACKUP_NOTE_START, LanguageModel
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.steps import CHECK_TALK, TALKING_POINTS, is_sheet_step
+from firmfinds.core.text import stem
 from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.posting import Posting, pay_text
 from firmfinds.research.checks import PLANTED, planted_detail_in
 from firmfinds.research.dates import item_date
-from firmfinds.research.evidence import stems
+from firmfinds.research.evidence import meaningful, stems
 from firmfinds.research.leaders import OUTDATED
 from firmfinds.research.render import (
     ANALYSIS_LABEL,
@@ -352,9 +353,10 @@ TITLE_RANK_WORDS = {
 
 def area_keys(text: str, rank_words: set[str]) -> set[str]:
     """The words naming an area, compared by their first six letters once stemmed, so
-    "Actuarial" meets "Chief Actuary" and "Editorial" meets "Editor in Chief"."""
-    words = {word.casefold() for word in re.findall(r"[\w&-]+", text)} - rank_words
-    return {key[:6] for word in words for key in stems(word)}
+    "Actuarial" meets "Chief Actuary" and "Editorial" meets "Editor in Chief". Rank words
+    go after abbreviations are spelled out: "CEO" names no area, so it can't meet an
+    "Account Executives" team (regression)."""
+    return {stem(word)[:6] for word in meaningful(text) if word not in rank_words}
 
 
 def team_named_in(people: list[Line], posting: Posting, company: str) -> list[Line]:

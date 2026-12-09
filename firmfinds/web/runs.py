@@ -34,7 +34,7 @@ from firmfinds.core.steps import (
     step_named,
 )
 from firmfinds.discovery.known_websites import KnownWebsites
-from firmfinds.messages import BUSY, FULL, NOT_SET_UP, RUN_FAILED, SEARCH_LIMIT
+from firmfinds.messages import BUSY, BUSY_ON_NETWORK, FULL, NOT_SET_UP, RUN_FAILED, SEARCH_LIMIT
 from firmfinds.prep.company_pages import CompanyPages, company_pages
 from firmfinds.prep.pack import Pack, build_pack, job_lines
 from firmfinds.prep.posting import Posting, posting_view
@@ -76,7 +76,7 @@ class RunSlots:
         """Take a slot for this person, or say why not."""
         with self.lock:
             if key in self.running:
-                return BUSY
+                return BUSY_ON_NETWORK if key.startswith("guest:") else BUSY
             if len(self.running) >= self.size:
                 return FULL
             self.running.add(key)

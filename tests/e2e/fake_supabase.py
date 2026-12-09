@@ -91,6 +91,10 @@ class FakeSupabase:
 
     def _sign_up(self, body: dict) -> tuple[int, dict]:
         email = body["email"]
+        if email in self.accounts and self.confirm_by_email:
+            # Supabase with email confirmation on: an email that already has an account gets
+            # the same answer as a new one, and no email, so as not to reveal who has one.
+            return 200, self._user(email) | {"identities": []}
         if email in self.accounts:
             return 422, {"error_code": "user_already_exists", "msg": "User already registered"}
         self.accounts[email] = body["password"]

@@ -301,6 +301,20 @@ def test_no_leader_for_the_team_is_said_plainly():
     assert "_The sources don't name who leads this team, so here is the company's leader" in text
 
 
+@pytest.mark.parametrize("ceo_title", ["Co-founder and CEO", "EVP and CEO"])
+def test_an_abbreviated_ceo_does_not_lead_an_account_executives_team(ceo_title):
+    """Regression: "CEO" was spelled out after rank words were set aside, so "chief
+    executive officer" met an "Account Executives" team and the sales leader was dropped."""
+    people = [
+        Line(f"Pat Coe, {ceo_title}", (1,)),
+        Line("Ann Roe, Chief Revenue Officer", (1,)),
+    ]
+    job = posting(role="Account Executive", team="Enterprise - Account Executives (NA)")
+    shown, fit = ordered_people(people, job)
+    assert fit
+    assert [line.text.split(",")[0] for line in shown] == ["Ann Roe", "Pat Coe"]
+
+
 def test_ai_in_a_team_name_does_not_match_inside_other_words():
     people = [
         Line("Jo Roe, Head of Maintenance", (1,)),

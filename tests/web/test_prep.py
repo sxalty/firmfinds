@@ -17,6 +17,7 @@ from firmfinds.core.models import Brief, Bullet
 from firmfinds.messages import (
     CLAIM_GONE,
     CLOSED,
+    NO_JOB_TITLE,
     NOTHING_GIVEN,
     POSTING_FAILED,
     READ_AGAIN,
@@ -238,13 +239,28 @@ def test_a_redirect_that_keeps_the_jobs_number_is_still_read():
     landed = "https://careers.acme.example/en-us/jobs/4711/"
 
     def pages(url: str) -> tuple[str, str]:
-        return missing(url) if url.endswith("/robots.txt") else (landed, CAREERS_TEXT)
+        job = "<p>Role: Data Analyst Intern</p>" + CAREERS_TEXT
+        return missing(url) if url.endswith("/robots.txt") else (landed, job)
 
     _, client = make_client(job_pages=pages)
 
     answer = client.post("/api/prep/posting", json={"link": JOB_LINK})
 
     assert answer.status_code == 200 and answer.json()["posting"]["read_from"] == "the page"
+
+
+def test_a_page_with_no_job_title_is_refused_before_any_use_or_search():
+    """Regression: a careers page's menus (copied before clicking into a posting shown in a
+    frame, or read from its link) passed as a posting, and the same press built a sheet
+    with no job, spending a use and a run's searches."""
+    usage = Usage(MemoryStore(), lambda: None)
+    _, client = make_client(usage=usage)
+    menus = "Company: Acme\n" + "Join our talent community and stay up to date. " * 10
+
+    answer = client.post("/api/prep/posting", json={"text": menus})
+
+    assert answer.status_code == 422 and answer.json() == {"error": NO_JOB_TITLE}
+    assert uses(usage, "research") == 0
 
 
 @pytest.mark.parametrize(

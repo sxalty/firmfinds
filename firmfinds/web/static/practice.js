@@ -22,7 +22,7 @@ const CHARACTERS_PER_WORD = 6;
 // lacks, and a number changing with every key pulls attention from the answer.
 const TIME_STEP_SECONDS = 10;
 const LENGTHS = [
-  { upTo: 45, tone: "short", say: "a bit short: add how it turned out" },
+  { upTo: 45, tone: "short", say: "a bit short: most answers are 1 to 2 minutes" },
   { upTo: 120, tone: "good", say: "a good length" },
   { upTo: 180, tone: "long", say: "getting long: aim for under 2 minutes" },
   { upTo: Infinity, tone: "too-long", say: "too long: most answers are 1 to 2 minutes" },
@@ -34,7 +34,7 @@ const TIPS = {
 const SCORE_WORDS = {
   1: "Not there yet",
   2: "A start",
-  3: "Solid, with one part missing",
+  3: "Solid, with two parts missing",
   4: "Strong",
   5: "Complete",
 };

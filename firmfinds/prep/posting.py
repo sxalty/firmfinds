@@ -23,7 +23,7 @@ import html
 import json
 import re
 import urllib.error
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -34,7 +34,6 @@ from urllib.parse import parse_qs, urlsplit
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
-from firmfinds.core.pages import MONTH
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
@@ -47,7 +46,7 @@ from firmfinds.jobs.sources import (
     FetchJson,
     PayPeriod,
     PostingGone,
-    ashby_salary,
+    ashby_salaries,
     cents,
     fetch_json,
     greenhouse_pay_period,
@@ -116,6 +115,9 @@ class Posting:
     pay_max: float | None = None
     currency: str = ""  # a code ("USD") or the symbol as printed ("$")
     pay_period: PayPeriod | None = None  # None: the posting doesn't say per what
+    # How many pay ranges the board lists (one per zone or state, say); the pay shown
+    # spans those in the same currency and period, and the card says there are several.
+    pay_ranges: int = 1
     location: str = ""
     deadline: str = ""
     link: str = ""
@@ -353,20 +355,37 @@ def slug_in(address: str, before: str) -> str:
     return address.split(before, 1)[1].split("/")[0].split("?")[0]
 
 
+def lowest(amounts: Iterable[float | None]) -> float | None:
+    return min((a for a in amounts if a is not None), default=None)
+
+
+def highest(amounts: Iterable[float | None]) -> float | None:
+    return max((a for a in amounts if a is not None), default=None)
+
+
 def greenhouse(data: Any, address: str, posting_id: str) -> Posting | None:
     if not isinstance(data, dict):
         return None
-    pay = next(iter(data.get("pay_input_ranges") or []), {})
+    ranges = [r for r in data.get("pay_input_ranges") or [] if isinstance(r, dict)]
+    pay = next(iter(ranges), {})
     period = greenhouse_pay_period(pay)
+    # A range per zone or state: span those like the first, never pick one by its title.
+    alike = [
+        r
+        for r in ranges
+        if one_line(r.get("currency_type")) == one_line(pay.get("currency_type"))
+        and greenhouse_pay_period(r) == period
+    ]
     departments = [one_line(d.get("name")) for d in data.get("departments") or [] if d]
     return Posting(
         company=one_line(data.get("company_name")) or name_from_slug(slug_in(address, "/boards/")),
         role=one_line(data.get("title")),
         team=next((name for name in departments if name), ""),
-        pay_min=cents(pay.get("min_cents")) if period else None,
-        pay_max=cents(pay.get("max_cents")) if period else None,
+        pay_min=lowest(cents(r.get("min_cents")) for r in alike) if period else None,
+        pay_max=highest(cents(r.get("max_cents")) for r in alike) if period else None,
         currency=one_line(pay.get("currency_type")) if period else "",
         pay_period=period,
+        pay_ranges=len(ranges) if period else 1,
         location=one_line((data.get("location") or {}).get("name")),
         deadline=written_date(data.get("application_deadline")),
         # Greenhouse sends the posting's HTML escaped once more.
@@ -404,26 +423,40 @@ def lever(data: Any, address: str, posting_id: str) -> Posting | None:
     )
 
 
+# Ashby's workplaceType, as the arrangement shown after the location ("OnSite" adds none).
+WORKPLACE_TYPES = {"remote": "Remote", "hybrid": "Hybrid"}
+
+
 def ashby(data: Any, address: str, posting_id: str) -> Posting | None:
     """Ashby publishes a whole board at once; the posting is the one with the link's id."""
     jobs = data.get("jobs", []) if isinstance(data, dict) else []
     job = next((j for j in jobs if isinstance(j, dict) and j.get("id") == posting_id), None)
     if job is None:
         return None
-    pay = ashby_salary(job.get("compensation") or {})
+    salaries = ashby_salaries(job.get("compensation") or {})
+    pay = next(iter(salaries), {})
     period = pay_period(pay.get("interval", "")) if pay else None
+    alike = [
+        part
+        for part in salaries
+        if part.get("currencyCode") == pay.get("currencyCode")
+        and pay_period(part.get("interval", "")) == period
+    ]
     department, team = one_line(job.get("department")), one_line(job.get("team"))
     location = one_line(job.get("location"))
-    if job.get("isRemote") and "remote" not in location.lower():
-        location = f"{location} · Remote" if location else "Remote"
+    # Ashby's isRemote is true for hybrid jobs too; workplaceType tells them apart.
+    arrangement = WORKPLACE_TYPES.get(one_line(job.get("workplaceType")).casefold(), "")
+    if arrangement and arrangement.casefold() not in location.casefold():
+        location = f"{location} · {arrangement}" if location else arrangement
     return Posting(
         company=name_from_slug(slug_in(address, "/job-board/")),
         role=one_line(job.get("title")),
         team=" · ".join(dict.fromkeys(part for part in (department, team) if part)),
-        pay_min=number(pay.get("minValue")) if period else None,
-        pay_max=number(pay.get("maxValue")) if period else None,
+        pay_min=lowest(number(part.get("minValue")) for part in alike) if period else None,
+        pay_max=highest(number(part.get("maxValue")) for part in alike) if period else None,
         currency=one_line(pay.get("currencyCode")) if period else "",
         pay_period=period,
+        pay_ranges=len(salaries) if period else 1,
         location=location,
         text=str(job.get("descriptionPlain") or ""),
     )
@@ -897,6 +930,11 @@ def pay_bounds(quote: str, amounts: list[tuple[float, int, int]]) -> tuple[float
     return first[0], first[0]
 
 
+def unit_of(found: re.Match[str]) -> int:
+    """What an amount's unit multiplies it by: "150k" is 150,000."""
+    return {"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1)
+
+
 def pay_stated(quote: str, page: str) -> PayRange | None:
     """(lowest, highest, currency as printed, period) worked out by code from words the
     posting itself contains, or None: no currency, no amount, or words not in the posting.
@@ -905,20 +943,32 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
     quote = one_line(quote).translate(SAME_CHARACTERS)
     if not on_page(quote, page) or not (currency := CURRENCY.search(quote)):
         return None
-    amounts: list[tuple[float, int, int]] = []
-    units: list[int] = []
-    for found in AMOUNT.finditer(quote):
-        if found[3]:
-            continue  # a percentage: equity or a 401(k) match, not pay
-        if not amounts and not (
-            MARK_RIGHT_BEFORE.search(quote[max(0, found.start() - 4) : found.start()])
+    numbers = [found for found in AMOUNT.finditer(quote) if not found[3]]  # not "401(k) 4%"
+    amounts: list[tuple[float, int, int]] = [
+        (float(found[1].replace(",", "")) * unit_of(found), found.start(), found.end())
+        for found in numbers
+    ]
+    # The pay starts at the first amount its currency marks, or at a bare amount joined as a
+    # range to one with its code after it ("132,948–189,927 USD"). Numbers before it are
+    # something else: "12-week internship", "2027 interns", "Zone 1 - $150,000".
+    start = next(
+        (
+            n
+            for n, found in enumerate(numbers)
+            if MARK_RIGHT_BEFORE.search(quote[max(0, found.start() - 4) : found.start()])
             or CODE_RIGHT_AFTER.match(quote, found.end())
-        ):
-            continue  # a number before the pay: "12-week internship", "2027 interns"
-        units.append({"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1))
-        amounts.append((float(found[1].replace(",", "")) * units[-1], found.start(), found.end()))
-    if not amounts:
+            or (
+                n + 1 < len(numbers)
+                and CODE_RIGHT_AFTER.match(quote, numbers[n + 1].end())
+                and is_range(quote, amounts[n], amounts[n + 1])
+            )
+        ),
+        None,
+    )
+    if start is None:
         return None
+    amounts = amounts[start:]
+    units = [unit_of(found) for found in numbers[start:]]
     if len(amounts) > 1 and units[0] == 1 < units[1] and is_range(quote, *amounts[:2]):
         # "$120-150k": the unit is written once, after the range.
         amounts[0] = (amounts[0][0] * units[1], *amounts[0][1:])
@@ -933,20 +983,30 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
     return low, high, currency[0], period
 
 
+# Words saying a date ends applying: "Deadline to apply", "Apply by", "The last day to
+# apply is", "accepted until", "open now through", "submit your application by".
 DEADLINE_WORDS = re.compile(
-    r"\b(?:deadline|apply by|apply before|due|no later than|clos(?:e|es|ed|ing)|"
-    r"accepted (?:until|through)|open (?:until|through))\b",
+    r"\b(?:deadline|apply (?:by|before)|due|no later than|clos(?:e|es|ed|ing)|"
+    r"last day to (?:apply|submit)|submit(?:ted)?(?: \w+){0,2} (?:by|before)|"
+    r"(?:accepted|received|open)(?: \w+)? (?:until|through|by))\b",
     re.IGNORECASE,
 )
 
 
 # A deadline's date as postings write it: "January 15, 2027", "January 15th, 2027",
-# "31st October 2026", "2027-01-15" or "12/01/2026" (shown as printed, so a day and month
-# in either order read as the posting meant them).
+# "Dec 17,2026", "31st October 2026", "January 4th" (no year), "2027-01-15", "12/01/2026"
+# or "12/20/26" (shown as printed, so a day and month in either order read as the posting
+# meant them). Months are whole names or their usual short forms, so "Decision 15" isn't one.
+DEADLINE_MONTH = (
+    r"(?:January|February|March|April|May|June|July|August|September|October|November|"
+    r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\b\.?"
+)
 ORDINAL = r"(?:st|nd|rd|th)?"
+YEAR_AFTER = r"(?:,?\s?\d{4}\b)?"
 DEADLINE_DATE = re.compile(
-    rf"\b{MONTH} \d{{1,2}}{ORDINAL},? \d{{4}}\b|\b\d{{1,2}}{ORDINAL} (?:of )?{MONTH},? \d{{4}}\b"
-    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/\d{4}\b",
+    rf"\b{DEADLINE_MONTH} \d{{1,2}}{ORDINAL}\b{YEAR_AFTER}"
+    rf"|\b\d{{1,2}}{ORDINAL} (?:of )?{DEADLINE_MONTH}{YEAR_AFTER}"
+    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})\b",
     re.IGNORECASE,
 )
 
@@ -1006,7 +1066,8 @@ def pay_text(posting: Posting) -> str:
         amounts = amount(low)
     if posting.pay_period is None:
         return f"{amounts} (the posting doesn't say per what)"
-    return f"{amounts} {PERIOD_NAMES[posting.pay_period]}"
+    several = f" ({posting.pay_ranges} ranges in the posting)" if posting.pay_ranges > 1 else ""
+    return f"{amounts} {PERIOD_NAMES[posting.pay_period]}{several}"
 
 
 def posting_view(posting: Posting) -> dict:

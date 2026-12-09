@@ -68,6 +68,36 @@ def test_sources_over_a_year_old_are_flagged():
     assert "⚠ older than 12 months" in old_line and "older" not in new_line
 
 
+def test_every_sources_date_is_shown_in_one_form():
+    """Regression: Tavily's dates came through as sent, so one source read "published
+    Mon, 03 Nov 2025 14:02:11 GMT" and the next "published 2025-10-21T08:00:00"."""
+    sources = [
+        Source(
+            id=1,
+            url="https://a.example",
+            title="A",
+            groups=["overview"],
+            published_date="Mon, 03 Nov 2025 14:02:11 GMT",
+        ),
+        Source(
+            id=2,
+            url="https://b.example",
+            title="B",
+            groups=["overview"],
+            published_date="2025-10-21T08:00:00",
+        ),
+    ]
+    brief = Brief(
+        tldr=[Bullet(text="Acme sells software.", source_ids=[1, 2])],
+        financials=[], developments=[], deals=[], people=[],
+    )  # fmt: skip
+
+    markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [])
+
+    assert "[1] A — https://a.example · published 2025-11-03" in markdown
+    assert "[2] B — https://b.example · published 2025-10-21" in markdown
+
+
 def test_a_cited_bullet_is_never_labelled_not_found():
     # Regression (Datadog on Lumen): every TL;DR bullet cited sources yet was tagged
     # 'unavailable', so the brief said "Not found in sources" next to citations.

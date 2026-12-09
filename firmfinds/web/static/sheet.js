@@ -109,7 +109,7 @@ for (const tag of "BLOCKQUOTE BR CODE EM H1 H2 H3 H4 H5 H6 HR P PRE UL".split(" 
   BRIEF_TAGS[tag] = [];
 const BRIEF_CLASSES = new Set(
   (
-    "citation copy partly-mark source-details source-number sources tag " +
+    "citation copy copy-link partly-mark source-details source-number sources tag " +
     "tone-confirmed tone-info tone-neutral tone-problem tone-caution tone-ai"
   ).split(" "),
 );

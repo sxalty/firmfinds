@@ -124,6 +124,36 @@ def test_greenhouse_posting_gives_company_role_team_pay_and_location():
     assert posting.read_from == "Greenhouse"
 
 
+def test_a_board_with_a_pay_range_per_zone_shows_their_span_and_says_there_are_several():
+    """Regression: only the first range (Zone 1) showed, as if it were the job's pay, so a
+    Chicago intern saw $33 an hour though Chicago's range was $29."""
+    data = saved_json("greenhouse_discord.json")
+    zone = {"currency_type": "USD", "title": "Hourly Rate"}
+    data["pay_input_ranges"] = [
+        zone | {"min_cents": 3300, "max_cents": 3300},
+        zone | {"min_cents": 2900, "max_cents": 2900},
+        zone | {"min_cents": 3100, "max_cents": 3100},
+        {"currency_type": "CAD", "title": "Hourly Rate", "min_cents": 4000, "max_cents": 4000},
+    ]
+    posting = read(DISCORD_LINK, fetch=board({DISCORD_API: data}))
+    assert posting_view(posting)["pay"] == "$29–$33 an hour (4 ranges in the posting)"
+
+
+def test_ashby_tiers_show_their_span_and_say_there_are_several():
+    job_id = "0b7c2a1e-5d4f-4c3b-9a8e-1f2d3c4b5a69"
+    link = f"https://jobs.ashbyhq.com/acme/{job_id}"
+    api = "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true"
+
+    def tier(low: int, high: int) -> dict:
+        salary = {"compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD"}
+        return {"components": [salary | {"minValue": low, "maxValue": high}]}
+
+    job = {"id": job_id, "title": "Account Executive", "location": "New York, NY"}
+    job["compensation"] = {"compensationTiers": [tier(120000, 135000), tier(89000, 101000)]}
+    posting = read(link, fetch=board({api: {"jobs": [job]}}))
+    assert posting_view(posting)["pay"] == "$89,000–$135,000 a year (2 ranges in the posting)"
+
+
 def test_a_field_the_posting_does_not_state_is_empty_not_guessed():
     """Discord's posting states no deadline, and the AI found no skills."""
     posting = read(DISCORD_LINK, fetch=board({DISCORD_API: saved_json("greenhouse_discord.json")}))
@@ -183,6 +213,27 @@ def test_ashby_posting_is_found_on_its_board_by_its_id():
     assert posting.company == "Ramp"
     assert posting.team == "Engineering · Mobile"
     assert pay_text(posting) == "$189,000–$330,000 a year"
+
+
+@pytest.mark.parametrize(
+    ("workplace", "location", "shown"),
+    [
+        ("Hybrid", "Austin, TX", "Austin, TX · Hybrid"),
+        ("Remote", "United States", "United States · Remote"),
+        ("Remote", "Remote (US)", "Remote (US)"),
+        ("OnSite", "Austin, TX", "Austin, TX"),
+        (None, "Austin, TX", "Austin, TX"),
+    ],
+)
+def test_ashby_location_says_hybrid_or_remote_as_the_board_does(workplace, location, shown):
+    """Ashby's isRemote is true for hybrid jobs as well, so only workplaceType decides."""
+    job_id = "0b7c2a1e-5d4f-4c3b-9a8e-1f2d3c4b5a69"
+    link = f"https://jobs.ashbyhq.com/acme/{job_id}"
+    api = "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true"
+    job = {"id": job_id, "title": "Data Analyst Intern", "location": location}
+    job |= {"isRemote": workplace in ("Hybrid", "Remote"), "workplaceType": workplace}
+    posting = read(link, fetch=board({api: {"jobs": [job]}}))
+    assert posting_view(posting)["location"] == shown
 
 
 def test_smartrecruiters_posting_keeps_monthly_pay_monthly():
@@ -693,12 +744,18 @@ def test_a_range_or_a_limit_shows_as_the_posting_states_it(quote, shown):
             "geographic market",
             "$25–$49 an hour",
         ),
+        ("The base range is 132,948.00–189,927.00 USD per year", "$132,948–$189,927 a year"),
+        ("a base salary of 85,000 - 90,000 AUD per year", "AUD 85,000–AUD 90,000 a year"),
+        ("Zone 1 - $150,000 - $180,000 per year", "$150,000–$180,000 a year"),
+        ("Level 2 - 120,000 - 150,000 USD per year", "$120,000–$150,000 a year"),
     ],
 )
 def test_pay_is_read_from_the_amounts_not_other_numbers_in_the_quote(quote, shown):
     """Regression: the first number in the AI's quote was taken as the pay, money or not
     ("12-week internship … $8,000 per month" showed "$12 a month", a "2027 intern" rate
-    "$2,027 an hour"), and Amazon's "… up to $49.00/hr" showed only its lowest pay."""
+    "$2,027 an hour"), and Amazon's "… up to $49.00/hr" showed only its lowest pay. Then a
+    range with its currency written once after it ("132,948.00–189,927.00 USD") showed only
+    its top as the exact pay."""
     low, high, currency, period = pay_stated(quote, page=quote)
     posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=period)
     assert pay_text(posting) == shown
@@ -736,6 +793,20 @@ def test_pay_period_may_follow_the_quote_on_the_page():
         ("Posted 15 November 2026", ""),
         ("Start date: June 1, 2027", ""),
         ("Applications are reviewed on a rolling basis", ""),
+        # Regression: these deadlines were dropped, and the card and sheet said the posting
+        # doesn't state one.
+        ("The last day to apply is February 4th, 2027 at 5:00 PM GMT.", "February 4th, 2027"),
+        ("Deadline to apply: Monday, January 4th", "January 4th"),
+        ("Applications will be accepted until Dec 15th.", "Dec 15th"),
+        ("Applications due 12/20/26", "12/20/26"),
+        ("Deadline: Dec 17,2026", "Dec 17,2026"),
+        ("Applications are open now through December 11, 2026.", "December 11, 2026"),
+        ("Please submit your application by March 1, 2027.", "March 1, 2027"),
+        ("Applications open: 5 Nov 2026", ""),
+        ("Must be available to start full-time before December 1, 2026", ""),
+        ("Last updated: December 1, 2026", ""),
+        ("Internship end date: August 14, 2027", ""),
+        ("Deadline: decision 15 days after the interview", ""),
     ],
 )
 def test_a_deadline_needs_deadline_words_and_a_date(quote, expected):

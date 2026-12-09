@@ -87,6 +87,7 @@ CLASS_NAMES = re.compile(r"[a-z -]+")
 SAFE_CLASSES = {
     "citation",
     "copy",
+    "copy-link",
     "partly-mark",
     "source-details",
     "source-number",
@@ -342,8 +343,9 @@ def job_html(pack: Pack) -> str:
     items = []
     for label, value, copies in job_rows(pack.posting):
         if label == "Link" and copies:
-            shown = f"{link(html.escape(value, quote=True), 'Open the posting')} · "
-            shown += copy_button(value, "Copy link")
+            # On paper the address is printed instead of the copy button (style.css).
+            shown = f"{link(html.escape(value, quote=True), 'Open the posting')}"
+            shown += f'<span class="copy-link"> · {copy_button(value, "Copy link")}</span>'
         else:
             shown = copy_button(value) if copies else html.escape(value)
         items.append(f"<li><strong>{label}:</strong> {shown}</li>")

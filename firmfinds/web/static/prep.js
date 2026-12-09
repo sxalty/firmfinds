@@ -185,8 +185,6 @@ async function readPrepPosting() {
   // Read again because the server forgot it: the company and website chosen for it, and
   // a website typed for it, still apply.
   const again = prepRead?.given === given;
-  const button = prepBox("button");
-  button.disabled = true;
   setPrepLookup("Reading the posting…", "busy");
   try {
     const read = await requestJson("/api/prep/posting", {
@@ -207,8 +205,6 @@ async function readPrepPosting() {
     setPrepLookup("");
     formError(prepForm, problemText(error), prepBox("posting"));
     return false;
-  } finally {
-    button.disabled = outputs.prep.running;
   }
 }
 
@@ -221,6 +217,20 @@ prepForm.addEventListener("submit", async (event) => {
     return;
   }
   formError(prepForm, "");
+  // Busy for the whole press: reading the posting and finding the website take seconds,
+  // and a second press then started a second run, refused as one already running.
+  outputs.prep.setBusy(true);
+  try {
+    await buildPrepSheet();
+  } finally {
+    outputs.prep.setBusy(false);
+    if (prepForm.querySelector(".form-error").textContent === STILL_RUNNING) {
+      formError(prepForm, "");
+    }
+  }
+});
+
+async function buildPrepSheet() {
   const unread = prepRead?.given !== prepGiven() || !prepRead.token;
   if (unread && !(await readPrepPosting())) return;
   if (!prepCompany) {
@@ -258,7 +268,7 @@ prepForm.addEventListener("submit", async (event) => {
       refused: (refusal) => refusal.status === 410 && (prepRead.token = null),
     },
   );
-});
+}
 
 prepBox("website").addEventListener("input", () => {
   setPrepLookup("");
@@ -296,8 +306,11 @@ function showPack(pack, saved = null) {
   sheetSources = pack.sources || {};
   const result = outputs.prep.freshResult();
   if (saved) {
-    outputs.prep.status.hidden = true;
-    outputs.prep.error.hidden = true;
+    // A sheet still being built keeps its progress in view.
+    if (!outputs.prep.running) {
+      outputs.prep.status.hidden = true;
+      outputs.prep.error.hidden = true;
+    }
     const when = savedDate(saved.savedAt);
     result.append(
       element("p", "notice", `Saved prep sheet from ${when}. Build it again for the latest.`),
@@ -384,8 +397,10 @@ async function claimPack(claim, result) {
 }
 
 const browserPacks = {
+  // Safari deletes a site's stored data after 7 days of use without a visit to it.
   where:
-    "Saved in this browser only. Sheets you build while signed in are kept on any device. Opening one is free.",
+    `This browser keeps your newest ${MAX_PACKS}; Safari clears them after 7 days without a ` +
+    "visit. Sheets you build while signed in are kept on any device. Opening one is free.",
   list: async () =>
     packsInBrowser()
       .sort(packOrder)

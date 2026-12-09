@@ -7,6 +7,9 @@ from firmfinds.core.run_log import StepRecord
 from firmfinds.messages import ANSWER_TOO_SHORT
 from firmfinds.prep.practice import (
     MISSING,
+    PARTS,
+    WHY_MISSING,
+    WHY_PARTS,
     AnswerReview,
     PartCheck,
     PracticeQuestion,
@@ -183,3 +186,15 @@ def test_a_follow_up_to_why_this_company_is_judged_as_an_everyday_answer():
 
     assert [part.name for part in feedback.parts] == ["situation", "action", "result", "fit"]
     assert feedback.follow_up == ""
+
+
+@pytest.mark.parametrize(
+    ("name", "label", "note"),
+    [(name, label, MISSING[name]) for name, label in PARTS]
+    + [(name, label, WHY_MISSING[name]) for name, label in WHY_PARTS],
+)
+def test_a_missing_parts_note_reads_after_its_label(name, label, note):
+    """Shown as "Label: note". Regression: "How it turned out: Say how it turned out: what
+    changed…" repeated the label and stacked two colons."""
+    assert ":" not in note
+    assert label.casefold() not in note.casefold()
