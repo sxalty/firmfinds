@@ -124,13 +124,9 @@ OTHERS_WRITE_PATH = re.compile(
 
 
 def on_site(url: str, domain: str) -> bool:
-    """A page the company wrote on its own site, other than a single job ad. Regression:
-    an address Python can't read ("https://acme.example]/careers") raised here, and the
-    whole sheet failed after its research had run."""
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return False
+    """A page the company wrote on its own site, other than a single job ad. Search
+    results hold only addresses that can be read (core/search.py)."""
+    parts = urlsplit(url)
     host = parts.hostname or ""
     own = bool(domain) and (host == domain or host.endswith(f".{domain}"))
     others = OTHERS_WRITE_HOST.search(host) or OTHERS_WRITE_PATH.search(f"{parts.path}/")

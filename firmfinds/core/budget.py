@@ -18,7 +18,9 @@ class Budget:
     """Per-run limits that keep one brief from using too many free credits."""
 
     max_credits: int = 15
-    max_llm_calls: int = 25
+    # A brief and the sheet cut from it share these: a brief takes about 18, and the sheet 4
+    # (its values, leader pick, talking points and their check).
+    max_llm_calls: int = 26
     max_seconds: float = 150
     # Extra credits the ReAct agents may spend on their own searches (page reads are free). The
     # People analyst has one of its own, so the others can't use up the shared pool before

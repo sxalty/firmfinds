@@ -1,5 +1,5 @@
 {
- "about": "Postings from fields the prep sheet's rules were not written from, with what a person would expect the sheet to do with each. Companies and people are made up; the wording follows real postings in each field. Rules are never written from these postings' words: when one fails, the fix must be a rule about a kind of input, checked on all of them. Add postings from fields not yet here before tuning further. leader: the leaders a person would show for the team (null: no leader fits, so the CEO alone). kept and dropped: posting lines the talking-point writer must and mustn't see. your_questions: an interviewer's questions about the candidate that must stay. invented: questions with an invented company claim that must still be dropped. level: what the posting reader's AI may answer (checked live only).",
+ "about": "Postings from fields the prep sheet's rules were not written from, with what a person would expect the sheet to do with each. Companies and people are made up; the wording follows real postings in each field. Rules are never written from these postings' words: when one fails, the fix must be a rule about a kind of input, checked on all of them. Add postings from fields not yet here before tuning further. leader: the leaders a person would show for the team (null: no leader fits, so the CEO alone). kept and dropped: posting lines the talking-point writer must and mustn't see. your_questions: an interviewer's questions about the candidate that must stay. invented: questions with an invented company claim that must still be dropped. level: what the posting reader's AI may answer (checked live only). deadlines: wordings of an application deadline, each added to one posting that also gives a start date, with the date the sheet should show (\"\": none; checked live only).",
  "postings": [
   {
    "id": "bank-summer-analyst",
@@ -822,5 +822,19 @@
   {"team": "5112 General University", "shown": "General University"},
   {"team": "R-102 Data Platform", "shown": "Data Platform"},
   {"team": "2027 Interns", "shown": "2027 Interns"}
+ ],
+ "deadline_posting": "Research Assistant, Coastal Ecology Lab\nHarborview University\nThe Coastal Ecology Lab studies how salt marshes recover along the Atlantic coast. The research assistant collects field samples, enters data and helps run greenhouse experiments.\nQualifications: coursework in biology or environmental science and the ability to work outdoors in summer heat.\nStart date: June 1, 2027.",
+ "deadlines": [
+  {"text": "Applications will be accepted until 11:59 PM EST on January 15, 2027.", "expect": "January 15, 2027"},
+  {"text": "This position will remain open until March 1, 2027.", "expect": "March 1, 2027"},
+  {"text": "Open until January 15, 2027.", "expect": "January 15, 2027"},
+  {"text": "Recruitment closes 15 January 2027.", "expect": "15 January 2027"},
+  {"text": "We will stop accepting applications on January 15, 2027.", "expect": "January 15, 2027"},
+  {"text": "Please submit your application by 5 p.m. on March 1, 2027.", "expect": "March 1, 2027"},
+  {"text": "Apply by 1/15.", "expect": "1/15"},
+  {"text": "The last day of the internship is August 14, 2027.", "expect": ""},
+  {"text": "Applicants will be notified by February 1, 2027.", "expect": ""},
+  {"text": "Posted on November 20, 2026.", "expect": ""},
+  {"text": "Interviews begin January 20, 2027.", "expect": ""}
  ]
 }

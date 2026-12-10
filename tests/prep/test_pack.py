@@ -10,12 +10,14 @@ import pytest
 
 from firmfinds.ai.language_model import BACKUP_NOTE_START
 from firmfinds.ai.lumen import step_title
+from firmfinds.core.budget import Budget
 from firmfinds.core.models import ClaimCheck, ClaimChecks
 from firmfinds.core.run_log import RunLog
 from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.pack import (
     MAX_ITEMS,
     MAX_NEWS,
+    LeaderPick,
     Line,
     PrepItem,
     PrepTalk,
@@ -53,8 +55,10 @@ class FakeAI:
         unsupported: tuple[str, ...] = (),
         no_verdict: tuple[str, ...] = (),
         check_answer: Exception | None = None,
+        leader: LeaderPick | Exception | None = None,
     ):
         self.answer = answer or PrepTalk()
+        self.leader = leader or LeaderPick()  # no pick: the CEO, with a note
         self.asked = self.checked = ""
         self.calls = 0
         self.unsupported, self.no_verdict, self.check_answer = unsupported, no_verdict, check_answer
@@ -69,6 +73,10 @@ class FakeAI:
     def structured(self, schema, system, user, step):
         if schema is ClaimChecks:
             return self.check(user)
+        if schema is LeaderPick:
+            if isinstance(self.leader, Exception):
+                raise self.leader
+            return self.leader
         assert schema is PrepTalk
         self.calls += 1
         self.asked = user
@@ -254,74 +262,60 @@ def test_news_stops_at_five_and_skips_undated_lines():
 
 # ----- People to know -----
 
+# What the AI points at for an intern on AMD's Compute & Enterprise AI team (the default
+# posting): Dan McNamara's title names that unit.
+MCNAMARA = LeaderPick(
+    leader=10, title_words="Compute & Enterprise AI", job_words="Compute & Enterprise AI"
+)
 
-def test_leaders_of_the_roles_team_come_first_then_the_ceo():
-    built = pack(role="Software Engineering Intern", team="")
+
+def people_section(built) -> str:
+    return pack_parts(built)["markdown"].split("## People to know")[1].split("\n## ")[0]
+
+
+def test_the_leader_of_the_jobs_area_comes_first_then_the_ceo():
+    built = pack(FakeAI(leader=MCNAMARA))
+
     names = [line.text.split(",")[0] for line in built.people]
     # Only these two: a candidate rarely meets the rest of the executives.
-    assert names == ["Mark Papermaster", "Dr. Lisa Su"]  # the CTO, then the CEO
+    assert names == ["Dan McNamara", "Dr. Lisa Su"]
     assert built.people_fit_team
     assert all(line.cites for line in built.people)
-
-
-def test_a_sales_role_gets_the_sales_leaders():
-    people = read_brief(AMD_BRIEF).sections["People to know"]
-    shown, fit = ordered_people(people, posting(role="Account Executive", team="Sales"))
-    assert fit
-    # The sales leader, then the CEO; the other executives are left out of the sheet.
-    assert [line.text.split(",")[0] for line in shown] == ["Darren Grasby", "Dr. Lisa Su"]
-
-
-DATADOG_BRIEF = (Path(__file__).parents[2] / "evals" / "prep_briefs" / "datadog.md").read_text()
+    assert "here is the company's leader instead" not in people_section(built)
 
 
 @pytest.mark.parametrize(
-    ("brief", "role", "leader"),
+    "pick",
     [
-        (AMD_BRIEF, "Marketing Analyst", "Ariel Kelman"),  # the CMO
-        (DATADOG_BRIEF, "Financial Analyst", "David Obstler"),  # the CFO
-        (DATADOG_BRIEF, "Marketing Analyst", "Sara Varni"),  # the CMO
-        (DATADOG_BRIEF, "Data Analyst", "Alexis Lê-Quôc"),  # data still goes to the CTO
+        # Words the leader's title doesn't hold: the CFO quoted as leading Compute.
+        LeaderPick(leader=2, title_words="Compute", job_words="Compute"),
+        # A rank names no area.
+        LeaderPick(leader=5, title_words="Chief Officer", job_words="Software Engineering"),
+        LeaderPick(leader=1, title_words="Chief Executive Officer", job_words="Software"),
+        # Words the job doesn't hold.
+        LeaderPick(leader=10, title_words="Compute & Enterprise AI", job_words="Graphics"),
+        LeaderPick(leader=99, title_words="Compute", job_words="Compute"),
+        LeaderPick(),
+        TimeoutError("The AI timed out"),
     ],
-    ids=["AMD marketing", "Datadog finance", "Datadog marketing", "Datadog data"],
+    ids=[
+        "not in the title",
+        "only a rank",
+        "the CEO",
+        "not in the job",
+        "no such leader",
+        "none",
+        "fails",
+    ],
 )
-def test_an_analyst_gets_the_leader_of_their_own_area(brief, role, leader):
-    """Regression: "analyst" counted as a data job, whose leaders include the CTO, so a
-    Marketing or Financial Analyst was shown the CTO whenever the brief listed them first."""
-    people = read_brief(brief).sections["People to know"]
-    shown, fit = ordered_people(people, posting(role=role, team=""))
-    assert fit and shown[0].text.startswith(leader)
+def test_a_pick_the_words_dont_back_shows_the_ceo_and_says_so(pick):
+    built = pack(FakeAI(leader=pick))
 
-
-def test_no_leader_for_the_team_is_said_plainly():
-    built = pack(role="Veterinary Technician", team="Animal Care")
+    assert [line.text.split(",")[0] for line in built.people] == ["Dr. Lisa Su"]
     assert not built.people_fit_team
-    assert built.people[0].text.startswith("Dr. Lisa Su")
-    text = pack_parts(built)["markdown"]
-    assert "_The sources don't name who leads this team, so here is the company's leader" in text
-
-
-@pytest.mark.parametrize("ceo_title", ["Co-founder and CEO", "EVP and CEO"])
-def test_an_abbreviated_ceo_does_not_lead_an_account_executives_team(ceo_title):
-    """Regression: "CEO" was spelled out after rank words were set aside, so "chief
-    executive officer" met an "Account Executives" team and the sales leader was dropped."""
-    people = [
-        Line(f"Pat Coe, {ceo_title}", (1,)),
-        Line("Ann Roe, Chief Revenue Officer", (1,)),
-    ]
-    job = posting(role="Account Executive", team="Enterprise - Account Executives (NA)")
-    shown, fit = ordered_people(people, job)
-    assert fit
-    assert [line.text.split(",")[0] for line in shown] == ["Ann Roe", "Pat Coe"]
-
-
-def test_ai_in_a_team_name_does_not_match_inside_other_words():
-    people = [
-        Line("Jo Roe, Head of Maintenance", (1,)),
-        Line("Al Poe, Chief Executive Officer", (1,)),
-    ]
-    shown, fit = ordered_people(people, posting(role="AI Intern", team="AI"))
-    assert not fit and shown[0].text.startswith("Al Poe")
+    assert "_The sources don't name who leads this team, so here is the company's leader" in (
+        people_section(built)
+    )
 
 
 # ----- The grounding rule -----
@@ -573,6 +567,32 @@ def test_a_failed_ai_call_still_gives_the_pack_and_says_so():
     assert "_None could be written from this prep sheet's facts._" in pack_parts(built)["markdown"]
 
 
+class CountedAI(FakeAI):
+    """The fake AI, counting each call against the run's limit as the real one does."""
+
+    def __init__(self, budget: Budget, answer: PrepTalk):
+        super().__init__(answer)
+        self.budget = budget
+
+    def structured(self, schema, system, user, step):
+        self.budget.start_llm_call()
+        return super().structured(schema, system, user, step)
+
+
+def test_a_brief_near_the_ai_call_limit_still_leaves_the_sheet_its_talking_points():
+    """Regression: the leader pick added a call to every sheet and the limit stayed, so a
+    brief using 23 calls, with 1 for the values, left none for the talking points."""
+    built = pack()
+    revenue = fact_number(built, "Revenue: $13.4 billion")
+    answer = PrepTalk(
+        talking_points=[
+            PrepItem(text="Revenue of $13.4 billion in Q3 2026 is growth I want.", facts=[revenue])
+        ]
+    )
+    talked = pack(CountedAI(Budget(llm_calls=23 + 1), answer))
+    assert len(talked.talk.talking_points) == 1 and not talked.talk.failed
+
+
 def test_a_brief_with_no_facts_asks_no_ai():
     ai = FakeAI()
     built = pack(
@@ -748,7 +768,7 @@ def test_the_current_ceo_comes_before_a_former_one_or_another_units():
         Line("Jane Roe, Chief Executive Officer", (3,)),
     ]
 
-    shown, _ = ordered_people(people, posting(role="Data Analyst Intern", team=""))
+    shown, _ = ordered_people(people, None)
 
     assert shown[0].text.startswith("Jane Roe")
 
@@ -792,39 +812,6 @@ def test_the_questions_they_may_ask_come_with_the_tip_for_answering():
 
 
 # ----- Found in a real pack (Discord) -----
-
-
-def test_mobile_gaming_sales_is_not_an_engineering_role():
-    """ "Account Executive, Mobile Gaming" put the CTO first: "mobile" meant engineering."""
-    people = [
-        Line("Stan Vee, Co-Founder; Chief Technology Officer", (1,)),
-        Line("Ann King, Director, Business Development", (2,)),
-        Line("Hu Sak, Chief Executive Officer", (3,)),
-    ]
-    job = posting(role="Account Executive, Mobile Gaming", team="Advertising Solutions")
-    shown, fit = ordered_people(people, job)
-    assert fit and [line.text.split(",")[0] for line in shown] == ["Ann King", "Hu Sak"]
-
-
-def test_a_mobile_engineer_still_gets_the_engineering_leaders():
-    people = [
-        Line("Hu Sak, Chief Executive Officer", (3,)),
-        Line("Stan Vee, Chief Technology Officer", (1,)),
-    ]
-    shown, fit = ordered_people(people, posting(role="Mobile Engineer, Android", team=""))
-    assert fit and shown[0].text.startswith("Stan Vee")
-
-
-@pytest.mark.parametrize("role", ["Software Engineer (Contract)", "Contract Software Engineer"])
-def test_a_contract_role_gets_its_teams_leader_not_the_general_counsel(role):
-    # Regression: "contract" counted as a legal word, so the General Counsel was shown.
-    people = [
-        Line("Hu Sak, Chief Executive Officer", (3,)),
-        Line("Omar Diaz, General Counsel", (2,)),
-        Line("Stan Vee, Chief Technology Officer", (1,)),
-    ]
-    shown, fit = ordered_people(people, posting(role=role, team=""))
-    assert fit and [line.text.split(",")[0] for line in shown] == ["Stan Vee", "Hu Sak"]
 
 
 def test_a_hyphenated_word_made_from_the_companys_name_is_not_an_invented_name():

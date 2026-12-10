@@ -215,9 +215,9 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/prep/pack.py",
-        "    fits = team_named_in(people, posting, posting.company) or [",
-        "    fits = [",
-        "an investment banking analyst is shown the CFO, not the head of banking",
+        "        not says(title_of(line), answer.title_words)\n        or not area",
+        "        not area",
+        "a leader is shown as leading the job's area on words their title doesn't hold",
     ),
     (
         "firmfinds/prep/pack.py",
@@ -622,9 +622,9 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/prep/posting.py",
-        "        if about_applying and (\n",
-        "        if (\n",
-        "the date an internship ends is shown as its deadline",
+        "if found is None or not on_page(date, quote) or not on_page(quote, page):",
+        "if found is None or not on_page(quote, page):",
+        "a deadline date the posting's quoted words don't hold is shown",
     ),
     (
         "firmfinds/prep/posting.py",
@@ -831,7 +831,7 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/prep/pack.py",
-        "    shown = list(dict.fromkeys([*fits[:1], *heads[:1]]))",
+        "    shown = list(dict.fromkeys([*fits, *heads[:1]]))",
         "    shown = list(dict.fromkeys([*fits, *heads, *people]))",
         "People to know lists every executive, not the two who matter to the job",
     ),

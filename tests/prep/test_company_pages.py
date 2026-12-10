@@ -84,25 +84,10 @@ def test_without_a_website_nothing_is_searched():
         ("https://forum.acme.example/t/my-interview/123", False),  # a candidate's post
         ("https://acme.example/community/interviews", False),
         ("https://notacme.example/values", False),
-        ("https://acme.example]/careers", False),  # an address that can't be read
     ],
 )
 def test_job_ads_and_other_sites_are_not_read_for_values(url, read):
     assert on_site(url, "acme.example") == read
-
-
-def test_an_unreadable_address_among_the_results_is_skipped_and_the_sheet_keeps_its_values():
-    """Regression: one search result Python couldn't read made on_site raise,
-    and the whole prep sheet failed after its research had run."""
-    search = SiteSearch(urls=("https://acme.example]/careers", VALUES_PAGE))
-
-    found = pages_for(search)
-
-    assert search.read == [VALUES_PAGE]
-    assert [line.text for line in found.values] == [
-        "Ownership: act like an owner of the whole product"
-    ]
-    assert found.checked
 
 
 PAGES = [("https://acme.example/careers/how-we-hire", "It starts with a call with a recruiter.")]

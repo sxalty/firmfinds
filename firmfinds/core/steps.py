@@ -71,6 +71,7 @@ CHECK_TALK = Step(
     stage="Checking them against the sheet's facts",
     title="talking-points check",
 )
+PICK_LEADER = Step("P4 pick_leader", title="leader pick")
 FIND_COMPANY_PAGES = Step("P5a find_company_pages", stage="Reading the company's own pages")
 PICK_VALUES_AND_STEPS = Step(
     "P5b pick_values_and_steps",
@@ -104,6 +105,7 @@ STEPS: tuple[Step, ...] = (
     READ_POSTING,
     TALKING_POINTS,
     CHECK_TALK,
+    PICK_LEADER,
     FIND_COMPANY_PAGES,
     PICK_VALUES_AND_STEPS,
     SAVE_PACK,

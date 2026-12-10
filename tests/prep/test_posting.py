@@ -491,6 +491,7 @@ def test_a_plain_page_is_read_by_one_ai_call_and_only_what_the_page_states_is_ke
             pay="$180,000 - $220,000 a year",  # not on the page
             location="Remote US",
             deadline="Apply by December 1, 2026",  # not on the page
+            deadline_date="December 1, 2026",
         )
     )
     posting = read(MOZILLA_LINK, get=site({MOZILLA_LINK: saved_page("mozilla.html")}), ai=ai)
@@ -507,14 +508,15 @@ def test_a_plain_page_is_read_by_one_ai_call_and_only_what_the_page_states_is_ke
 PYTHON_LINK = "https://www.python.org/jobs/8213/"
 
 
-def test_a_posted_date_is_not_a_deadline():
-    """The page says "Posted 15 November 2026"; the AI calls that the deadline."""
+def test_a_deadline_date_outside_its_quoted_words_is_dropped():
+    """The AI's date must stand in the words it quoted from the page."""
     ai = FakeAI(
         PostingFields(
             company="TGScope",
             role="Internet Measurement Researcher",
             skills=["asyncio", "PostgreSQL", "Docker"],
             deadline="Posted 15 November 2026",
+            deadline_date="December 1, 2026",
         )
     )
     posting = read(PYTHON_LINK, get=site({PYTHON_LINK: saved_page("python_org.html")}), ai=ai)
@@ -612,6 +614,7 @@ def test_pasted_text_is_read_like_a_page():
             pay="$38 - $45 per hour",
             location="Urbana, IL",
             deadline="Applications close on January 15, 2027",
+            deadline_date="January 15, 2027",
         )
     )
     posting = read(text=PASTED, ai=ai)
@@ -868,51 +871,35 @@ def test_pay_period_may_follow_the_quote_on_the_page():
 
 
 @pytest.mark.parametrize(
-    ("quote", "expected"),
+    ("quote", "date", "expected"),
     [
-        ("Applications close on January 15, 2027", "January 15, 2027"),
-        ("Deadline: 2026-12-01", "2026-12-01"),
-        ("Apply by 5 Dec 2026", "5 Dec 2026"),
-        # Regression: a date with "15th" or in numbers was dropped, and the sheet said the
-        # posting doesn't state a deadline.
-        ("Applications close on January 15th, 2027", "January 15th, 2027"),
-        ("Deadline: 31st October 2026", "31st October 2026"),
-        ("Applications due 12/01/2026", "12/01/2026"),
-        ("Posted 15 November 2026", ""),
-        ("Start date: June 1, 2027", ""),
-        ("Applications are reviewed on a rolling basis", ""),
-        # Regression: these deadlines were dropped, and the card and sheet said the posting
-        # doesn't state one.
-        ("The last day to apply is February 4th, 2027 at 5:00 PM GMT.", "February 4th, 2027"),
-        ("Deadline to apply: Monday, January 4th", "January 4th"),
-        ("Applications will be accepted until Dec 15th.", "Dec 15th"),
-        ("Applications due 12/20/26", "12/20/26"),
-        ("Deadline: Dec 17,2026", "Dec 17,2026"),
-        ("Applications are open now through December 11, 2026.", "December 11, 2026"),
-        ("Please submit your application by March 1, 2027.", "March 1, 2027"),
-        ("Applications open: 5 Nov 2026", ""),
-        ("Must be available to start full-time before December 1, 2026", ""),
-        ("Last updated: December 1, 2026", ""),
-        ("Internship end date: August 14, 2027", ""),
-        ("Deadline: decision 15 days after the interview", ""),
-        # Regression: a list of phrases grown from failing postings missed these, and the
-        # card and sheet said the posting doesn't state a deadline.
-        ("We are accepting applications until January 15, 2027", "January 15, 2027"),
-        ("Applications received after Jan 15, 2027 will not be considered", "Jan 15, 2027"),
-        ("This posting expires on January 15, 2027", "January 15, 2027"),
-        ("Posting end date: January 15, 2027", "January 15, 2027"),
-        ("Application window: November 1, 2026 – January 15, 2027", "January 15, 2027"),
-        ("Last date to apply: 15/01/2027", "15/01/2027"),
-        ("Apply by 15.01.2027", "15.01.2027"),
-        ("Applications open November 1, 2026 and close January 15, 2027", "January 15, 2027"),
-        ("Submit by the January 15, 2027 deadline.", "January 15, 2027"),
-        ("Applications will be reviewed by the team starting January 20, 2027", ""),
-        ("We'll review applications after January 5, 2027", ""),
-        ("Internship: June 1 - August 14, 2027", ""),
+        ("Applications close on January 15, 2027", "January 15, 2027", "January 15, 2027"),
+        # Regression: lists of phrases tying a date to applying dropped these, and the card
+        # and sheet said the posting doesn't state a deadline.
+        (
+            "Applications will be accepted until 11:59 PM EST on January 15, 2027",
+            "January 15, 2027",
+            "January 15, 2027",
+        ),
+        ("This position will remain open until March 1, 2027", "March 1, 2027", "March 1, 2027"),
+        ("Closes: 1 March 2027", "1 March 2027", "1 March 2027"),
+        ("Apply by 1/15", "1/15", "1/15"),
+        ("Application deadline: 15-Jan-2027", "15-Jan-2027", "15-Jan-2027"),
+        ("Deadline: 2027/01/15", "2027/01/15", "2027/01/15"),
+        ("Apply by Friday, January 15, 2027", "Friday, January 15, 2027", "January 15, 2027"),
+        # What isn't a date, or isn't in the quote, is never shown.
+        ("Applications are reviewed on a rolling basis", "rolling basis", ""),
+        ("Deadline: decision 15 days after the interview", "15 days after", ""),
+        ("Applications close on January 15, 2027", "January 16, 2027", ""),
+        ("Applications close on January 15, 2027", "", ""),
     ],
 )
-def test_a_deadline_needs_words_tying_a_date_to_the_end_of_applying(quote, expected):
-    assert deadline_stated(quote, page=quote) == expected
+def test_a_deadline_is_the_ai_date_found_in_its_quote(quote, date, expected):
+    assert deadline_stated(quote, date, page=quote) == expected
+
+
+def test_a_deadline_quote_must_be_on_the_page():
+    assert deadline_stated("Apply by March 1, 2027", "March 1, 2027", page="Apply soon.") == ""
 
 
 def test_at_most_a_dozen_skills():

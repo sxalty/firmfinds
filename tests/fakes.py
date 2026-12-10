@@ -27,7 +27,7 @@ from firmfinds.core.models import (
 )
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.prep.company_pages import PageItem, PagePicks
-from firmfinds.prep.pack import PrepItem, PrepTalk
+from firmfinds.prep.pack import LeaderPick, PrepItem, PrepTalk
 from firmfinds.prep.posting import PostingFields
 from firmfinds.prep.practice import AnswerReview, PartCheck, WhyReview
 from firmfinds.services import Services
@@ -240,6 +240,15 @@ def run_tool(tools: list, name: str, step: StepRecord, **args) -> str:
     return observation
 
 
+def fake_leader_pick(user: str) -> LeaderPick:
+    """The fake brief's CTO leads the fake posting's data job, as a real model picks it."""
+    role = re.search(r"^Title: (.*)$", user, re.MULTILINE)
+    for number, text in re.findall(r"^(\d+)\. (.*)$", user, re.MULTILINE):
+        if text.endswith(", CTO") and role:
+            return LeaderPick(leader=int(number), title_words="CTO", job_words=role[1].split()[0])
+    return LeaderPick()
+
+
 class FakeLLM:
     """Stands in for the AI (Lumen). Its agents use their real tools, so tests cover the plumbing:
     the People analyst searches for the CTO."""
@@ -332,6 +341,8 @@ class FakeLLM:
             )
         if schema in (PostingFields, PrepTalk):
             return self.prep_answer(schema, user)
+        if schema is LeaderPick:
+            return fake_leader_pick(user)
         if schema is PagePicks:
             return fake_page_picks(user)
         if schema is AnswerReview:

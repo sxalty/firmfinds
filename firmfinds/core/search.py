@@ -12,7 +12,7 @@ from firmfinds.core.budget import Budget
 from firmfinds.core.models import SearchQuery, SearchResult
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.shared_searches import SharedSearches
-from firmfinds.core.urls import secure
+from firmfinds.core.urls import host_of, secure
 
 # ----- Tavily -----
 
@@ -73,6 +73,9 @@ class TavilyService:
         if query.include_domains:
             params["include_domains"] = list(query.include_domains)
         response = self._call(params, step)
+        # Regression: an address Python can't read ("https://acme.example]/careers") made
+        # every page of a brief fail to read, and the company's pages fail to be checked.
+        # Dropped here, no reader or citation ever meets one.
         return [
             SearchResult(
                 group=query.group,
@@ -84,6 +87,7 @@ class TavilyService:
                 published_date=item.get("published_date"),
             )
             for item in response.get("results", [])
+            if host_of(secure(item["url"]))
         ]
 
     def _call(self, params: dict, step: StepRecord) -> dict:

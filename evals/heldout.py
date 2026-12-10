@@ -1,13 +1,15 @@
 """How the prep sheet's rules do on postings from fields they weren't written from.
 
     uv run python -m evals.heldout          the code rules: free, no AI (also run by pytest)
-    uv run python -m evals.heldout live     also the posting reader's AI, with Lumen: the
-                                            level, and the job lines kept by where it
-                                            finds the fine print
+    uv run python -m evals.heldout live     also the AI, with Lumen: the posting reader's
+                                            level, where it finds the fine print and the
+                                            deadline, and the leader picked for the job's
+                                            area
 
 The set (evals/heldout_postings.json) covers banking, consulting, accounting, insurance,
 nursing, government, a university, retail, manufacturing, biotech, hospitality, a
-nonprofit, law, news, HR, IT, logistics, defense, and one tech internship as a control.
+nonprofit, law, news, HR, IT, logistics, defense, admissions, mortgage lending, a bakery,
+background investigations, and one tech internship as a control.
 Rules are never written from its postings' words: a failure is fixed by a rule about a
 kind of input that holds for all of them. Add postings from new fields before tuning more.
 """
@@ -27,7 +29,6 @@ from firmfinds.prep.pack import (
     Talk,
     job_lines,
     kept_items,
-    ordered_people,
 )
 from firmfinds.prep.posting import Posting, PostingFields, filled_by_ai, name_from_slug
 
@@ -70,13 +71,6 @@ def posting_checks(case: dict) -> Iterator[tuple[str, bool, str]]:
         yield f"keeps “{line}”", line in shown, ""
     for line in case["dropped"]:
         yield f"drops “{line}”", line not in shown, ""
-
-    people = [Line(text, (1,)) for text in case["people"]]
-    leaders, fits = ordered_people(people, posting)
-    first = leaders[0].text.split(",")[0] if leaders else ""
-    expected = case["leader"]
-    ok = (fits and first in expected) if expected else not fits
-    yield f"leader {expected or 'none'}", ok, f"{first} (fits the team: {fits})"
 
     kept = kept_questions(case, posting, case["your_questions"], "likely")
     for text in case["your_questions"]:
@@ -121,14 +115,17 @@ def all_checks() -> Iterator[tuple[str, str, bool, str]]:
 
 
 def live_checks() -> Iterator[tuple[str, str, bool, str]]:
-    """The posting reader's AI on each posting, pasted as a visitor would paste it: its
-    level, and the job lines a sheet keeps once it has quoted where the fine print starts."""
+    """The AI on each posting, pasted as a visitor would paste it: the reader's level, the
+    job lines a sheet keeps once it has quoted where the fine print starts, and the leader
+    picked for the job's area. Then each deadline wording on one posting: the date the
+    sheet shows, none for a posted, start, end or reply date."""
     from firmfinds.core.budget import Budget
-    from firmfinds.prep.pack import level_of
+    from firmfinds.core.run_log import RunLog
+    from firmfinds.prep.pack import level_of, pick_leader
     from firmfinds.prep.posting import read_posting
     from firmfinds.services import language_model
 
-    llm = language_model(Budget(max_llm_calls=60, max_seconds=900))
+    llm = language_model(Budget(max_llm_calls=120, max_seconds=1800))
     for case in load()["postings"]:
         fields = case["posting"]
         pasted = f"{fields['role']}\n{fields['team']}\n{fields['text']}"
@@ -142,6 +139,21 @@ def live_checks() -> Iterator[tuple[str, str, bool, str]]:
             yield case["id"], f"keeps “{line}”", line in shown, ""
         for line in case["dropped"]:
             yield case["id"], f"drops “{line}”", line not in shown, ""
+        people = [Line(text, (1,)) for text in case["people"]]
+        leader = pick_leader(people, posting_of(case), llm, RunLog())
+        name = leader.text.split(",")[0] if leader else ""
+        expected = case["leader"]
+        ok = name in expected if expected else not leader
+        gave = name or "no leader, so the CEO alone"
+        yield case["id"], "leader", ok, f"{gave} (expected {' or '.join(expected or ['none'])})"
+    cases = load()
+    for case in cases["deadlines"]:
+        pasted = f"{cases['deadline_posting']}\n{case['text']}"
+        posting = read_posting(
+            link="", text=pasted, llm=llm, step=StepRecord(name=READ_POSTING.name)
+        )
+        gave = posting.deadline or "none"
+        yield "deadline", f"“{case['text']}”", posting.deadline == case["expect"], gave
 
 
 def main() -> int:
@@ -155,7 +167,7 @@ def main() -> int:
         right = sum(ok for _, _, ok, _ in checks)
         print(f"\nWith the AI reading each posting: {right} of {len(checks)} as expected")
         for case, check, ok, gave in checks:
-            if not ok or check == "level":
+            if not ok or check in ("level", "leader") or case == "deadline":
                 print(f"  {'✓' if ok else '✗'} {case}: {check}" + (f" → {gave}" if gave else ""))
     return 0
 

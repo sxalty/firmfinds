@@ -10,8 +10,8 @@ Where the fields come from, most exact first:
    for search engines).
 3. What code couldn't read, and always the skills: one AI call on the posting's words.
    The AI only points at words; code keeps a value only if the posting states it, works
-   out pay and its period from the quoted words itself, and takes a deadline only from
-   words that say deadline. Pasted text is read the same way.
+   out pay and its period from the quoted words itself, and keeps a deadline's date only
+   when it stands in the quoted words. Pasted text is read the same way.
 
 There is no typing a company and role instead: a pack built from those alone would have
 no job to prepare for. A field the posting doesn't state stays empty and the pack names it once;
@@ -168,6 +168,9 @@ class PostingFields(BaseModel):
             '"Applications close on January 15, 2027".'
         ),
     )
+    deadline_date: str = Field(
+        default="", description="The date in those words when applying closes, copied exactly."
+    )
     level: Literal["intern", "early career", "experienced", ""] = Field(
         default="", description="Who the job is for, as level_words state it."
     )
@@ -205,7 +208,10 @@ posting doesn't state it. Never guess, and never use what you know about the com
   when it gives a range per place or level, copied from the first range through the last.
 - location: where the job is, as written.
 - deadline: the exact words stating the application deadline with its date ("Applications
-  close on January 15, 2027"). Not the date it was posted, and not the start date.
+  close on January 15, 2027"): the last day to apply. Not the date it was posted, the
+  start date, the day the job or program ends, or when applicants hear back.
+- deadline_date: that date, copied exactly as the deadline words write it ("January 15,
+  2027").
 - level: who the job is for. "intern": a program for current students (an internship,
   co-op or summer program, whatever its title). "early career": recent graduates or
   little experience. "experienced": years of experience or a senior title. "" if the
@@ -825,7 +831,7 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         location=located(
             posting.location or stated(answer.location, words), answer, f"{heading}\n{words}"
         ),
-        deadline=posting.deadline or deadline_stated(answer.deadline, words),
+        deadline=posting.deadline or deadline_stated(answer.deadline, answer.deadline_date, words),
         # A long legal sentence's start is enough to find it; job_lines finds it in the words.
         fine_print_start=one_line(answer.fine_print_start)[:MAX_FIELD_CHARS],
         level=answer.level if stated(answer.level_words, f"{heading}\n{words}") else "",
@@ -1222,11 +1228,11 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
     return PayRange(low, high, currency[0], period, max(len(ranges), 1))
 
 
-# A deadline's date as postings write it: "January 15, 2027", "January 15th, 2027",
-# "Dec 17,2026", "31st October 2026", "January 4th" (no year), "2027-01-15", "12/01/2026",
-# "12/20/26" or "15.01.2027" (shown as printed, so a day and month in either order read as
-# the posting meant them). Months are whole names or their usual short forms, so "Decision
-# 15" isn't one.
+# A date as postings write it: "January 15, 2027", "January 15th, 2027", "Dec 17,2026",
+# "31st October 2026", "January 4th" (no year), "15-Jan-2027", "2027-01-15", "12/01/2026",
+# "12/20/26", "15.01.2027" or "1/15" (shown as printed, so a day and month in either order
+# read as the posting meant them). Months are whole names or their usual short forms, so
+# "Decision 15" isn't one.
 DEADLINE_MONTH = (
     r"(?:January|February|March|April|May|June|July|August|September|October|November|"
     r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\b\.?"
@@ -1236,59 +1242,26 @@ YEAR_AFTER = r"(?:,?\s?\d{4}\b)?"
 DEADLINE_DATE = re.compile(
     rf"\b{DEADLINE_MONTH} \d{{1,2}}{ORDINAL}\b{YEAR_AFTER}"
     rf"|\b\d{{1,2}}{ORDINAL} (?:of )?{DEADLINE_MONTH}{YEAR_AFTER}"
-    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}([/.-])\d{1,2}\1(?:\d{4}|\d{2})\b",
+    rf"|\b\d{{1,2}}-{DEADLINE_MONTH}-(?:\d{{4}}|\d{{2}})\b"
+    r"|\b\d{4}(?P<ymd>[/.-])\d{1,2}(?P=ymd)\d{1,2}\b"
+    r"|\b\d{1,2}(?P<dmy>[/.-])\d{1,2}(?P=dmy)(?:\d{4}|\d{2})\b"
+    r"|\b\d{1,2}/\d{1,2}\b",
     re.IGNORECASE,
 )
 
-# A deadline is a date tied to the end of applying, not a list of one posting's phrases.
-# "Deadline", "closing date", "last day" or "last date" next to the date says so alone.
-# Other words saying something ends count only when the quote is about applying or the
-# posting: "applications close on", "this posting expires on", "accepting applications
-# until", "apply by", "received after … will not be considered", or the end of an
-# application window ("November 1 - January 15"). A posted, start or end-of-job date has no
-# such pair, so it never counts.
-DEADLINE_ALONE = re.compile(r"\b(?:deadline|closing date|last (?:day|date))\b", re.IGNORECASE)
-ABOUT_APPLYING = re.compile(
-    r"\b(?:appl(?:y|ies|ying|ications?|icants?)|postings?|submi(?:t|ts|tted|tting|ssions?))\b",
-    re.IGNORECASE,
-)
-# A verb may stand a few words before its date ("close at 5 p.m. on"); a short word only
-# right before it, but for a weekday ("by Monday, March 1"), so "reviewed by the team
-# starting January 20" isn't one.
-ENDS = re.compile(
-    r"\b(?:due|no later than|clos(?:e|es|ed|ing)|end(?:s|ed|ing)?|expir(?:e|es|ed|ing|y))\b",
-    re.IGNORECASE,
-)
-WEEKDAY = r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?"
-UNTIL = re.compile(rf"\b(?:until|till|through|thru|by|before)\s+{WEEKDAY}$", re.IGNORECASE)
-AFTER = re.compile(rf"\bafter\s+{WEEKDAY}$", re.IGNORECASE)
-REFUSED = re.compile(r"\b(?:not|no longer)\b", re.IGNORECASE)
-RANGE_DASH = re.compile(r"\s{0,3}(?:-|–|—|to)\s{0,3}", re.IGNORECASE)
-DEADLINE_NEAR_CHARS = 40
 
-
-def deadline_stated(quote: str, page: str) -> str:
-    """The date the posting ties to the end of applying, as printed; else "". A posted
-    date or a start date is not a deadline, whatever the AI calls it."""
-    quote = one_line(quote)
-    if not on_page(quote, page):
+def deadline_stated(quote: str, date: str, page: str) -> str:
+    """The AI's deadline date as printed, or "": kept only when it is a date, it stands in
+    the AI's quote, and the quote is in the posting. Whether the date is when applying
+    closes, not a posted, start or end-of-job date, is the AI's to read. Regression: lists
+    of phrases tying a date to applying missed "accepted until 11:59 PM on January 15" and
+    "will remain open until March 1", yet took "The last day of the internship is
+    August 14" as the deadline."""
+    quote, date = one_line(quote), one_line(date)
+    found = DEADLINE_DATE.search(date)
+    if found is None or not on_page(date, quote) or not on_page(quote, page):
         return ""
-    about_applying = ABOUT_APPLYING.search(quote) is not None
-    dates = list(DEADLINE_DATE.finditer(quote))
-    for index, date in enumerate(dates):
-        start = dates[index - 1].end() if index else 0
-        stop = dates[index + 1].start() if index + 1 < len(dates) else len(quote)
-        before = quote[max(start, date.start() - DEADLINE_NEAR_CHARS) : date.start()]
-        after = quote[date.end() : min(stop, date.end() + DEADLINE_NEAR_CHARS)]
-        if DEADLINE_ALONE.search(before) or DEADLINE_ALONE.search(after):
-            return date[0]
-        window_end = index > 0 and RANGE_DASH.fullmatch(quote[start : date.start()])
-        refused_after = AFTER.search(before) and REFUSED.search(quote, date.end())
-        if about_applying and (
-            ENDS.search(before) or UNTIL.search(before) or refused_after or window_end
-        ):
-            return date[0]
-    return ""
+    return found[0]
 
 
 # ----- Showing a posting -----

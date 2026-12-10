@@ -51,7 +51,8 @@ Evaluations (`evals/`):
 | `uv run --with playwright --with axe-playwright-python python -m evals.page_check` | every screen at phone to desktop sizes, accessibility | free |
 | `uv run python -m evals.fact_check 3` | fact-checker on planted hallucinations | Lumen |
 | `uv run python -m evals.prep_talk [check]` | talking points and questions on planted errors | free / Lumen |
-| `uv run python -m evals.heldout [live]` | the sheet's rules on postings from 18 other fields; `live` adds the AI's reading of each job's level | free / Lumen |
+| `uv run python -m evals.heldout [live]` | the sheet's rules on postings from 22 other fields; `live` adds the AI's reading of each job's level and fine print, and its pick of the leader | free / Lumen |
+| `uv run python -m evals.leaders` | the AI's pick of the leader of a job's area, on jobs word lists got wrong | Lumen |
 | `uv run python -m evals.lumen_pressure load` | Lumen under load | Lumen |
 | `uv run python -m evals.lumen_pressure hard 3` | Lumen on trick cases, 3 times each | Lumen |
 | `uv run python -m evals.models` | compares Lumen's models | Lumen |

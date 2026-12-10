@@ -7,6 +7,7 @@ from firmfinds.core.budget import Budget, BudgetExceeded
 from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.search import TavilyService
+from firmfinds.research.page_reader import OwnPageReader
 
 
 class UsageLimitExceededError(Exception):
@@ -59,6 +60,39 @@ def test_plain_http_results_become_https_so_the_brief_can_link_them():
     [result] = tavily(HttpClient()).search(QUERY, step())
 
     assert result.url == "https://investors.acme.example/q2"
+
+
+def test_an_unreadable_address_in_the_results_leaves_the_other_pages_read_in_full():
+    """Regression: one result Python couldn't read ("https://acme.example]/careers") made
+    the page reader fail for every chosen page, so a brief was written from search
+    snippets alone, with a step problem on the sheet."""
+    addresses = [
+        "https://acme.example/news",
+        "https://acme.example]/careers",
+        "https://b.example/q3",
+    ]
+
+    class SomeUnreadable(FakeClient):
+        def search(self, **params):
+            answer = super().search(**params)
+            answer["results"] = [
+                {"url": url, "title": url, "content": "snippet", "score": 0.5} for url in addresses
+            ]
+            return answer
+
+    article = (
+        "<html><body><p>" + "Acme builds rockets for small satellites. " * 20 + "</p></body></html>"
+    )
+
+    def get(url):
+        return url, "" if url.endswith("/robots.txt") else article
+
+    results = tavily(SomeUnreadable()).search(QUERY, step())
+    pages = OwnPageReader(search=None, get=get).extract([r.url for r in results], step())  # type: ignore[arg-type]
+
+    assert [r.url for r in results] == [addresses[0], addresses[2]]
+    assert set(pages) == {addresses[0], addresses[2]}
+    assert all("small satellites" in text for text in pages.values())
 
 
 def test_temporary_failures_are_retried():
