@@ -150,9 +150,6 @@ const CUT_OFF = "The connection to FirmFinds dropped as this began. Please try a
 // The server's RUN_GONE: a run's outcome asked for after the stream dropped, no longer held.
 const RUN_GONE =
   "This prep sheet can't be fetched anymore. If you were signed in, look for it in Your prep sheets; if it isn't there, please build it again.";
-// As the server's BUSY, which says it when the sheet runs in another tab.
-const STILL_RUNNING =
-  "Your prep sheet is still running. Please wait for it to finish, then try again.";
 // Shown on the home page before anyone tries; the server's refusal says the same.
 const AI_PAUSED =
   "New prep sheets are paused: the AI that writes them isn't answering. Please try again in 10 minutes.";
@@ -267,7 +264,7 @@ class RunOutput {
   }
 
   seconds() {
-    return Math.round((Date.now() - this.started) / 1000);
+    return (Date.now() - this.started) / 1000;
   }
 
   showSteps(open) {
@@ -317,14 +314,16 @@ class RunOutput {
 
   // A finished run folds its checklist into one line, so on a phone the result is right
   // below; a failed run keeps it open to show which step went wrong.
-  stop(title, fold = false) {
+  // `seconds`: how long the run took, by the server's count for a page that heard its end
+  // late (a tab reopened, a phone that slept through it), not this page's clock.
+  stop(title, fold = false, seconds = this.seconds()) {
     clearInterval(this.timer);
     for (const stage of this.stages.values()) stage.finished = stage.started;
     this.renderStages();
     this.meter.hidden = true;
     this.announcer.textContent = title;
     if (fold) {
-      this.title.textContent = `${title} · ${this.stages.size} steps in ${this.seconds()}s`;
+      this.title.textContent = `${title} · ${this.stages.size} steps in ${Math.round(seconds)}s`;
       this.toggle.hidden = false;
       this.showSteps(false);
       // Only now: scrolling while the checklist is open aims at where the sheet is before
@@ -437,12 +436,6 @@ function formError(form, message, field = null) {
   }
 }
 
-// Says so and returns true while the run is going (Enter in the box can still submit).
-function stillRunning(output, form) {
-  if (output.running) formError(form, STILL_RUNNING);
-  return output.running;
-}
-
 // The key under which this browser remembers a prep sheet being built: { token, title, at }
 // (prep.js). A page reloaded, or opened again, while it's built shows it once it's ready.
 const RUN_KEY = "firmfinds.run";
@@ -487,6 +480,7 @@ async function run(output, form, source, title, doneTitle, handlers) {
   let finished = false;
   let failed = false;
   let token = source.token ?? null;
+  let took; // seconds the run took, when its outcome was asked for
   // `handlers.error`, if given, runs after the error is shown, with all the server sent;
   // `handlers.refused`, after a refusal before the run began is shown, with that refusal;
   // `handlers.run`, with the run's token as soon as it has one.
@@ -505,7 +499,6 @@ async function run(output, form, source, title, doneTitle, handlers) {
   // the stream shows the ones it missed, at the times they happened.
   let shown = 0;
   const catchUp = (events) => {
-    if (!shown && events.length && source.token) output.started = Date.now() - events[0].ago * 1000;
     for (const { kind, data, ago } of events.slice(shown)) {
       if (kind === "plan") output.setTotal(data.steps);
       else output.onStep(data, Date.now() - ago * 1000);
@@ -539,10 +532,11 @@ async function run(output, form, source, title, doneTitle, handlers) {
     }
     if (!finished && !failed) {
       const outcome = token ? await runOutcome(token, catchUp) : null;
+      took = outcome?.seconds;
       if (outcome?.pack) deliver(outcome.pack);
       else fail(outcome?.error ?? { message: token ? RUN_GONE : CUT_OFF });
     }
-    output.stop(failed ? "Couldn't finish" : doneTitle, !failed);
+    output.stop(failed ? "Couldn't finish" : doneTitle, !failed, took);
   } catch (error) {
     output.stop("Stopped");
     output.status.hidden = true;

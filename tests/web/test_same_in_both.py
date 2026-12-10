@@ -98,7 +98,6 @@ def test_a_practice_answer_has_the_servers_limits():
 
 # The page's message (app.js) and the server's (messages.py) for the same moment.
 SAME_MESSAGE = {
-    "STILL_RUNNING": "BUSY",
     "NOTHING_GIVEN": "NOTHING_GIVEN",
     "PACK_NOT_FOUND": "PACK_NOT_FOUND",
     "CLAIM_FAILED": "CLAIM_GONE",

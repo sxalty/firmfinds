@@ -173,7 +173,7 @@ class RunResults(Held[dict]):
         super().__init__(most, seconds, clock)
 
     def start(self) -> str:
-        return self.hold({"events": [], "outcome": None})
+        return self.hold({"events": [], "outcome": None, "began": self.clock()})
 
     def note(self, token: str, kind: str, data: dict) -> None:
         """A progress event, with when it happened."""
@@ -182,14 +182,18 @@ class RunResults(Held[dict]):
                 kept[1]["events"].append((kind, data, self.clock()))
 
     def finish(self, token: str, outcome: dict) -> None:
-        """The run's sheet or error, held for 10 minutes from now."""
+        """The run's sheet or error, with how many seconds the run took, held for 10 minutes
+        from now. A page that hears it late shows that time, not the time it was away."""
         with self.lock:
             if kept := self.kept.get(token):
-                self.kept[token] = (self.clock(), kept[1] | {"outcome": outcome})
+                now = self.clock()
+                took = {"seconds": now - kept[1]["began"]}
+                self.kept[token] = (now, kept[1] | {"outcome": outcome | took})
 
     def progress(self, token: str) -> tuple[list[dict], dict | None] | None:
         """(the progress events so far, each with how many seconds ago it happened; the
-        outcome, or None while it runs), or None once the run isn't held."""
+        outcome with how many seconds the run took, or None while it runs), or None once the
+        run isn't held."""
         held = self.held(token)
         if held is None:
             return None

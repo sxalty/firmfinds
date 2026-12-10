@@ -1022,11 +1022,14 @@ NOT_WHOLE_COMPANY_REVENUE = re.compile(
 # reported revenue of"), and nothing right after it names a part ("revenue from
 # subscriptions", "revenue in Europe"). So a segment, product or region ("Walmart's Sam's
 # Club revenue", "NVIDIA's Data Center revenue") never passes, whatever it is called.
+# Each word reads one way only ("Q3 2026" is "Q3" then "2026", never one word), and at most
+# MAX_WHOLE_COMPANY_WORDS stand together: a run that could be read several ways took
+# exponential time on a long one, and nothing else is answered while a pattern runs.
 WHOLE_COMPANY_WORDS = (
     r"(?:total|annual|annualized|quarterly|yearly|full[- ]year|net|consolidated|reported"
-    r"|record|overall|its|fiscal(?: year)?(?: 20\d\d)?|FY ?\d{2,4}|Q[1-4](?: (?:FY)?20\d\d)?"
-    r"|20\d\d)"
+    r"|record|overall|its|fiscal(?: year)?|FY ?\d{2,4}|Q[1-4]|20\d\d)"
 )
+MAX_WHOLE_COMPANY_WORDS = 8
 REVENUE_WORD = r"(?:annual recurring revenue|revenues?|ARR)"
 WHOLE_AMOUNT = rf"(?:{CURRENCY_MARK})\s?\d[\d.,]*\s*(?:(?:{AMOUNT_UNITS})\b)?"
 ABOUT = r"(?:about|roughly|around|approximately|nearly|over|more than|almost)\s+"
@@ -1044,7 +1047,7 @@ PART_AFTER_REVENUE = re.compile(
 def whole_company_revenue(claim: str, company: str) -> bool:
     """Whether the claim gives the revenue to the whole company, by its form."""
     name = re.escape(company)
-    owned = rf"(?:{WHOLE_COMPANY_WORDS}\s+)*{REVENUE_WORD}\b"
+    owned = rf"(?:{WHOLE_COMPANY_WORDS}\s+){{0,{MAX_WHOLE_COMPANY_WORDS}}}{REVENUE_WORD}\b"
     forms = (
         # "Acme's total revenue"
         rf"\b{name}(?:'s|’s)\s+{owned}",

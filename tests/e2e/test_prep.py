@@ -4,6 +4,7 @@ see the prep sheet ("pack" in the code), copy a detail, reopen it for free."""
 import json
 import re
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 
@@ -11,7 +12,7 @@ import pytest
 from playwright.sync_api import expect
 
 from firmfinds.core.models import Brief
-from firmfinds.messages import READ_AGAIN
+from firmfinds.messages import BUSY, BUSY_ON_NETWORK, READ_AGAIN
 from firmfinds.prep.posting import PostingFields
 from tests.e2e.firmfinds_page import FirmFinds, eventually
 from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, posting_text
@@ -375,6 +376,101 @@ def test_a_sheet_left_while_it_was_built_arrives_when_the_page_is_back_for_one_u
     app.page.reload()  # once here, it isn't picked up again
     expect(app.page.locator("#sign-in-button")).to_be_visible()
     expect(preparing).to_have_count(0)
+
+
+def test_a_sheet_built_while_the_visitor_reads_about_shows_on_the_home_page_after(
+    app: FirmFinds,
+):
+    """Regression: a sheet that finished while the visitor was on About was filed away
+    there, unseen, and the home page they came back to showed nothing of it."""
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    app.page.goto(f"{app.site.url}/about")
+    expect(app.page).to_have_url(re.compile("/about$"))
+    writer.go.set()
+    # The sheet is ready at the server while the visitor is still on About.
+    token = app.page.evaluate("JSON.parse(localStorage.getItem('firmfinds.run')).token")
+    app.page.wait_for_function(
+        """async (token) => (await fetch(`/api/prep/run/${token}`)).status === 200""",
+        arg=token,
+    )
+    app.page.wait_for_timeout(4000)  # longer than the page's 3-second check for the outcome
+
+    app.page.goto(f"{app.site.url}/")
+    app.expect_pack()
+    expect(app.pack.get_by_role("heading", level=1)).to_have_text(f"{ROLE} at Discord")
+    assert app.site.uses() == 1
+
+
+def test_a_sheet_picked_up_after_it_was_built_shows_how_long_it_took_not_the_time_away(
+    app: FirmFinds,
+):
+    """Regression: a tab closed while its sheet was built and opened again once it was ready
+    counted the time away too ("17 steps in 143s" for a sheet built in 87 s)."""
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    began = time.monotonic()
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    back = FirmFinds(app.page.context.new_page(), app.site)
+    app.page.close()
+    writer.go.set()
+    held = app.site.server.run_results.kept.values
+    eventually(lambda: any(value["outcome"] for _, value in held()))
+    took = time.monotonic() - began
+    time.sleep(5)  # away after it was ready
+
+    back.open("/")
+    back.expect_pack()
+    title = back.page.get_by_role("heading", name="Your prep sheet is ready").inner_text()
+    shown = int(re.search(r"steps in (\d+)s", title)[1])
+    assert shown <= took + 1
+
+
+def test_a_second_tab_refused_while_a_sheet_is_built_leaves_the_first_tabs_sheet_to_come(
+    app: FirmFinds,
+):
+    """Regression: the refused tab forgot the sheet the first tab was building, so reloading
+    the first tab lost it though its use was spent."""
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    other = FirmFinds(app.page.context.new_page(), app.site).open("/")  # open before it
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+
+    acme_is_known(other).prep(posting_text())
+    expect(other.page.locator("#prep-form-error")).to_have_text(BUSY_ON_NETWORK)
+
+    app.page.reload()
+    expect(app.page.get_by_role("heading", name=f"Preparing for {ROLE} at Discord")).to_be_visible()
+    writer.go.set()
+    app.expect_pack()
+    expect(app.pack.get_by_role("heading", level=1)).to_have_text(f"{ROLE} at Discord")
+    expect(app.prep_packs.get_by_role("listitem")).to_have_count(1)
+    assert app.site.uses() == 1
+
+
+def test_an_account_building_on_another_device_is_told_so(
+    app: FirmFinds, second_device: Callable[[], FirmFinds]
+):
+    """Regression: the server's refusal matched the page's own message word for word, and
+    the page cleared that when the press ended, so nothing said why nothing happened."""
+    writer = app.site.llm = WriterWaits()
+    with_discord(app).open("/")
+    app.sign_in()
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+
+    other = second_device().open("/")
+    other.sign_in()
+    acme_is_known(other).prep(posting_text())
+    expect(other.button("Build prep sheet")).to_be_enabled()  # the press has ended
+    expect(other.page.locator("#prep-form-error")).to_have_text(BUSY)
+    writer.go.set()
+    app.expect_pack()
+    assert app.site.uses() == 1
 
 
 def test_an_accounts_sheet_being_built_does_not_reach_whoever_uses_the_page_after_log_out(

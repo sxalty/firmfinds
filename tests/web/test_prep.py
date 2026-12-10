@@ -997,6 +997,7 @@ def test_a_runs_steps_and_outcome_are_held_ten_minutes_after_it_ends():
     now[0] = 140.0
     results.finish(token, {"error": {"message": "x"}})
     now[0] = 140.0 + 599
-    assert results.progress(token) == ([step | {"ago": 734.0}], {"error": {"message": "x"}})
+    outcome = {"error": {"message": "x"}, "seconds": 140.0}  # how long the run took
+    assert results.progress(token) == ([step | {"ago": 734.0}], outcome)
     now[0] = 140.0 + 600
     assert results.progress(token) is None

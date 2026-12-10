@@ -337,7 +337,7 @@ def copy_button(value: str, label: str | None = None) -> str:
 
 
 def job_html(pack: Pack) -> str:
-    """The fields the posting states. Company, role, pay, deadline and link copy on click;
+    """The fields the posting states. Company, role, pay and deadline copy on click;
     the ones it doesn't state are named once underneath."""
     items = []
     for label, value, copies in job_rows(pack.posting):

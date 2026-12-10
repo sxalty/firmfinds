@@ -210,7 +210,9 @@ async function readPrepPosting() {
 
 prepForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (stillRunning(outputs.prep, prepForm)) return;
+  // Enter in the box while this page works: its button already says "Working…". A message
+  // here would share the server's BUSY (a sheet built on another device), which must stay.
+  if (outputs.prep.running) return;
   if (!prepGiven()) {
     formError(prepForm, NOTHING_GIVEN, prepBox("posting"));
     prepBox("posting").focus();
@@ -224,9 +226,6 @@ prepForm.addEventListener("submit", async (event) => {
     await buildPrepSheet();
   } finally {
     outputs.prep.setBusy(false);
-    if (prepForm.querySelector(".form-error").textContent === STILL_RUNNING) {
-      formError(prepForm, "");
-    }
   }
 });
 
@@ -254,24 +253,44 @@ async function buildPrepSheet() {
   });
   const role = prepRead.posting.role;
   const title = `Preparing for ${role ? `${role} at ${prepCompany}` : prepCompany}`;
+  let started = null; // this run's token, once the server has given one
   await run(outputs.prep, prepForm, { url: `/api/prep?${params}` }, title, PREP_DONE, {
-    run: ({ token }) =>
-      localStorage.setItem(RUN_KEY, JSON.stringify({ token, title, at: Date.now() })),
+    run: ({ token }) => {
+      started = token;
+      localStorage.setItem(RUN_KEY, JSON.stringify({ token, title, at: Date.now() }));
+    },
     pack: (pack) => showPack(pack),
     error: (problem) => problem.field === "website" && askForWebsite(problem),
     // Gone (410): the server no longer has the posting (it restarted, or an hour passed),
     // so the next press reads it again.
     refused: (refusal) => refusal.status === 410 && (prepRead.token = null),
   });
-  localStorage.removeItem(RUN_KEY); // it arrived, failed, or can't be fetched anymore
+  forgetRun(started); // it arrived, failed, or can't be fetched anymore
+}
+
+// Forgets the sheet this browser remembers as being built, only if it is this page's run:
+// a press refused here may end while another tab's sheet is still being built.
+// Regression: a guest's second tab, refused, forgot the first tab's sheet, which a reload
+// then lost though its use was spent.
+function forgetRun(token) {
+  let left = null;
+  try {
+    left = JSON.parse(localStorage.getItem(RUN_KEY));
+  } catch {
+    return; // unreadable: the next page load forgets it
+  }
+  if (token && left?.token === token) localStorage.removeItem(RUN_KEY);
 }
 
 const PREP_DONE = "Your prep sheet is ready";
 
 // A sheet still being built when this page was reloaded, or left and opened again: shown
 // once it's ready, without spending another use. Only once the page knows who is signed
-// in, so a guest's sheet is kept in the browser and an account's isn't.
+// in, so a guest's sheet is kept in the browser and an account's isn't. Only a page that
+// shows Prep for a job picks it up: About or Privacy would file it away unseen and forget
+// it, so the home page the visitor comes back to would show nothing.
 async function resumeLeftRun() {
+  if (!$("#home-prep")) return;
   let left = null;
   try {
     left = JSON.parse(localStorage.getItem(RUN_KEY));
@@ -285,7 +304,7 @@ async function resumeLeftRun() {
   await run(outputs.prep, prepForm, { token: left.token }, left.title, PREP_DONE, {
     pack: (pack) => showPack(pack),
   });
-  localStorage.removeItem(RUN_KEY);
+  forgetRun(left.token);
 }
 
 prepBox("website").addEventListener("input", () => {

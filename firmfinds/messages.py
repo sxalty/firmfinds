@@ -64,7 +64,7 @@ WRONG_WEBSITE = (
 
 # ----- Building a prep sheet (web/runs.py, research/graph.py) -----
 
-# One run per person, in this tab or another (the page says the same: STILL_RUNNING).
+# One run per person: an account's other tab or device is building one.
 BUSY = "Your prep sheet is still running. Please wait for it to finish, then try again."
 # A guest counts by network, so on shared Wi-Fi (a campus, a café) the run may be another's.
 BUSY_ON_NETWORK = (
