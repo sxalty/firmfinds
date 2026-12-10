@@ -15,6 +15,7 @@ from firmfinds.prep.pack import job_lines, level_of
 from firmfinds.prep.posting import (
     MAX_SKILLS,
     MAX_TEXT_CHARS,
+    PayRange,
     Posting,
     PostingFields,
     PostingUnreadable,
@@ -435,6 +436,19 @@ def test_a_pages_job_block_gives_fields_with_no_ai_guessing():
     assert posting.read_from == "the page"
 
 
+def test_a_job_page_that_leaves_out_the_end_of_its_head_is_read():
+    """Regression: everything after "<head>" was skipped until "</head>", which HTML5 lets a
+    page leave out, so the visitor was told the link couldn't be read."""
+    link = "https://jobs.acme.example/analyst"
+    page = (
+        "<!doctype html><html><head><title>Analyst at Acme</title><meta charset=utf-8>"
+        "<body><h1>Analyst</h1><p>" + "Acme is hiring an analyst to build models. " * 10
+    )
+    posting = read(link, get=site({link: page}))
+    assert posting.read_from == "the page"
+    assert "Acme is hiring an analyst to build models." in posting.text
+
+
 def test_a_job_block_without_pay_or_deadline_leaves_them_empty():
     link = "https://career.teamtailor.com/jobs/8021334-account-executive-uk-enterprise"
     posting = read(link, get=site({link: saved_page("teamtailor.html")}))
@@ -661,18 +675,32 @@ def test_control_characters_are_refused():
 PER_WHAT = "(the posting doesn't say per what)"
 
 
+def shown_pay(quote: str) -> str:
+    """The pay a card and sheet show for the AI's quote of the posting's pay."""
+    pay = pay_stated(quote, page=quote)
+    return pay_text(
+        Posting(
+            pay_min=pay.low,
+            pay_max=pay.high,
+            currency=pay.currency,
+            pay_period=pay.period,
+            pay_ranges=pay.ranges,
+        )
+    )
+
+
 @pytest.mark.parametrize(
     ("quote", "expected"),
     [
-        ("$38 - $45 per hour", (38, 45, "$", "hour")),
-        ("$150K - $200K", (150000, 200000, "$", None)),
+        ("$38 - $45 per hour", PayRange(38, 45, "$", "hour")),
+        ("$150K - $200K", PayRange(150000, 200000, "$", None)),
         # Regression: the k counted only for the top, "$120–$150,000 a year".
-        ("$120-150k per year", (120000, 150000, "$", "year")),
-        ("$1.2 - 1.5M", (1200000, 1500000, "$", None)),
-        ("USD 120,000 to 140,000 annually", (120000, 140000, "USD", "year")),
-        ("€4,500 a month", (4500, 4500, "€", "month")),
-        ("£55,000 per annum", (55000, 55000, "£", "year")),
-        ("$25/hr", (25, 25, "$", "hour")),
+        ("$120-150k per year", PayRange(120000, 150000, "$", "year")),
+        ("$1.2 - 1.5M", PayRange(1200000, 1500000, "$", None)),
+        ("USD 120,000 to 140,000 annually", PayRange(120000, 140000, "USD", "year")),
+        ("€4,500 a month", PayRange(4500, 4500, "€", "month")),
+        ("£55,000 per annum", PayRange(55000, 55000, "£", "year")),
+        ("$25/hr", PayRange(25, 25, "$", "hour")),
         ("competitive salary", None),
         ("401(k) with 4% match", None),
     ],
@@ -701,10 +729,8 @@ def test_pay_is_per_the_rate_the_posting_writes_not_a_length_of_time(quote, peri
     """Regression: any period word counted, so "$2,000 bi-weekly"
     showed as "$2,000 a week" (half the real time), "semi-monthly" as "a month", and a
     10-week internship's $8,000 stipend as "$8,000 a week"."""
-    low, high, currency, found = pay_stated(quote, page=quote)
-    assert found == period
-    posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=found)
-    assert pay_text(posting) == shown
+    assert pay_stated(quote, page=quote).period == period
+    assert shown_pay(quote) == shown
 
 
 @pytest.mark.parametrize(
@@ -725,9 +751,7 @@ def test_a_range_or_a_limit_shows_as_the_posting_states_it(quote, shown):
     """Regression: only "-" or "to" with nothing else between the
     two amounts made a range, so "between $110,000 and $130,000" and "$18.50/hr - $22.00/hr"
     showed their lowest pay as if it were the exact pay, and "Up to $40/hr" as "$40"."""
-    low, high, currency, period = pay_stated(quote, page=quote)
-    posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=period)
-    assert pay_text(posting) == shown
+    assert shown_pay(quote) == shown
 
 
 @pytest.mark.parametrize(
@@ -758,9 +782,75 @@ def test_pay_is_read_from_the_amounts_not_other_numbers_in_the_quote(quote, show
     "$2,027 an hour"), and Amazon's "… up to $49.00/hr" showed only its lowest pay. Then a
     range with its currency written once after it ("132,948.00–189,927.00 USD") showed only
     its top as the exact pay."""
-    low, high, currency, period = pay_stated(quote, page=quote)
-    posting = Posting(pay_min=low, pay_max=high, currency=currency, pay_period=period)
-    assert pay_text(posting) == shown
+    assert shown_pay(quote) == shown
+
+
+@pytest.mark.parametrize(
+    ("quote", "shown"),
+    [
+        ("€50.000 – €60.000 per year", "€50,000–€60,000 a year"),
+        ("₹12,00,000 per annum", "₹1,200,000 a year"),
+        ("CHF 100'000 - 120'000 per year", "CHF 100,000–CHF 120,000 a year"),
+        ("€ 3.500 - € 4.500 per month", "€3,500–€4,500 a month"),
+        ("€1.234,56 per month", "€1,234.56 a month"),
+        ("₹8-12 LPA", "₹800,000–₹1,200,000 a year"),
+        ("£30,000 p.a.", "£30,000 a year"),
+        ("$25/h", "$25 an hour"),
+    ],
+)
+def test_pay_written_the_way_other_countries_write_it_shows_its_real_amount(quote, shown):
+    """Regression: only US notation was read, so "€50.000" showed as "€50 a year",
+    "₹12,00,000" as "₹12" and "CHF 100'000" as "CHF 100", and "p.a." or "/h" as no
+    period."""
+    assert shown_pay(quote) == shown
+
+
+def test_a_posting_with_a_pay_range_per_place_shows_their_span_and_says_there_are_several():
+    """Regression: only the first range showed, as if it were the job's pay, so a New York
+    applicant never saw the range for New York (boards already showed the span)."""
+    quote = (
+        "The base pay range for this role across the U.S. is USD $117,200 - $229,200 per year. "
+        "In the New York City area the base pay range is USD $153,600 - $250,600 per year."
+    )
+    text = f"{PASTED}\n{quote}"
+    posting = read(text=text, ai=FakeAI(PostingFields(company="Acme Robotics", pay=quote)))
+    assert pay_text(posting) == "$117,200–$250,600 a year (2 ranges in the posting)"
+
+
+def test_ranges_the_ai_joins_in_its_own_words_are_read_from_the_postings_words():
+    """Regression: the AI quoted a posting's two ranges joined by "; " where the posting
+    says "and between", so the quote wasn't in the posting and the sheet showed no pay."""
+    text = (
+        f"{PASTED}\nOur cash compensation amount for this role is between $115,600 - "
+        "$146,200/year in Denver and between $136,000 - $172,000/year for New York/San "
+        "Francisco. Final offer amounts are determined by multiple factors."
+    )
+    joined = "$115,600 - $146,200/year in Denver; $136,000 - $172,000/year for New York"
+    posting = read(text=text, ai=FakeAI(PostingFields(company="Acme Robotics", pay=joined)))
+    assert pay_text(posting) == "$115,600–$172,000 a year (2 ranges in the posting)"
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        "$38 - $45 per hour; $50 - $60 per hour",  # the second part isn't in the posting
+        "$50 - $55 per hour … $38 - $45 per hour",  # out of the posting's order
+    ],
+)
+def test_joined_parts_count_only_when_each_is_in_the_posting_in_order(parts):
+    page = "Pay: $38 - $45 per hour in Austin and $50 - $55 per hour in Boston."
+    assert pay_stated(parts, page) is None
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Base: $100,000 - $120,000 per year; bonus: $10,000 - $20,000",
+        "$100,000 - $120,000 per year, or $40 - $50 per hour part-time",
+    ],
+)
+def test_a_range_for_other_pay_or_another_period_isnt_spanned_into_the_pay(quote):
+    assert shown_pay(quote) == "$100,000–$120,000 a year"
 
 
 def test_pay_from_the_posting_with_only_a_top_is_still_shown():
@@ -773,12 +863,8 @@ def test_pay_quote_must_be_on_the_page():
 
 
 def test_pay_period_may_follow_the_quote_on_the_page():
-    assert pay_stated("$38 - $45", page="Pay: $38 - $45 per hour, plus housing.") == (
-        38,
-        45,
-        "$",
-        "hour",
-    )
+    pay = pay_stated("$38 - $45", page="Pay: $38 - $45 per hour, plus housing.")
+    assert pay == PayRange(38, 45, "$", "hour")
 
 
 @pytest.mark.parametrize(
@@ -809,9 +895,23 @@ def test_pay_period_may_follow_the_quote_on_the_page():
         ("Last updated: December 1, 2026", ""),
         ("Internship end date: August 14, 2027", ""),
         ("Deadline: decision 15 days after the interview", ""),
+        # Regression: a list of phrases grown from failing postings missed these, and the
+        # card and sheet said the posting doesn't state a deadline.
+        ("We are accepting applications until January 15, 2027", "January 15, 2027"),
+        ("Applications received after Jan 15, 2027 will not be considered", "Jan 15, 2027"),
+        ("This posting expires on January 15, 2027", "January 15, 2027"),
+        ("Posting end date: January 15, 2027", "January 15, 2027"),
+        ("Application window: November 1, 2026 – January 15, 2027", "January 15, 2027"),
+        ("Last date to apply: 15/01/2027", "15/01/2027"),
+        ("Apply by 15.01.2027", "15.01.2027"),
+        ("Applications open November 1, 2026 and close January 15, 2027", "January 15, 2027"),
+        ("Submit by the January 15, 2027 deadline.", "January 15, 2027"),
+        ("Applications will be reviewed by the team starting January 20, 2027", ""),
+        ("We'll review applications after January 5, 2027", ""),
+        ("Internship: June 1 - August 14, 2027", ""),
     ],
 )
-def test_a_deadline_needs_deadline_words_and_a_date(quote, expected):
+def test_a_deadline_needs_words_tying_a_date_to_the_end_of_applying(quote, expected):
     assert deadline_stated(quote, page=quote) == expected
 
 

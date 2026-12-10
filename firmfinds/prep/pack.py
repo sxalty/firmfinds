@@ -41,7 +41,7 @@ from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.steps import CHECK_TALK, TALKING_POINTS, is_sheet_step
 from firmfinds.core.text import stem
 from firmfinds.prep.company_pages import CompanyPages, PageLine
-from firmfinds.prep.posting import Posting, pay_text
+from firmfinds.prep.posting import Posting, first_line_holding, pay_text
 from firmfinds.research.checks import PLANTED, planted_detail_in
 from firmfinds.research.dates import item_date
 from firmfinds.research.evidence import meaningful, stems
@@ -453,15 +453,20 @@ PAY_LINE = re.compile(
 def job_lines(posting: Posting) -> list[Line]:
     """The posting's own lines about the work, the team and what they look for, as facts
     with no source number: questions about the job rest on these. Legal notices, benefits
-    and pay are left out; so are headings and long paragraphs."""
+    and pay are left out; so are headings and long paragraphs. Fine print is found by its
+    phrases only from where the AI quoted it starts, so a job's duties above it stay
+    whatever words they use ("Help clients choose life insurance"); with no quote found,
+    in every line."""
+    fine_print = first_line_holding(posting.text, [posting.fine_print_start])
     lines: list[Line] = []
     seen: set[str] = set()
-    for raw in posting.text.splitlines():
+    for number, raw in enumerate(posting.text.splitlines()):
         line = " ".join(BULLET.sub("", raw).split())
         key = line.casefold()
+        in_fine_print = fine_print is None or number >= fine_print
         if (
             MIN_JOB_LINE_CHARS <= len(line) <= MAX_JOB_LINE_CHARS
-            and not BOILERPLATE.search(line)
+            and not (in_fine_print and BOILERPLATE.search(line))
             and not PAY_LINE.search(line)
             and key not in seen
         ):

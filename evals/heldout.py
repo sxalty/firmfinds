@@ -1,7 +1,9 @@
 """How the prep sheet's rules do on postings from fields they weren't written from.
 
     uv run python -m evals.heldout          the code rules: free, no AI (also run by pytest)
-    uv run python -m evals.heldout live     also the posting reader's level, with Lumen
+    uv run python -m evals.heldout live     also the posting reader's AI, with Lumen: the
+                                            level, and the job lines kept by where it
+                                            finds the fine print
 
 The set (evals/heldout_postings.json) covers banking, consulting, accounting, insurance,
 nursing, government, a university, retail, manufacturing, biotech, hospitality, a
@@ -118,8 +120,9 @@ def all_checks() -> Iterator[tuple[str, str, bool, str]]:
         yield "team name", f"“{case['team']}”", shown == case["shown"], shown
 
 
-def live_levels() -> Iterator[tuple[str, bool, str]]:
-    """The posting reader's level for each posting, pasted as a visitor would paste it."""
+def live_checks() -> Iterator[tuple[str, str, bool, str]]:
+    """The posting reader's AI on each posting, pasted as a visitor would paste it: its
+    level, and the job lines a sheet keeps once it has quoted where the fine print starts."""
     from firmfinds.core.budget import Budget
     from firmfinds.prep.pack import level_of
     from firmfinds.prep.posting import read_posting
@@ -132,7 +135,13 @@ def live_levels() -> Iterator[tuple[str, bool, str]]:
         step = StepRecord(name=READ_POSTING.name)
         posting = read_posting(link="", text=pasted, llm=llm, step=step)
         level = level_of(replace(posting, role=posting.role or fields["role"]))
-        yield case["id"], level in case["level"], f"{level} (expected {' or '.join(case['level'])})"
+        expected = " or ".join(case["level"])
+        yield case["id"], "level", level in case["level"], f"{level} (expected {expected})"
+        shown = {line.text for line in job_lines(posting)}
+        for line in case["kept"]:
+            yield case["id"], f"keeps “{line}”", line in shown, ""
+        for line in case["dropped"]:
+            yield case["id"], f"drops “{line}”", line not in shown, ""
 
 
 def main() -> int:
@@ -142,11 +151,12 @@ def main() -> int:
     for case, check, gave in failed:
         print(f"  ✗ {case}: {check}" + (f" → {gave}" if gave else ""))
     if "live" in sys.argv[1:]:
-        levels = list(live_levels())
-        right = sum(ok for _, ok, _ in levels)
-        print(f"\nLevels read by the AI: {right} of {len(levels)} as expected")
-        for case, ok, gave in levels:
-            print(f"  {'✓' if ok else '✗'} {case}: {gave}")
+        checks = list(live_checks())
+        right = sum(ok for _, _, ok, _ in checks)
+        print(f"\nWith the AI reading each posting: {right} of {len(checks)} as expected")
+        for case, check, ok, gave in checks:
+            if not ok or check == "level":
+                print(f"  {'✓' if ok else '✗'} {case}: {check}" + (f" → {gave}" if gave else ""))
     return 0
 
 

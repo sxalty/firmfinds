@@ -220,13 +220,17 @@ def test_a_line_must_say_what_its_quote_says():
         ("Take-home exercise: a short project.", "Take-home exercise: a short project"),
         ("On-site interviews with the team.", "On-site interviews with the team"),
         ("AT&T puts customers first.", "At AT&T we put customers first"),
+        ("Booking.com puts customers first.", "At Booking.com we put customers first"),
+        ("A live coding round in Node.js.", "a live coding round in Node.js"),
     ],
 )
-def test_a_line_with_a_hyphenated_or_ampersand_name_stays_when_its_page_says_it(text, quote):
-    # Regression: "Take-home" read as "take home", which no single page word matched.
+def test_a_line_with_a_marked_name_stays_when_its_page_says_it(text, quote):
+    # Regression: "Take-home" read as "take home", and "Booking.com" as "booking" though
+    # the page's word was "booking.com", so no page word matched and the line was dropped.
     page = (
         "How we hire. Take-home exercise: a short project you do at home. On-site "
-        "interviews with the team follow. At AT&T we put customers first."
+        "interviews with the team follow. At AT&T we put customers first. At Booking.com "
+        "we put customers first. Then a live coding round in Node.js."
     )
     item = PageItem(text=text, page=1, quote=quote)
 

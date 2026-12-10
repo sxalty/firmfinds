@@ -17,6 +17,12 @@ from pathlib import Path
 FAKE_BUGS = [
     (
         "firmfinds/research/checks.py",
+        "if found and not PART_AFTER_REVENUE.match(claim, found.end()):",
+        "if found:",
+        "a region's revenue leads the Revenue line as the whole company's",
+    ),
+    (
+        "firmfinds/research/checks.py",
         "            return True  # news reports an event within days",
         "            pass",
         "dates a few days before an article are left out",
@@ -610,15 +616,15 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/prep/posting.py",
-        "if not on_page(quote, page) or not (currency := CURRENCY.search(quote)):",
-        "if not (currency := CURRENCY.search(quote)):",
+        "    if on_page(quote, page):\n        return quote\n",
+        "    return quote\n",
         "pay the AI made up is shown as the posting's",
     ),
     (
         "firmfinds/prep/posting.py",
-        "if not on_page(quote, page) or not DEADLINE_WORDS.search(quote):",
-        "if not on_page(quote, page):",
-        "the date a job was posted is shown as its deadline",
+        "        if about_applying and (\n",
+        "        if (\n",
+        "the date an internship ends is shown as its deadline",
     ),
     (
         "firmfinds/prep/posting.py",

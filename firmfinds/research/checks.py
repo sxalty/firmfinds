@@ -1009,11 +1009,55 @@ REVENUE_AMOUNT = re.compile(
 )
 NOT_WHOLE_COMPANY_REVENUE = re.compile(
     r"guid(?:ance|ed)|forecast|target|project|expect|on track|outlook|could|would|plan"
-    r"|customers?\b|segment|enterprise|gaming|infrastructure|\bAI\b|half of|share of"
+    r"|customers?\b|segment|half of|share of"
     r"|cost of|per employee|gross profit|nine months|six months|trailing|unearned|deposits"
     r"|market cap|valuation|funding|raised|\bIPO\b|end of 20\d\d|\$\d[^ ]* ?- ?\$",
     re.IGNORECASE,
 )
+
+
+# Whole-company revenue by the claim's form, not by naming the parts that failed: the
+# company's name owns the revenue word with nothing between but words for the whole company
+# or its period ("Acme's total Q3 2026 revenue", "Acme reached $865 million in ARR", "Acme
+# reported revenue of"), and nothing right after it names a part ("revenue from
+# subscriptions", "revenue in Europe"). So a segment, product or region ("Walmart's Sam's
+# Club revenue", "NVIDIA's Data Center revenue") never passes, whatever it is called.
+WHOLE_COMPANY_WORDS = (
+    r"(?:total|annual|annualized|quarterly|yearly|full[- ]year|net|consolidated|reported"
+    r"|record|overall|its|fiscal(?: year)?(?: 20\d\d)?|FY ?\d{2,4}|Q[1-4](?: (?:FY)?20\d\d)?"
+    r"|20\d\d)"
+)
+REVENUE_WORD = r"(?:annual recurring revenue|revenues?|ARR)"
+WHOLE_AMOUNT = rf"(?:{CURRENCY_MARK})\s?\d[\d.,]*\s*(?:(?:{AMOUNT_UNITS})\b)?"
+ABOUT = r"(?:about|roughly|around|approximately|nearly|over|more than|almost)\s+"
+PERIOD_START = (
+    r"(?:Q[1-4]|H[12]|FY|fiscal|(?:19|20)\d\d|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov"
+    r"|dec)[a-z]*|the (?:first|second|third|fourth|last|latest) (?:quarter|half|year|nine|six)"
+    r"|the (?:quarter|year|period|twelve|12)|its (?:fiscal|latest))"
+)
+# Spaces are limited, so a long run of them can't make it slow (security test).
+PART_AFTER_REVENUE = re.compile(
+    rf"\s{{1,3}}(?:from\b|(?:in|for)\s{{1,3}}(?!{PERIOD_START}))", re.IGNORECASE
+)
+
+
+def whole_company_revenue(claim: str, company: str) -> bool:
+    """Whether the claim gives the revenue to the whole company, by its form."""
+    name = re.escape(company)
+    owned = rf"(?:{WHOLE_COMPANY_WORDS}\s+)*{REVENUE_WORD}\b"
+    forms = (
+        # "Acme's total revenue"
+        rf"\b{name}(?:'s|’s)\s+{owned}",
+        # "Acme reached about $865 million in ARR": one verb, then the amount
+        rf"\b{name}\s+\w+\s+(?:{ABOUT})?{WHOLE_AMOUNT}\s+(?:in|of)\s+{owned}",
+        # "Acme reported quarterly revenue of"
+        rf"\b{name}\s+\w+\s+{owned}\s+of\b",
+    )
+    for form in forms:
+        found = re.search(form, claim, re.IGNORECASE)
+        if found and not PART_AFTER_REVENUE.match(claim, found.end()):
+            return True
+    return False
 
 
 def facts_with_strong_sources(facts: list[Fact], sources: list[Source]) -> list[Fact]:
@@ -1055,7 +1099,7 @@ def newest_revenue_fact(
         if (
             fact.section != "financials"
             or not fact.source_ids
-            or company.lower() not in claim.lower()
+            or not whole_company_revenue(claim, company)
             or not REVENUE_AMOUNT.search(claim)
             or NOT_WHOLE_COMPANY_REVENUE.search(claim)
         ):

@@ -886,6 +886,34 @@ def test_only_the_postings_own_lines_are_kept_and_marked_as_the_posting():
     assert len(words) == len(set(words)) == 5
 
 
+DUTIES_IN_FINE_PRINTS_WORDS = [
+    "Help clients choose life insurance and annuity products that fit their goals.",
+    "Review applications and interview applicants for the MBA program.",
+    "Guide loan applicants through underwriting and closing.",
+    "Bake cookies, breads and pastries to our recipes every morning.",
+    "Conduct background investigations for federal security clearances.",
+    "Administer paid time off and leave programs for 3,000 employees.",
+]
+FINE_PRINT = (
+    "Acme is an equal opportunity employer and considers all qualified applicants without "
+    "regard to race, color, religion, sex or national origin.\n"
+    "We offer medical, dental and vision insurance and paid time off."
+)
+
+
+def test_duties_in_fine_prints_words_stay_above_where_the_fine_print_starts():
+    """Regression: a phrase list found fine print in every line, so an insurer's, an
+    admissions office's, a lender's or a bakery's own duties were dropped from the sheet."""
+    text = "\n".join([*DUTIES_IN_FINE_PRINTS_WORDS, FINE_PRINT])
+    fine_print_start = FINE_PRINT[:120]
+
+    words = [line.text for line in job_lines(posting(text=text, fine_print_start=fine_print_start))]
+
+    assert words == DUTIES_IN_FINE_PRINTS_WORDS
+    # With no quote of where it starts, every line is checked, as before.
+    assert job_lines(posting(text=text)) == []
+
+
 @pytest.mark.parametrize(
     ("role", "team", "level"),
     [

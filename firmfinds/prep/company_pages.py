@@ -161,16 +161,22 @@ QUOTE_MARKS = str.maketrans(
 )
 
 
-def plain(text: str) -> str:
-    """Words only, for finding a quote on a page whatever its marks, dashes, spacing and
-    Markdown links ("Read [our principles](https://…)" reads as "read our principles")."""
-    text = MARKDOWN_LINK_TARGET.sub(" ", text).translate(QUOTE_MARKS).casefold()
+def words_of(text: str) -> list[str]:
+    """The text's words as written, whatever its marks, dashes, spacing and Markdown links
+    ("Read [our principles](https://…)" gives "Read our principles"). A dot or an
+    apostrophe inside a word stays ("Booking.com", "Node.js"); a hyphen or an ampersand
+    splits it ("Take-home", "AT&T")."""
+    text = MARKDOWN_LINK_TARGET.sub(" ", text).translate(QUOTE_MARKS)
     words = re.sub(r"[^\w'%$.,]+", " ", text).split()
-    return " ".join(stripped for word in words if (stripped := word.strip(".,'")))
+    return [stripped for word in words if (stripped := word.strip(".,'"))]
+
+
+def plain(text: str) -> str:
+    """Words only, in lower case, for finding a quote on a page."""
+    return " ".join(words_of(text)).casefold()
 
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
-NAME = re.compile(r"\b[A-Z][\w&'-]+")
 LINK_OR_CITATION = re.compile(r"https?://|www\.|\[\d+\]|\]\(", re.IGNORECASE)
 
 
@@ -196,8 +202,9 @@ def kept_line(item: PageItem, pages: list[tuple[str, str]]) -> PageLine | None:
     if set(NUMBER.findall(text)) - set(NUMBER.findall(quote)):
         return None  # whole numbers: "4-hour" isn't in "45-minute"
     page_words = set(on_page.split())
-    # Word by word: "Take-home" reads as "take home", and "AT&T" as "at t".
-    names = (word for name in NAME.findall(text) for word in plain(name).split())
+    # A line's names are cut into words as the page is, so "Booking.com" or "AT&T" is
+    # found on the page whatever marks it holds.
+    names = (word.casefold() for word in words_of(text) if len(word) > 1 and word[0].isupper())
     if any(word not in page_words for word in names):
         return None
     return PageLine(text, url, quote)

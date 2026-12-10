@@ -653,6 +653,37 @@ def test_figures_that_arent_the_whole_companys_latest_revenue_are_left_out(claim
     assert revenue_line([revenue_fact(claim, when)]).text == OLD_LINE
 
 
+@pytest.mark.parametrize(
+    "claim",
+    [  # Regression: a part named in words the check didn't list led the Revenue line, as
+        # "Revenue: Walmart's Sam's Club revenue was $22.9 billion", with the whole
+        # company's figure pushed to "Earlier".
+        "Notion's Sam's Club revenue was $22.9 billion in July 2026.",
+        "Notion's Consumer & Community Banking revenue was $18.0 billion in July 2026.",
+        "Notion's Data Center revenue was $51.2 billion in July 2026.",
+        "Notion's advertising revenue reached $1.5 billion in July 2026.",
+        "Notion reported Mail revenue of $33 million in July 2026.",
+        "Notion's revenue in Europe was $200 million in July 2026.",
+        "Notion's revenue from enterprise customers was $500 million in July 2026.",
+    ],
+)
+def test_a_part_of_the_company_never_leads_the_revenue_line(claim):
+    assert revenue_line([revenue_fact(claim)]).text == OLD_LINE
+
+
+@pytest.mark.parametrize(
+    "claim",
+    [
+        "Notion's total revenue was $865 million in July 2026.",
+        "Notion reported revenue of $865 million in July 2026.",
+        "Notion's Q3 2026 revenue was $865 million.",
+        "Notion's revenue in July 2026 was $865 million.",
+    ],
+)
+def test_the_whole_companys_newest_revenue_leads_however_its_worded(claim):
+    assert revenue_line([revenue_fact(claim)]).text.startswith(f"Revenue: {claim.rstrip('.')}.")
+
+
 @pytest.mark.parametrize("newer", ["Q2'26", "Q2 2026", "Q2/2026", "Q2 FY26", "2Q26", "June 2026"])
 def test_a_newer_period_however_its_written_isnt_called_earlier(newer):
     # Nubank's "Q2'26" wasn't read as a date, so Q1 led and Q2 showed as "Earlier".

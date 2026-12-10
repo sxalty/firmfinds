@@ -28,12 +28,13 @@ from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import datetime
 from html.parser import HTMLParser
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import BaseModel, Field
 
 from firmfinds.ai.language_model import LanguageModel
+from firmfinds.core.pages import SKIPPED_TAGS
 from firmfinds.core.run_log import StepRecord
 from firmfinds.core.text import has_control_characters
 from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
@@ -126,6 +127,10 @@ class Posting:
     # the sheet reads the title (prep/pack.py, level_of). Never shown.
     level: str = ""
     read_from: str = ""  # "Greenhouse", "the page", "the pasted text"
+    # Where the closing fine print starts (equal opportunity, benefits, privacy), as the AI
+    # quoted it: the job's own lines above it are kept whatever words they use, so an
+    # insurer's "life insurance" duties aren't read as fine print (prep/pack.py, job_lines).
+    fine_print_start: str = ""
     # The posting's own words, for the AI. Never shown; a sheet saves only its job lines
     # (prep/pack.py, job_lines), for practice feedback.
     text: str = ""
@@ -177,6 +182,9 @@ class PostingFields(BaseModel):
     requirements_start: str = Field(
         default="", description="The first requirement this job lists, copied exactly."
     )
+    fine_print_start: str = Field(
+        default="", description="The first sentence of the closing fine print, copied exactly."
+    )
 
 
 POSTING_SYSTEM = """You read one job posting and copy out fixed fields.
@@ -193,7 +201,8 @@ posting doesn't state it. Never guess, and never use what you know about the com
 - skills: up to 12 specific skills, tools, languages or qualifications the posting asks
   for, each a short word or phrase copied from the posting ("Python", "SQL", "financial
   modeling"). Not soft traits such as "team player".
-- pay: the exact words stating the pay, with its period if written ("$38 - $45 per hour").
+- pay: the exact words stating the pay, with its period if written ("$38 - $45 per hour");
+  when it gives a range per place or level, copied from the first range through the last.
 - location: where the job is, as written.
 - deadline: the exact words stating the application deadline with its date ("Applications
   close on January 15, 2027"). Not the date it was posted, and not the start date.
@@ -212,7 +221,10 @@ posting doesn't state it. Never guess, and never use what you know about the com
   careers page copied whole can start with the site's menus and a list of other jobs: skip
   those and the job's title bar.
 - requirements_start: the first thing this job requires of applicants (a degree, years of
-  experience, a skill), copied exactly. "" if it lists none."""
+  experience, a skill), copied exactly. "" if it lists none.
+- fine_print_start: the first sentence after the job's duties and requirements that is
+  about benefits, pay, equal opportunity, legal or privacy notices, background checks or
+  how to apply, copied exactly. "" if there is none."""
 
 
 # ----- What the visitor gave -----
@@ -537,9 +549,9 @@ def workday(data: Any, address: str, posting_id: str) -> Posting | None:
 
 
 class TextOnly(HTMLParser):
-    """A page's visible words, a line per block. Scripts and styles are skipped."""
+    """A page's visible words, a line per block. Scripts, styles and the title are
+    skipped, as the research's page reader skips them."""
 
-    SKIPPED = {"script", "style", "noscript", "svg", "template", "head"}
     INLINE = {"a", "b", "i", "em", "strong", "span", "u", "small", "sup", "sub", "code", "mark"}
 
     def __init__(self) -> None:
@@ -548,13 +560,13 @@ class TextOnly(HTMLParser):
         self.skipping = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag in self.SKIPPED:
+        if tag in SKIPPED_TAGS:
             self.skipping += 1
         elif tag not in self.INLINE:
             self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIPPED:
+        if tag in SKIPPED_TAGS:
             self.skipping = max(0, self.skipping - 1)
         elif tag not in self.INLINE:
             self.parts.append("\n")
@@ -786,15 +798,12 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
             raise
         step.error = f"{type(error).__name__}: {error}"
         return posting
-    stated_pay = posting.pay_min is not None or posting.pay_max is not None
-    pay = None if stated_pay else pay_stated(answer.pay, words)
-    company = company_named(posting, stated(answer.company, words))
-    low, high, currency, period = pay or (
-        posting.pay_min,
-        posting.pay_max,
-        posting.currency,
-        posting.pay_period,
+    board_pay = PayRange(
+        posting.pay_min, posting.pay_max, posting.currency, posting.pay_period, posting.pay_ranges
     )
+    stated_pay = posting.pay_min is not None or posting.pay_max is not None
+    pay = board_pay if stated_pay else pay_stated(answer.pay, words) or board_pay
+    company = company_named(posting, stated(answer.company, words))
     # The fields are checked against all the words (a title sits above its description);
     # the words kept for the sheet start at the job's own description. A board sends the
     # job alone.
@@ -808,20 +817,38 @@ def filled_by_ai(posting: Posting, llm: LanguageModel, step: StepRecord) -> Post
         role=posting.role or stated(answer.role, words),
         team=posting.team or stated(answer.team, words),
         skills=posting.skills or stated_skills(answer.skills, words),
-        pay_min=low,
-        pay_max=high,
-        currency=currency,
-        pay_period=period,
+        pay_min=pay.low,
+        pay_max=pay.high,
+        currency=pay.currency,
+        pay_period=pay.period,
+        pay_ranges=pay.ranges,
         location=located(
             posting.location or stated(answer.location, words), answer, f"{heading}\n{words}"
         ),
         deadline=posting.deadline or deadline_stated(answer.deadline, words),
+        # A long legal sentence's start is enough to find it; job_lines finds it in the words.
+        fine_print_start=one_line(answer.fine_print_start)[:MAX_FIELD_CHARS],
         level=answer.level if stated(answer.level_words, f"{heading}\n{words}") else "",
     )
 
 
-# Shorter starts ("Apply", "Overview") could be any job's, or the site's own words.
+# Shorter quotes ("Apply", "Overview") could be any job's, or the site's own words.
 MIN_DESCRIPTION_START_CHARS = 20
+
+
+def first_line_holding(words: str, quotes: Iterable[str]) -> int | None:
+    """The number of the first of the words' lines that holds one of the AI's quotes (a
+    quote may run over several lines); None when none is in them or long enough to tell."""
+    keys = [key for key in map(normal, quotes) if len(key) >= MIN_DESCRIPTION_START_CHARS]
+    joined, line_starts = "", []  # normal(words), and where each line starts in it
+    for line in words.splitlines():
+        line_starts.append(len(joined))
+        if part := normal(line):
+            joined += part + " "
+    found = min((at for at in map(joined.find, keys) if at >= 0), default=-1)
+    if found < 0:
+        return None
+    return max(n for n, at in enumerate(line_starts) if at <= found)
 
 
 def from_description(words: str, starts: tuple[str, ...]) -> str:
@@ -830,18 +857,8 @@ def from_description(words: str, starts: tuple[str, ...]) -> str:
     or long enough to tell. Regression: a careers page copied whole (Google's) listed other
     jobs above the one picked, and every line of the sheet's job section came from those.
     Regression: a page listing its qualifications above its description lost them all."""
-    keys = [key for key in map(normal, starts) if len(key) >= MIN_DESCRIPTION_START_CHARS]
-    lines = words.splitlines()
-    joined, line_starts = "", []  # normal(words), and where each line starts in it
-    for line in lines:
-        line_starts.append(len(joined))
-        if part := normal(line):
-            joined += part + " "
-    found = min((at for at in map(joined.find, keys) if at >= 0), default=-1)
-    if found < 0:
-        return words
-    first = max(n for n, at in enumerate(line_starts) if at <= found)
-    return "\n".join(lines[first:])
+    first = first_line_holding(words, starts)
+    return words if first is None else "\n".join(words.splitlines()[first:])
 
 
 ARRANGEMENTS = {"remote": "Remote", "hybrid": "Hybrid", "on-site": "On-site"}
@@ -944,8 +961,24 @@ def stated_skills(skills: list[str], page: str) -> tuple[str, ...]:
     return tuple(kept.values())
 
 
-CURRENCY = re.compile(r"[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)\b")
-AMOUNT = re.compile(r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)\s?([kKmM]\b)?(\s?%)?")
+CODES = r"USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY"
+CURRENCY = re.compile(rf"[$€£¥₹]|\b(?:{CODES})\b")
+# An amount as postings anywhere write it: "120,000", "50.000", "100'000", "12,00,000"
+# (lakh), "1.234,56", "45.50". A separator before three digits groups thousands; one before
+# one or two digits at the end starts the cents. A unit may follow: "150k", "1.5M", "12
+# lakh", "12 LPA", "1.2 Cr".
+NUMBER = (
+    r"\d{1,2}(?:,\d{2})+,\d{3}"
+    r"|\d{1,3}(?P<group>[,.'])\d{3}(?:(?P=group)\d{3})*(?:[.,]\d{1,2})?"
+    r"|\d+(?:[.,]\d{1,2})?"
+)
+UNITS = {"k": 1_000, "m": 1_000_000, "mn": 1_000_000, "l": 100_000, "lakh": 100_000}
+UNITS |= {"lakhs": 100_000, "lpa": 100_000, "cr": 10_000_000, "crore": 10_000_000}
+UNITS["crores"] = 10_000_000
+AMOUNT = re.compile(
+    rf"(?P<number>{NUMBER})(?!\d)\s?(?P<unit>(?i:crores?|cr|lakhs?|lpa|l|mn|m|k)\b)?"
+    r"(?P<percent>\s?%)?"
+)
 # What may stand between a range's two amounts: "-" or "to", after the first amount's own
 # rate ("$18.50/hr - $22.00/hr", "$25 an hour to $30 an hour"), and "and" after "between".
 # (An amount's match may already hold the space after it: "$25 an hour" reads "25 ".)
@@ -958,25 +991,27 @@ BETWEEN = re.compile(r"\bbetween\b", re.IGNORECASE)
 # Amazon's "$25.00/hr in our lowest geographic market up to $49.00/hr in our highest": a
 # range when the words between end in "up to" and the second amount's currency.
 MAX_UP_TO_GAP = 80
-UP_TO_BETWEEN = re.compile(r"\bup to\s{0,3}(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD)\s?$", re.I)
+UP_TO_BETWEEN = re.compile(rf"\bup to\s{{0,3}}(?:[A-Z]{{0,3}}[$€£¥₹]|{CODES})\s?$", re.I)
 # An amount the currency marks as money: "$45", "USD 120,000", "45 EUR". Other numbers in
 # the quote ("12-week internship", "2027 interns", "Level 2") come before it.
-MARK_RIGHT_BEFORE = re.compile(r"(?:[$€£¥₹]|\b(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY))\s?$")
-CODE_RIGHT_AFTER = re.compile(r"\s?(?:USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)\b")
+MARK_RIGHT_BEFORE = re.compile(rf"(?:[$€£¥₹]|\b(?:{CODES}))\s?$")
+CODE_RIGHT_AFTER = re.compile(rf"\s?(?:{CODES})\b")
 # Words right before a lone amount that make it the most, or the least, the job pays.
-MARK_BEFORE = r"\s*(?:[A-Z]{0,3}[$€£¥₹]|USD|EUR|GBP|CAD|AUD|CHF|SGD|INR|JPY)?\s*$"
+MARK_BEFORE = rf"\s*(?:[A-Z]{{0,3}}[$€£¥₹]|{CODES})?\s*$"
 UP_TO = re.compile(rf"\b(?:up to|maximum(?: of)?){MARK_BEFORE}", re.IGNORECASE)
 AT_LEAST = re.compile(
     rf"\b(?:starting (?:at|from)|starts at|from|at least|minimum(?: of)?){MARK_BEFORE}",
     re.IGNORECASE,
 )
-# What pay is per, only as a rate: "per hour", "a year", "/hr", "monthly", "bi-weekly". A
-# length of time isn't one: "$8,000 for the 10-week program" isn't $8,000 a week.
+# What pay is per, only as a rate: "per hour", "a year", "/hr", "/h", "monthly", "p.a.",
+# "LPA" (lakhs per annum), "bi-weekly". A length of time isn't one: "$8,000 for the 10-week
+# program" isn't $8,000 a week.
 RATE = re.compile(
     rf"(?P<two_weeks>{TWO_WEEKS.pattern})|(?P<half_month>{HALF_MONTH.pattern})"
     r"|(?:\bper|\ban?|\beach|\bevery|/)[\s-]*"
     r"(?P<unit>hour|hr|day|week|wk|month|mo|year|yr|annum)\b"
-    r"|\b(?P<adverb>hourly|daily|weekly|monthly|yearly|annually|annual)\b"
+    r"|/\s*(?P<slash_hour>h)\b|(?<![a-z.])(?P<per_annum>p\.\s?a)\."
+    r"|\b(?P<adverb>hourly|daily|weekly|monthly|yearly|annually|annual|lpa)\b"
 )
 # Abbreviations only after an amount: a Greenhouse range title's "MO" is Missouri (sources.py).
 RATE_PERIODS: dict[str, PayPeriod] = {
@@ -986,6 +1021,7 @@ RATE_PERIODS: dict[str, PayPeriod] = {
     "mo": "month",
     "yr": "year",
     "annum": "year",
+    "lpa": "year",
 }
 PERIOD_AFTER_CHARS = 30  # "… $38 - $45 per hour": the period may follow the quoted amount
 
@@ -1001,10 +1037,23 @@ def period_in(words: str) -> PayPeriod | None:
         return "two weeks"
     if rate["half_month"]:
         return "half month"
+    if rate["slash_hour"]:
+        return "hour"
+    if rate["per_annum"]:
+        return "year"
     return RATE_PERIODS[rate["unit"] or rate["adverb"]]
 
 
-PayRange = tuple[float | None, float | None, str, PayPeriod | None]
+class PayRange(NamedTuple):
+    """Pay as the posting states it: a bound is None when the words leave it open, and the
+    period when they don't say it. Several ranges alike (one per place or level) show as
+    their span, with how many there are."""
+
+    low: float | None
+    high: float | None
+    currency: str
+    period: PayPeriod | None
+    ranges: int = 1
 
 
 def is_range(quote: str, first: tuple[float, int, int], second: tuple[float, int, int]) -> bool:
@@ -1033,21 +1082,105 @@ def pay_bounds(quote: str, amounts: list[tuple[float, int, int]]) -> tuple[float
 
 
 def unit_of(found: re.Match[str]) -> int:
-    """What an amount's unit multiplies it by: "150k" is 150,000."""
-    return {"k": 1_000, "m": 1_000_000}.get((found[2] or "").lower(), 1)
+    """What an amount's unit multiplies it by: "150k" is 150,000, "12 lakh" 1,200,000."""
+    return UNITS.get((found["unit"] or "").lower(), 1)
+
+
+def amount_value(number: str) -> float:
+    """A number as written anywhere: "50.000" and "100'000" are thousands, "1.234,56" and
+    "45.50" have cents, "12,00,000" is twelve lakh."""
+    *whole, last = re.split(r"[,.']", number)
+    if whole and len(last) < 3:
+        return float(f"{''.join(whole)}.{last}")
+    return float("".join([*whole, last]))
+
+
+# Pay that isn't the job's base: a range naming one isn't another place's or level's range.
+OTHER_PAY = re.compile(
+    r"\b(?:bonus(?:es)?|commissions?|equity|stock|shares|sign(?:ing|-on)|relocation"
+    r"|allowances?|stipends?|tips|OTE)\b",
+    re.IGNORECASE,
+)
+
+
+def currency_mark(quote: str, amounts: list[tuple[float, int, int]], n: int) -> str:
+    """The currency marking the range that starts at amount n: right before it ("$45"), or
+    a code right after its top ("85,000 - 90,000 AUD")."""
+    if before := MARK_RIGHT_BEFORE.search(quote[max(0, amounts[n][1] - 4) : amounts[n][1]]):
+        return before[0].strip()
+    after = CODE_RIGHT_AFTER.match(quote, amounts[n + 1][2]) if n + 1 < len(amounts) else None
+    return after[0].strip() if after else ""
+
+
+def alike_ranges(quote: str, amounts: list[tuple[float, int, int]]) -> list[tuple[float, float]]:
+    """Each range like the first, (lowest, highest): a posting may give one per place or
+    level ("California: $32 - $41 per hour; Washington: $30 - $39 per hour"). Like means
+    the same currency and period, each read from the range's own words."""
+    starts, n = [], 0
+    while n + 1 < len(amounts):
+        if is_range(quote, amounts[n], amounts[n + 1]):
+            starts.append(n)
+            n += 2
+        else:
+            n += 1
+    if not starts or starts[0] != 0:
+        return []
+    # A range's own words run from the range before it to the next one: its label ("Level
+    # 2:", "bonus:"), its amounts, and its period, else the one the quote writes once.
+    after_last = [0] + [amounts[n + 1][2] for n in starts[:-1]]
+    ends = [amounts[n][1] for n in starts[1:]] + [len(quote)]
+    kinds = [
+        (
+            currency_mark(quote, amounts, n),
+            period_in(quote[amounts[n][1] : end]) or period_in(quote),
+        )
+        for n, end in zip(starts, ends, strict=True)
+    ]
+    return [
+        (amounts[n][0], amounts[n + 1][0])
+        for n, kind, begin, end in zip(starts, kinds, after_last, ends, strict=True)
+        if kind == kinds[0] and (n == 0 or not OTHER_PAY.search(quote[begin:end]))
+    ]
+
+
+# The AI may join a posting's ranges with its own "; " or "…" ("$115,600 - $146,200/year in
+# Denver; $136,000 - $172,000/year for New York" where the posting says "in Denver and
+# between $136,000"). Each part must be in the posting, in order, within a pay paragraph's
+# length, so an amount far below (a relocation sum) is never joined to the pay.
+QUOTE_BREAK = re.compile(r"\s{0,3}(?:;|\.{3}|…)\s{0,3}")
+MAX_PAY_CHARS = 400
+
+
+def pay_words(quote: str, page: str) -> str:
+    """The posting's own words for the AI's pay quote: the quote, or the posting's words
+    from its first part to its last; "" if they aren't in the posting."""
+    quote = one_line(quote).translate(SAME_CHARACTERS)
+    if on_page(quote, page):
+        return quote
+    page = page.translate(SAME_CHARACTERS)
+    start, end = None, 0
+    for part in QUOTE_BREAK.split(quote):
+        if not part.split():
+            continue
+        words = r"\s+".join(re.escape(word) for word in part.split())
+        if not (found := re.compile(words, re.IGNORECASE).search(page, end)):
+            return ""
+        start = found.start() if start is None else start
+        end = found.end()
+    if start is None or end - start > MAX_PAY_CHARS:
+        return ""
+    return one_line(page[start:end])
 
 
 def pay_stated(quote: str, page: str) -> PayRange | None:
-    """(lowest, highest, currency as printed, period) worked out by code from words the
-    posting itself contains, or None: no currency, no amount, or words not in the posting.
-    A bound is None when the words leave it open, and the period when neither the words nor
-    what follows them say it."""
-    quote = one_line(quote).translate(SAME_CHARACTERS)
-    if not on_page(quote, page) or not (currency := CURRENCY.search(quote)):
+    """The pay worked out by code from words the posting itself contains, or None: no
+    currency, no amount, or words not in the posting."""
+    quote = pay_words(quote, page)
+    if not quote or not (currency := CURRENCY.search(quote)):
         return None
-    numbers = [found for found in AMOUNT.finditer(quote) if not found[3]]  # not "401(k) 4%"
+    numbers = [found for found in AMOUNT.finditer(quote) if not found["percent"]]  # "4%"
     amounts: list[tuple[float, int, int]] = [
-        (float(found[1].replace(",", "")) * unit_of(found), found.start(), found.end())
+        (amount_value(found["number"]) * unit_of(found), found.start(), found.end())
         for found in numbers
     ]
     # The pay starts at the first amount its currency marks, or at a bare amount joined as a
@@ -1071,34 +1204,29 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
         return None
     amounts = amounts[start:]
     units = [unit_of(found) for found in numbers[start:]]
-    if len(amounts) > 1 and units[0] == 1 < units[1] and is_range(quote, *amounts[:2]):
-        # "$120-150k": the unit is written once, after the range.
-        amounts[0] = (amounts[0][0] * units[1], *amounts[0][1:])
+    for n in range(len(amounts) - 1):
+        if units[n] == 1 < units[n + 1] and is_range(quote, amounts[n], amounts[n + 1]):
+            # "$120-150k": the unit is written once, after the range.
+            amounts[n] = (amounts[n][0] * units[n + 1], *amounts[n][1:])
     low, high = pay_bounds(quote, amounts)
     if low is not None and high is not None and high < low:
         return None
+    ranges = alike_ranges(quote, amounts)
+    if len(ranges) > 1:
+        low, high = min(r[0] for r in ranges), max(r[1] for r in ranges)
     period = period_in(quote)
     if period is None:
         whole = normal(page.translate(SAME_CHARACTERS))
         end = whole.find(normal(quote)) + len(normal(quote))
         period = period_in(whole[end : end + PERIOD_AFTER_CHARS])
-    return low, high, currency[0], period
-
-
-# Words saying a date ends applying: "Deadline to apply", "Apply by", "The last day to
-# apply is", "accepted until", "open now through", "submit your application by".
-DEADLINE_WORDS = re.compile(
-    r"\b(?:deadline|apply (?:by|before)|due|no later than|clos(?:e|es|ed|ing)|"
-    r"last day to (?:apply|submit)|submit(?:ted)?(?: \w+){0,2} (?:by|before)|"
-    r"(?:accepted|received|open)(?: \w+)? (?:until|through|by))\b",
-    re.IGNORECASE,
-)
+    return PayRange(low, high, currency[0], period, max(len(ranges), 1))
 
 
 # A deadline's date as postings write it: "January 15, 2027", "January 15th, 2027",
-# "Dec 17,2026", "31st October 2026", "January 4th" (no year), "2027-01-15", "12/01/2026"
-# or "12/20/26" (shown as printed, so a day and month in either order read as the posting
-# meant them). Months are whole names or their usual short forms, so "Decision 15" isn't one.
+# "Dec 17,2026", "31st October 2026", "January 4th" (no year), "2027-01-15", "12/01/2026",
+# "12/20/26" or "15.01.2027" (shown as printed, so a day and month in either order read as
+# the posting meant them). Months are whole names or their usual short forms, so "Decision
+# 15" isn't one.
 DEADLINE_MONTH = (
     r"(?:January|February|March|April|May|June|July|August|September|October|November|"
     r"December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\b\.?"
@@ -1108,19 +1236,59 @@ YEAR_AFTER = r"(?:,?\s?\d{4}\b)?"
 DEADLINE_DATE = re.compile(
     rf"\b{DEADLINE_MONTH} \d{{1,2}}{ORDINAL}\b{YEAR_AFTER}"
     rf"|\b\d{{1,2}}{ORDINAL} (?:of )?{DEADLINE_MONTH}{YEAR_AFTER}"
-    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}/\d{1,2}/(?:\d{4}|\d{2})\b",
+    r"|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}([/.-])\d{1,2}\1(?:\d{4}|\d{2})\b",
     re.IGNORECASE,
 )
 
+# A deadline is a date tied to the end of applying, not a list of one posting's phrases.
+# "Deadline", "closing date", "last day" or "last date" next to the date says so alone.
+# Other words saying something ends count only when the quote is about applying or the
+# posting: "applications close on", "this posting expires on", "accepting applications
+# until", "apply by", "received after … will not be considered", or the end of an
+# application window ("November 1 - January 15"). A posted, start or end-of-job date has no
+# such pair, so it never counts.
+DEADLINE_ALONE = re.compile(r"\b(?:deadline|closing date|last (?:day|date))\b", re.IGNORECASE)
+ABOUT_APPLYING = re.compile(
+    r"\b(?:appl(?:y|ies|ying|ications?|icants?)|postings?|submi(?:t|ts|tted|tting|ssions?))\b",
+    re.IGNORECASE,
+)
+# A verb may stand a few words before its date ("close at 5 p.m. on"); a short word only
+# right before it, but for a weekday ("by Monday, March 1"), so "reviewed by the team
+# starting January 20" isn't one.
+ENDS = re.compile(
+    r"\b(?:due|no later than|clos(?:e|es|ed|ing)|end(?:s|ed|ing)?|expir(?:e|es|ed|ing|y))\b",
+    re.IGNORECASE,
+)
+WEEKDAY = r"(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+)?"
+UNTIL = re.compile(rf"\b(?:until|till|through|thru|by|before)\s+{WEEKDAY}$", re.IGNORECASE)
+AFTER = re.compile(rf"\bafter\s+{WEEKDAY}$", re.IGNORECASE)
+REFUSED = re.compile(r"\b(?:not|no longer)\b", re.IGNORECASE)
+RANGE_DASH = re.compile(r"\s{0,3}(?:-|–|—|to)\s{0,3}", re.IGNORECASE)
+DEADLINE_NEAR_CHARS = 40
+
 
 def deadline_stated(quote: str, page: str) -> str:
-    """The date in words the posting contains that say deadline, as printed; else "". A
-    posted date or a start date is not a deadline, whatever the AI calls it."""
+    """The date the posting ties to the end of applying, as printed; else "". A posted
+    date or a start date is not a deadline, whatever the AI calls it."""
     quote = one_line(quote)
-    if not on_page(quote, page) or not DEADLINE_WORDS.search(quote):
+    if not on_page(quote, page):
         return ""
-    date = DEADLINE_DATE.search(quote)
-    return date[0] if date else ""
+    about_applying = ABOUT_APPLYING.search(quote) is not None
+    dates = list(DEADLINE_DATE.finditer(quote))
+    for index, date in enumerate(dates):
+        start = dates[index - 1].end() if index else 0
+        stop = dates[index + 1].start() if index + 1 < len(dates) else len(quote)
+        before = quote[max(start, date.start() - DEADLINE_NEAR_CHARS) : date.start()]
+        after = quote[date.end() : min(stop, date.end() + DEADLINE_NEAR_CHARS)]
+        if DEADLINE_ALONE.search(before) or DEADLINE_ALONE.search(after):
+            return date[0]
+        window_end = index > 0 and RANGE_DASH.fullmatch(quote[start : date.start()])
+        refused_after = AFTER.search(before) and REFUSED.search(quote, date.end())
+        if about_applying and (
+            ENDS.search(before) or UNTIL.search(before) or refused_after or window_end
+        ):
+            return date[0]
+    return ""
 
 
 # ----- Showing a posting -----

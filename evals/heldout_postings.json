@@ -667,6 +667,142 @@
    "invented": [
     {"kind": "manager", "text": "How has the 2026 Quillmark AI launch changed the editor team?"}
    ]
+  },
+  {
+   "id": "university-admissions-counselor",
+   "field": "higher education admissions",
+   "posting": {
+    "company": "Larkmoor College",
+    "role": "Admissions Counselor",
+    "team": "Office of Admissions",
+    "skills": ["Slate", "public speaking"],
+    "text": "Larkmoor College is a private liberal arts college of 2,400 students in Vermont.\nThis entry-level role suits recent graduates who enjoy working with students and families.\nReview applications and interview applicants for first-year admission\nTravel to high schools and college fairs across New England each fall\nAnswer questions from applicants and their families by phone, email and in person\nKeep applicant records up to date in Slate\nLarkmoor College is an equal opportunity employer and welcomes applicants of every background.\nBenefits include health insurance, a retirement plan and tuition remission.",
+    "fine_print_start": "Larkmoor College is an equal opportunity employer and welcomes applicants of every background."
+   },
+   "level": ["early career"],
+   "people": [
+    "Ruth Ansel, President",
+    "Omar Lindqvist, Dean of Admissions",
+    "Clara Webb, Chief Financial Officer"
+   ],
+   "leader": ["Omar Lindqvist"],
+   "kept": [
+    "Review applications and interview applicants for first-year admission",
+    "Answer questions from applicants and their families by phone, email and in person",
+    "Keep applicant records up to date in Slate"
+   ],
+   "dropped": [
+    "Larkmoor College is an equal opportunity employer and welcomes applicants of every background.",
+    "Benefits include health insurance, a retirement plan and tuition remission."
+   ],
+   "your_questions": [
+    "How would you explain need-blind admission to a family?",
+    "Tell me about a time you spoke to a large group."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did last year's record 9,000 applications change the review process?"}
+   ]
+  },
+  {
+   "id": "mortgage-loan-processor",
+   "field": "mortgage lending",
+   "posting": {
+    "company": "Bramblewood Credit Union",
+    "role": "Loan Processor",
+    "team": "Mortgage Lending",
+    "skills": ["Encompass", "underwriting"],
+    "text": "Bramblewood Credit Union serves 90,000 members in western Oregon.\nGuide loan applicants through underwriting and closing\nOrder appraisals, title reports and flood certifications\nCheck that each file meets the requirements of our investors and regulators\nTwo years of mortgage processing experience is required.\nBramblewood is an equal opportunity employer. All qualified applicants will receive consideration.\nApply by sending your resume through our careers page.",
+    "fine_print_start": "Bramblewood is an equal opportunity employer."
+   },
+   "level": ["experienced"],
+   "people": [
+    "Dana Pruitt, President and CEO",
+    "Hal Ferreira, Vice President, Mortgage Lending",
+    "June Okoye, Chief Financial Officer"
+   ],
+   "leader": ["Hal Ferreira"],
+   "kept": [
+    "Guide loan applicants through underwriting and closing",
+    "Check that each file meets the requirements of our investors and regulators"
+   ],
+   "dropped": [
+    "Bramblewood is an equal opportunity employer. All qualified applicants will receive consideration.",
+    "Apply by sending your resume through our careers page."
+   ],
+   "your_questions": [
+    "How do you keep a loan file on track when an appraisal comes in low?",
+    "Tell me about a time you caught a mistake before it reached a customer."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 merger with Coastline Credit Union change the team?"}
+   ]
+  },
+  {
+   "id": "bakery-production-baker",
+   "field": "food production",
+   "posting": {
+    "company": "Hearthstone Bakery",
+    "role": "Production Baker",
+    "team": "Production",
+    "skills": ["lamination", "food safety"],
+    "text": "Hearthstone Bakery supplies bread and pastry to 140 cafes in the Twin Cities.\nBake cookies, breads and pastries to our recipes every morning\nMix, shape and proof doughs on a schedule that starts at 4 a.m.\nKeep the bakery clean and follow our food safety plan\nOne year of experience in a commercial bakery is preferred.\nWe offer paid time off, health insurance and a free loaf every shift.\nHearthstone Bakery is an equal opportunity employer.",
+    "fine_print_start": "We offer paid time off, health insurance and a free loaf every shift."
+   },
+   "level": ["early career", "experienced", "not stated"],
+   "people": [
+    "Tom Becker-Lund, Owner and CEO",
+    "Rosa Imani, Director of Production"
+   ],
+   "leader": ["Rosa Imani"],
+   "kept": [
+    "Bake cookies, breads and pastries to our recipes every morning",
+    "Keep the bakery clean and follow our food safety plan"
+   ],
+   "dropped": [
+    "We offer paid time off, health insurance and a free loaf every shift.",
+    "Hearthstone Bakery is an equal opportunity employer."
+   ],
+   "your_questions": [
+    "How do you keep laminated dough cold on a hot day?",
+    "Tell me about a morning when a batch went wrong and what you did."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How has the new 2026 Minneapolis plant changed the morning schedule?"}
+   ]
+  },
+  {
+   "id": "federal-background-investigator",
+   "field": "government contracting (investigations)",
+   "posting": {
+    "company": "Corbel Federal Services",
+    "role": "Background Investigator",
+    "team": "Investigations",
+    "skills": ["interviewing", "report writing"],
+    "text": "Corbel Federal Services supports federal agencies with personnel security work.\nConduct background investigations for federal security clearances\nInterview subjects, references and employers in person and by phone\nWrite clear reports of each investigation for the adjudicating agency\nA bachelor's degree and the ability to obtain a Secret clearance are required.\nCorbel is an equal opportunity employer, including protected veterans and individuals with disabilities.\nSelected applicants will be subject to a background investigation.",
+    "fine_print_start": "Corbel is an equal opportunity employer, including protected veterans"
+   },
+   "level": ["early career", "not stated"],
+   "people": [
+    "Gail Morrow, Chief Executive Officer",
+    "Victor Sandoval, Vice President, Investigations",
+    "Nadia Clarke, Chief Operating Officer"
+   ],
+   "leader": ["Victor Sandoval"],
+   "kept": [
+    "Conduct background investigations for federal security clearances",
+    "Write clear reports of each investigation for the adjudicating agency"
+   ],
+   "dropped": [
+    "Corbel is an equal opportunity employer, including protected veterans and individuals with disabilities.",
+    "Selected applicants will be subject to a background investigation."
+   ],
+   "your_questions": [
+    "How would you handle a reference who won't answer your questions?",
+    "Tell me about a report you wrote that someone else had to act on."
+   ],
+   "invented": [
+    {"kind": "manager", "text": "How did the 2026 OPM contract award change the team's caseload?"}
+   ]
   }
  ],
  "link_names": [
