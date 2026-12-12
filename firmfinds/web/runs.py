@@ -56,8 +56,8 @@ from firmfinds.services import MissingKeyError, Services
 from firmfinds.web.sheet_html import brief_html, pack_html
 
 # Runs mostly wait on Tavily and the AI, so several at once are light for the server; what
-# they may spend is limited by the uses (accounts/usage.py). Measured with
-# evals/parallel.py: 5 real briefs at once took 81 s in all (one alone takes 65-95 s) and
+# they may spend is limited by the uses (accounts/usage.py). Measured:
+# 5 real briefs at once took 81 s in all (one alone takes 65-95 s) and
 # raised memory from 209 to 286 MB (Render free: 512).
 MAX_RUNS_AT_ONCE = 5
 
@@ -69,7 +69,7 @@ class RunSlots:
     single visitor's run block everyone."""
 
     def __init__(self):
-        self.size = MAX_RUNS_AT_ONCE  # evals/parallel.py raises it
+        self.size = MAX_RUNS_AT_ONCE
         self.running: set[str] = set()
         self.lock = threading.Lock()
 

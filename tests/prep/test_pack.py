@@ -471,60 +471,33 @@ def test_the_ai_check_drops_what_the_code_rule_cannot_see():
     assert "Item 2 (rests on no fact): Why did the company cancel" in ai.checked
 
 
+def one_true_point() -> PrepTalk:
+    """One talking point, resting on a fact the pack has."""
+    revenue = fact_number(pack(), "Revenue: $13.4 billion")
+    text = "Revenue of $13.4 billion in Q3 2026 is growth I want."
+    return PrepTalk(talking_points=[PrepItem(text=text, facts=[revenue])])
+
+
 def test_an_item_doubted_on_one_look_only_stays():
     """The check's verdict varies a little between calls; a removal needs two that agree."""
-    built = pack()
-    revenue = fact_number(built, "Revenue: $13.4 billion")
-    ai = FakeAI(
-        PrepTalk(
-            talking_points=[
-                PrepItem(
-                    text="Revenue of $13.4 billion in Q3 2026 is growth I want.", facts=[revenue]
-                )
-            ]
-        )
-    )
+    ai = FakeAI(one_true_point())
     ai.doubted_once = ("Revenue of",)
     talk = pack(ai).talk
     assert len(talk.talking_points) == 1 and talk.dropped == [] and ai.checks == 2
 
 
 def test_nothing_doubted_means_one_check_only():
-    built = pack()
-    revenue = fact_number(built, "Revenue: $13.4 billion")
-    ai = FakeAI(
-        PrepTalk(
-            talking_points=[
-                PrepItem(
-                    text="Revenue of $13.4 billion in Q3 2026 is growth I want.", facts=[revenue]
-                )
-            ]
-        )
-    )
+    ai = FakeAI(one_true_point())
     pack(ai)
     assert ai.checks == 1
 
 
 def test_an_item_the_check_gives_no_verdict_on_is_left_out():
-    built = pack()
-    revenue = fact_number(built, "Revenue: $13.4 billion")
-    answer = PrepTalk(
-        talking_points=[
-            PrepItem(text="Revenue of $13.4 billion in Q3 2026 is growth I want.", facts=[revenue])
-        ]
-    )
-    assert pack(FakeAI(answer, no_verdict=("Revenue of",))).talk.talking_points == []
+    assert pack(FakeAI(one_true_point(), no_verdict=("Revenue of",))).talk.talking_points == []
 
 
 def test_a_failed_check_keeps_what_the_code_rule_kept_and_says_so():
-    built = pack()
-    revenue = fact_number(built, "Revenue: $13.4 billion")
-    answer = PrepTalk(
-        talking_points=[
-            PrepItem(text="Revenue of $13.4 billion in Q3 2026 is growth I want.", facts=[revenue])
-        ]
-    )
-    checked = pack(FakeAI(answer, check_answer=TimeoutError("The AI timed out")))
+    checked = pack(FakeAI(one_true_point(), check_answer=TimeoutError("The AI timed out")))
     assert len(checked.talk.talking_points) == 1 and checked.talk.unchecked
     assert any("couldn't be checked a second time" in note for note in checked.notes)
 
@@ -582,14 +555,7 @@ class CountedAI(FakeAI):
 def test_a_brief_near_the_ai_call_limit_still_leaves_the_sheet_its_talking_points():
     """Regression: the leader pick added a call to every sheet and the limit stayed, so a
     brief using 23 calls, with 1 for the values, left none for the talking points."""
-    built = pack()
-    revenue = fact_number(built, "Revenue: $13.4 billion")
-    answer = PrepTalk(
-        talking_points=[
-            PrepItem(text="Revenue of $13.4 billion in Q3 2026 is growth I want.", facts=[revenue])
-        ]
-    )
-    talked = pack(CountedAI(Budget(llm_calls=23 + 1), answer))
+    talked = pack(CountedAI(Budget(llm_calls=23 + 1), one_true_point()))
     assert len(talked.talk.talking_points) == 1 and not talked.talk.failed
 
 

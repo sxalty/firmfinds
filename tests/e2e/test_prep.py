@@ -3,7 +3,6 @@ see the prep sheet ("pack" in the code), copy a detail, reopen it for free."""
 
 import json
 import re
-import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -15,7 +14,7 @@ from firmfinds.core.models import Brief
 from firmfinds.messages import BUSY, BUSY_ON_NETWORK, READ_AGAIN
 from firmfinds.prep.posting import PostingFields
 from tests.e2e.firmfinds_page import FirmFinds, eventually
-from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, posting_text
+from tests.fakes import INVENTED_TALKING_POINT, FakeLLM, Waits, posting_text
 
 POSTINGS = Path(__file__).parent.parent / "prep" / "postings"
 DISCORD_LINK = "https://job-boards.greenhouse.io/discord/jobs/8927168002"
@@ -47,23 +46,21 @@ def with_discord(app: FirmFinds) -> FirmFinds:
     return app
 
 
-class WriterWaits(FakeLLM):
-    """An AI whose brief writer waits until the test lets it go: a sheet still being built."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.go = threading.Event()
-
-    def structured(self, schema, system, user, step):
-        if schema is Brief:
-            self.go.wait(15)
-        return super().structured(schema, system, user, step)
-
-
 def acme_is_known(app: FirmFinds) -> FirmFinds:
     """A site where the lookup finds Acme's website by itself, so no website box shows."""
     app.site.llm.website_options = {"Acme": [("Acme", "https://acme.example")]}
     return app
+
+
+def start_discord_sheet(app: FirmFinds, signed_in: bool = False) -> Waits:
+    """Discord's sheet, started and held while its brief is written."""
+    writer = app.site.llm = Waits(Brief)
+    with_discord(app).open("/")
+    if signed_in:
+        app.sign_in()
+    app.prep(DISCORD_LINK, website="discord.example")
+    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    return writer
 
 
 def build_discord_pack(app: FirmFinds) -> None:
@@ -293,7 +290,7 @@ def test_opening_a_saved_sheet_while_another_is_built_keeps_its_progress_in_view
     """Regression: opening a saved sheet hid the running build's steps, so the page seemed
     stuck until the new sheet replaced it."""
     build_discord_pack(app)
-    writer = app.site.llm = WriterWaits()
+    writer = app.site.llm = Waits(Brief)
     acme_is_known(app).prep(posting_text())
     writing = app.page.locator(".step-label", has_text="Writing the brief")
     expect(writing).to_be_visible()
@@ -347,10 +344,7 @@ def test_a_sheet_left_while_it_was_built_arrives_when_the_page_is_back_for_one_u
 ):
     """Regression: reloading, or following a link on the page, while the sheet was built
     lost it though its use was spent, and the page said to try again, spending another."""
-    writer = app.site.llm = WriterWaits()
-    with_discord(app).open("/")
-    app.prep(DISCORD_LINK, website="discord.example")
-    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    writer = start_discord_sheet(app)
     app.page.wait_for_timeout(3000)  # the brief has been written for 3 seconds
 
     if leave == "reload":
@@ -383,10 +377,7 @@ def test_a_sheet_built_while_the_visitor_reads_about_shows_on_the_home_page_afte
 ):
     """Regression: a sheet that finished while the visitor was on About was filed away
     there, unseen, and the home page they came back to showed nothing of it."""
-    writer = app.site.llm = WriterWaits()
-    with_discord(app).open("/")
-    app.prep(DISCORD_LINK, website="discord.example")
-    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    writer = start_discord_sheet(app)
     app.page.goto(f"{app.site.url}/about")
     expect(app.page).to_have_url(re.compile("/about$"))
     writer.go.set()
@@ -409,7 +400,7 @@ def test_a_sheet_picked_up_after_it_was_built_shows_how_long_it_took_not_the_tim
 ):
     """Regression: a tab closed while its sheet was built and opened again once it was ready
     counted the time away too ("17 steps in 143s" for a sheet built in 87 s)."""
-    writer = app.site.llm = WriterWaits()
+    writer = app.site.llm = Waits(Brief)
     with_discord(app).open("/")
     began = time.monotonic()
     app.prep(DISCORD_LINK, website="discord.example")
@@ -434,7 +425,7 @@ def test_a_second_tab_refused_while_a_sheet_is_built_leaves_the_first_tabs_sheet
 ):
     """Regression: the refused tab forgot the sheet the first tab was building, so reloading
     the first tab lost it though its use was spent."""
-    writer = app.site.llm = WriterWaits()
+    writer = app.site.llm = Waits(Brief)
     with_discord(app).open("/")
     other = FirmFinds(app.page.context.new_page(), app.site).open("/")  # open before it
     app.prep(DISCORD_LINK, website="discord.example")
@@ -457,11 +448,7 @@ def test_an_account_building_on_another_device_is_told_so(
 ):
     """Regression: the server's refusal matched the page's own message word for word, and
     the page cleared that when the press ended, so nothing said why nothing happened."""
-    writer = app.site.llm = WriterWaits()
-    with_discord(app).open("/")
-    app.sign_in()
-    app.prep(DISCORD_LINK, website="discord.example")
-    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    writer = start_discord_sheet(app, signed_in=True)
 
     other = second_device().open("/")
     other.sign_in()
@@ -476,11 +463,7 @@ def test_an_account_building_on_another_device_is_told_so(
 def test_an_accounts_sheet_being_built_does_not_reach_whoever_uses_the_page_after_log_out(
     app: FirmFinds,
 ):
-    writer = app.site.llm = WriterWaits()
-    with_discord(app).open("/")
-    app.sign_in()
-    app.prep(DISCORD_LINK, website="discord.example")
-    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    writer = start_discord_sheet(app, signed_in=True)
 
     app.button("Log out").click()
     expect(app.page.locator("#sign-in-button")).to_be_visible()
@@ -497,10 +480,7 @@ def test_a_guest_who_signs_in_while_the_sheet_is_built_finds_it_saved_to_the_acc
     """Regression: the sheet showed but was saved nowhere. The run began as a
     guest's, so the server didn't save it, and the page keeps sheets in the browser only
     for guests."""
-    writer = app.site.llm = WriterWaits()
-    with_discord(app).open("/")
-    app.prep(DISCORD_LINK, website="discord.example")
-    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    writer = start_discord_sheet(app)
     app.sign_in()
     writer.go.set()
 
@@ -516,10 +496,7 @@ def test_a_guest_who_signs_in_while_the_sheet_is_built_finds_it_saved_to_the_acc
 
 
 def test_a_sheet_that_cannot_be_claimed_after_signing_in_says_how_to_keep_it(app: FirmFinds):
-    writer = app.site.llm = WriterWaits()
-    with_discord(app).open("/")
-    app.prep(DISCORD_LINK, website="discord.example")
-    expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
+    writer = start_discord_sheet(app)
     app.sign_in()
     app.page.route("**/api/prep-packs/claim", lambda route: route.fulfill(status=503))
     writer.go.set()

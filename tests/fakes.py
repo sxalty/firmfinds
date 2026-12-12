@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 import time
 import zlib
 from dataclasses import replace
@@ -496,3 +497,17 @@ def without_limits(usage: Usage) -> Usage:
         for key, pool in usage.pools.items()
     }
     return usage
+
+
+class Waits(FakeLLM):
+    """A fake AI whose answers of one kind (`schema`) wait until the test lets them go."""
+
+    def __init__(self, schema: type) -> None:
+        super().__init__()
+        self.held = schema
+        self.go = threading.Event()
+
+    def structured(self, schema, system, user, step):
+        if schema is self.held:
+            self.go.wait(15)
+        return super().structured(schema, system, user, step)

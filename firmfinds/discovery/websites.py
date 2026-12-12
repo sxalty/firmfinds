@@ -305,7 +305,7 @@ def get_text(url: str) -> tuple[str, str]:
 class SiteReader:
     """Reads at most `max_pages` pages, each only if its site's robots.txt allows it."""
 
-    def __init__(self, get: "GetText | None" = None, max_pages: int = 6):
+    def __init__(self, get: "GetText | None" = None, *, max_pages: int):
         self.get = get or get_text
         self.pages_left = max_pages
         self.robots: dict[str, RobotFileParser] = {}

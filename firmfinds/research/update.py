@@ -27,7 +27,7 @@ UPDATE_TOOL_CALLS = 1
 
 
 def researched_at(record: dict, field: str = "researched_at") -> datetime:
-    return datetime.fromisoformat(record.get(field) or record["researched_at"])
+    return datetime.fromisoformat(record[field])
 
 
 def same_website(record: dict | None, website: str) -> bool:

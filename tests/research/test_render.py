@@ -1,4 +1,4 @@
-from firmfinds.core.models import Brief, Bullet, Source
+from firmfinds.core.models import Bullet, Source
 from firmfinds.research.render import Citer, render_markdown
 from tests.fakes import brief_with
 
@@ -7,15 +7,12 @@ CEO = Bullet(text="Jane Doe, CEO", source_ids=[1])
 
 def test_sources_are_numbered_in_reading_order_with_no_gaps():
     # Numbers like [2] [3] [1] [5] [10] … with gaps in the Sources list looked random.
-    brief = Brief(
+    brief = brief_with(
         tldr=[
             Bullet(text="Sells software.", source_ids=[12]),
             Bullet(text="Since 2010.", source_ids=[3, 12]),
         ],
         financials=[Bullet(text="Revenue grew.", source_ids=[7])],
-        developments=[],
-        deals=[],
-        people=[],
     )
     sources = [
         Source(id=n, url=f"https://s{n}.example", title=f"S{n}", groups=["overview"])
@@ -52,12 +49,8 @@ def test_sources_over_a_year_old_are_flagged():
         groups=["overview"],
         published_date=(now - timedelta(days=30)).isoformat(),
     )
-    brief = Brief(
+    brief = brief_with(
         tldr=[Bullet(text="Acme sells software.", source_ids=[1, 2])],
-        financials=[],
-        developments=[],
-        deals=[],
-        people=[],
     )
 
     markdown = render_markdown("Acme", "https://acme.example", brief, [old, new], [], [])
@@ -87,9 +80,8 @@ def test_every_sources_date_is_shown_in_one_form():
             published_date="2025-10-21T08:00:00",
         ),
     ]
-    brief = Brief(
+    brief = brief_with(
         tldr=[Bullet(text="Acme sells software.", source_ids=[1, 2])],
-        financials=[], developments=[], deals=[], people=[],
     )  # fmt: skip
 
     markdown = render_markdown("Acme", "https://acme.example", brief, sources, [], [])

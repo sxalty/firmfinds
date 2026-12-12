@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from firmfinds.ai.language_model import plain_error
 from firmfinds.ai.react import AgentTool
-from firmfinds.ai.tools import web_tools
+from firmfinds.ai.tools import describe, web_tools
 from firmfinds.core.chunks import focus
 from firmfinds.core.models import (
     RESEARCH_GROUPS,
@@ -445,16 +445,10 @@ class AnalystTask(TypedDict):
     tool_calls: int  # searches and page reads allowed: fewer in an update
 
 
-def format_sources(sources: list[Source], about: str | list[str]) -> str:
+def format_sources(sources: list[Source], about: list[str]) -> str:
     """Numbered sources for a model to read: each long source shows its opening
     (MAX_SOURCE_CHARS) and the chunks after it that best match `about`."""
-    blocks = []
-    for source in sources:
-        header = f"[{source.id}] {source.title} ({source.url})"
-        if source.published_date:
-            header += f" published {source.published_date}"
-        blocks.append(f"{header}\n{focus(source.content, about)}")
-    return "\n\n---\n\n".join(blocks)
+    return "\n\n---\n\n".join(describe(s, focus(s.content, about)) for s in sources)
 
 
 def all_sources(state: ResearchState) -> list[Source]:
@@ -499,7 +493,7 @@ def analyst(task: AnalystTask, runtime: Runtime[Services]) -> dict:
                     f"Skipped the {SECTION_NAMES[group]} section to stay within the time limit."
                 ]
             }
-        tool_calls = task.get("tool_calls", MAX_ANALYST_TOOL_CALLS)
+        tool_calls = task["tool_calls"]
         system = analyst_system(group, date.today().isoformat(), tool_calls)
         user = (
             f"Company: {task['company']} ({task['website']})\n\nSources:\n\n"

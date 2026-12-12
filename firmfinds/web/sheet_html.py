@@ -328,11 +328,10 @@ def brief_quotes(brief: dict) -> dict[tuple[str, str], str]:
     }
 
 
-def copy_button(value: str, label: str | None = None) -> str:
-    shown = html.escape(label or value)
+def copy_button(value: str) -> str:
     return (
         f'<button type="button" class="copy" data-copy="{html.escape(value, quote=True)}" '
-        f'data-tip="Click to copy">{shown}</button>'
+        f'data-tip="Click to copy">{html.escape(value)}</button>'
     )
 
 

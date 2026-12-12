@@ -46,18 +46,14 @@ class MemoryBriefs:
                 for r in self.rows
                 if not (r["user_id"] == user_id and r["company"].lower() == company.lower())
             ]
-            self.add(user_id, company, brief, datetime.now(UTC))
-
-    def add(self, user_id: str, company: str, brief: dict, saved_at: datetime) -> None:
-        """Adds a row; the caller holds the lock. Only the database keeps a limit."""
-        self.rows.append(
-            {
-                "user_id": user_id,
-                "company": company,
-                "brief": brief,
-                "saved_at": saved_at,
-            }
-        )
+            self.rows.append(
+                {
+                    "user_id": user_id,
+                    "company": company,
+                    "brief": brief,
+                    "saved_at": datetime.now(UTC),
+                }
+            )
 
     def latest(self, user_id: str, company: str) -> tuple[dict, datetime] | None:
         """The account's saved brief on this company and when it was saved."""

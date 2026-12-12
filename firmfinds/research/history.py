@@ -41,10 +41,7 @@ def research_record(state: ResearchState, now: datetime | None = None) -> dict:
         "website": state["website"],
         "researched_at": now.isoformat(),
         # An update carries the last full research's date: after 2 weeks, research in full.
-        # A record without this field: the last brief's own date is its last full research.
-        "full_research_at": previous.get("full_research_at")
-        or previous.get("researched_at")
-        or now.isoformat(),
+        "full_research_at": previous.get("full_research_at") or now.isoformat(),
         "facts": facts,
         "sources": [
             sources[i].model_dump(

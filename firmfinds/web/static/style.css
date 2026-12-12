@@ -282,8 +282,6 @@ main,
    only its own width and the logo sits in the space between. */
 @media (max-width: 360px) {
   .top-bar {
-    grid-template-columns: auto 1fr auto;
-    gap: 4px;
     padding: 0 8px;
     font-size: min(var(--text-size), 17px);
   }
@@ -367,18 +365,26 @@ main,
   font-weight: 600;
 }
 
-/* Sign-in dialog */
-dialog.sign-in {
-  width: min(440px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
+/* The pop-ups: sign-in, the confirm screen before deleting, and the practice interview. */
+dialog.sign-in,
+dialog.confirm-dialog,
+dialog.practice-dialog {
   padding: 24px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   color: var(--text);
 }
+dialog.sign-in {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
 dialog.sign-in::backdrop {
   background: rgb(0 0 0 / 0.45);
+}
+dialog.confirm-dialog::backdrop,
+dialog.practice-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
 }
 /* The logo above the title, so the pop-up says whose sign-in it is. */
 .dialog-logo {
@@ -477,7 +483,6 @@ main.not-found-page {
 .status,
 .result,
 .error-box {
-  margin-top: 20px;
   padding: 20px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -503,9 +508,6 @@ input,
   background: var(--bg);
   color: var(--text);
   font: inherit;
-}
-.prep-bar textarea {
-  resize: vertical;
 }
 /* Boxes you type in show focus with a glow, like the job bar; buttons and links with an
    outline. */
@@ -1809,14 +1811,6 @@ button.danger {
 /* The confirm screen before deleting. */
 dialog.confirm-dialog {
   width: min(460px, calc(100vw - 32px));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 24px;
-  background: var(--surface);
-  color: var(--text);
-}
-dialog.confirm-dialog::backdrop {
-  background: rgb(0 0 0 / 0.55);
 }
 .confirm-dialog h2 {
   margin: 0 0 8px;
@@ -2225,14 +2219,6 @@ dialog.practice-dialog {
   width: min(640px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   overflow: auto;
-  padding: 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--text);
-}
-dialog.practice-dialog::backdrop {
-  background: rgb(0 0 0 / 0.55);
 }
 .practice-start {
   display: flex;

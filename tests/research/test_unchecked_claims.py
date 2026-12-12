@@ -20,15 +20,11 @@ from tests.fakes import FakeLLM, brief_with, fake_brief, fake_services
 
 
 def two_claims() -> Brief:
-    return Brief(
+    return brief_with(
         tldr=[
             Bullet(text="Acme sells software.", source_ids=[1]),
             Bullet(text="Acme bought Initech.", source_ids=[1]),
         ],
-        financials=[],
-        developments=[],
-        deals=[],
-        people=[],
     )
 
 

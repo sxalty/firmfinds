@@ -126,8 +126,7 @@ async function saveSettingsToAccount() {
   try {
     readerSettings = await requestJson("/api/account/settings", {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(readerSettings),
+      json: readerSettings,
     });
     keepSettings();
   } catch (error) {
@@ -269,11 +268,7 @@ $("#settings-delete-account").addEventListener("click", () => {
     confirmLabel: "Delete my account",
     phrase: "delete my account",
     action: async (typed) => {
-      await requestJson("/api/account/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ confirm: typed }),
-      });
+      await requestJson("/api/account/delete", { method: "POST", json: { confirm: typed } });
       // Signing out reloads the page (accounts.js), so the reloaded Settings says it.
       sessionStorage.setItem(ACCOUNT_DELETED_KEY, "1");
       await auth?.auth.signOut();

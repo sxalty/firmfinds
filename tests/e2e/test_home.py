@@ -7,9 +7,10 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from firmfinds.core.models import Brief
 from tests.e2e.firmfinds_page import FirmFinds, eventually
-from tests.e2e.test_prep import DISCORD_LINK, ROLE, WriterWaits, with_discord
-from tests.fakes import posting_text
+from tests.e2e.test_prep import DISCORD_LINK, ROLE, with_discord
+from tests.fakes import Waits, posting_text
 
 SIDEWAYS_SCROLL = "document.documentElement.scrollWidth - document.documentElement.clientWidth"
 HEADLINE = "Paste a job. Get a cited prep sheet in two minutes."
@@ -84,7 +85,7 @@ def test_a_sheet_still_being_built_carries_on_through_a_visit_to_settings(
 ):
     """Regression: coming back from Settings loaded the home page
     again, so a sheet still being built never showed up, though its use was spent."""
-    writer = app.site.llm = WriterWaits()
+    writer = app.site.llm = Waits(Brief)
     build_on_the_home_page(app)
     expect(app.page.locator(".step-label", has_text="Writing the brief")).to_be_visible()
     app.page.evaluate("window.stillThisPage = true")  # gone if the page loads again
@@ -223,17 +224,21 @@ def test_a_long_link_stays_on_one_line_in_the_bar(app: FirmFinds):
     assert app.page.evaluate(SIDEWAYS_SCROLL) <= 0
 
 
-def band_pixels(app: FirmFinds) -> str:
-    return app.page.locator(".home-landing canvas.band-dots").evaluate("c => c.toDataURL()")
+def lens_moves(app: FirmFinds) -> bool:
+    """Whether the cursor over the band, beside the raised box, makes its dots swell."""
 
+    def pixels() -> str:
+        return app.page.locator(".home-landing canvas.band-dots").evaluate("c => c.toDataURL()")
 
-def hover_the_band(app: FirmFinds) -> None:
-    """The cursor into the band beside the raised box, where the dots show."""
+    app.page.mouse.move(1, 1)
+    app.page.wait_for_timeout(300)
+    still = pixels()
     box = app.page.locator(".home-landing").bounding_box()
     assert box
     for step in range(6):
         app.page.mouse.move(box["x"] + 60 + step * 8, box["y"] + 120 + step * 6)
     app.page.wait_for_timeout(600)
+    return pixels() != still
 
 
 def test_the_dots_swell_under_the_cursor_like_a_lens(app: FirmFinds):
@@ -241,25 +246,15 @@ def test_the_dots_swell_under_the_cursor_like_a_lens(app: FirmFinds):
     app.open("/")
     canvas = app.page.locator(".home-landing canvas.band-dots")
     expect(canvas).to_have_attribute("aria-hidden", "true")
-    app.page.mouse.move(1, 1)
-    app.page.wait_for_timeout(300)
-    still = band_pixels(app)
 
-    hover_the_band(app)
-
-    assert band_pixels(app) != still
+    assert lens_moves(app)
 
 
 def test_the_dots_stay_still_for_someone_who_asks_for_less_motion(app: FirmFinds):
     app.page.emulate_media(reduced_motion="reduce")
     app.open("/")
-    app.page.mouse.move(1, 1)
-    app.page.wait_for_timeout(300)
-    still = band_pixels(app)
 
-    hover_the_band(app)
-
-    assert band_pixels(app) == still
+    assert not lens_moves(app)
 
 
 # Counts how often the dots are drawn: each drawing starts by clearing the band's canvas.

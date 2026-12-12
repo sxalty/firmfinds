@@ -14,20 +14,14 @@ runs/page_check/.
 """
 
 import json
-import socket
 import sys
-import threading
-import time
 from pathlib import Path
-
-import uvicorn
 
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
-from firmfinds.core.budget import Budget
-from firmfinds.services import Services
 from firmfinds.web.app import create_app
-from tests.fakes import FakeLLM, FakeSearch, posting_text, site_result, without_limits
+from tests.fakes import posting_text, without_limits
+from tests.security.harness import live_server, services_factory
 from tests.web.test_app import no_job_board, no_job_page
 
 # name -> (width, height, color scheme); dark mode is checked at phone size for contrast.
@@ -63,24 +57,11 @@ SMALL_TARGETS = """
 OVERFLOW = "() => document.documentElement.scrollWidth - document.documentElement.clientWidth"
 
 
-def fake_services(label, budget, log):
-    return Services(
-        search=FakeSearch(),
-        llm=FakeLLM(),
-        budget=budget or Budget(),
-        log=log,
-        check_site=lambda url, name: site_result(url, "confirmed"),
-    )
-
-
-def start_app() -> str:
-    """FirmFinds with fakes on a free local port, in a background thread. Uses are
-    unlimited here: the checker builds several prep sheets at every size."""
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    app = create_app(
-        fake_services,
+def offline_app():
+    """FirmFinds with fakes. Uses are unlimited here: the checker builds several prep sheets
+    at every size."""
+    return create_app(
+        services_factory(),
         usage=without_limits(Usage(MemoryStore(), lambda: None)),
         sign_in=SignIn(None),
         salt="x",
@@ -88,11 +69,6 @@ def start_app() -> str:
         job_boards=no_job_board,
         job_pages=no_job_page,
     )
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="error"))
-    threading.Thread(target=server.run, daemon=True).start()
-    while not server.started:
-        time.sleep(0.05)
-    return f"http://127.0.0.1:{port}"
 
 
 def show_as_pdf(page) -> None:
@@ -607,10 +583,9 @@ def main() -> int:
     from axe_playwright_python.sync_playwright import Axe
     from playwright.sync_api import sync_playwright
 
-    base = start_app()
     SHOTS.mkdir(parents=True, exist_ok=True)
     problems = 0
-    with sync_playwright() as playwright:
+    with live_server(offline_app()) as base, sync_playwright() as playwright:
         browser = playwright.firefox.launch()
         for size, (width, height, scheme) in SIZES.items():
             page = browser.new_page(

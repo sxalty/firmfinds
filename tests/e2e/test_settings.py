@@ -7,6 +7,7 @@ from pathlib import Path
 from playwright.sync_api import expect
 
 from tests.e2e.firmfinds_page import ME, FirmFinds
+from tests.e2e.test_home import lens_moves
 
 
 def switch(settings, name: str):
@@ -50,18 +51,8 @@ def test_reduce_motion_stops_the_lens_on_the_dots(app: FirmFinds):
     app.open()
     switch(app.open_settings(), "Reduce motion").check()
     app.open("/")
-    canvas = app.page.locator(".home-landing canvas.band-dots")
-    app.page.mouse.move(1, 1)
-    app.page.wait_for_timeout(300)
-    still = canvas.evaluate("c => c.toDataURL()")
 
-    box = app.page.locator(".home-landing").bounding_box()
-    assert box
-    for step in range(6):
-        app.page.mouse.move(box["x"] + 60 + step * 8, box["y"] + 120 + step * 6)
-    app.page.wait_for_timeout(600)
-
-    assert canvas.evaluate("c => c.toDataURL()") == still
+    assert not lens_moves(app)
 
 
 def test_copy_text_as_markdown_keeps_headings(app: FirmFinds):

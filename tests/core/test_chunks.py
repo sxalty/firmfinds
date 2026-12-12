@@ -57,7 +57,7 @@ def test_rare_shared_words_count_more_than_common_ones():
 
 
 def test_a_short_page_is_read_whole():
-    assert focus("Acme sells rockets.", "revenue") == "Acme sells rockets."
+    assert focus("Acme sells rockets.", ["revenue"]) == "Acme sells rockets."
 
 
 def test_a_long_page_keeps_its_opening_and_adds_its_best_parts_from_the_rest():
@@ -65,7 +65,7 @@ def test_a_long_page_keeps_its_opening_and_adds_its_best_parts_from_the_rest():
     results = "## Results\nRevenue for fiscal 2025 was $3.4 billion, up 28%."
     page = f"{opening}\n{LEADERS}\n{LEADERS}\n{results}"
 
-    read = focus(page, "fiscal year revenue")
+    read = focus(page, ["fiscal year revenue"])
 
     assert read.startswith(opening[: MAX_SOURCE_CHARS - CHUNK_CHARS])  # the opening is kept
     assert "Revenue for fiscal 2025 was $3.4 billion" in read  # found deep in the page

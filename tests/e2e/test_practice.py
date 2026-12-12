@@ -4,7 +4,6 @@ time, a practice score and feedback after each answer, one follow-up, a summary.
 import json
 import math
 import re
-import threading
 
 import pytest
 from playwright.sync_api import expect
@@ -12,7 +11,7 @@ from playwright.sync_api import expect
 from firmfinds.prep.pack import PrepItem, PrepTalk
 from firmfinds.prep.practice import AnswerReview
 from tests.e2e.firmfinds_page import FirmFinds
-from tests.fakes import FakeLLM
+from tests.fakes import Waits
 
 VAGUE = "I like dashboards and I think they are useful for many teams and people."
 FULL = (
@@ -156,24 +155,11 @@ def test_a_follow_up_is_asked_once_and_the_summary_ends_the_session(app: FirmFin
     expect(dialog).to_be_hidden()
 
 
-class ReviewWaits(FakeLLM):
-    """An AI whose review of a practice answer waits until the test lets it go."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.go = threading.Event()
-
-    def structured(self, schema, system, user, step):
-        if schema is AnswerReview:
-            self.go.wait(15)
-        return super().structured(schema, system, user, step)
-
-
 def test_a_review_that_comes_back_after_skip_stays_off_the_next_screen(app: FirmFinds):
     """Regression: Skip stays clickable while an answer is being
     reviewed, and the review that came back afterwards covered the next screen, which
     then read "Question 3 of 2"."""
-    ai = app.site.llm = ReviewWaits()
+    ai = app.site.llm = Waits(AnswerReview)
     dialog = open_practice(app)  # the sheet's one question
     dialog.get_by_label("Your answer").fill(FULL)
     dialog.get_by_role("button", name="Submit answer").click()

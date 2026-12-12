@@ -44,7 +44,7 @@ def posting_of(case: dict) -> Posting:
     return Posting(**fields | {"skills": tuple(fields["skills"]), "read_from": "the pasted text"})
 
 
-def kept_questions(case: dict, posting: Posting, texts: list[str], kind: str) -> list[str]:
+def kept_questions(posting: Posting, texts: list[str], kind: str) -> list[str]:
     """The questions of this kind a sheet keeps, by the same rules a real sheet uses."""
     facts = job_lines(posting)
     items = [PrepItem(text=text) for text in texts]
@@ -72,11 +72,11 @@ def posting_checks(case: dict) -> Iterator[tuple[str, bool, str]]:
     for line in case["dropped"]:
         yield f"drops “{line}”", line not in shown, ""
 
-    kept = kept_questions(case, posting, case["your_questions"], "likely")
+    kept = kept_questions(posting, case["your_questions"], "likely")
     for text in case["your_questions"]:
         yield f"keeps question “{text}”", text in kept, ""
     for invented in case["invented"]:
-        kept = kept_questions(case, posting, [invented["text"]], invented["kind"])
+        kept = kept_questions(posting, [invented["text"]], invented["kind"])
         yield f"drops invented “{invented['text']}”", not kept, ""
 
 

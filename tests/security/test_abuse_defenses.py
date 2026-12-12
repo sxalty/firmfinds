@@ -18,7 +18,7 @@ from firmfinds.accounts.usage import MemoryStore, Person, Usage, guest
 from firmfinds.ai.language_model import MAX_ANSWER_TOKENS
 from firmfinds.ai.lumen import lumen_chat
 from firmfinds.web.app import create_app
-from tests.fakes import Clock, FakeLLM, FakeSearch, posting_text, run_slot_freed
+from tests.fakes import Clock, FakeLLM, FakeSearch
 from tests.security.harness import services_factory
 
 
@@ -26,29 +26,6 @@ def app_with(store=None, **factory):
     usage = Usage(store or MemoryStore(), lambda: None)
     app = create_app(services_factory(**factory), usage=usage, sign_in=SignIn(None), salt="s")
     return app, TestClient(app), usage
-
-
-def research(client, **headers):
-    """A prep sheet for a pasted posting at Acme: the posting is read first (a website
-    lookup), then the sheet's run starts (one use)."""
-    read = client.post("/api/prep/posting", json={"text": posting_text()}, headers=headers)
-    params = {"posting": read.json()["token"], "company": "Acme", "website": "acme.example"}
-    return client.get("/api/prep", params=params, headers=headers)
-
-
-# ----- Run slots: refused or failed runs give everything back (OWASP API4:2023) -----
-
-
-def test_a_refused_run_takes_no_slot_and_records_no_use():
-    app, client, usage = app_with()
-    for _ in range(3):
-        research(client)
-
-    refused = research(client)
-
-    assert refused.status_code == 429
-    assert sum(row["kind"] == "research" for row in usage.store.rows) == 3
-    assert run_slot_freed(app)  # the run gives its slot back as it ends
 
 
 # ----- Who is who: one visitor can't become many (X-Forwarded-For CVEs 2025-2026) -----

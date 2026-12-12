@@ -123,20 +123,3 @@ def test_an_update_fact_checks_only_claims_citing_a_new_source():
 
     assert any("Jane Doe" in bullet.text for bullet in state["brief"].people)
     assert not any("Jane Doe" in removed for removed in state.get("removed_claims", []))
-
-
-def test_an_update_of_an_older_record_counts_from_that_records_own_date():
-    # Regression: a record saved before full_research_at existed made the
-    # update count itself as the last full research.
-    services = fake_services()
-    previous = research_record(
-        run_research("Acme", "acme.example", services), now=NOW - timedelta(days=3)
-    )
-    del previous["full_research_at"]
-    services = fake_services()
-
-    state = build_research_graph().invoke(
-        research_input("Acme", "acme.example") | {"previous": previous}, context=services
-    )
-
-    assert research_record(state, now=NOW)["full_research_at"] == previous["researched_at"]

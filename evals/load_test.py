@@ -69,7 +69,9 @@ ACTIONS = {
     "look up": 8,
 }
 # A pasted posting, long enough to be read as one (prep/posting.py wants 200 characters).
+# The offline AI reads the job title and company only from lines labeled like these.
 POSTING = (
+    "Role: Data Analyst Intern\nCompany: {company}\n\n"
     "Data Analyst Intern at {company}. Join the analytics team for the summer. You will "
     "build dashboards in SQL and Python, clean data with your mentor, and present what you "
     "found at the end. Requirements: studying statistics or computer science, and clear "

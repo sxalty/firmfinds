@@ -7,12 +7,11 @@ A failure is never an error: the lookup just goes on to the AI.
 """
 
 import logging
-import re
 from typing import Protocol
 
 from firmfinds.core.models import WebsiteMatch
 from firmfinds.core.urls import domain_of
-from firmfinds.discovery.websites import COMPANY_SUFFIXES, normalized
+from firmfinds.discovery.websites import name_words
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +22,7 @@ class Store(Protocol):
 
 def known_name_key(name: str) -> str:
     """The same key however the name is typed: "The Apple, Inc." and "apple" are "apple"."""
-    return re.sub(r"^the ", "", normalized(COMPANY_SUFFIXES.sub("", name)))
+    return " ".join(name_words(name))
 
 
 class KnownWebsites:

@@ -70,10 +70,16 @@ def sign_in(jwks_fetches) -> SignIn:
     return SignIn(URL)  # the real key client, as on Render
 
 
-def test_a_real_token_is_still_an_account(sign_in):
-    person = sign_in.person(f"Bearer {signed()}")
+def test_a_real_token_is_its_account_and_supabases_keys_are_fetched_once(sign_in, jwks_fetches):
+    for _ in range(2):
+        person = sign_in.person(f"Bearer {signed()}")
+        assert person.user_id == "0b6f5e2a-1111-2222-3333-444455556666" and person.signed_in
 
-    assert person is not None and person.signed_in
+    assert jwks_fetches == [f"{URL}/auth/v1/.well-known/jwks.json"]
+
+
+def test_without_supabase_settings_everyone_is_a_guest():
+    assert SignIn(None).person(f"Bearer {signed()}") is None
 
 
 def public_pem() -> bytes:
@@ -135,6 +141,8 @@ def test_a_forged_or_borrowed_token_is_a_guest_never_an_error(sign_in, kind):
 @pytest.mark.parametrize(
     "header",
     [
+        None,
+        "",
         "Bearer",
         "Bearer ",
         "bearer " + "a.b.c",

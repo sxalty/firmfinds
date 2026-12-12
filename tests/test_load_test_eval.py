@@ -5,11 +5,12 @@ import re
 import pytest
 from fastapi.testclient import TestClient
 
-from evals.load_test import PAGE_FILES, Results, percentile
+from evals.load_test import PAGE_FILES, POSTING, Results, percentile
 from evals.load_test_server import only_this_computer
 from firmfinds.accounts.sign_in import SignIn
 from firmfinds.accounts.usage import MemoryStore, Usage
 from firmfinds.web.app import create_app
+from tests.web.test_app import make_client
 
 
 def test_only_this_computer_is_reachable():
@@ -39,6 +40,15 @@ def test_a_full_house_is_a_refusal_but_a_timeout_or_server_error_is_a_failure():
     assert results.refused("prep") == "1/2"
     assert results.total() == 4
     assert not any(problem.startswith("prep") for problem in results.unexpected)
+
+
+def test_the_sample_posting_is_read_so_prep_sheets_get_built():
+    _, client = make_client()
+
+    answer = client.post("/api/prep/posting", json={"text": POSTING.format(company="Canva")})
+
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["token"]
 
 
 def test_a_visit_fetches_every_stylesheet_and_script_the_home_page_loads():

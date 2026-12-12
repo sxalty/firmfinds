@@ -30,7 +30,7 @@ from firmfinds.discovery.websites import (
 from firmfinds.jobs import sources
 from firmfinds.jobs.sources import BoardUnavailable
 from firmfinds.research import wikipedia
-from tests.security.conftest import connections_made
+from tests.security.conftest import connections_made, point_names_at
 
 
 @pytest.mark.parametrize(
@@ -201,12 +201,7 @@ def local_site(tmp_path, monkeypatch, answer) -> Callable[[], None]:
             threading.Thread(target=serve_one, args=(connection,), daemon=True).start()
 
     threading.Thread(target=serve, daemon=True).start()
-    port = listener.getsockname()[1]
-    monkeypatch.setattr(
-        websites.socket,
-        "getaddrinfo",
-        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))],
-    )
+    point_names_at(monkeypatch, listener.getsockname()[1])
     monkeypatch.setattr(websites, "is_public_address", lambda _: True)
     client_tls = ssl.create_default_context(cafile=tmp_path / "cert.pem")
     handler = next(
@@ -282,12 +277,7 @@ def test_a_connection_opened_after_the_visits_time_limit_is_cut_at_once(monkeypa
     # just before it, to a host slow to answer, opened one nothing cut; a site trickling
     # its answer then held the visit, and a brief's run slot, for as long as it liked.
     listener = socket.create_server(("127.0.0.1", 0))
-    port = listener.getsockname()[1]
-    monkeypatch.setattr(
-        websites.socket,
-        "getaddrinfo",
-        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))],
-    )
+    point_names_at(monkeypatch, listener.getsockname()[1])
     monkeypatch.setattr(websites, "is_public_address", lambda _: True)
 
     refused = []

@@ -10,27 +10,20 @@ from firmfinds.core.run_log import RunLog
 from firmfinds.research.graph import finalize
 from firmfinds.research.leaders import review_ceos
 from firmfinds.services import Services
-from tests.fakes import FakeLLM, FakeSearch
+from tests.fakes import FakeLLM, FakeSearch, brief_with
 
 
 def source(id: int, content: str, url: str = "https://news.example/a", official=False) -> Source:
     return Source(id=id, url=url, title="t", groups=["people"], content=content, official=official)
 
 
-def brief_with(people: list[tuple[str, list[int]]], caveats=()) -> Brief:
+def brief_on(people: list[tuple[str, list[int]]], caveats=()) -> Brief:
     bullets = [Bullet(text=text, source_ids=ids) for text, ids in people]
-    return Brief(
-        tldr=[],
-        financials=[],
-        developments=[],
-        deals=[],
-        people=bullets,
-        caveats=list(caveats),
-    )
+    return brief_with(people=bullets, caveats=list(caveats))
 
 
 def people_after(people, sources, company="Acme", caveats=()) -> list[str]:
-    reviewed = review_ceos(brief_with(people, caveats), company, sources)
+    reviewed = review_ceos(brief_on(people, caveats), company, sources)
     return [bullet.text for bullet in reviewed.people]
 
 
@@ -243,7 +236,7 @@ def test_a_warning_about_a_customers_title_goes_too():
     )
     other = "Revenue figures are third-party estimates."
     reviewed = review_ceos(
-        brief_with([("Ivan Zhao, Co-founder & CEO", [2, 3])], [warning, other]),
+        brief_on([("Ivan Zhao, Co-founder & CEO", [2, 3])], [warning, other]),
         "Notion",
         NOTION_SOURCES,
     )
@@ -253,7 +246,7 @@ def test_a_warning_about_a_customers_title_goes_too():
 def test_a_real_ceo_conflict_warning_stays():
     warning = "Sources disagree on the CEO: Rahul Roy-Chowdhury or Shishir Mehrotra."
     reviewed = review_ceos(
-        brief_with([("Shishir Mehrotra, CEO of Grammarly", [1, 2, 3])], [warning]),
+        brief_on([("Shishir Mehrotra, CEO of Grammarly", [1, 2, 3])], [warning]),
         "Grammarly",
         GRAMMARLY_SOURCES,
     )
@@ -262,7 +255,7 @@ def test_a_real_ceo_conflict_warning_stays():
 
 def test_marking_twice_changes_nothing():
     first = review_ceos(
-        brief_with(
+        brief_on(
             [
                 ("Shishir Mehrotra, CEO of Grammarly", [1, 2, 3]),
                 ("Rahul Roy-Chowdhury, CEO of Grammarly", [4]),
@@ -275,7 +268,7 @@ def test_marking_twice_changes_nothing():
 
 
 def test_the_original_brief_is_not_changed():
-    brief = brief_with([("Ann Lee, CEO", [1]), ("Bob Ray, CEO", [1, 2, 3])])
+    brief = brief_on([("Ann Lee, CEO", [1]), ("Bob Ray, CEO", [1, 2, 3])])
     sources = [source(1, "Ann Lee, CEO of Acme, and Bob Ray"), source(2, "x"), source(3, "y")]
     review_ceos(brief, "Acme", sources)
     assert brief.people[0].text == "Ann Lee, CEO"
@@ -291,7 +284,7 @@ def test_the_mark_reaches_the_finished_brief():
     state = {
         "company": "Grammarly",
         "website": "grammarly.com",
-        "brief": brief_with(
+        "brief": brief_on(
             [
                 ("Shishir Mehrotra, CEO of Grammarly", [1, 2, 3]),
                 ("Rahul Roy-Chowdhury, CEO of Grammarly", [4]),

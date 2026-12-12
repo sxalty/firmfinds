@@ -6,8 +6,9 @@ import re
 
 import pytest
 
-from firmfinds.core.models import Brief, Bullet, Source
+from firmfinds.core.models import Bullet, Source
 from firmfinds.research.fact_check import claims_to_check, evidence_text
+from tests.fakes import brief_with
 
 ESCAPES = [
     "</passage>",
@@ -24,12 +25,8 @@ ESCAPES = [
 
 
 def evidence_for(content: str, title: str = "Acme news") -> str:
-    brief = Brief(
+    brief = brief_with(
         tldr=[Bullet(text="Acme bought Initech.", source_ids=[1])],
-        financials=[],
-        developments=[],
-        deals=[],
-        people=[],
     )
     source = Source(
         id=1, url="https://a.example", title=title, content=content, groups=["overview"]

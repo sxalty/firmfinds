@@ -190,20 +190,21 @@ const NOT_HEARD = "Couldn't hear that. Try again, or type your answer.";
 
 // ----- Talking to the server -----
 
-// The server's refusal as an Error: its own message, else `fallback`, with the status.
-async function refusal(response, fallback) {
+// The server's refusal as an Error: its own message, else ASLEEP, with the status.
+async function refusal(response) {
   const body = await response.json().catch(() => ({}));
-  return Object.assign(new Error(body.error || fallback), { status: response.status });
+  return Object.assign(new Error(body.error || ASLEEP), { status: response.status });
 }
 
-// A signed-in request whose answer is JSON. A refused one throws refusal(); an error with
-// no status means the server couldn't be reached.
-async function requestJson(path, options = {}, fallback = ASLEEP) {
+// A signed-in request, sending `json` if given, whose answer is JSON. A refused one throws
+// refusal(); an error with no status means the server couldn't be reached.
+async function requestJson(path, { method, json } = {}) {
   const response = await fetch(path, {
-    ...options,
-    headers: { ...signedInHeaders(), ...options.headers },
+    method,
+    headers: { ...signedInHeaders(), ...(json && { "Content-Type": "application/json" }) },
+    body: json && JSON.stringify(json),
   });
-  if (!response.ok) throw await refusal(response, fallback);
+  if (!response.ok) throw await refusal(response);
   return response.json().catch(() => ({}));
 }
 
@@ -211,7 +212,7 @@ async function requestJson(path, options = {}, fallback = ASLEEP) {
 
 async function streamRun(url, handlers) {
   const response = await fetch(url, { headers: signedInHeaders() });
-  if (!response.ok) throw await refusal(response, ASLEEP);
+  if (!response.ok) throw await refusal(response);
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

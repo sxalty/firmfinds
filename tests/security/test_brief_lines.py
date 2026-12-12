@@ -8,15 +8,14 @@ from firmfinds.core.models import Brief, Bullet, Source
 from firmfinds.prep.pack import read_brief
 from firmfinds.research.render import render_markdown
 from firmfinds.web.sheet_html import brief_html
+from tests.fakes import brief_with
 
 PAGE = "https://attacker.example/page"
 BREAKS = ["\n", "\r\n", "\r", "\u2028", "\u2029", "\x0b", "\x0c", "\x85"]
 
 
 def brief_of(**parts) -> Brief:
-    empty = dict.fromkeys(("financials", "developments", "deals", "people"), [])
-    tldr = [Bullet(text="Acme makes pumps.", source_ids=[1])]
-    return Brief(**({"tldr": tldr} | empty | parts))
+    return brief_with(**{"tldr": [Bullet(text="Acme makes pumps.", source_ids=[1])]} | parts)
 
 
 def rendered(title: str = "Acme news", brief: Brief | None = None, date: str | None = None) -> str:

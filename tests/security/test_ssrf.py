@@ -8,12 +8,10 @@ network. No real network is used: name lookups are faked and point at a local so
 
 import http.client
 import io
-import socket
 import urllib.request
 
 import pytest
 
-from firmfinds.discovery import websites
 from firmfinds.discovery.websites import (
     HTTPSOnlyRedirects,
     PrivateAddress,
@@ -21,7 +19,7 @@ from firmfinds.discovery.websites import (
     is_public_address,
     verify_website,
 )
-from tests.security.conftest import connections_made
+from tests.security.conftest import connections_made, point_names_at
 
 
 @pytest.mark.parametrize(
@@ -56,13 +54,6 @@ def test_a_nat64_address_for_a_public_ipv4_is_public():
 @pytest.mark.parametrize("address", ["93.184.215.14", "8.8.8.8", "2606:4700::6810:84e5"])
 def test_internet_addresses_are_public(address):
     assert is_public_address(address)
-
-
-def point_names_at(monkeypatch, port: int, ip: str = "127.0.0.1"):
-    def getaddrinfo(host, _port, *args, **kwargs):
-        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port))]
-
-    monkeypatch.setattr(websites.socket, "getaddrinfo", getaddrinfo)
 
 
 @pytest.mark.parametrize("name", ["127.0.0.1.nip.io", "localtest.me", "metadata.google.internal"])

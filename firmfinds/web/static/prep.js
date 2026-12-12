@@ -187,11 +187,7 @@ async function readPrepPosting() {
   const again = prepRead?.given === given;
   setPrepLookup("Reading the posting…", "busy");
   try {
-    const read = await requestJson("/api/prep/posting", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(prepSent()),
-    });
+    const read = await requestJson("/api/prep/posting", { method: "POST", json: prepSent() });
     prepRead = { given, token: read.token, posting: read.posting };
     setPrepLookup("");
     if (again) return true;
@@ -419,11 +415,7 @@ function keepPackInBrowser(pack) {
 // or download.
 async function claimPack(claim, result) {
   try {
-    await requestJson("/api/prep-packs/claim", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ claim }),
-    });
+    await requestJson("/api/prep-packs/claim", { method: "POST", json: { claim } });
   } catch {
     // Held, gone or unreachable, the way to keep it is the same: the sheet is on screen.
     const problem = element("p", "notice", CLAIM_FAILED);

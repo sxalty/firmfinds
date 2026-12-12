@@ -341,16 +341,10 @@ function latestSheets(sheets, days) {
     "Problems",
     "",
   ];
-  const box = element("table", "runs-table latest-sheets");
-  const head = element("tr");
-  headings.forEach((name, n) => {
-    const cell = element("th", [4, 5, 6].includes(n) ? "number" : "", name);
-    cell.scope = "col";
-    if (n === 7) cell.append(element("span", "visually-hidden", "Details"));
-    head.append(cell);
-  });
-  box.createTHead().append(head);
-  const body = box.createTBody();
+  const box = table(headings, [], [4, 5, 6]);
+  box.classList.add("latest-sheets");
+  box.tHead.rows[0].lastChild.append(element("span", "visually-hidden", "Details"));
+  const [body] = box.tBodies;
   if (!sheets.length) {
     const cell = element("td", "muted", `No prep sheets in the last ${days} days.`);
     cell.colSpan = headings.length;

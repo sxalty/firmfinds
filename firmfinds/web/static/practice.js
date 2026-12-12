@@ -281,8 +281,7 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
     const { pack } = practice;
     const feedback = await requestJson("/api/practice", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+      json: {
         company: pack.company || "",
         role: pack.role || "",
         question: item.text,
@@ -292,7 +291,7 @@ async function submitPracticeAnswer({ item, answer, problem, button, earlier = "
         company_facts: pack.practice.company_facts || [],
         kind: item.kind,
         earlier: earlier.slice(0, MAX_EARLIER_CHARS),
-      }),
+      },
     });
     if (screen !== practiceScreen) return; // moved on meanwhile
     if (!earlier) practice.results[practice.index] = { question: item.text, ...feedback };

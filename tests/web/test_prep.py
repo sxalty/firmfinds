@@ -559,22 +559,6 @@ def test_download_all_gets_every_saved_sheet_in_one_request():
     assert client.get("/api/limits", headers=SIGNED_IN).status_code == 200
 
 
-def test_saved_packs_are_listed_newest_first():
-    packs = MemoryPacks()
-    _, client = make_client(sign_in=OneAccount(), prep_packs=packs)
-    for n, role in enumerate(("First", "Second", "Third")):
-        packs.save(
-            "user-1",
-            f"k{n}",
-            {"company": "Acme", "role": role},
-            datetime(2026, 11, 16, n, tzinfo=UTC),
-        )
-
-    answer = client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]
-
-    assert [pack["role"] for pack in answer] == ["Third", "Second", "First"]
-
-
 def test_packs_can_be_deleted_one_by_one_or_all_at_once():
     packs = MemoryPacks()
     _, client = make_client(sign_in=OneAccount(), prep_packs=packs)

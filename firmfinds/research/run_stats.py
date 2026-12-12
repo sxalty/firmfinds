@@ -258,7 +258,6 @@ def dashboard_data(
     found = Counter(r.get("found_by") for r in sheets)
     return {
         "days": days,
-        "periods": list(PERIODS),
         "today": today.isoformat(),
         "now": signals(sheets, refused),
         "before": signals(before, refused_before),

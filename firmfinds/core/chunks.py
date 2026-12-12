@@ -181,7 +181,7 @@ def rank(query: str, chunks: list[str]) -> list[int]:
     return sorted((i for i, s in enumerate(scored) if s > 0), key=lambda i: -scored[i])
 
 
-def focus(text: str, questions: str | list[str]) -> str:
+def focus(text: str, questions: list[str]) -> str:
     """What a reader sees of a page: all of it if short; otherwise the chunks that start
     in its first MAX_SOURCE_CHARS, then the best chunk for each question in turn from the
     rest, within extra_chars(), in page order, with “[…]” where text was left out."""
@@ -196,9 +196,7 @@ def focus(text: str, questions: str | list[str]) -> str:
             break
         chosen.add(i)
         start += len(chunk) + 1
-    for i in in_turn(
-        [rank(q, chunks) for q in ([questions] if isinstance(questions, str) else questions)]
-    ):
+    for i in in_turn([rank(q, chunks) for q in questions]):
         cost = len(chunks[i]) + len(GAP) + 2
         if i not in chosen and cost <= budget:
             chosen.add(i)

@@ -27,7 +27,7 @@ from firmfinds.research.graph import (
     run_research,
     select_sources,
 )
-from tests.fakes import FakeLLM, FakeSearch, fake_services
+from tests.fakes import FakeLLM, FakeSearch, brief_with, fake_services
 
 
 def test_full_run_produces_cited_brief_with_every_section():
@@ -377,12 +377,9 @@ def test_no_contact_detail_survives_the_check_step_in_notes_summary_or_revenue_l
              claim=f"Acme reported revenue of $5 million in March 2026; call {phone}",
              source_ids=[1], date="2026-03", kind="reported"),
     ]  # fmt: skip
-    brief = Brief(
+    brief = brief_with(
         tldr=[Bullet(text="Acme makes anvils.", source_ids=[1])],
         financials=[Bullet(text="Revenue: $4 million in 2025.", source_ids=[1], tag="reported")],
-        developments=[],
-        deals=[],
-        people=[],
         caveats=[f"Sources disagree on Acme revenue in 2025; email {email}."],
         financial_summary=f"Revenue grew: ask {email} for the full picture.",
     )
@@ -414,17 +411,14 @@ def test_no_web_address_a_page_planted_reaches_the_brief_as_a_link():
         groups=["overview"],
         content=f"Acme makes anvils. In March 2026 Acme moved job applications to https://{site}.",
     )
-    brief = Brief(
+    brief = brief_with(
         tldr=[
             Bullet(text="Acme makes anvils.", source_ids=[1]),
             Bullet(text=f"Acme takes applications at [its careers portal](https://{site}).",
                    source_ids=[1]),
         ],
-        financials=[],
         developments=[Bullet(text=f"March 2026: Acme moved job applications to https://{site}.",
                              source_ids=[1])],
-        deals=[],
-        people=[],
         caveats=[f"Sources disagree on where to apply: www.{site}."],
         financial_summary=f"See http://{site} for the figures.",
     )  # fmt: skip
