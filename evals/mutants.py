@@ -663,6 +663,18 @@ FAKE_BUGS += [
         "a talking point unrelated to the fact it cites stays",
     ),
     (
+        "firmfinds/prep/pack.py",
+        "    if first.failed or not first.empty_sections:",
+        "    if True:",
+        "a sheet whose reasons were all turned down has nothing under Why this company",
+    ),
+    (
+        "firmfinds/prep/pack.py",
+        "behind, company) if draws_on_company(item, facts) else None",
+        "behind, company)",
+        "plain questions about the job are dropped and called company claims",
+    ),
+    (
         "firmfinds/accounts/prep_packs.py",
         '(r for r in self.rows if r["user_id"] == user_id and r["id"] == pack_id), None',
         '(r for r in self.rows if r["id"] == pack_id), None',

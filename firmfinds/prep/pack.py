@@ -579,7 +579,7 @@ def why_dropped(
         [company, posting.role, posting.team, posting.location, *posting.skills, *posting_words]
     )
     if about_you and not draws_on_company(item, facts) and not names_company(item.text, company):
-        return too_few_shared_words(item, behind, company)
+        return None
     text = EVERYDAY_SPAN.sub(" ", item.text)
     known_numbers = number_keys(behind) | number_keys(job)
     if invented := number_keys(text) - known_numbers:
@@ -589,16 +589,16 @@ def why_dropped(
     }
     if invented := names_in(text) - known_words:
         return f"its facts don't name {', '.join(sorted(invented))}"
-    return too_few_shared_words(item, behind, company)
+    return too_few_shared_words(item, behind, company) if draws_on_company(item, facts) else None
 
 
 def too_few_shared_words(item: PrepItem, behind: str, company: str) -> str | None:
-    """An item resting on facts must share at least two words with them, the company's
-    name aside."""
-    if item.facts:
-        shared = (stems(item.text) & stems(behind)) - stems(company)
-        if len(shared) < MIN_SHARED_WORDS:
-            return "it shares too few words with the facts it rests on"
+    """An item citing a company fact must share at least two words with its facts, the
+    company's name aside. One resting only on the posting's lines shows no citation, so
+    it needn't: "What does a typical day look like?" is a fair question about any job."""
+    shared = (stems(item.text) & stems(behind)) - stems(company)
+    if len(shared) < MIN_SHARED_WORDS:
+        return "it shares too few words with the facts it rests on"
     return None
 
 
@@ -662,6 +662,20 @@ class Talk:
     dropped: list[str] = field(default_factory=list)  # each line taken out: "text (why)"
     failed: bool = False  # the AI couldn't be asked
     unchecked: bool = False  # the AI check couldn't run; the code rule still did
+
+    @property
+    def groups(self) -> tuple[list[TalkLine], ...]:
+        """Its lists, one per section of the sheet."""
+        return (
+            self.talking_points,
+            self.likely_questions,
+            self.recruiter_questions,
+            self.manager_questions,
+        )
+
+    @property
+    def empty_sections(self) -> int:
+        return sum(not group for group in self.groups)
 
 
 def kept_items(
@@ -824,6 +838,21 @@ def checked_talk(
 def write_talk(
     posting: Posting, company: str, facts: list[Line], llm: LanguageModel, log: RunLog
 ) -> Talk:
+    """The talking points and questions, written a second time when a section comes out
+    empty: the checks can turn down all the AI wrote for one. Never a third time. The
+    second version is used only if it fills more sections and was checked as well."""
+    first = talk_attempt(posting, company, facts, llm, log)
+    if first.failed or not first.empty_sections:
+        return first
+    second = talk_attempt(posting, company, facts, llm, log)
+    if second.failed or (second.unchecked and not first.unchecked):
+        return first
+    return second if second.empty_sections < first.empty_sections else first
+
+
+def talk_attempt(
+    posting: Posting, company: str, facts: list[Line], llm: LanguageModel, log: RunLog
+) -> Talk:
     """One AI call writes the talking points and questions; the code rule, then an AI
     check, decide which stay (steps P2 and P3). Without facts, or if the writing
     call fails, the pack says so instead."""
@@ -837,13 +866,7 @@ def write_talk(
             step.error = f"{type(error).__name__}: {error}"
             return Talk(failed=True)
         talk = grounded_talk(answer, facts, posting, company)
-    groups = (
-        talk.talking_points,
-        talk.likely_questions,
-        talk.recruiter_questions,
-        talk.manager_questions,
-    )
-    kept = [line for group in groups for line in group]
+    kept = [line for group in talk.groups for line in group]
     items = [
         PrepItem(text=line.text, facts=[facts.index(fact) + 1 for fact in line.rests_on])
         for line in kept
@@ -853,7 +876,7 @@ def write_talk(
         talk.unchecked = bool(step.error)
         for index, why in unsupported.items():
             talk.dropped.append(f"{kept[index].text} ({why})")
-            for group in groups:
+            for group in talk.groups:
                 if kept[index] in group:
                     group.remove(kept[index])
     return talk

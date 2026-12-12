@@ -19,7 +19,8 @@ class Budget:
 
     max_credits: int = 15
     # A brief and the sheet cut from it share these: a brief takes about 18, and the sheet 4
-    # (its values, leader pick, talking points and their check).
+    # (its values, leader pick, talking points and their check), plus up to 3
+    # when a section comes out empty and they are written once more.
     max_llm_calls: int = 26
     max_seconds: float = 150
     # Extra credits the ReAct agents may spend on their own searches (page reads are free). The

@@ -472,10 +472,93 @@ def test_the_ai_check_drops_what_the_code_rule_cannot_see():
 
 
 def one_true_point() -> PrepTalk:
-    """One talking point, resting on a fact the pack has."""
+    """One talking point, resting on a fact the pack has, and a plain question of each
+    kind, so no section is empty."""
     revenue = fact_number(pack(), "Revenue: $13.4 billion")
     text = "Revenue of $13.4 billion in Q3 2026 is growth I want."
-    return PrepTalk(talking_points=[PrepItem(text=text, facts=[revenue])])
+    return PrepTalk(
+        talking_points=[PrepItem(text=text, facts=[revenue])],
+        likely_questions=[PrepItem(text="Tell me about a time you explained code to someone.")],
+        recruiter_questions=[PrepItem(text="What does the interview process look like?")],
+        manager_questions=[PrepItem(text="What does success look like in the first 90 days?")],
+    )
+
+
+class AnswersInTurn(FakeAI):
+    """Gives its answers one after another, and the last one from then on."""
+
+    def __init__(self, *answers: PrepTalk | Exception, **kwargs):
+        super().__init__(**kwargs)
+        self.answers = answers
+
+    def structured(self, schema, system, user, step):
+        if schema is PrepTalk:
+            self.answer = self.answers[min(self.calls, len(self.answers) - 1)]
+        return super().structured(schema, system, user, step)
+
+
+def naming_its_facts() -> PrepTalk:
+    """`one_true_point` with its fact numbers typed in: code takes one for an invented figure."""
+    answer = one_true_point()
+    point = answer.talking_points[0]
+    point.facts.append(len(pack().facts))
+    point.text += f" ({', '.join(map(str, point.facts))})"
+    return answer
+
+
+def test_a_section_left_empty_is_written_once_more():
+    """Regression: the AI typed its fact numbers as "(16, 22)", every line holding one was
+    dropped, and the sheet had nothing under "Why this company"."""
+    ai = AnswersInTurn(naming_its_facts(), one_true_point())
+    built = pack(ai)
+    assert ai.calls == 2 and len(built.talk.talking_points) == 1
+    assert "None could be written" not in pack_parts(built)["markdown"]
+    assert not any("left out" in note for note in built.notes)  # the first try's aren't counted
+
+
+def test_a_section_still_empty_is_not_written_a_third_time():
+    ai = AnswersInTurn(naming_its_facts())
+    built = pack(ai)
+    assert ai.calls == 2
+    assert built.talk.talking_points == [] and len(built.talk.recruiter_questions) == 1
+
+
+def test_a_full_sheet_is_written_once():
+    ai = FakeAI(one_true_point())
+    pack(ai)
+    assert ai.calls == 1
+
+
+def test_a_second_try_that_fails_or_has_less_leaves_the_first():
+    for second in (TimeoutError("The AI timed out"), PrepTalk()):
+        talk = pack(AnswersInTurn(naming_its_facts(), second)).talk
+        assert len(talk.recruiter_questions) == 1 and not talk.failed
+
+
+def test_a_second_try_that_could_not_be_checked_leaves_the_checked_first():
+    class ChecksOnce(AnswersInTurn):
+        def check(self, user):
+            if self.checks:
+                raise TimeoutError("The AI timed out")
+            return super().check(user)
+
+    talk = pack(ChecksOnce(naming_its_facts(), one_true_point())).talk
+    assert talk.talking_points == [] and not talk.unchecked
+
+
+def test_a_plain_question_on_the_postings_lines_stays():
+    """Regression: "What does a typical day look like…" was dropped for sharing too few
+    words with the posting's line it listed, and the sheet's note blamed a company claim."""
+    job = posting(text="Build and test Python tools that measure how fast our libraries run.\n")
+    line = len(pack().facts) + 1
+    answer = one_true_point()
+    text = "What does a typical day look like for an intern in this role?"
+    answer.recruiter_questions = [PrepItem(text=text, facts=[line])]
+    answer.likely_questions = [PrepItem(text="How do you handle feedback?", facts=[line])]
+    built = build_pack(job, AMD_BRIEF, FakeAI(answer), RunLog())
+    assert [q.text for q in built.talk.recruiter_questions] == [text]
+    assert len(built.talk.likely_questions) == 1
+    assert not any("left out" in note for note in built.notes)
 
 
 def test_an_item_doubted_on_one_look_only_stays():
