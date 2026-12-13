@@ -64,7 +64,7 @@ def readable_text(markdown: str, limit: int) -> str:
     kept: list[str] = []
     seen: set[str] = set()
     previous = ""
-    for line in (line.strip() for line in text.splitlines()):
+    for line in (" ".join(line.split()) for line in text.splitlines()):
         if not line:
             continue
         worth_keeping = is_content_line(line) or is_title_line(line, previous)

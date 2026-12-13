@@ -40,6 +40,7 @@ from firmfinds.ai.language_model import BACKUP_NOTE_START, LanguageModel
 from firmfinds.core.models import ClaimChecks
 from firmfinds.core.run_log import RunLog, StepRecord
 from firmfinds.core.steps import CHECK_TALK, PICK_LEADER, TALKING_POINTS, is_sheet_step
+from firmfinds.core.text import PLAIN_MARKS, on_page
 from firmfinds.prep.company_pages import CompanyPages, PageLine
 from firmfinds.prep.posting import Posting, first_line_holding, pay_text
 from firmfinds.research.checks import PLANTED, planted_detail_in
@@ -264,12 +265,6 @@ def title_of(line: Line) -> str:
     return line.text.partition(",")[2]
 
 
-def says(text: str, words: str) -> bool:
-    """Whether the text holds the words, whatever their case and spacing."""
-    words = " ".join(words.casefold().split())
-    return bool(words) and words in " ".join(text.casefold().split())
-
-
 def kept_leader(answer: LeaderPick, people: list[Line], posting: Posting) -> Line | None:
     """The AI's pick, kept only when the words it points at say so: in that leader's title,
     naming more than a rank, and in the job's own title or team."""
@@ -278,9 +273,9 @@ def kept_leader(answer: LeaderPick, people: list[Line], posting: Posting) -> Lin
     line = people[answer.leader - 1]
     area = set(re.findall(r"[\w&'-]+", answer.title_words.casefold()))
     if (
-        not says(title_of(line), answer.title_words)
+        not on_page(answer.title_words, title_of(line))
         or not area - RANK_WORDS
-        or not says(f"{posting.role}\n{posting.team}", answer.job_words)
+        or not on_page(answer.job_words, f"{posting.role}\n{posting.team}")
     ):
         return None
     return line
@@ -518,9 +513,8 @@ def number_keys(text: str) -> set[str]:
 
 
 def word_key(word: str) -> str:
-    """ "Datadog's" -> "datadog"; "I’m" -> "i'm": a curly apostrophe is a straight one
-    (a real Datadog run lost a talking point to "I’ll")."""
-    return re.sub(r"'s$", "", word.replace("’", "'").rstrip(".,-'").casefold())
+    """ "Datadog's" -> "datadog"; "I’m" -> "i'm"."""
+    return re.sub(r"'s$", "", word.translate(PLAIN_MARKS).rstrip(".,-'").casefold())
 
 
 def names_in(text: str) -> set[str]:

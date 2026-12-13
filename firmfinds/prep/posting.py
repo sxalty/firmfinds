@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field
 from firmfinds.ai.language_model import LanguageModel
 from firmfinds.core.pages import SKIPPED_TAGS
 from firmfinds.core.run_log import StepRecord
-from firmfinds.core.text import has_control_characters
+from firmfinds.core.text import PLAIN_MARKS, has_control_characters, normal, on_page
 from firmfinds.core.urls import domain_of, host_of, is_public_host, on_host
 from firmfinds.discovery.websites import GetText, SiteReader, is_plain_https
 from firmfinds.jobs.sources import (
@@ -925,19 +925,6 @@ def cut_from(code: str, name: str) -> bool:
     return bool(code) and name[:1] == code[:1] and all(letter in rest for letter in code)
 
 
-SAME_CHARACTERS = str.maketrans(
-    {"–": "-", "—": "-", "‑": "-", "’": "'", "‘": "'", "“": '"', "”": '"', " ": " "}
-)
-
-
-def normal(text: str) -> str:
-    return " ".join(text.translate(SAME_CHARACTERS).casefold().split())
-
-
-def on_page(value: str, page: str) -> bool:
-    return bool(normal(value)) and normal(value) in normal(page)
-
-
 def stated(value: str, page: str) -> str:
     """The AI's value on one line, or "" unless the posting's words contain it."""
     value = one_line(value)
@@ -1160,10 +1147,10 @@ MAX_PAY_CHARS = 400
 def pay_words(quote: str, page: str) -> str:
     """The posting's own words for the AI's pay quote: the quote, or the posting's words
     from its first part to its last; "" if they aren't in the posting."""
-    quote = one_line(quote).translate(SAME_CHARACTERS)
+    quote = one_line(quote).translate(PLAIN_MARKS)
     if on_page(quote, page):
         return quote
-    page = page.translate(SAME_CHARACTERS)
+    page = page.translate(PLAIN_MARKS)
     start, end = None, 0
     for part in QUOTE_BREAK.split(quote):
         if not part.split():
@@ -1222,7 +1209,7 @@ def pay_stated(quote: str, page: str) -> PayRange | None:
         low, high = min(r[0] for r in ranges), max(r[1] for r in ranges)
     period = period_in(quote)
     if period is None:
-        whole = normal(page.translate(SAME_CHARACTERS))
+        whole = normal(page)
         end = whole.find(normal(quote)) + len(normal(quote))
         period = period_in(whole[end : end + PERIOD_AFTER_CHARS])
     return PayRange(low, high, currency[0], period, max(len(ranges), 1))

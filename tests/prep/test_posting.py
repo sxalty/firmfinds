@@ -532,6 +532,22 @@ def test_a_company_the_page_never_names_is_dropped():
     assert posting.role == "Staff Data Scientist, Ads"
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "Women\u2019s Health Writer \u2012 Front\u2010end",  # odd quotes and dashes
+        "Women\u2019s Health Wri\u00adter\u00a0- Front\u200b-end",  # hidden characters
+    ],
+)
+def test_a_detail_is_found_whatever_marks_its_page_writes_it_with(written):
+    page = saved_page("mozilla.html").replace("Staff Data Scientist, Ads", written)
+    role = "Women's Health Writer - Front-end"
+    get = site({MOZILLA_LINK: page})
+    assert read(MOZILLA_LINK, get=get, ai=FakeAI(PostingFields(role=role))).role == role
+    other = FakeAI(PostingFields(role="Women's Health Editor - Front-end"))
+    assert read(MOZILLA_LINK, get=get, ai=other).role == ""
+
+
 def test_the_page_text_reaches_the_ai_as_quoted_text():
     ai = FakeAI()
     read(MOZILLA_LINK, get=site({MOZILLA_LINK: saved_page("mozilla.html")}), ai=ai)

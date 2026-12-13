@@ -34,7 +34,11 @@ NUMBER_PATTERN = re.compile(r"\d+(?:[.,]\d+)*")
 # An amount with its unit: "$1.20 billion", "$1,200M", "SEK 27,080m", and the ways filings
 # write them: "$(44) million" and "(286) VND Bn".
 AMOUNT_NUMBER = r"\d+(?:,\d+)*(?:\.\d+)?"
-AMOUNT_UNITS = r"trillion|billion|million|thousand|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k"
+# "?a": plain letters only. Ignoring case, Python also reads "ı" as "i", and a page's "5
+# mıllion", a unit UNIT_POWERS doesn't hold, failed the whole brief.
+AMOUNT_UNITS = (
+    r"(?a:trillion|billion|million|thousand|crores?|lakhs?|tỷ|TỶ|triệu|TRIỆU|tn|bn|mn|mm|t|b|m|k)"
+)
 AMOUNT_UNIT = rf"\)?\s{{0,3}}(?:[A-Z]{{3}}\s{{1,3}})?({AMOUNT_UNITS})\b"
 AMOUNT_PATTERN = re.compile(rf"(?<![\w.,])({AMOUNT_NUMBER}){AMOUNT_UNIT}", re.IGNORECASE)
 # A range may say the unit once: "$1.19 to $1.20 billion" also means $1.19 billion. Only
@@ -483,16 +487,6 @@ def check_brief(brief: Brief, facts: list[Fact], sources: list[Source]) -> tuple
     return cleaned, removed
 
 
-# "(reported)" or "Tag: 'reported'" typed into a bullet next to its label.
-# One optional space, not "\s*": a leading \s* made this slow on long runs of spaces
-# (tests/security/test_abuse_defenses.py).
-TYPED_TAG = re.compile(
-    r" ?\((?:reported|estimated?)\)| ?tag: ['\"]?(?:reported|estimate)['\"]?\.?"
-    r"| (?:reported|estimate)\.?$",
-    re.IGNORECASE,
-)
-
-
 # Bounded, so a garbled page's 30-digit "percentage" can't break the rounding below.
 PERCENT = re.compile(r"(?<![\d.])(\d{1,6}(?:\.\d{1,6})?)\s?%")
 
@@ -564,16 +558,26 @@ def check_financial_summary(brief: Brief) -> tuple[Brief, str | None]:
     return brief, None
 
 
+def without_typed_label(text: str, label: str) -> str:
+    """A line without its label typed into it too: "Tag: 'reported'" or "reported" after its
+    full stop, or "(reported)". Another label's word stays: "(estimated)" in a line labeled
+    Reported is news. One optional space, not "\\s*", which is slow on long runs of spaces
+    (tests/security/test_abuse_defenses.py)."""
+    typed = r"(?<=\.) tag: \W?\w+\W{0,2}$"
+    if label:
+        typed += rf"|(?<=\.) {label}d?$| ?\({label}d?\)"
+    return re.sub(typed, "", text, flags=re.IGNORECASE)
+
+
 def tidy_bullet(section: str, bullet: Bullet, valid_ids: set[int]) -> None:
-    """Fix what can be fixed: unknown source ids, numeric dates, and labels that only
-    make sense in Financial transparency."""
+    """Fix what can be fixed: unknown source ids, numeric dates, labels that only make
+    sense in Financial transparency, and a label typed into the text too."""
     bullet.source_ids = sorted({i for i in bullet.source_ids if i in valid_ids})
     if section in DATED_SECTIONS:
         bullet.text = readable_date(bullet.text)
     if section != "financials" and bullet.tag in FINANCIAL_ONLY_TAGS:
         bullet.tag = ""
-    if section == "financials":
-        bullet.text = TYPED_TAG.sub("", bullet.text)  # the label already says it
+    bullet.text = without_typed_label(bullet.text, bullet.tag)
 
 
 Verdict = Literal["keep", "leave out", "remove"]

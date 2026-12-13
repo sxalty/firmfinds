@@ -1,6 +1,10 @@
+import pytest
+
 from firmfinds.core.chunks import focus
-from firmfinds.core.models import GROUP_QUESTIONS, reading_questions
+from firmfinds.core.models import GROUP_QUESTIONS, Bullet, Source, reading_questions
 from firmfinds.core.pages import readable_text
+from firmfinds.research.checks import check_brief
+from tests.fakes import brief_with
 
 MENU_THEN_ARTICLE = """* [Product](#)
   + [Infrastructure Monitoring](https://example.com/infra)
@@ -38,6 +42,31 @@ def test_contact_details_on_short_lines_are_dropped_like_menus():
 
     for gone in ("Pricing", "linkedin.com", "partners@acme.example", "866 329-4466"):
         assert gone not in text
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        "# Acme opens its new Chicago engineering office\nFebruary\u00a010,\u00a02026\n",
+        "NEW YORK, February\u00a010, 2026 /PRNewswire/ -- Acme opened its Chicago office today.\n",
+    ],
+    ids=["on its own line", "in the text"],
+)
+def test_a_date_written_with_no_break_spaces_is_shown_whole(page):
+    # Regression: the date was looked for with plain spaces, so a news line showed only
+    # its month or year.
+    source = Source(
+        id=1,
+        url="https://acme.example/news",
+        title="Acme news",
+        groups=["news_deals"],
+        content=readable_text(page, limit=6000),
+    )
+    line = Bullet(text="February 10, 2026: Acme opened its Chicago office.", source_ids=[1])
+
+    cleaned, _ = check_brief(brief_with(developments=[line]), [], [source])
+
+    assert [b.text for b in cleaned.developments] == [line.text]
 
 
 def test_links_with_parentheses_in_the_url_leave_no_stray_bracket():

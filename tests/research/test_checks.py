@@ -479,6 +479,25 @@ def test_a_label_typed_into_a_financial_bullet_is_removed():
     assert [b.text for b in cleaned.financials] == [text, text, text]
 
 
+@pytest.mark.parametrize(
+    "text, tag",
+    [
+        ("Revenue: $1.12 billion in 2025, and $2 billion (estimated) in 2026.", "reported"),
+        ("Revenue: $1.12 billion in 2025, a Sacra estimate.", "estimate"),
+    ],
+)
+def test_a_lines_own_words_are_not_taken_for_a_typed_label(text, tag):
+    # Regression: "(estimated)" went from a line labeled Reported, and "a Sacra estimate."
+    # showed as "a Sacra".
+    claim = "Revenue was $1.12 billion in 2025 and is estimated at $2 billion in 2026."
+    fact = Fact(section="financials", claim=claim, source_ids=[1])
+    line = Bullet(text=text, source_ids=[1], tag=tag)
+
+    cleaned, _ = check_brief(brief_with(financials=[line]), [fact], [SOURCE])
+
+    assert [b.text for b in cleaned.financials] == [text]
+
+
 def test_a_summary_figure_matches_the_same_figure_written_with_a_trailing_zero():
     # Regression (Datadog): "$5 billion in cash" was removed because the
     # section showed "$5.0 billion".

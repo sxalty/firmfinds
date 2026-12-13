@@ -30,6 +30,19 @@ from firmfinds.research.graph import (
 from tests.fakes import FakeLLM, FakeSearch, brief_with, fake_services
 
 
+class OddLetterPages(FakeSearch):
+    def extract(self, urls, step):
+        line = "We serve 5 m\u0131llion users and grew again this year."
+        return {url: f"{text}\n\n{line}" for url, text in super().extract(urls, step).items()}
+
+
+def test_an_odd_letter_in_a_pages_amount_does_not_stop_the_brief():
+    # Regression: "5 m\u0131llion", with a dotless i, on any page read failed the whole run.
+    state = run_research("Acme", "acme.example", fake_services(search=OddLetterPages()))
+
+    assert "## TL;DR" in state["markdown"]
+
+
 def test_full_run_produces_cited_brief_with_every_section():
     services = fake_services()
 

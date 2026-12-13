@@ -215,7 +215,7 @@ FAKE_BUGS = [
     ),
     (
         "firmfinds/prep/pack.py",
-        "        not says(title_of(line), answer.title_words)\n        or not area",
+        "        not on_page(answer.title_words, title_of(line))\n        or not area",
         "        not area",
         "a leader is shown as leading the job's area on words their title doesn't hold",
     ),
@@ -415,8 +415,8 @@ FAKE_BUGS += [
     ),
     (
         "firmfinds/research/checks.py",
-        '|crores?|lakhs?|tỷ|triệu|tn|bn|mn|mm|t|b|m|k"',
-        '|tn|bn|mn|mm|t|b|m"',
+        '|crores?|lakhs?|tỷ|TỶ|triệu|TRIỆU|tn|bn|mn|mm|t|b|m|k)"',
+        '|tn|bn|mn|mm|t|b|m)"',
         "$500K is accepted for a fact of $500 million",
     ),
     (

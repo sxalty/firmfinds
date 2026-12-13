@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 from firmfinds.core.models import SearchQuery
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.steps import FIND_COMPANY_PAGES, PICK_VALUES_AND_STEPS
+from firmfinds.core.text import PLAIN_MARKS
 from firmfinds.core.urls import site_domain
 from firmfinds.research.checks import contact_detail_in
 from firmfinds.research.evidence import stems
@@ -134,27 +135,6 @@ def on_site(url: str, domain: str) -> bool:
 
 
 MARKDOWN_LINK_TARGET = re.compile(r"\]\([^)\s]{0,2000}\)")
-# Curly quotes and every dash as their plain forms, so a quote matches its page however
-# either writes them.
-QUOTE_MARKS = str.maketrans(
-    {
-        "‘": "'",
-        "’": "'",
-        "‚": "'",
-        "‛": "'",
-        "“": '"',
-        "”": '"',
-        "„": '"',
-        "‟": '"',
-        "‐": "-",
-        "‑": "-",
-        "‒": "-",
-        "–": "-",
-        "—": "-",
-        "−": "-",
-        " ": " ",
-    }
-)
 
 
 def words_of(text: str) -> list[str]:
@@ -162,7 +142,7 @@ def words_of(text: str) -> list[str]:
     ("Read [our principles](https://…)" gives "Read our principles"). A dot or an
     apostrophe inside a word stays ("Booking.com", "Node.js"); a hyphen or an ampersand
     splits it ("Take-home", "AT&T")."""
-    text = MARKDOWN_LINK_TARGET.sub(" ", text).translate(QUOTE_MARKS)
+    text = MARKDOWN_LINK_TARGET.sub(" ", text).translate(PLAIN_MARKS)
     words = re.sub(r"[^\w'%$.,]+", " ", text).split()
     return [stripped for word in words if (stripped := word.strip(".,'"))]
 
