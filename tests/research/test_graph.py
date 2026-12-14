@@ -266,7 +266,7 @@ def test_research_refuses_a_website_that_doesnt_mention_the_company():
     services = fake_services(sites={"Acme": "name_not_on_page"})
 
     with pytest.raises(InvalidInput, match="doesn't mention “Acme”"):
-        run_research("Acme", "acme.example", services)
+        run_research("Acme", "other.example", services)
     assert services.budget.credits_used == 0
 
 

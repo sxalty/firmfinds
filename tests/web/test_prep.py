@@ -494,7 +494,7 @@ def test_a_website_that_is_not_the_companys_costs_a_lookup_not_a_use():
     _, client = make_client(usage=usage, site="name_not_on_page")
     token = pasted(client)["token"]
 
-    received = dict(build(client, token))
+    received = dict(build(client, token, website="other.example"))
 
     assert "doesn't mention" in received["error"]["message"]
     assert received["error"]["field"] == "website"  # the page opens the website box
@@ -511,8 +511,9 @@ def test_with_no_lookup_left_a_wrong_website_costs_the_use():
     _, client = make_client(usage=usage, site="name_not_on_page")
     token = pasted(client)["token"]
 
-    build(client, token)
+    received = dict(build(client, token, website="other.example"))
 
+    assert "pack" not in received
     assert uses(usage, "lookup") == 1 and uses(usage, "research") == 1
 
 

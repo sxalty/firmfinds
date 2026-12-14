@@ -55,7 +55,7 @@ from firmfinds.core.urls import (
     is_weak_financial_source,
     on_host,
 )
-from firmfinds.discovery.websites import homepage
+from firmfinds.discovery.websites import homepage, name_in_address
 from firmfinds.messages import (
     COMPANY_TOO_LONG,
     NO_COMPANY,
@@ -694,13 +694,18 @@ def research_input(company: str, website: str) -> ResearchState:
 
 
 def check_website_belongs(start: ResearchState, services: Services) -> None:
-    """Before any credits are spent, open the website and make sure it mentions the
-    company. Raises WrongWebsite if the page opens and the name isn't on it.
+    """Before any credits are spent, make sure the website is the company's: its address
+    or its homepage names it. Raises WrongWebsite if the page opens and neither does.
+
+    The address counts because the right site's page may not show the posting's name: it
+    shows our visit a bot check, or says "Acme" where the posting says "Acme Labs, Inc".
 
     Regression: after one brief, a new name was researched with the previous
     company's website, giving correct-looking facts about the wrong company. Sites that
     block visits or don't open are let through, since they can't be checked."""
     company, website = start["company"], start["website"]
+    if name_in_address(company, website):
+        return
     if services.check_site(website, company).status == "name_not_on_page":
         raise WrongWebsite(WRONG_WEBSITE.format(domain=domain_of(website), company=company))
 

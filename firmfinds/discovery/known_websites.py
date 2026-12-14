@@ -42,9 +42,9 @@ class KnownWebsites:
 
     def listed(self, name: str, website: str) -> str | None:
         """The list's spelling of this exact company and website, or None when they aren't
-        on it. Some big sites show bots a nearly empty page, so the check that a site
-        mentions the company would refuse them (Accenture, Zara). The whole
-        address must match, so no other site can pass as a listed one; if the list can't
-        be read, the answer is None."""
+        on it. Some big sites show bots a nearly empty page, so the website check would
+        refuse those whose address doesn't name them either (Johnson & Johnson's jnj.com).
+        The whole address must match, so no other site can pass as a listed one; if the
+        list can't be read, the answer is None."""
         match = self.find(name)
         return match.company if match and domain_of(website) == match.website else None

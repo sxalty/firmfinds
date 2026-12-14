@@ -304,10 +304,11 @@ def test_a_well_known_company_gets_its_listed_website_with_no_ai_call():
 
 
 class ListedAcme:
-    """A known_websites table holding one company."""
+    """A known_websites table holding one company, at an address that doesn't name it: one
+    that does needs no list to pass the website check."""
 
     def run(self, query, values):
-        return [("Acme", "acme.example")] if values == ("acme",) else []
+        return [("Acme", "listed.example")] if values == ("acme",) else []
 
 
 class UnreadableList:
@@ -337,9 +338,22 @@ def research_with_site_hiding_its_name(company, website, known):
     return [kind for kind, _ in events(response)]
 
 
+@pytest.mark.parametrize(
+    ("company", "website"),
+    [
+        ("Acme", "acme.example"),  # its page showed our visit a bot check
+        ("Acme Interactive, Inc", "oneacme.example"),  # its page says only "Acme"
+    ],
+)
+def test_a_website_whose_address_names_the_company_is_researched(company, website):
+    # Regression: the right website was refused however it was typed, so no sheet was made.
+    assert "pack" in research_with_site_hiding_its_name(company, website, None)
+
+
 def test_a_listed_company_is_researched_even_if_its_site_hides_its_name_from_bots():
-    # Regression: Accenture and Zara were found, then refused.
-    kinds = research_with_site_hiding_its_name("Acme", "acme.example", KnownWebsites(ListedAcme()))
+    # Regression: companies on the list were found, then refused.
+    known = KnownWebsites(ListedAcme())
+    kinds = research_with_site_hiding_its_name("Acme", "listed.example", known)
 
     assert "pack" in kinds
 
@@ -351,7 +365,7 @@ def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_n
 
     _, client = make_client(search=NamelessPages(), known_websites=KnownWebsites(ListedAcme()))
 
-    response = research(client, company="ACME", website="acme.example")
+    response = research(client, company="ACME", website="listed.example")
 
     pack = dict(events(response))["pack"]
     assert pack["company"] == "Acme"
@@ -361,11 +375,11 @@ def test_a_listed_company_gets_the_lists_capitals_when_its_pages_dont_show_the_n
     ("company", "website"),
     [
         ("Acme", "other.example"),  # a listed name with another company's site
-        ("Other Corp", "acme.example"),  # a listed site with another company's name
-        ("Acme", "acme.example.evil.example"),  # the listed address inside a longer one
-        ("Acme", "evil-acme.example"),
-        ("Acme", "shop.acme.example"),  # a part of the site is not the listed address
-        ("Acme", "https://acme.example@evil.example"),  # looks listed, goes elsewhere
+        ("Other Corp", "listed.example"),  # a listed site with another company's name
+        ("Acme", "listed.example.evil.example"),  # the listed address inside a longer one
+        ("Acme", "evil-listed.example"),
+        ("Acme", "shop.listed.example"),  # a part of the site is not the listed address
+        ("Acme", "https://listed.example@evil.example"),  # looks listed, goes elsewhere
     ],
 )
 def test_only_the_exact_listed_company_and_site_skip_the_check(company, website):
@@ -376,7 +390,7 @@ def test_only_the_exact_listed_company_and_site_skip_the_check(company, website)
 
 def test_the_check_still_runs_when_the_list_cannot_be_read():
     kinds = research_with_site_hiding_its_name(
-        "Acme", "acme.example", KnownWebsites(UnreadableList())
+        "Acme", "listed.example", KnownWebsites(UnreadableList())
     )
 
     assert "pack" not in kinds
@@ -395,7 +409,7 @@ def test_a_listed_company_works_and_uses_nothing_when_lookups_are_used_up():
 
     assert first.status_code == 200
     assert refused.status_code == 429
-    assert listed.json()["matches"] == [{"company": "Acme", "website": "acme.example"}]
+    assert listed.json()["matches"] == [{"company": "Acme", "website": "listed.example"}]
     lookups = [row for row in store.rows if row["kind"] == "lookup"]
     assert len(lookups) == 1  # only the unlisted company's lookup was counted
 
@@ -493,10 +507,10 @@ def test_a_website_that_doesnt_mention_the_company_stops_before_spending_credits
     search = FakeSearch()
     _, client = make_client(site="name_not_on_page", search=search)
 
-    received = events(research(client))
+    received = events(research(client, website="other.example"))
 
     assert [kind for kind, _ in received] == ["run", "error", "done"]
-    assert received[1][1]["message"].startswith("acme.example doesn't mention “Acme”")
+    assert received[1][1]["message"].startswith("other.example doesn't mention “Acme”")
     assert search.queries == []  # nothing was searched, so no credits were spent
 
 
