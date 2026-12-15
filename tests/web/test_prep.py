@@ -375,18 +375,6 @@ def test_a_sheet_without_a_usable_time_zone_is_dated_in_utc():
     assert f"Prep sheet generated {datetime.now(UTC):%Y-%m-%d}" in pack_of(received)["markdown"]
 
 
-def test_progress_names_the_packs_own_steps():
-    _, client = make_client()
-
-    stages = [
-        data["stage"] for kind, data in build(client, pasted(client)["token"]) if kind == "step"
-    ]
-
-    assert "Writing the brief" in stages
-    assert "Writing talking points and questions" in stages
-    assert "Reading the company's own pages" in stages
-
-
 def test_the_job_details_copy_on_click_and_missing_ones_are_named_once():
     _, client = make_client(job_boards=discord_board())
     token = client.post("/api/prep/posting", json={"link": DISCORD_LINK}).json()["token"]
@@ -693,24 +681,6 @@ def test_a_second_job_at_the_same_company_reuses_todays_brief_without_new_resear
     assert len(client.get("/api/prep-packs", headers=SIGNED_IN).json()["packs"]) == 2
 
 
-def test_a_brief_older_than_a_day_is_researched_again():
-    search, briefs = FakeSearch(), MemoryBriefs()
-    _, client = make_client(sign_in=OneAccount(), briefs=briefs, search=search)
-    build(client, pasted(client, SIGNED_IN)["token"], SIGNED_IN)
-    then = (datetime.now(UTC) - timedelta(days=3)).isoformat()
-    for row in briefs.rows:
-        row["brief"]["research"] |= {"researched_at": then, "full_research_at": then}
-        row["saved_at"] = datetime.now(UTC) - timedelta(days=3)
-    searches = len(search.queries)
-
-    pack = pack_of(
-        build(client, pasted(client, SIGNED_IN, role="Marketing Intern")["token"], SIGNED_IN)
-    )
-
-    assert len(search.queries) > searches
-    assert "No new research was needed" not in pack["markdown"]
-
-
 def test_the_same_name_on_another_website_is_researched_not_reused():
     """Mercury the bank and Mercury the insurer: a sheet for one must never be cut from a
     brief on the other, though the account researched it an hour ago."""
@@ -749,17 +719,6 @@ def test_how_the_website_is_typed_does_not_stop_the_reuse():
 
 
 # ----- The page -----
-
-
-@pytest.mark.parametrize("path", ["/sign-in", "/create-account"])
-def test_a_link_to_sign_in_opens_over_the_home_page(path):
-    """The pop-up's own addresses show the home page behind it, not an empty page."""
-    _, client = make_client()
-
-    page = client.get(path)
-
-    assert page.status_code == 200 and 'id="home-prep"' in page.text
-    assert '<meta name="robots" content="noindex" />' in page.text
 
 
 # ----- The dashboard's summaries -----

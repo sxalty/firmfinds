@@ -43,20 +43,6 @@ def test_the_models_suggestion_is_used_once_its_site_checks_out():
     assert searches == []  # no credit spent
 
 
-def test_companies_sharing_a_name_are_all_offered():
-    matches, _, _, _ = lookup(
-        "Mercury",
-        [
-            ("Mercury (banking)", "mercury.com"),
-            ("Mercury Insurance", "mercuryinsurance.com"),
-            ("Mercury (duplicate)", "https://www.mercury.com/"),
-        ],
-        real_sites=["mercury.com", "mercuryinsurance.com"],
-    )
-
-    assert [m.website for m in matches] == ["mercury.com", "mercuryinsurance.com"]
-
-
 def test_a_web_search_is_the_fallback_when_suggestions_fail():
     matches, searches, _, _ = lookup(
         "Acme", [("Acme", "acme-corp.com")], real_sites=["acme.example"]
@@ -124,7 +110,11 @@ def test_a_site_not_named_like_the_company_is_still_found_when_nothing_is():
 def test_companies_sharing_a_name_are_all_offered_exact_address_first():
     matches, _, _, _ = lookup(
         "Mercury",
-        [("Mercury Insurance", "mercuryinsurance.com"), ("Mercury", "mercury.com")],
+        [
+            ("Mercury Insurance", "mercuryinsurance.com"),
+            ("Mercury", "mercury.com"),
+            ("Mercury (duplicate)", "https://www.mercury.com/"),
+        ],
         real_sites=["mercuryinsurance.com", "mercury.com"],
     )
 

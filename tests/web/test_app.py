@@ -133,6 +133,8 @@ def test_a_sheet_streams_plain_progress_then_the_sheet():
         "Writing the brief",
         "Checking every claim has a source",
         "Fact-checking claims against their sources",
+        "Writing talking points and questions",
+        "Reading the company's own pages",
     } <= stages
     pack = dict(received)["pack"]
     assert pack["company"] == "Acme"

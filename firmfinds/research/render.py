@@ -15,18 +15,6 @@ SECTION_TITLES = {
 }
 
 
-def section_bullets(markdown: str) -> dict[str, list[str]]:
-    """Each "## " section's top-level bullets, without their "- "."""
-    found: dict[str, list[str]] = {}
-    bullets = None
-    for line in markdown.splitlines():
-        if line.startswith("## "):
-            bullets = found.setdefault(line[3:].strip(), [])
-        elif bullets is not None and line.startswith("- "):
-            bullets.append(line[2:])
-    return found
-
-
 TAG_LABELS = {
     "reported": "Reported",
     "estimate": "Estimate",

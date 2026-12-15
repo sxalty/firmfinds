@@ -76,10 +76,7 @@ def sheet_summary(log: dict, pack: "Pack", found_by: str, brief: str) -> dict:
         pack.growth,
         pack.news,
         pack.people,
-        talk.talking_points,
-        talk.likely_questions,
-        talk.recruiter_questions,
-        talk.manager_questions,
+        *talk.groups,
     )
     return {
         "kind": "sheet",

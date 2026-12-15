@@ -29,18 +29,6 @@ def test_new_sheets_pause_with_a_note_when_the_monthly_searches_run_out(app: Fir
     expect(app.button("Try an example: Figma Intern")).to_be_disabled()
 
 
-def test_new_sheets_pause_with_a_note_while_the_ai_is_not_answering(app: FirmFinds):
-    from firmfinds.ai.health import AIHealth
-
-    app.site.server.ai_health = health = AIHealth()
-    health.failed()
-    health.failed()
-    app.page.goto(app.site.url)
-
-    expect(app.panel.get_by_role("status").first).to_contain_text("isn't answering")
-    expect(app.button("Build prep sheet")).to_be_disabled()
-
-
 def test_the_button_comes_back_when_the_ai_pause_ends_without_a_reload(app: FirmFinds):
     """Regression: the page never checked again, so after the pause the button stayed off
     and the note still said to try again in 10 minutes."""
@@ -51,6 +39,7 @@ def test_the_button_comes_back_when_the_ai_pause_ends_without_a_reload(app: Firm
     health.failed()
     app.page.clock.install()
     app.page.goto(app.site.url)
+    expect(app.panel.get_by_role("status").first).to_contain_text("isn't answering")
     expect(app.button("Build prep sheet")).to_be_disabled()
 
     health.answered()

@@ -1987,12 +1987,6 @@ dialog.confirm-dialog {
   .home-landing {
     padding: 28px 16px 32px;
   }
-  .home-hero {
-    padding: 28px 40px 16px;
-  }
-  .home-hero h1 {
-    margin-bottom: 20px;
-  }
 }
 .home-hero {
   max-width: 760px;

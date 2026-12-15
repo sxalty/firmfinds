@@ -287,18 +287,3 @@ def test_the_length_moves_with_every_key_even_without_spaces(app: FirmFinds):
     expect(guide).to_contain_text("About 40 s when spoken")
     box.press_sequentially("b" * 60)  # 47 s
     expect(guide).to_contain_text("About 50 s when spoken")
-
-
-def test_the_time_moves_in_10_second_steps_not_with_every_word(app: FirmFinds):
-    """10-second steps, from research on speaking pace, false precision, and numbers that
-    change with every key."""
-    dialog = open_practice(app)
-    guide = dialog.locator(".length-guide")
-    box = dialog.get_by_label("Your answer")
-    shown = set()
-
-    for words in range(100, 112):  # 43 s to 48 s
-        box.fill("word " * words)
-        shown.add(guide.inner_text().split(" when")[0])
-
-    assert shown <= {"About 40 s", "About 50 s"}

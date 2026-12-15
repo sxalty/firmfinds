@@ -291,9 +291,9 @@ def test_moved_addresses_open_the_home_page(client, path):
 
 
 def test_only_the_home_page_has_the_prep_box(client):
-    home = client.get("/").text
-
-    assert 'id="home-prep"' in home
+    # The sign-in pop-up's own addresses show the home page behind it, not an empty page.
+    for path in ("/", "/sign-in", "/create-account"):
+        assert 'id="home-prep"' in client.get(path).text
     for path in ("/about", "/legal"):
         assert 'id="home-prep"' not in client.get(path).text
 

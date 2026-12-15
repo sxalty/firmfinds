@@ -357,15 +357,10 @@ def pack_html(pack: Pack, brief: dict) -> dict[str, Any]:
     quotes = brief_quotes(brief) | {
         (claim_key(text), url): quote for (text, url), quote in pack.page_quotes.items()
     }
-    talk = pack.talk
     rests_on = {
         claim_key(line.text): [claim_key(fact.text) for fact in line.rests_on]
-        for line in (
-            *talk.talking_points,
-            *talk.likely_questions,
-            *talk.recruiter_questions,
-            *talk.manager_questions,
-        )
+        for group in pack.talk.groups
+        for line in group
     }
 
     def quote_of(claim: str, url: str) -> str | None:

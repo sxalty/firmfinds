@@ -15,9 +15,10 @@ import time
 from firmfinds.core.budget import Budget
 from firmfinds.core.run_log import RunLog
 from firmfinds.core.search import TavilyService
+from firmfinds.prep.pack import read_brief
 from firmfinds.research.graph import build_research_graph, research_input
 from firmfinds.research.page_reader import OwnPageReader
-from firmfinds.research.render import SECTION_TITLES, section_bullets
+from firmfinds.research.render import SECTION_TITLES
 from firmfinds.research.shared_links import MemoryLinks
 from firmfinds.services import Services, language_model, read_api_key
 from firmfinds.web.runs import reuse_shared_links, save_shared_links
@@ -39,11 +40,8 @@ class CountingTavily(TavilyService):
 
 def filled_sections(markdown: str) -> str:
     """How many bullets each fact section has, e.g. "TL;DR 4, Financial… 7"."""
-    sections = section_bullets(markdown)
-    return ", ".join(
-        f"{title.split(' (')[0]} {len(sections.get(title, []))}"
-        for title in SECTION_TITLES.values()
-    )
+    sections = read_brief(markdown).sections
+    return ", ".join(f"{title} {len(sections.get(title, []))}" for title in SECTION_TITLES.values())
 
 
 def research_as(person: str, company: str, website: str, shared: MemoryLinks) -> dict:
